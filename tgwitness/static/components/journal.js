@@ -111,7 +111,10 @@ export function createJournal(context){
   order.addEventListener("change",()=>{state.searchMode=order.value;change();});
   scope.addEventListener("change",()=>{state.searchSource=scope.value;change();});
   const indexNote=node("p","hint journal-index-note");indexNote.id="journal-index-note";indexNote.role="status";indexNote.hidden=true;
-  ranking.append(order,scope,indexNote);
+  const alike=node("label","check-label journal-search-similar"),alikeBox=node("input");alikeBox.type="checkbox";alikeBox.id="journal-search-similar";
+  alike.append(alikeBox,node("span","",tr("Include similar spellings")));alike.title=tr("Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.");
+  alikeBox.addEventListener("change",()=>{state.searchSimilar=alikeBox.checked;change();});
+  ranking.append(order,scope,alike,indexNote);
   const indexBox=node("div","journal-index-settings"),indexMode=node("select"),rebuild=button("Rebuild index","quiet small"),indexState=node("small");
   indexBox.hidden=true;indexMode.id="journal-index-mode";rebuild.id="journal-index-rebuild";indexMode.setAttribute("aria-label",tr("Search index storage"));
   for(const [value,label] of [["disk","Search index on disk"],["memory","Search index in memory only"],["off","Search index off"]]){const option=node("option","",tr(label));option.value=value;indexMode.append(option);}
@@ -263,6 +266,7 @@ export function createJournal(context){
   function sync(){
     system.checked=!!state.eventSystem;
     order.value=state.searchMode||"";scope.value=state.searchSource||"messages";scope.hidden=!state.searchMode;
+    alikeBox.checked=!!state.searchSimilar;alike.hidden=!state.searchMode;
     if(!state.searchIndex&&(state.searchMode||context.admin())&&!indexLoading){
       indexLoading=true;
       context.request("search/status").then(status=>{state.searchIndex=status;syncIndex();})

@@ -11453,5 +11453,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML للقراءة أو PDF للطباعة أو JSON لأنظمة القضايا، من المحادثات والمؤلفين والتواريخ التي تختارها. يحمل كل ملف توقيعه الخاص.",
   "Choose records for the report": "اختر السجلات للتقرير",
   "Telegram account history": "سجل حساب Telegram",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "أرشيف موقّع منفصل للسجل الذي يعيده Telegram الآن. النسخ السابقة وإشعارات الحذف موجودة فقط في الملاحظات المحفوظة."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "أرشيف موقّع منفصل للسجل الذي يعيده Telegram الآن. النسخ السابقة وإشعارات الحذف موجودة فقط في الملاحظات المحفوظة.",
+  "Include similar spellings": "تضمين الكتابات المشابهة",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "يجد أيضًا الكتابات المموّهة مثل USДТ أو юсдт أو ю5dт بدل usdt. تُميَّز هذه النتائج.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "كتابة مشابهة: وُجدت عبر صيغة مموّهة، لا عبر الكلمات المطلوبة بالضبط"
 }

@@ -11249,5 +11249,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "Siz tanlagan chatlar, mualliflar va sanalardan o‘qish uchun HTML, chop etish uchun PDF yoki ish tizimlari uchun JSON. Har bir faylning o‘z imzosi bor.",
   "Choose records for the report": "Hisobot uchun yozuvlarni tanlash",
   "Telegram account history": "Telegram akkaunti tarixi",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram hozir qaytaradigan tarixning alohida imzolangan arxivi. Oldingi versiyalar va o‘chirish bildirishnomalari faqat saqlangan kuzatuvlarda bo‘ladi."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram hozir qaytaradigan tarixning alohida imzolangan arxivi. Oldingi versiyalar va o‘chirish bildirishnomalari faqat saqlangan kuzatuvlarda bo‘ladi.",
+  "Include similar spellings": "O‘xshash yozilishlarni qo‘shish",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt o‘rniga USДТ, юсдт yoki ю5dт kabi niqoblangan yozilishlarni ham topadi. Bunday natijalar belgilanadi.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "O‘xshash yozilish: aynan qidirilgan so‘zlar bilan emas, niqoblangan shakl orqali topildi"
 }

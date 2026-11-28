@@ -2426,6 +2426,7 @@ function eventRow(e) {
     const title=node("div","event-title",label[0]); title.append(node("span","",tr("Record #{n}",{n:e.seq})));
     const [sourceName,sourceId]=eventSource(e),mobileMeta=node("div","event-mobile-meta",sourceName+" · ");
     mobileMeta.append(timeNode(e.observed_at));text.append(title,node("div","event-excerpt",window.TgWitnessPrivacy.preview(safeExcerpt(e))),mobileMeta);
+    if(e.match?.similar_spelling)text.append(node("div","event-match event-similar",tr("Similar spelling: found by a disguised form, not by the exact words searched")));
     if(e.match?.machine_recognition){
       const found=node("div","event-match",tr(e.match.source==="transcription"?"Matched in the transcript (machine recognition):":"Matched in recognized image text (machine recognition):"));
       found.append(node("q","",window.TgWitnessPrivacy.preview(e.match.excerpt||"")));text.append(found);
@@ -2491,6 +2492,7 @@ async function refreshRanked(request,direction=false) {
   const offset=direction===true||direction==="older"?state.cursor:direction==="newer"?state.eventAfter:direction==="latest"?0:state.eventBefore||0;
   if(offset===null)return;
   const params=new URLSearchParams({q:state.search,limit:"200",offset:String(offset),source:state.searchSource||"messages"});
+  if(state.searchSimilar)params.set("similar","true");
   if(state.filter)params.set('kind',state.filter);
   if(state.source)params.set("chat_id",state.source);
   if(state.eventSince)params.set("since",state.eventSince);
@@ -2504,7 +2506,7 @@ async function refreshRanked(request,direction=false) {
   state.searchIndex=result.index;
   renderEvents();
 }
-const journalReady=import('./components/journal.js?v=layout7').then(({createJournal})=>{
+const journalReady=import('./components/journal.js?v=layout8').then(({createJournal})=>{
   window.TgWitnessJournal=createJournal({get:$,state,node,icon,tr,invalidate:()=>{state.request++;},error:message=>toast(message,true),
     request:(path,body)=>json(path,body),admin:()=>!!state.me?.admin,
     prepare:()=>{state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},

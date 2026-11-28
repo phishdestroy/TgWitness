@@ -11259,5 +11259,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML à lire, PDF à imprimer ou JSON pour les systèmes de dossiers, à partir des discussions, auteurs et dates choisis. Chaque fichier porte sa propre signature.",
   "Choose records for the report": "Choisir les enregistrements du rapport",
   "Telegram account history": "Historique du compte Telegram",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Une archive signée distincte de l’historique que Telegram renvoie maintenant. Les versions antérieures et les avis de suppression n’existent que dans les observations enregistrées."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Une archive signée distincte de l’historique que Telegram renvoie maintenant. Les versions antérieures et les avis de suppression n’existent que dans les observations enregistrées.",
+  "Include similar spellings": "Inclure les graphies proches",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Trouve aussi les graphies déguisées comme USДТ, юсдт ou ю5dт pour usdt. Ces résultats sont signalés.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "Graphie proche : trouvée par une forme déguisée, pas par les mots exacts recherchés"
 }
