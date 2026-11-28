@@ -11201,5 +11201,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Arkib bertandatangan berasingan bagi sejarah yang dipulangkan Telegram sekarang. Versi terdahulu dan notis pemadaman hanya ada dalam pemerhatian tersimpan.",
   "Include similar spellings": "Sertakan ejaan serupa",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Turut menemui ejaan samaran seperti USДТ, юсдт atau ю5dт bagi usdt. Hasil sebegini ditanda.",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "Ejaan serupa: ditemui melalui bentuk samaran, bukan perkataan tepat yang dicari"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "Ejaan serupa: ditemui melalui bentuk samaran, bukan perkataan tepat yang dicari",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Tetapan Object Lock baldi tidak dapat dibaca. Semak titik akhir, kunci akses dan laluan untuk permintaan di luar Telegram."
 }

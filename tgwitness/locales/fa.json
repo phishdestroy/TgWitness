@@ -11252,5 +11252,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "یک بایگانی امضاشده جداگانه از تاریخچه‌ای که Telegram اکنون برمی‌گرداند. نسخه‌های پیشین و اعلان‌های حذف فقط در مشاهده‌های ذخیره‌شده هستند.",
   "Include similar spellings": "شامل نگارش‌های مشابه",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "نگارش‌های پنهان‌شده مانند USДТ، юсдт یا ю5dт را هم برای usdt پیدا می‌کند. این نتایج علامت می‌خورند.",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "نگارش مشابه: با شکل پنهان‌شده پیدا شد، نه با همان واژه‌های جست‌وجوشده"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "نگارش مشابه: با شکل پنهان‌شده پیدا شد، نه با همان واژه‌های جست‌وجوشده",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "تنظیم Object Lock سطل خوانده نشد. نقطه پایانی، کلیدهای دسترسی و مسیر درخواست‌های خارج از Telegram را بررسی کنید."
 }

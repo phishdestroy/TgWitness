@@ -11303,5 +11303,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "ארכיון חתום נפרד של ההיסטוריה ש-Telegram מחזיר כעת. גרסאות קודמות והודעות מחיקה קיימות רק בתצפיות השמורות.",
   "Include similar spellings": "לכלול איות דומה",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "מוצא גם איותים מוסווים כמו USДТ, юсдт או ю5dт עבור usdt. תוצאות כאלה מסומנות.",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "איות דומה: נמצא לפי צורה מוסווית, לא לפי המילים המדויקות שחיפשתם"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "איות דומה: נמצא לפי צורה מוסווית, לא לפי המילים המדויקות שחיפשתם",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "לא ניתן היה לקרוא את הגדרת Object Lock של הדלי. בדקו את נקודת הקצה, מפתחות הגישה והמסלול לבקשות מחוץ ל-Telegram."
 }

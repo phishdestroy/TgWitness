@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -31,6 +32,8 @@ from .network import NetworkConfig
 from .s3 import S3
 from .store import canonical, utcnow
 from .verify import fingerprint, media_reference, verify_checkpoint, verify_events
+
+LOG = logging.getLogger("tgwitness.replica")
 
 MAGIC = b"TGWR1"
 RECIPIENT_MAGIC = b"TGWR2"
@@ -332,8 +335,11 @@ async def require_evidence_lock(s3, settings):
         raise ValueError(message)
     try:
         enabled = (await s3.object_lock()).get("enabled") is True
-    except Exception:
-        enabled = False
+    except Exception as exc:
+        # A refused connection or a missing route is not a bucket without Object Lock; say what failed.
+        LOG.warning("Reading the Object Lock setting failed: %s", type(exc).__name__)
+        raise ValueError("The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys "
+                         "and the route for requests outside Telegram.") from None
     if not enabled:
         raise ValueError(message)
 
