@@ -11252,5 +11252,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram अभी जो इतिहास लौटाता है उसका अलग हस्ताक्षरित संग्रह। पुराने संस्करण और हटाने की सूचनाएँ केवल सहेजे गए अवलोकनों में होती हैं।",
   "Include similar spellings": "मिलती-जुलती वर्तनी भी शामिल करें",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt के लिए USДТ, юсдт या ю5dт जैसी छिपी वर्तनी भी ढूँढता है। ऐसे परिणाम चिह्नित होते हैं।",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "मिलती-जुलती वर्तनी: छिपे रूप से मिला, खोजे गए सटीक शब्दों से नहीं"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "मिलती-जुलती वर्तनी: छिपे रूप से मिला, खोजे गए सटीक शब्दों से नहीं",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "बकेट की Object Lock सेटिंग पढ़ी नहीं जा सकी। एंडपॉइंट, एक्सेस कुंजियाँ और Telegram के बाहर के अनुरोधों का रास्ता जाँचें।"
 }

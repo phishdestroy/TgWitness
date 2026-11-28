@@ -11252,5 +11252,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "اس ہسٹری کا الگ دستخط شدہ آرکائیو جو Telegram ابھی واپس دیتا ہے۔ پچھلے ورژن اور حذف کی اطلاعات صرف محفوظ مشاہدات میں ہوتی ہیں۔",
   "Include similar spellings": "ملتی جلتی ہجے بھی شامل کریں",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt کی جگہ USДТ، юсдт یا ю5dт جیسی چھپی ہجے بھی ڈھونڈتا ہے۔ ایسے نتائج نشان زد ہوتے ہیں۔",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "ملتی جلتی ہجے: چھپی ہوئی شکل سے ملا، تلاش کیے گئے بالکل انہی الفاظ سے نہیں"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "ملتی جلتی ہجے: چھپی ہوئی شکل سے ملا، تلاش کیے گئے بالکل انہی الفاظ سے نہیں",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "بکٹ کی Object Lock ترتیب پڑھی نہیں جا سکی۔ اینڈپوائنٹ، رسائی کی کلیدیں اور Telegram سے باہر درخواستوں کا راستہ جانچیں۔"
 }

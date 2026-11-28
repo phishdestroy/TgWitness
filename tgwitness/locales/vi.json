@@ -11201,5 +11201,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Một kho lưu trữ đã ký riêng của lịch sử Telegram trả về lúc này. Phiên bản trước và thông báo xóa chỉ có trong các quan sát đã lưu.",
   "Include similar spellings": "Bao gồm cách viết tương tự",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Cũng tìm cách viết ngụy trang như USДТ, юсдт hoặc ю5dт cho usdt. Các kết quả này được đánh dấu.",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "Cách viết tương tự: tìm thấy qua dạng ngụy trang, không phải đúng các từ đã tìm"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "Cách viết tương tự: tìm thấy qua dạng ngụy trang, không phải đúng các từ đã tìm",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Không đọc được cài đặt Object Lock của bucket. Hãy kiểm tra endpoint, khóa truy cập và tuyến cho yêu cầu ngoài Telegram."
 }

@@ -11252,5 +11252,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram এখন যে ইতিহাস ফেরত দেয় তার আলাদা স্বাক্ষরিত আর্কাইভ। আগের সংস্করণ ও মুছে ফেলার বিজ্ঞপ্তি কেবল সংরক্ষিত পর্যবেক্ষণে থাকে।",
   "Include similar spellings": "একই রকম বানানও খুঁজুন",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt-এর বদলে USДТ, юсдт বা ю5dт-এর মতো ছদ্ম বানানও খুঁজে পায়। এমন ফলাফল চিহ্নিত থাকে।",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "একই রকম বানান: ছদ্ম রূপে পাওয়া গেছে, খোঁজা শব্দগুলো হুবহু নয়"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "একই রকম বানান: ছদ্ম রূপে পাওয়া গেছে, খোঁজা শব্দগুলো হুবহু নয়",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "বাকেটের Object Lock সেটিং পড়া যায়নি। এন্ডপয়েন্ট, অ্যাক্সেস কী এবং Telegram-এর বাইরের অনুরোধের রুট দেখুন।"
 }

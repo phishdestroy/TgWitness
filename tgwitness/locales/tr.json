@@ -11252,5 +11252,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram’ın şu anda döndürdüğü geçmişin ayrı, imzalı arşivi. Önceki sürümler ve silme bildirimleri yalnızca kaydedilen gözlemlerde bulunur.",
   "Include similar spellings": "Benzer yazımları dahil et",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt yerine kullanılan USДТ, юсдт veya ю5dт gibi gizlenmiş yazımları da bulur. Bu sonuçlar işaretlenir.",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "Benzer yazım: aranan kelimelerin tam hâliyle değil, gizlenmiş bir biçimle bulundu"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "Benzer yazım: aranan kelimelerin tam hâliyle değil, gizlenmiş bir biçimle bulundu",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Kovanın Object Lock ayarı okunamadı. Uç noktayı, erişim anahtarlarını ve Telegram dışı isteklerin yolunu denetleyin."
 }

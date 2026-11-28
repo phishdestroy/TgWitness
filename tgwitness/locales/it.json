@@ -11262,5 +11262,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Un archivio firmato separato della cronologia che Telegram restituisce ora. Le versioni precedenti e gli avvisi di eliminazione esistono solo nelle osservazioni salvate.",
   "Include similar spellings": "Includi grafie simili",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Trova anche grafie camuffate come USДТ, юсдт o ю5dт per usdt. Questi risultati sono segnalati.",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "Grafia simile: trovata tramite una forma camuffata, non con le parole esatte cercate"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "Grafia simile: trovata tramite una forma camuffata, non con le parole esatte cercate",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Impossibile leggere l’impostazione Object Lock del bucket. Controlla l’endpoint, le chiavi di accesso e il percorso delle richieste fuori da Telegram."
 }

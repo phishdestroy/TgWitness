@@ -11201,5 +11201,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram 当前返回的历史记录的独立已签名归档。早期版本和删除通知只存在于已保存的观察中。",
   "Include similar spellings": "包含相似拼写",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "也会找出 USДТ、юсдт 或 ю5dт 这类代替 usdt 的伪装拼写。这类结果会加上标记。",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "相似拼写:是通过伪装形式找到的,并非完全匹配搜索词"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "相似拼写:是通过伪装形式找到的,并非完全匹配搜索词",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "无法读取存储桶的 Object Lock 设置。请检查端点、访问密钥,以及 Telegram 以外请求的路由。"
 }

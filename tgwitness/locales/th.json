@@ -11201,5 +11201,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "ไฟล์เก็บถาวรที่ลงนามแยกต่างหากของประวัติที่ Telegram ส่งคืนตอนนี้ เวอร์ชันก่อนหน้าและการแจ้งลบมีเฉพาะในการสังเกตที่บันทึกไว้",
   "Include similar spellings": "รวมการสะกดที่คล้ายกัน",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "ค้นหาการสะกดแบบอำพราง เช่น USДТ, юсдт หรือ ю5dт แทน usdt ด้วย ผลลัพธ์เหล่านี้จะถูกทำเครื่องหมาย",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "การสะกดคล้ายกัน: พบจากรูปแบบอำพราง ไม่ใช่จากคำที่ค้นหาตรงตัว"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "การสะกดคล้ายกัน: พบจากรูปแบบอำพราง ไม่ใช่จากคำที่ค้นหาตรงตัว",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "อ่านการตั้งค่า Object Lock ของบักเก็ตไม่ได้ ตรวจสอบปลายทาง คีย์การเข้าถึง และเส้นทางสำหรับคำขอนอก Telegram"
 }

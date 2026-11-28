@@ -11201,5 +11201,6 @@
   "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram が現在返す履歴の、別個の署名付きアーカイブ。以前の版と削除通知は保存済みの観察にのみあります。",
   "Include similar spellings": "似た綴りも含める",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt の代わりに使われる USДТ、юсдт、ю5dт のような偽装した綴りも見つけます。該当する結果には印が付きます。",
-  "Similar spelling: found by a disguised form, not by the exact words searched": "似た綴り: 検索した語そのものではなく、偽装した形で見つかりました"
+  "Similar spelling: found by a disguised form, not by the exact words searched": "似た綴り: 検索した語そのものではなく、偽装した形で見つかりました",
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "バケットの Object Lock 設定を読み取れませんでした。エンドポイント、アクセスキー、Telegram 外への要求の経路を確認してください。"
 }
