@@ -1068,10 +1068,38 @@ function selectExportTask(task){
   show('verify-journal',state.exportTask==='journal');
   show('verification-result',state.exportTask==='journal');
   show('verification-details',state.exportTask==='journal');
-  viewQueries('evidence','.export-task-choices [data-export-task]').forEach(button=>
+  viewQueries('evidence','.export-goals [data-export-task]').forEach(button=>
     button.setAttribute('aria-pressed',String(button.dataset.exportTask===state.exportTask)));
-  renderExportJobLink();
+  renderExportJobLink();renderExportGoalBar();
 }
+const exportGoalSeen=new Set();
+function exportGoalAction(){
+  const account=state.exportTask==='account';
+  const card=$(account?'export-goal-history':'export-goal-archive');
+  return card&&!card.closest('[hidden],[data-mode-locked]')&&!(account&&$('export-task-account').hidden)?card:null;
+}
+function renderExportGoalBar(){
+  const action=exportGoalAction(),bar=$('export-goal-bar');
+  if(!bar)return;
+  if(!action||state.view!=='evidence'){bar.hidden=true;return;}
+  $('export-goal-bar-label').textContent=tr(state.exportTask==='account'?'Telegram account history':'Signed archive');
+  $('export-goal-bar-action').textContent=action.textContent.trim();
+  bar.hidden=exportGoalSeen.has(action.id);
+}
+if('IntersectionObserver' in window){
+  const watcher=new IntersectionObserver(entries=>{
+    for(const entry of entries){if(entry.isIntersecting)exportGoalSeen.add(entry.target.id);else exportGoalSeen.delete(entry.target.id);}
+    renderExportGoalBar();
+  });
+  watcher.observe($('export-goal-archive'));watcher.observe($('export-goal-history'));
+}
+function runExportGoal(goal){
+  if(goal==='history'){$('export-task-account').click();$('account-export-configure').click();return;}
+  $('export-task-journal').click();document.querySelector('#view-evidence .evidence-hero [data-export]')?.click();
+}
+$('export-goal-archive').addEventListener('click',()=>runExportGoal('archive'));
+$('export-goal-history').addEventListener('click',()=>runExportGoal('history'));
+$('export-goal-bar-action').addEventListener('click',()=>runExportGoal(state.exportTask==='account'?'history':'archive'));
 function renderExportJobLink(){
   if(state.view!=='evidence')return;
   const jobs=state.accountExportJobs||[],canUse=!!state.me?.admin&&viewAllowed('evidence');
@@ -1126,9 +1154,10 @@ function renderWorkflowControls(){
   selectExportTask(state.exportTask);
   $('account-export-configure').textContent=tr(!state.status.demo&&!accountSignedIn()?
     info.needsSignIn?'Sign in again':'Connect account →':'Configure account export');
+  $('export-goal-history').textContent=$('account-export-configure').textContent;renderExportGoalBar();
   }
 }
-import("./components/glow.js?v=3").then(({createGlow})=>createGlow()).catch(error=>toast(error.message,true));
+import("./components/glow.js?v=4").then(({createGlow})=>createGlow()).catch(error=>toast(error.message,true));
 let chatGaps=null;
 import("./views/chat-gaps.js?v=8").then(({createChatGaps})=>{
   chatGaps=createChatGaps({node,tr,icon,json,fmtTime,openJournal:openJournalFilter,allowJournal:()=>viewAllowed('observations'),lossText:accountLossText,

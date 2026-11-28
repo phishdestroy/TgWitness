@@ -11243,5 +11243,11 @@
   "Before you start": "پیش از شروع",
   "These checks use what the panel already knows and send no requests.": "این بررسی‌ها از دانسته‌های فعلی پنل استفاده می‌کنند و درخواستی نمی‌فرستند.",
   "Expected coverage": "پوشش مورد انتظار",
-  "Your choices are saved. Fix the part marked above, then check again.": "انتخاب‌های شما ذخیره شد. بخش علامت‌خورده بالا را درست کنید و دوباره بررسی کنید."
+  "Your choices are saved. Fix the part marked above, then check again.": "انتخاب‌های شما ذخیره شد. بخش علامت‌خورده بالا را درست کنید و دوباره بررسی کنید.",
+  "What do you want to get?": "چه چیزی می‌خواهید بگیرید؟",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "یک فایل با مشاهده‌های ذخیره‌شده، گزارش خوانا، پیوست‌ها و verify.py. همه منبع‌ها را تا یک رکورد ثابت دفتر ثبت دربر می‌گیرد، هر فیلتری که تنظیم شده باشد.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML برای خواندن، PDF برای چاپ یا JSON برای سامانه‌های پرونده، از گفتگوها، نویسندگان و تاریخ‌هایی که انتخاب می‌کنید. هر فایل امضای خودش را دارد.",
+  "Choose records for the report": "انتخاب رکوردها برای گزارش",
+  "Telegram account history": "تاریخچه حساب Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "یک بایگانی امضاشده جداگانه از تاریخچه‌ای که Telegram اکنون برمی‌گرداند. نسخه‌های پیشین و اعلان‌های حذف فقط در مشاهده‌های ذخیره‌شده هستند."
 }

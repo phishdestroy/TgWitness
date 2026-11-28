@@ -11294,5 +11294,11 @@
   "Before you start": "לפני שמתחילים",
   "These checks use what the panel already knows and send no requests.": "הבדיקות האלה משתמשות במה שהלוח כבר יודע ואינן שולחות בקשות.",
   "Expected coverage": "כיסוי צפוי",
-  "Your choices are saved. Fix the part marked above, then check again.": "הבחירות שלכם נשמרו. תקנו את החלק המסומן למעלה ובדקו שוב."
+  "Your choices are saved. Fix the part marked above, then check again.": "הבחירות שלכם נשמרו. תקנו את החלק המסומן למעלה ובדקו שוב.",
+  "What do you want to get?": "מה תרצו לקבל?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "קובץ אחד עם התצפיות השמורות, דוח קריא, קבצים מצורפים ו-verify.py. הוא כולל את כל המקורות עד רשומה קבועה ביומן, בלי קשר למסננים.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML לקריאה, PDF להדפסה או JSON למערכות תיקים, מהצ׳אטים, המחברים והתאריכים שתבחרו. לכל קובץ חתימה משלו.",
+  "Choose records for the report": "בחירת רשומות לדוח",
+  "Telegram account history": "היסטוריית חשבון Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "ארכיון חתום נפרד של ההיסטוריה ש-Telegram מחזיר כעת. גרסאות קודמות והודעות מחיקה קיימות רק בתצפיות השמורות."
 }

@@ -11243,5 +11243,11 @@
   "Before you start": "Bevor Sie starten",
   "These checks use what the panel already knows and send no requests.": "Diese Prüfungen nutzen, was das Panel bereits weiß, und senden keine Anfragen.",
   "Expected coverage": "Erwartete Erfassung",
-  "Your choices are saved. Fix the part marked above, then check again.": "Ihre Auswahl ist gespeichert. Beheben Sie den oben markierten Teil und prüfen Sie dann erneut."
+  "Your choices are saved. Fix the part marked above, then check again.": "Ihre Auswahl ist gespeichert. Beheben Sie den oben markierten Teil und prüfen Sie dann erneut.",
+  "What do you want to get?": "Was möchten Sie erhalten?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "Eine Datei mit den gespeicherten Beobachtungen, einem lesbaren Bericht, Anhängen und verify.py. Sie umfasst alle Quellen bis zu einem festen Journal-Eintrag, unabhängig von Filtern.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML zum Lesen, PDF zum Drucken oder JSON für Fallsysteme, aus den Chats, Autoren und Daten Ihrer Wahl. Jede Datei trägt ihre eigene Signatur.",
+  "Choose records for the report": "Einträge für den Bericht wählen",
+  "Telegram account history": "Verlauf des Telegram-Kontos",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Ein separates signiertes Archiv des Verlaufs, den Telegram jetzt liefert. Frühere Fassungen und Löschhinweise gibt es nur in den gespeicherten Beobachtungen."
 }

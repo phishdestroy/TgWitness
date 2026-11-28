@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <title>TgWitness · Observation workspace</title>
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
-<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-fwd1">
+<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals1">
 <link rel="stylesheet" href="/components/shell.css?v=3">
 <link rel="stylesheet" href="/components/health.css?v=3">
 <link rel="stylesheet" href="/components/collection.css?v=2">
@@ -43,7 +43,7 @@
 <script defer src="/dialogs.js?v=3"></script>
 <script defer src="/privacy.js?v=4"></script>
 <script defer src="/chat-safety.js?v=2"></script>
-<script defer src="/app.js?v=0.9.3-onboard1"></script>
+<script defer src="/app.js?v=0.9.3-goals1"></script>
 <script defer src="/services.js?v=1-m"></script>
 <script defer src="/independent-capture.js?v=2"></script>
 <script defer src="/investigate.js?v=19"></script>
@@ -57,13 +57,13 @@
 <script defer src="/review.js?v=1"></script>
 <script defer src="/live.js?v=6"></script>
 <script defer src="/cloud-capture-locales.js?v=1"></script><script defer src="/cloud-capture-story.js?v=4"></script><script defer src="/cloud-capture.js?v=6"></script>
-<link href="/views/exports.css?v=38" rel="stylesheet">
-<link href="/views/workflows.css?v=17" rel="stylesheet">
+<link href="/views/exports.css?v=39" rel="stylesheet">
+<link href="/views/workflows.css?v=18" rel="stylesheet">
 <link href="/views/disclosure-preview.css?v=1" rel="stylesheet">
 <link href="/components/forms.css?v=36" rel="stylesheet">
 <link href="/components/feedback.css?v=38" rel="stylesheet">
-<link href="/components/layout.css?v=21" rel="stylesheet">
-<link href="/components/polish.css?v=10" rel="stylesheet">
+<link href="/components/layout.css?v=22" rel="stylesheet">
+<link href="/components/polish.css?v=11" rel="stylesheet">
 <link href="/views/pulse.css?v=2" rel="stylesheet">
 <link href="/components/account-switch.css?v=4" rel="stylesheet">
 </head>
@@ -494,6 +494,21 @@
     <button class="secondary" data-mode-feature="signed_exports" id="verify-journal"><svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg> Verify journal</button>
   </div>
   <div id="verification-result" role="status"></div>
+  <h2 class="export-goals-title" id="export-goals-title">What do you want to get?</h2>
+  <div class="export-goals" role="group" aria-labelledby="export-goals-title">
+    <div class="export-goal" data-goal="archive" data-mode-feature="signed_exports">
+      <button class="export-goal-pick" id="export-task-journal" type="button" data-export-task="journal" aria-pressed="true" aria-controls="export-journal-panel"><strong>Signed archive</strong><span>One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.</span></button>
+      <button class="primary" id="export-goal-archive" type="button" data-ux07="archive-action"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download signed archive</button>
+    </div>
+    <div class="export-goal" data-goal="report">
+      <div class="export-goal-pick"><strong>Readable report</strong><span>HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.</span></div>
+      <button class="secondary" id="export-goal-report" type="button" data-go-reports="data" data-ux07="report-action">Choose records for the report</button>
+    </div>
+    <div class="export-goal" data-goal="history">
+      <button class="export-goal-pick" id="export-task-account" type="button" data-export-task="account" aria-pressed="false" aria-controls="export-account-panel"><strong>Telegram account history</strong><span>A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.</span></button>
+      <button class="secondary" id="export-goal-history" type="button" data-ux07="history-action">Configure account export</button>
+    </div>
+  </div>
   <div id="exports-trust"></div>
   <div class="exports-tabs" role="tablist" aria-label="Export options">
     <button type="button" role="tab" id="exports-tab-downloads" data-export-tab="downloads" aria-controls="exports-downloads" aria-selected="true">Downloads</button>
@@ -501,10 +516,6 @@
   </div>
   <p class="notice error" id="exports-account-error" hidden role="alert"></p>
   <div id="exports-downloads" role="tabpanel" aria-labelledby="exports-tab-downloads">
-  <div class="export-task-choices" role="group" aria-label="What to export">
-    <button id="export-task-account" type="button" data-export-task="account" aria-pressed="false" aria-controls="export-account-panel"><strong>Telegram account</strong><span>Read the history available now. Choose chats, dates and files.</span></button>
-    <button id="export-task-journal" type="button" data-export-task="journal" aria-pressed="true" aria-controls="export-journal-panel"><strong>Saved observations</strong><span>Export the messages and changes already recorded by TgWitness.</span></button>
-  </div>
   <button class="secondary exports-more" id="exports-more" type="button" aria-expanded="false">Show more</button>
   <details class="collection-methods" id="collection-methods">
     <summary>Compare collection methods</summary>
@@ -682,6 +693,7 @@
     <div id="exports-history-list"></div><p id="exports-history-status" class="hint" role="status"></p>
   </section>
   </div>
+  <div class="export-goal-bar" id="export-goal-bar" role="region" aria-labelledby="export-goal-bar-label" hidden><span id="export-goal-bar-label"></span><button class="primary" id="export-goal-bar-action" type="button" data-ux07="bar-action"></button></div>
   </div>
   <form class="card padded report-settings" id="report-form" role="tabpanel" aria-labelledby="exports-tab-settings" hidden>
     <div class="studio-heading"><div><div class="eyebrow">FROM RECORDS TO A READABLE STORY</div><h2>Report studio</h2><p class="muted">Choose a design. Select the information. Review the result.</p></div><span class="studio-badge">HTML · PDF · JSON</span></div>

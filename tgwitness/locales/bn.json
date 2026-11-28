@@ -11243,5 +11243,11 @@
   "Before you start": "শুরু করার আগে",
   "These checks use what the panel already knows and send no requests.": "এই যাচাইগুলো প্যানেল যা আগে থেকে জানে তা ব্যবহার করে, কোনো অনুরোধ পাঠায় না।",
   "Expected coverage": "প্রত্যাশিত আচ্ছাদন",
-  "Your choices are saved. Fix the part marked above, then check again.": "আপনার পছন্দ সংরক্ষিত। ওপরে চিহ্নিত অংশ ঠিক করে আবার যাচাই করুন।"
+  "Your choices are saved. Fix the part marked above, then check again.": "আপনার পছন্দ সংরক্ষিত। ওপরে চিহ্নিত অংশ ঠিক করে আবার যাচাই করুন।",
+  "What do you want to get?": "আপনি কী পেতে চান?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "একটি ফাইলে সংরক্ষিত পর্যবেক্ষণ, পড়ার মতো রিপোর্ট, সংযুক্তি ও verify.py। ফিল্টার যা-ই থাকুক, জার্নালের একটি নির্দিষ্ট রেকর্ড পর্যন্ত সব উৎস এতে থাকে।",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "আপনার বেছে নেওয়া চ্যাট, লেখক ও তারিখ থেকে পড়ার জন্য HTML, ছাপার জন্য PDF বা কেস সিস্টেমের জন্য JSON। প্রতিটি ফাইলে নিজস্ব স্বাক্ষর থাকে।",
+  "Choose records for the report": "রিপোর্টের জন্য রেকর্ড বেছে নিন",
+  "Telegram account history": "Telegram অ্যাকাউন্টের ইতিহাস",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram এখন যে ইতিহাস ফেরত দেয় তার আলাদা স্বাক্ষরিত আর্কাইভ। আগের সংস্করণ ও মুছে ফেলার বিজ্ঞপ্তি কেবল সংরক্ষিত পর্যবেক্ষণে থাকে।"
 }

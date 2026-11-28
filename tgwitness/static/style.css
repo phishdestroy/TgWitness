@@ -2304,7 +2304,7 @@ button.primary[aria-busy=true]::after { color: #fff; }
   padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 12.5px; }
 .account-disclosure-item span { overflow-wrap: anywhere; }
 .account-export-preview { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); color: var(--text-2); font-size: 12.5px; }
-.account-export-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.account-export-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; position: sticky; bottom: 0; z-index: 2; padding: 12px 0; background: var(--surface); border-top: 1px solid var(--border-soft, var(--border)); }
 @media (max-width: 700px) {
   .account-export-head { align-items: stretch; flex-direction: column; padding: 18px; }
   .account-export-head > button { align-self: flex-start; }
