@@ -11300,5 +11300,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML לקריאה, PDF להדפסה או JSON למערכות תיקים, מהצ׳אטים, המחברים והתאריכים שתבחרו. לכל קובץ חתימה משלו.",
   "Choose records for the report": "בחירת רשומות לדוח",
   "Telegram account history": "היסטוריית חשבון Telegram",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "ארכיון חתום נפרד של ההיסטוריה ש-Telegram מחזיר כעת. גרסאות קודמות והודעות מחיקה קיימות רק בתצפיות השמורות."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "ארכיון חתום נפרד של ההיסטוריה ש-Telegram מחזיר כעת. גרסאות קודמות והודעות מחיקה קיימות רק בתצפיות השמורות.",
+  "Include similar spellings": "לכלול איות דומה",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "מוצא גם איותים מוסווים כמו USДТ, юсдт או ю5dт עבור usdt. תוצאות כאלה מסומנות.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "איות דומה: נמצא לפי צורה מוסווית, לא לפי המילים המדויקות שחיפשתם"
 }

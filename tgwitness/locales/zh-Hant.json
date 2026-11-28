@@ -11198,5 +11198,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "依你選擇的聊天、作者和日期產生可閱讀的 HTML、可列印的 PDF 或供案件系統使用的 JSON。每個檔案都有自己的簽章。",
   "Choose records for the report": "選擇報告的紀錄",
   "Telegram account history": "Telegram 帳號歷史紀錄",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram 目前提供之歷史紀錄的獨立已簽署封存檔。較早版本與刪除通知只存在於已儲存的觀察中。"
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram 目前提供之歷史紀錄的獨立已簽署封存檔。較早版本與刪除通知只存在於已儲存的觀察中。",
+  "Include similar spellings": "包含相似拼寫",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "也會找出 USДТ、юсдт 或 ю5dт 這類代替 usdt 的偽裝拼寫。這類結果會加上標記。",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "相似拼寫:是透過偽裝形式找到的,並非完全符合搜尋字詞"
 }

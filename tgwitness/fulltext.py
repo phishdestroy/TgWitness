@@ -14,7 +14,7 @@ from . import indicators, keyboard
 from .journal_index import TEXT_KINDS, search_text
 
 LOG = logging.getLogger("tgwitness.fulltext")
-VERSION = "fulltext-v3"
+VERSION = "fulltext-v4"
 SEARCH_KINDS = (*TEXT_KINDS, "secret_chat.message")
 MODES = ("disk", "memory", "off")
 SOURCES = ("messages", "ocr", "transcription")
@@ -46,6 +46,11 @@ UKRAINIAN_ENDINGS = tuple(sorted((
     "ами ями ові еві єві ах ях ою ею єю ам ям ом ем ів їв ий ій ої ого ому им ім их іх ими іми "
     "ують ють ує ать ять ити ати яти іти ла ли ло а я у ю і ї и о е є ь").split(), key=len, reverse=True))
 RUSSIAN_LETTERS = "ыэъё"
+ALNUM = re.compile(r"[^\W_]+")
+SKELETON = str.maketrans({**dict(zip("абвгдезийклмнопрстуфхцыэюяіїєґў", "abvgdeziiklmnoprstufhcieuaiiegu")),
+                          "ё": "e", "ж": "z", "ч": "c", "ш": "s", "щ": "s", "ъ": "", "ь": "",
+                          "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b"})
+ALIKE = "a:"
 HASHTAG = re.compile(r"(?<![\w#])#([^\W_]\w{1,63})")
 HANDLE = re.compile(r"@?([a-z][a-z0-9_]{3,31})")
 STOP_POS = {"PREP", "CONJ", "PRCL", "INTJ"}
@@ -303,6 +308,39 @@ def message_urls(payload):
     return urls[:200], " ".join(labels)[:4000]
 
 
+def skeleton(word):
+    """Latin letters a disguised spelling stands for: USДТ, юсдт and ю5dт all become usdt."""
+    folded = re.sub("[^a-z]", "", word.translate(SKELETON))
+    return folded if 3 <= len(folded) <= 32 else ""
+
+
+def disguised(word):
+    if not any(c.isalpha() for c in word) or not 3 <= len(word) <= 32:
+        return False
+    cyrillic, latin = bool(CYRILLIC.search(word)), bool(LATIN.search(word))
+    if cyrillic and latin or any(c.isdigit() for c in word):
+        return True
+    # A whole Cyrillic word stands for a Latin name only when no dictionary knows it. Without dictionaries every
+    # Cyrillic word would get a second form, so that case is left out.
+    return cyrillic and len(word) <= 10 and morph("ru") is not None and not known("ru", word) and not known("uk", word)
+
+
+@lru_cache(maxsize=65536)
+def alike_form(word):
+    folded = skeleton(word) if disguised(word) else ""
+    return folded if folded and folded != word else ""
+
+
+def alike_terms(text, normalized=False):
+    text, found = text if normalized else normalize(text), []
+    for run in RUNS.finditer(text):
+        if run.group(2):
+            for match in ALNUM.finditer(run.group(2)):
+                if folded := alike_form(match.group(0)):
+                    found.append(ALIKE + folded)
+    return list(dict.fromkeys(found))
+
+
 def message_document(chat_id, kind, payload):
     text = payload.get("text") if isinstance(payload.get("text"), str) else ""
     urls, labels = message_urls(payload)
@@ -318,7 +356,8 @@ def message_document(chat_id, kind, payload):
     observed = payload.get("sender_observation") if isinstance(payload.get("sender_observation"), dict) else {}
     if isinstance(observed.get("username"), str) and observed["username"]:
         meta.append("u:" + observed["username"].casefold())
-    return body, " ".join(references(text, urls)), " ".join(meta)
+    # Disguised spellings go to the weighted ref column so that a rare USДТ ranks among, not after, the plain usdt hits.
+    return body, " ".join(references(text, urls) + alike_terms(text)), " ".join(meta)
 
 
 def quote(term):
@@ -396,12 +435,12 @@ def moment(value, end=False):
 
 class Query:
 
-    def __init__(self, text, match="all"):
+    def __init__(self, text, match="all", similar=False):
         if match not in ("all", "any"):
             raise ValueError("Choose all or any words.")
         if not isinstance(text, str) or len(text) > 500:
             raise ValueError("Enter a search of at most 500 characters.")
-        self.text, self.match = text.strip(), match
+        self.text, self.match, self.similar, self.alike = text.strip(), match, bool(similar), {}
         self.clauses, self.negative, self.phrases, self.terms, self.literals = [], [], [], [], []
         self.chats, self.senders, self.usernames, self.message_ids = set(), set(), set(), set()
         self.since = self.until = None
@@ -427,6 +466,10 @@ class Query:
                 continue
             expression = " AND ".join(u[0] for u in units)
             expression = "(" + expression + ")" if len(units) > 1 else expression
+            alike = self.alike_clause(token) if self.similar and quoted is None and not negative else None
+            if alike:
+                expression = "(" + expression + " OR " + alike + ")"
+                units = [(u[0], False, u[2], u[3]) for u in units]
             if negative:
                 self.negative.append(expression)
                 continue
@@ -441,6 +484,19 @@ class Query:
             pending_or = False
         if len(self.clauses) + len(self.negative) > MAX_CLAUSES:
             raise ValueError("Use at most 24 search terms.")
+
+    def alike_clause(self, token):
+        if token.startswith(("#", "@")) or re.search(r"[./:@+]", token):
+            return None
+        runs = ALNUM.findall(normalize(token))
+        folded = skeleton(runs[0]) if len(runs) == 1 else ""
+        if not folded:
+            return None
+        self.alike[token] = folded
+        return "(ref:" + quote(ALIKE + folded) + " OR body:(" + " OR ".join(quote(f) for f in word_forms(folded)) + "))"
+
+    def exact(self):
+        return Query(self.text, self.match) if self.similar else self
 
     def token_clauses(self, token):
         if token.startswith("#") and len(token) > 2:
@@ -520,7 +576,8 @@ class Query:
         return result
 
     def explain(self):
-        return {"text": self.text, "match": self.match, "terms": self.terms[:MAX_CLAUSES],
+        return {"text": self.text, "match": self.match, "similar": self.similar, "alike": self.alike,
+                "terms": self.terms[:MAX_CLAUSES],
                 "phrases": self.phrases, "excluded": len(self.negative),
                 "filters": {"chats": sorted(self.chats), "senders": sorted(self.senders),
                             "usernames": sorted(self.usernames), "message_ids": sorted(self.message_ids),
@@ -793,8 +850,31 @@ class FullText:
             found.append(hits)
         merged = found[0] if len(found) == 1 else fused(found, order)
         more = len(merged) > end and end < 1000
+        if query.alike:
+            self.mark_similar(query, merged[offset:end])
         return {"hits": merged[offset:end], "next_offset": end if more else None,
                 "truncated": len(merged) > end and end >= 1000, "matched": matched, "query": query.explain(), "index": self.status(public=public), "order": order}
+
+    def mark_similar(self, query, hits):
+        """Flag hits that only the similar-spelling forms found, so they are never shown as exact matches."""
+        core = query.exact().core()
+        if core is None:
+            for hit in hits:
+                hit["similar_spelling"] = True
+            return
+        exact = set()
+        messages = [hit["event"]["seq"] for hit in hits if hit["source"] == "messages"]
+        if messages:
+            with self.lock:
+                exact |= {("messages", row[0]) for row in self.ready().execute(
+                    "SELECT rowid FROM fulltext WHERE fulltext MATCH ? AND rowid IN (" + ",".join("?" * len(messages)) + ")",
+                    (core, *messages))}
+        derived = [hit["job_id"] for hit in hits if hit["source"] != "messages"]
+        if derived:
+            exact |= {("derived", job) for job in self.derived.exact(core, derived)}
+        for hit in hits:
+            key = ("messages", hit["event"]["seq"]) if hit["source"] == "messages" else ("derived", hit.get("job_id"))
+            hit["similar_spelling"] = key not in exact
 
     def ready(self):
         db = self.connection()
@@ -927,7 +1007,7 @@ class DerivedIndex:
                 continue
             engine = request.get("engine") if request.get("engine") in ("ocr", "transcription") else "ocr"
             db.execute("INSERT INTO fulltext(rowid,body,ref,meta) VALUES (?,?,?,?)", (
-                number, " ".join(t for t, _, _ in tokens(text)), " ".join(references(text)),
+                number, " ".join(t for t, _, _ in tokens(text)), " ".join(references(text) + alike_terms(text)),
                 "c:" + str(request["chat_id"]) + " k:" + engine))
             items[number] = {"job_id": entry["id"], "source": engine, "chat_id": request["chat_id"],
                              "event_seq": (entry.get("source") or {}).get("event_seq"),
@@ -984,6 +1064,17 @@ class DerivedIndex:
             if len(hits) >= limit:
                 break
         return hits
+
+    def exact(self, core, jobs):
+        with self.lock:
+            self.refresh()
+            wanted = set(jobs)
+            numbers = {number: item["job_id"] for number, item in self.items.items() if item["job_id"] in wanted}
+            if not numbers:
+                return set()
+            rows = self.db.execute("SELECT rowid FROM fulltext WHERE fulltext MATCH ? AND rowid IN ("
+                                   + ",".join("?" * len(numbers)) + ")", (core, *numbers)).fetchall()
+        return {numbers[row[0]] for row in rows}
 
     def matching(self, text):
         return [hit["job_id"] for hit in self.search(Query(text), None, None, None, {"ocr", "transcription"}, 100)]

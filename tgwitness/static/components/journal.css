@@ -12,6 +12,9 @@
 .journal-index-settings small { color:var(--muted); }
 .event-match { margin-top:4px; font-size:12px; color:var(--text-2); overflow-wrap:anywhere; }
 .event-match q { display:block; margin-top:2px; color:var(--text); }
+.event-similar { display:inline-block; padding:1px 8px; border:1px solid var(--warning-border, var(--border)); border-radius:999px; background:var(--warning-soft); color:var(--text); }
+.journal-search-similar { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; white-space:nowrap; }
+.journal-search-similar[hidden] { display:none; }
 .journal-source-toggle { display:flex; align-items:center; justify-content:space-between; min-width:0; gap:10px; }
 .journal-source-toggle span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .journal-source-toggle .icon { flex:none; width:16px; height:16px; transform:rotate(90deg); }

@@ -11336,5 +11336,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML для чтения, PDF для печати или JSON для систем ведения дел — по выбранным чатам, авторам и датам. У каждого файла своя подпись.",
   "Choose records for the report": "Выбрать записи для отчёта",
   "Telegram account history": "История аккаунта Telegram",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Отдельный подписанный архив истории, которую Telegram отдаёт сейчас. Прежние версии и уведомления об удалении есть только в сохранённых наблюдениях."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Отдельный подписанный архив истории, которую Telegram отдаёт сейчас. Прежние версии и уведомления об удалении есть только в сохранённых наблюдениях.",
+  "Include similar spellings": "Учитывать похожее написание",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Находит и замаскированное написание вроде USДТ, юсдт или ю5dт вместо usdt. Такие результаты помечены.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "Похожее написание: найдено по замаскированной форме, а не по точным словам поиска"
 }

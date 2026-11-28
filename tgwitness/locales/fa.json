@@ -11249,5 +11249,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML برای خواندن، PDF برای چاپ یا JSON برای سامانه‌های پرونده، از گفتگوها، نویسندگان و تاریخ‌هایی که انتخاب می‌کنید. هر فایل امضای خودش را دارد.",
   "Choose records for the report": "انتخاب رکوردها برای گزارش",
   "Telegram account history": "تاریخچه حساب Telegram",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "یک بایگانی امضاشده جداگانه از تاریخچه‌ای که Telegram اکنون برمی‌گرداند. نسخه‌های پیشین و اعلان‌های حذف فقط در مشاهده‌های ذخیره‌شده هستند."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "یک بایگانی امضاشده جداگانه از تاریخچه‌ای که Telegram اکنون برمی‌گرداند. نسخه‌های پیشین و اعلان‌های حذف فقط در مشاهده‌های ذخیره‌شده هستند.",
+  "Include similar spellings": "شامل نگارش‌های مشابه",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "نگارش‌های پنهان‌شده مانند USДТ، юсдт یا ю5dт را هم برای usdt پیدا می‌کند. این نتایج علامت می‌خورند.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "نگارش مشابه: با شکل پنهان‌شده پیدا شد، نه با همان واژه‌های جست‌وجوشده"
 }

@@ -11249,5 +11249,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "आपकी चुनी चैट, लेखकों और तारीखों से पढ़ने के लिए HTML, छापने के लिए PDF या केस सिस्टम के लिए JSON। हर फ़ाइल का अपना हस्ताक्षर होता है।",
   "Choose records for the report": "रिपोर्ट के लिए रिकॉर्ड चुनें",
   "Telegram account history": "Telegram खाते का इतिहास",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram अभी जो इतिहास लौटाता है उसका अलग हस्ताक्षरित संग्रह। पुराने संस्करण और हटाने की सूचनाएँ केवल सहेजे गए अवलोकनों में होती हैं।"
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram अभी जो इतिहास लौटाता है उसका अलग हस्ताक्षरित संग्रह। पुराने संस्करण और हटाने की सूचनाएँ केवल सहेजे गए अवलोकनों में होती हैं।",
+  "Include similar spellings": "मिलती-जुलती वर्तनी भी शामिल करें",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt के लिए USДТ, юсдт या ю5dт जैसी छिपी वर्तनी भी ढूँढता है। ऐसे परिणाम चिह्नित होते हैं।",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "मिलती-जुलती वर्तनी: छिपे रूप से मिला, खोजे गए सटीक शब्दों से नहीं"
 }

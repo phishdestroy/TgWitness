@@ -11198,5 +11198,8 @@
   "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "선택한 채팅, 작성자, 날짜로 읽기용 HTML, 인쇄용 PDF, 사건 시스템용 JSON을 만듭니다. 각 파일에 자체 서명이 있습니다.",
   "Choose records for the report": "보고서에 넣을 레코드 선택",
   "Telegram account history": "Telegram 계정 기록",
-  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram이 지금 돌려주는 기록의 별도 서명 아카이브. 이전 버전과 삭제 알림은 저장된 관찰 기록에만 있습니다."
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram이 지금 돌려주는 기록의 별도 서명 아카이브. 이전 버전과 삭제 알림은 저장된 관찰 기록에만 있습니다.",
+  "Include similar spellings": "비슷한 철자 포함",
+  "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt 대신 쓰인 USДТ, юсдт, ю5dт 같은 위장 철자도 찾습니다. 이런 결과에는 표시가 붙습니다.",
+  "Similar spelling: found by a disguised form, not by the exact words searched": "비슷한 철자: 검색한 단어 그대로가 아니라 위장된 형태로 찾았습니다"
 }
