@@ -171,9 +171,13 @@ async def plan(registry, exports, link, allowed):
                      "username": (account or {}).get("username"), "account_id": (account or {}).get("id"),
                      "connected": bool((check or {}).get("telegram_connected")),
                      "observing": bool(app and app.state.collector.running)})
+        if private and profile_id == reader and rows[-1]["member"] is None:
+            rows[-1]["member"] = True
     usable = sorted((row for row in rows if row["usable"]),
-                    key=lambda row: (row["observing"], row["profile_id"] != reader, not row["member"], not row["connected"],
-                                     row["label"]))
+                    key=lambda row: (private and not row["member"], row["observing"], row["profile_id"] != reader,
+                                     not row["member"], not row["connected"], row["label"]))
+    ready = [row for row in usable if row["member"]] if private else usable
+    ready = ready or usable
     measured = measured_rates(exports, allowed)
     rates = {**DEFAULT_RATES, **measured}
     takeout = facts["kind"] in ("channel", "supergroup") and bool(facts.get("username")) and not facts.get("restricted")
@@ -184,9 +188,9 @@ async def plan(registry, exports, link, allowed):
     estimates = {transport: [duration(visible, facts["last_id"], facts["missing"] or 0, n, rate, numbered, pdf_limit,
                                       transport == "regular") for n in range(1, largest + 1)]
                  for transport, rate in rates.items() if transport == "regular" or takeout}
-    fastest = min(range(1, min(len(usable), 1 if basic else AUTO_ACCOUNTS) + 1),
+    fastest = min(range(1, min(len(ready), 1 if basic else AUTO_ACCOUNTS) + 1),
                   key=lambda n: estimates["regular"][n - 1], default=0)
-    chosen = [row["profile_id"] for row in usable[:fastest]]
+    chosen = [row["profile_id"] for row in ready[:fastest]]
     for row in rows:
         row["chosen"] = row["profile_id"] in chosen
     rows.sort(key=lambda row: (not row["chosen"], not row["usable"], row["label"]))
