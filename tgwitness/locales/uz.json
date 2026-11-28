@@ -11243,5 +11243,11 @@
   "Before you start": "Boshlashdan oldin",
   "These checks use what the panel already knows and send no requests.": "Bu tekshiruvlar panel allaqachon biladigan narsalardan foydalanadi va so‘rov yubormaydi.",
   "Expected coverage": "Kutilayotgan qamrov",
-  "Your choices are saved. Fix the part marked above, then check again.": "Tanlovlaringiz saqlandi. Yuqorida belgilangan qismni tuzating va qayta tekshiring."
+  "Your choices are saved. Fix the part marked above, then check again.": "Tanlovlaringiz saqlandi. Yuqorida belgilangan qismni tuzating va qayta tekshiring.",
+  "What do you want to get?": "Nimani olmoqchisiz?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "Saqlangan kuzatuvlar, o‘qiladigan hisobot, ilovalar va verify.py bitta faylda. Filtrlar qanday bo‘lishidan qat’i nazar, jurnalning belgilangan yozuvigacha barcha manbalarni qamrab oladi.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "Siz tanlagan chatlar, mualliflar va sanalardan o‘qish uchun HTML, chop etish uchun PDF yoki ish tizimlari uchun JSON. Har bir faylning o‘z imzosi bor.",
+  "Choose records for the report": "Hisobot uchun yozuvlarni tanlash",
+  "Telegram account history": "Telegram akkaunti tarixi",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram hozir qaytaradigan tarixning alohida imzolangan arxivi. Oldingi versiyalar va o‘chirish bildirishnomalari faqat saqlangan kuzatuvlarda bo‘ladi."
 }

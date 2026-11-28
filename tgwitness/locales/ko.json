@@ -11192,5 +11192,11 @@
   "Before you start": "시작하기 전에",
   "These checks use what the panel already knows and send no requests.": "이 확인은 패널이 이미 아는 정보만 사용하며 요청을 보내지 않습니다.",
   "Expected coverage": "예상 범위",
-  "Your choices are saved. Fix the part marked above, then check again.": "선택 내용은 저장되었습니다. 위에 표시된 부분을 고친 뒤 다시 확인하세요."
+  "Your choices are saved. Fix the part marked above, then check again.": "선택 내용은 저장되었습니다. 위에 표시된 부분을 고친 뒤 다시 확인하세요.",
+  "What do you want to get?": "무엇을 받으시겠어요?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "저장된 관찰 기록, 읽기 쉬운 보고서, 첨부 파일, verify.py가 담긴 파일 하나. 필터와 상관없이 저널의 고정 레코드까지 모든 출처를 포함합니다.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "선택한 채팅, 작성자, 날짜로 읽기용 HTML, 인쇄용 PDF, 사건 시스템용 JSON을 만듭니다. 각 파일에 자체 서명이 있습니다.",
+  "Choose records for the report": "보고서에 넣을 레코드 선택",
+  "Telegram account history": "Telegram 계정 기록",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram이 지금 돌려주는 기록의 별도 서명 아카이브. 이전 버전과 삭제 알림은 저장된 관찰 기록에만 있습니다."
 }

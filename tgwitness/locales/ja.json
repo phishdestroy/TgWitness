@@ -11192,5 +11192,11 @@
   "Before you start": "開始する前に",
   "These checks use what the panel already knows and send no requests.": "これらの確認はパネルが既に把握している情報だけを使い、要求は送りません。",
   "Expected coverage": "想定される対象範囲",
-  "Your choices are saved. Fix the part marked above, then check again.": "選択は保存されています。上で示された部分を直してから、もう一度確認してください。"
+  "Your choices are saved. Fix the part marked above, then check again.": "選択は保存されています。上で示された部分を直してから、もう一度確認してください。",
+  "What do you want to get?": "何を取得しますか?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "保存済みの観察、読みやすいレポート、添付ファイル、verify.py をまとめた 1 ファイル。フィルターに関係なく、ジャーナルの固定レコードまでのすべてのソースを含みます。",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "選んだチャット、投稿者、日付から、読むための HTML、印刷用の PDF、案件システム向けの JSON を作成します。各ファイルに独自の署名が付きます。",
+  "Choose records for the report": "レポートのレコードを選ぶ",
+  "Telegram account history": "Telegram アカウントの履歴",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram が現在返す履歴の、別個の署名付きアーカイブ。以前の版と削除通知は保存済みの観察にのみあります。"
 }

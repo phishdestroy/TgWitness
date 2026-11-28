@@ -201,9 +201,9 @@ html[data-goal=evidence] .sidebar nav [data-view=evidence] { order: -1; }
 .page-heading h1 { font-size: 25px; }
 .page-heading p { max-width: 64ch; color: var(--muted); font-size: 13px; }
 #view-accounts .page-heading p { max-width: 60ch; }
-.export-task-choices button { padding: 16px 18px; }
-.export-task-choices button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent-border); border-color: var(--accent-border); }
-.export-task-choices button span { font-size: 12px; }
+.export-goal { padding: 16px 18px; }
+.export-goal:has(> [aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--accent-border); border-color: var(--accent-border); }
+.export-goal-pick span { font-size: 12px; }
 .export-preferences { border: 1px solid var(--border); border-radius: 8px; padding: 0 16px; margin-bottom: 16px; background: var(--surface); }
 .export-preferences > summary { padding: 12px 0; font-size: 12px; cursor: pointer; color: var(--muted); }
 .export-preferences .export-language { margin: 0 0 16px; }

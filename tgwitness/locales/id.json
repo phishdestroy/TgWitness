@@ -11192,5 +11192,11 @@
   "Before you start": "Sebelum memulai",
   "These checks use what the panel already knows and send no requests.": "Pemeriksaan ini memakai apa yang sudah diketahui panel dan tidak mengirim permintaan.",
   "Expected coverage": "Cakupan yang diharapkan",
-  "Your choices are saved. Fix the part marked above, then check again.": "Pilihan Anda tersimpan. Perbaiki bagian yang ditandai di atas, lalu periksa lagi."
+  "Your choices are saved. Fix the part marked above, then check again.": "Pilihan Anda tersimpan. Perbaiki bagian yang ditandai di atas, lalu periksa lagi.",
+  "What do you want to get?": "Apa yang ingin Anda dapatkan?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "Satu file berisi pengamatan tersimpan, laporan yang mudah dibaca, lampiran, dan verify.py. Mencakup semua sumber hingga satu catatan jurnal yang tetap, apa pun filternya.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML untuk dibaca, PDF untuk dicetak, atau JSON untuk sistem kasus, dari chat, penulis, dan tanggal yang Anda pilih. Setiap file membawa tanda tangannya sendiri.",
+  "Choose records for the report": "Pilih catatan untuk laporan",
+  "Telegram account history": "Riwayat akun Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Arsip bertanda tangan terpisah dari riwayat yang dikembalikan Telegram sekarang. Versi sebelumnya dan pemberitahuan penghapusan hanya ada di pengamatan tersimpan."
 }

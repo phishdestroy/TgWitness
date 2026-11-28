@@ -11243,5 +11243,11 @@
   "Before you start": "Başlamadan önce",
   "These checks use what the panel already knows and send no requests.": "Bu denetimler panelin zaten bildiklerini kullanır ve istek göndermez.",
   "Expected coverage": "Beklenen kapsam",
-  "Your choices are saved. Fix the part marked above, then check again.": "Seçimleriniz kaydedildi. Yukarıda işaretlenen kısmı düzeltip yeniden denetleyin."
+  "Your choices are saved. Fix the part marked above, then check again.": "Seçimleriniz kaydedildi. Yukarıda işaretlenen kısmı düzeltip yeniden denetleyin.",
+  "What do you want to get?": "Ne almak istiyorsunuz?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "Kaydedilen gözlemler, okunabilir rapor, ekler ve verify.py içeren tek dosya. Filtreler ne olursa olsun, sabit bir günlük kaydına kadar tüm kaynakları kapsar.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "Seçtiğiniz sohbetler, yazarlar ve tarihlerden okumak için HTML, yazdırmak için PDF veya dava sistemleri için JSON. Her dosyanın kendi imzası vardır.",
+  "Choose records for the report": "Rapor için kayıtları seç",
+  "Telegram account history": "Telegram hesabı geçmişi",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram’ın şu anda döndürdüğü geçmişin ayrı, imzalı arşivi. Önceki sürümler ve silme bildirimleri yalnızca kaydedilen gözlemlerde bulunur."
 }

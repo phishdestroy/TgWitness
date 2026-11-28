@@ -11447,5 +11447,11 @@
   "Before you start": "قبل أن تبدأ",
   "These checks use what the panel already knows and send no requests.": "تعتمد هذه الفحوص على ما تعرفه اللوحة بالفعل ولا ترسل أي طلبات.",
   "Expected coverage": "التغطية المتوقعة",
-  "Your choices are saved. Fix the part marked above, then check again.": "تم حفظ اختياراتك. أصلح الجزء المميّز أعلاه ثم تحقّق مجددًا."
+  "Your choices are saved. Fix the part marked above, then check again.": "تم حفظ اختياراتك. أصلح الجزء المميّز أعلاه ثم تحقّق مجددًا.",
+  "What do you want to get?": "ما الذي تريد الحصول عليه؟",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "ملف واحد يضم الملاحظات المحفوظة وتقريرًا مقروءًا والمرفقات وverify.py. يشمل كل المصادر حتى سجل ثابت في السجل، أيًا كانت عوامل التصفية.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML للقراءة أو PDF للطباعة أو JSON لأنظمة القضايا، من المحادثات والمؤلفين والتواريخ التي تختارها. يحمل كل ملف توقيعه الخاص.",
+  "Choose records for the report": "اختر السجلات للتقرير",
+  "Telegram account history": "سجل حساب Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "أرشيف موقّع منفصل للسجل الذي يعيده Telegram الآن. النسخ السابقة وإشعارات الحذف موجودة فقط في الملاحظات المحفوظة."
 }

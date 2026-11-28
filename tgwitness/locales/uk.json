@@ -11345,5 +11345,11 @@
   "Before you start": "Перед запуском",
   "These checks use what the panel already knows and send no requests.": "Ці перевірки використовують те, що панель уже знає, і нічого не надсилають.",
   "Expected coverage": "Очікуване охоплення",
-  "Your choices are saved. Fix the part marked above, then check again.": "Ваш вибір збережено. Виправте позначене вище й перевірте знову."
+  "Your choices are saved. Fix the part marked above, then check again.": "Ваш вибір збережено. Виправте позначене вище й перевірте знову.",
+  "What do you want to get?": "Що ви хочете отримати?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "Один файл: збережені спостереження, звіт для читання, вкладення та verify.py. У ньому всі джерела до зафіксованого запису журналу, незалежно від фільтрів.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML для читання, PDF для друку або JSON для систем ведення справ — за вибраними чатами, авторами й датами. Кожен файл має власний підпис.",
+  "Choose records for the report": "Вибрати записи для звіту",
+  "Telegram account history": "Історія акаунта Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Окремий підписаний архів історії, яку Telegram повертає зараз. Попередні версії та сповіщення про видалення є лише в збережених спостереженнях."
 }

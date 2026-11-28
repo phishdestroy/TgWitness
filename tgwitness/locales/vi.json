@@ -11192,5 +11192,11 @@
   "Before you start": "Trước khi bắt đầu",
   "These checks use what the panel already knows and send no requests.": "Các kiểm tra này dùng thông tin bảng điều khiển đã biết và không gửi yêu cầu nào.",
   "Expected coverage": "Phạm vi bao phủ dự kiến",
-  "Your choices are saved. Fix the part marked above, then check again.": "Lựa chọn của bạn đã được lưu. Sửa phần được đánh dấu ở trên rồi kiểm tra lại."
+  "Your choices are saved. Fix the part marked above, then check again.": "Lựa chọn của bạn đã được lưu. Sửa phần được đánh dấu ở trên rồi kiểm tra lại.",
+  "What do you want to get?": "Bạn muốn nhận gì?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "Một tệp gồm các quan sát đã lưu, báo cáo dễ đọc, tệp đính kèm và verify.py. Bao gồm mọi nguồn đến một bản ghi nhật ký cố định, bất kể bộ lọc.",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML để đọc, PDF để in hoặc JSON cho hệ thống hồ sơ, từ các cuộc trò chuyện, tác giả và ngày bạn chọn. Mỗi tệp có chữ ký riêng.",
+  "Choose records for the report": "Chọn bản ghi cho báo cáo",
+  "Telegram account history": "Lịch sử tài khoản Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Một kho lưu trữ đã ký riêng của lịch sử Telegram trả về lúc này. Phiên bản trước và thông báo xóa chỉ có trong các quan sát đã lưu."
 }

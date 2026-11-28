@@ -83,9 +83,9 @@ details > summary::before { transition: transform .25s var(--ease-spring); }
 :is(.exports-tabs, .sources-tabs, .access-tablist) > [role=tab]::after { display: none; }
 @keyframes tab-on { from { transform: scale(.94); } }
 
-.export-task-choices button { transition: transform .22s var(--ease-out), box-shadow .22s, border-color .2s, background-color .2s; box-shadow: var(--shadow-sm); }
-.export-task-choices button:hover { transform: translateY(-2px); box-shadow: var(--shadow-pop); }
-.export-task-choices button[aria-pressed="true"] { background: var(--grad-soft); }
+.export-goal { transition: transform .22s var(--ease-out), box-shadow .22s, border-color .2s, background-color .2s; box-shadow: var(--shadow-sm); }
+.export-goal:hover { transform: translateY(-2px); box-shadow: var(--shadow-pop); }
+.export-goal:has(> [aria-pressed="true"]) { background: var(--grad-soft); }
 
 .event-icon { border-radius: 10px; transition: transform .25s var(--ease-spring); }
 tr:hover .event-icon { transform: scale(1.1) rotate(-4deg); }
@@ -136,8 +136,8 @@ dialog[open]::backdrop { background: rgb(10 16 30 / .42); backdrop-filter: blur(
 .events-table tbody tr:has(.event-icon.coverage) > td { background: color-mix(in srgb, var(--orange-soft) 55%, transparent); }
 .events-table tbody tr:has(.event-icon.coverage) > td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
 
-:is(.pulse-kpi, .workflow-card, .home-account:not(.current), .report-design, .report-template, .accounts-total, .login-card, .export-task-choices button:not([aria-pressed=true]), .answer-card:not([aria-pressed=true])).glow-on { background-image: radial-gradient(260px circle at var(--glow-x) var(--glow-y), rgb(99 102 241 / .09), transparent 72%); }
-[data-theme="dark"] :is(.pulse-kpi, .workflow-card, .home-account:not(.current), .report-design, .report-template, .accounts-total, .login-card, .export-task-choices button:not([aria-pressed=true]), .answer-card:not([aria-pressed=true])).glow-on { background-image: radial-gradient(280px circle at var(--glow-x) var(--glow-y), rgb(129 140 248 / .16), transparent 72%); }
+:is(.pulse-kpi, .workflow-card, .home-account:not(.current), .report-design, .report-template, .accounts-total, .login-card, .export-goal:not(:has(> [aria-pressed=true])), .answer-card:not([aria-pressed=true])).glow-on { background-image: radial-gradient(260px circle at var(--glow-x) var(--glow-y), rgb(99 102 241 / .09), transparent 72%); }
+[data-theme="dark"] :is(.pulse-kpi, .workflow-card, .home-account:not(.current), .report-design, .report-template, .accounts-total, .login-card, .export-goal:not(:has(> [aria-pressed=true])), .answer-card:not([aria-pressed=true])).glow-on { background-image: radial-gradient(280px circle at var(--glow-x) var(--glow-y), rgb(129 140 248 / .16), transparent 72%); }
 
 .ui-state > .icon { box-sizing: border-box; width: 60px; height: 60px; padding: 17px; border-radius: 50%; background: var(--grad-soft); color: var(--accent-text); animation: float-soft 4s ease-in-out infinite; }
 .ui-state[data-state=error] > .icon { background: var(--danger-soft); animation: none; }

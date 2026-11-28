@@ -11192,5 +11192,11 @@
   "Before you start": "ก่อนเริ่ม",
   "These checks use what the panel already knows and send no requests.": "การตรวจสอบนี้ใช้ข้อมูลที่แผงควบคุมรู้อยู่แล้วและไม่ส่งคำขอใด ๆ",
   "Expected coverage": "การครอบคลุมที่คาดไว้",
-  "Your choices are saved. Fix the part marked above, then check again.": "บันทึกตัวเลือกของคุณแล้ว แก้ส่วนที่ทำเครื่องหมายไว้ด้านบน แล้วตรวจสอบอีกครั้ง"
+  "Your choices are saved. Fix the part marked above, then check again.": "บันทึกตัวเลือกของคุณแล้ว แก้ส่วนที่ทำเครื่องหมายไว้ด้านบน แล้วตรวจสอบอีกครั้ง",
+  "What do you want to get?": "คุณต้องการได้อะไร",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "ไฟล์เดียวที่มีการสังเกตที่บันทึกไว้ รายงานที่อ่านง่าย ไฟล์แนบ และ verify.py ครอบคลุมทุกแหล่งจนถึงระเบียนบันทึกที่กำหนดไว้ ไม่ว่าจะตั้งตัวกรองอย่างไร",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "HTML สำหรับอ่าน PDF สำหรับพิมพ์ หรือ JSON สำหรับระบบคดี จากแชต ผู้เขียน และวันที่ที่คุณเลือก แต่ละไฟล์มีลายเซ็นของตัวเอง",
+  "Choose records for the report": "เลือกระเบียนสำหรับรายงาน",
+  "Telegram account history": "ประวัติบัญชี Telegram",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "ไฟล์เก็บถาวรที่ลงนามแยกต่างหากของประวัติที่ Telegram ส่งคืนตอนนี้ เวอร์ชันก่อนหน้าและการแจ้งลบมีเฉพาะในการสังเกตที่บันทึกไว้"
 }

@@ -11192,5 +11192,11 @@
   "Before you start": "開始之前",
   "These checks use what the panel already knows and send no requests.": "這些檢查只使用面板已知的資訊,不會傳送任何請求。",
   "Expected coverage": "預期覆蓋範圍",
-  "Your choices are saved. Fix the part marked above, then check again.": "你的選擇已儲存。修正上方標示的部分後再檢查一次。"
+  "Your choices are saved. Fix the part marked above, then check again.": "你的選擇已儲存。修正上方標示的部分後再檢查一次。",
+  "What do you want to get?": "你想取得什麼?",
+  "One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.": "一個檔案,包含已儲存的觀察、可讀報告、附件和 verify.py。無論篩選條件為何,都涵蓋截至日誌中固定紀錄的所有來源。",
+  "HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.": "依你選擇的聊天、作者和日期產生可閱讀的 HTML、可列印的 PDF 或供案件系統使用的 JSON。每個檔案都有自己的簽章。",
+  "Choose records for the report": "選擇報告的紀錄",
+  "Telegram account history": "Telegram 帳號歷史紀錄",
+  "A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.": "Telegram 目前提供之歷史紀錄的獨立已簽署封存檔。較早版本與刪除通知只存在於已儲存的觀察中。"
 }
