@@ -11202,5 +11202,9 @@
   "Include similar spellings": "包含相似拼寫",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "也會找出 USДТ、юсдт 或 ю5dт 這類代替 usdt 的偽裝拼寫。這類結果會加上標記。",
   "Similar spelling: found by a disguised form, not by the exact words searched": "相似拼寫:是透過偽裝形式找到的,並非完全符合搜尋字詞",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "無法讀取儲存桶的 Object Lock 設定。請檢查端點、存取金鑰,以及 Telegram 以外請求的路由。"
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "無法讀取儲存桶的 Object Lock 設定。請檢查端點、存取金鑰,以及 Telegram 以外請求的路由。",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "在無法寫入日誌期間，觀察於 {from} 至 {to} 之間中斷。此區間由收集者簽署的缺口記錄標示。",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "磁碟空間已滿，或無法寫入資料資料夾。請釋放磁碟空間後，重新開始匯出。",
+"Some journal records could not be written; observation continued": "部分日誌記錄無法寫入；觀察持續進行",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "日誌無法寫入，因此觀察尚未開始。一旦寫入功能恢復正常，系統便會自動開始；請確認有足夠的磁碟空間，或檢查資料資料夾。"
 }

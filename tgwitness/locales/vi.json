@@ -11202,5 +11202,9 @@
   "Include similar spellings": "Bao gồm cách viết tương tự",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Cũng tìm cách viết ngụy trang như USДТ, юсдт hoặc ю5dт cho usdt. Các kết quả này được đánh dấu.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "Cách viết tương tự: tìm thấy qua dạng ngụy trang, không phải đúng các từ đã tìm",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Không đọc được cài đặt Object Lock của bucket. Hãy kiểm tra endpoint, khóa truy cập và tuyến cho yêu cầu ngoài Telegram."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Không đọc được cài đặt Object Lock của bucket. Hãy kiểm tra endpoint, khóa truy cập và tuyến cho yêu cầu ngoài Telegram.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Quá trình quan sát bị gián đoạn trong khi không thể ghi nhật ký, từ {from} đến {to}. Một bản ghi khoảng trống có chữ ký của người thu thập đánh dấu khoảng thời gian này.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Đĩa đã đầy hoặc không thể ghi vào thư mục dữ liệu. Hãy giải phóng dung lượng đĩa và bắt đầu xuất lại.",
+"Some journal records could not be written; observation continued": "Một số bản ghi nhật ký không thể được ghi lại; việc quan sát vẫn tiếp tục",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Không thể ghi nhật ký, do đó quá trình quan sát chưa bắt đầu. Quá trình này sẽ tự động bắt đầu khi chức năng ghi nhật ký hoạt động trở lại; hãy kiểm tra dung lượng đĩa trống hoặc thư mục dữ liệu."
 }

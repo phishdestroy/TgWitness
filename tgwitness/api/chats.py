@@ -42,6 +42,7 @@ from ..scope import recheck_settings
 from ..scope import hold_operator_pause
 from ..scope import scope_settings
 from ..scope import unexclude
+from ..collector import STORAGE_START_REFUSED, storage_failed
 from ..store import canonical
 from ..workers import complete_in_thread
 from .access import bearer
@@ -408,7 +409,12 @@ async def monitoring(body: Monitoring, *, ctx=Depends(current_context)):
 
 async def control(action: Literal["start", "stop"], *, ctx=Depends(current_context)):
     collector = ctx.app.state.collector
-    await ctx.operation(collector.start if action == "start" else collector.pause)
+    try:
+        await ctx.operation(collector.start if action == "start" else collector.pause)
+    except Exception as exc:
+        if action == "start" and storage_failed(exc):
+            raise HTTPException(503, STORAGE_START_REFUSED) from None
+        raise
     return collector.status()
 
 

@@ -594,6 +594,8 @@ sending and joining actions are turned off.
 - Do not run the same authorization in two programs at once. Telegram may revoke it
   (`AUTH_KEY_DUPLICATED`), and both copies stop working.
 - An expired or revoked session cannot be revived by conversion. Sign in again.
+- A workspace whose session Telegram ended stays signed out after a panel restart: it does not reconnect with the
+  ended session, and observation resumes after a new sign-in.
 
 ## Troubleshooting
 

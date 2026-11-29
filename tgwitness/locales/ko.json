@@ -11202,5 +11202,9 @@
   "Include similar spellings": "비슷한 철자 포함",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt 대신 쓰인 USДТ, юсдт, ю5dт 같은 위장 철자도 찾습니다. 이런 결과에는 표시가 붙습니다.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "비슷한 철자: 검색한 단어 그대로가 아니라 위장된 형태로 찾았습니다",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "버킷의 Object Lock 설정을 읽지 못했습니다. 엔드포인트, 액세스 키, Telegram 외부 요청 경로를 확인하세요."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "버킷의 Object Lock 설정을 읽지 못했습니다. 엔드포인트, 액세스 키, Telegram 외부 요청 경로를 확인하세요.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "{from}부터 {to}까지 일지를 기록할 수 없는 동안 관찰이 중단되었습니다. 수집자가 서명한 공백 기록이 이 기간을 표시합니다.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "디스크 용량이 가득 찼거나 데이터 폴더에 쓰기 작업이 불가능합니다. 디스크 공간을 확보한 후 내보내기를 다시 시작하십시오.",
+"Some journal records could not be written; observation continued": "일부 일지 기록이 작성되지 않았으며, 관찰은 계속되었습니다.",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "일지를 작성할 수 없으므로 관찰이 시작되지 않았습니다. 작성 기능이 다시 작동하면 자동으로 시작됩니다. 디스크 여유 공간을 확보하거나 데이터 폴더를 확인해 주세요."
 }

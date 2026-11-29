@@ -393,6 +393,22 @@ downloads their queued attachments sequentially without starting monitoring.
 Pause releases the account; resume continues the saved run. For date, language
 and reply filters across several idle accounts, see [Distributed chat export](DISTRIBUTED-EXPORT.md).
 
+## When the journal cannot be written
+
+A full disk, a quota or a storage error that stops journal writes puts the collector into the `storage_error` state
+and stops observation; an update that was being handled is not dropped silently. Every 30 seconds the collector checks
+that at least 64 MiB plus the size of the journal's write-ahead log are free and then tries to write the gap record.
+Free space alone does not resume observation: a signed record `coverage.gap` (`disk_full`, or `storage_error` for
+other write errors) with `from` and `to` is written first; it lists `updates_not_recorded` when an update reached the
+collector but could not be saved. Observation then resumes and requests the updates Telegram still holds.
+
+A Start from the panel records the same gap before observation begins; while nothing can be written, Start answers
+with HTTP 503 and observation starts by itself once writing works again. A Stop while nothing can be written ends
+observation; the interval is recorded when observation starts again. When only some records could not be written and
+observation continued, the next heartbeat writes `coverage.gap` `records_not_written` with the interval and the number
+of records by kind. A chat export that stopped without a record of its end, because the journal could not be written
+or TgWitness stopped, is closed with `chat_export.interrupted` and says whether the part already read was kept.
+
 ## Attachment handling
 
 Attachment download is on by default and pauses below 1 GiB of free disk. The collector commits the

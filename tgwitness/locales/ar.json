@@ -11457,5 +11457,9 @@
   "Include similar spellings": "تضمين الكتابات المشابهة",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "يجد أيضًا الكتابات المموّهة مثل USДТ أو юсдт أو ю5dт بدل usdt. تُميَّز هذه النتائج.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "كتابة مشابهة: وُجدت عبر صيغة مموّهة، لا عبر الكلمات المطلوبة بالضبط",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "تعذّرت قراءة إعداد Object Lock للحاوية. تحقّق من نقطة النهاية ومفاتيح الوصول ومسار الطلبات خارج Telegram."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "تعذّرت قراءة إعداد Object Lock للحاوية. تحقّق من نقطة النهاية ومفاتيح الوصول ومسار الطلبات خارج Telegram.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "توقفت الملاحظة في الوقت الذي تعذر فيه تدوين اليوميات، من {from} إلى {to}. ويشير سجل الفجوة الموقع من قبل الجامع إلى هذه الفترة.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "القرص ممتلئ أو يتعذر الكتابة في مجلد البيانات. قم بتحرير مساحة على القرص ثم أعد عملية التصدير.",
+"Some journal records could not be written; observation continued": "تعذر تسجيل بعض السجلات اليومية؛ واستمرت المراقبة",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "لا يمكن كتابة السجل، لذا لم تبدأ عملية المراقبة. ستبدأ العملية تلقائيًا بمجرد عودة الكتابة إلى العمل؛ قم بتفريغ مساحة على القرص أو تحقق من مجلد البيانات."
 }

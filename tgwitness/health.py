@@ -209,7 +209,7 @@ def intake(c, heartbeat_seconds, now):
     detail = {"last_heartbeat": c.get("last_heartbeat"), "last_event_at": c.get("last_update_at"),
               "heartbeat_seconds": heartbeat_seconds}
     failures = c.get("journal_write_failures", 0)
-    if failures > 0:
+    if failures > 0 and c.get("phase") != "paused":
         return part("failed", "journal_write_failures", journal_write_failures=failures,
                     error=f"{failures} journal records could not be written; check disk space and the data directory",
                     **detail)
@@ -310,7 +310,8 @@ def verdict(parts, c, now, gap_at=None):
                        since=(c.get("probe_missed") or c.get("updates_diverted") or {}).get("since"))
     if link["reason"] == "telegram_pause":
         return finding("flood_wait", "high", "wait", until=link.get("telegram_pause_until"), method=link.get("telegram_pause_method"))
-    if feed["reason"] == "journal_write_failures" or link["reason"] == "storage_error" or link.get("disk_resume"):
+    if (feed["reason"] == "journal_write_failures" and not c.get("running") or link["reason"] == "storage_error"
+            or link.get("disk_resume")):
         return finding("stopped", "high", "free_disk", resumes=bool(link.get("disk_resume")) or None)
     if link["reason"] in ("collector_error", "resume_failed"):
         return finding("stopped", "high", "restart", detail=link.get("error"))
@@ -354,7 +355,7 @@ def last_gap(store):
     return row[0] if row else None
 
 
-FAULT_GAPS = ("handler_failed", "disk_full")
+FAULT_GAPS = ("handler_failed", "disk_full", "storage_error")
 
 
 def fault_gap(store):
@@ -362,7 +363,8 @@ def fault_gap(store):
         row = db.execute("SELECT seq, observed_at, chat_id, json_extract(payload,'$.reason'), json_extract(payload,'$.from'), "
                          "json_extract(payload,'$.to'), json_extract(payload,'$.error_type') FROM (SELECT seq, observed_at, chat_id, payload FROM events "
                          "WHERE kind='coverage.gap' ORDER BY seq DESC LIMIT 200) "
-                         "WHERE json_extract(payload,'$.reason') IN (?,?) ORDER BY seq DESC LIMIT 1", FAULT_GAPS).fetchone()
+                         "WHERE json_extract(payload,'$.reason') IN (" + ",".join("?" * len(FAULT_GAPS)) + ") ORDER BY seq DESC LIMIT 1",
+                         FAULT_GAPS).fetchone()
     if not row:
         return None
     seq, at, chat_id, reason, start, end, error_type = row

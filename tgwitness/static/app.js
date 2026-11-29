@@ -1566,6 +1566,7 @@ function collectorLines(name,p){
   if(name==="intake"){
     const fault=p.last_gap,facts=[fault?.reason==="handler_failed"&&tr("An update could not be processed at {time} and was not saved. A signed gap marks it; the next recheck of recent history can find the message.",{time:when(fault.at)}),
       fault?.reason==="disk_full"&&tr("Observation stopped while the disk was full, {from} to {to}. A signed gap marks the interval; observation resumed on its own.",{from:when(fault.from),to:when(fault.to)}),
+      fault?.reason==="storage_error"&&tr("Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.",{from:when(fault.from),to:when(fault.to)}),
       tr("Collector heartbeat: {time}",{time:when(p.last_heartbeat)}),tr("Last event received: {time}",{time:when(p.last_event_at)})];
     if(p.reason==="journal_write_failures")return [p.error,...facts];
     if(p.reason==="live")return [tr("Events arrive. A quiet chat without new messages is not a fault."),...facts];
@@ -2396,7 +2397,7 @@ function excerpt(e) {
     recheck_visibility_uncertain:tr("Some messages could not be confirmed on recheck"),recheck_unparsed:tr("Some message numbers could not be read on recheck"),
     probe_ack_missed_live:tr("A probe answer did not arrive live"),probe_ack_live:tr("Probe answers arrive live again"),
     "updates delivered while observation was paused":tr("Updates arrived while observation was paused"),
-    "startup buffer full":tr("Too many updates arrived during startup"),scope_undetermined:tr("Updates from an unidentified chat were not recorded"),handler_failed:tr("An update could not be processed and was not saved"),disk_full:tr("Observation stopped while the disk was full"),
+    "startup buffer full":tr("Too many updates arrived during startup"),scope_undetermined:tr("Updates from an unidentified chat were not recorded"),handler_failed:tr("An update could not be processed and was not saved"),disk_full:tr("Observation stopped while the disk was full"),storage_error:tr("Observation stopped: the journal could not be written."),records_not_written:tr("Some journal records could not be written; observation continued"),
     "Telegram reported that updates for this interval are too old to deliver":tr("Telegram could not deliver older updates")})[p.reason]||p.reason;
   const serviceLine=action=>{const text=serviceText(action);return text.charAt(0).toLocaleUpperCase(LANG)+text.slice(1);};
   if (p.service_action) return serviceLine(p.service_action);
@@ -7547,7 +7548,7 @@ function renderMulti(){
   const counts={title:x.title||tr("chat"),captured:(x.phase==="done"?x.counts?.selected??x.captured:x.captured).toLocaleString(LANG),total:(x.total||0).toLocaleString(LANG),percent};
   head.append(node("b","",running?tr("Exporting {title}: ",counts)+(percent===null&&x.phase!=="running"&&x.phase!=="preparing"?EXPORT_PHASES[x.phase]||x.phase:tr(x.total?"{captured} of {total} messages ({percent}%)":"{captured} messages",counts))+
     (x.eta_seconds?" · "+tr("{time} left",{time:fmtDuration(x.eta_seconds)}):""):x.phase==="done"?tr(x.ready?"Export ready: {captured} messages, signed.":"Export saved: {captured} messages, signed.",counts):
-    x.phase==="failed"?tr("Export failed: {error}",{error:x.error||tr("unknown error")}):x.phase==="paused"?tr("Export paused; saved chunks are retained."):tr("Export cancelled.")));
+    x.phase==="failed"?tr("Export failed: {error}",{error:x.message?tr(x.message):x.error||tr("unknown error")}):x.phase==="paused"?tr("Export paused; saved chunks are retained."):tr("Export cancelled.")));
   const action=(cls,label,work)=>{const b=node("button",cls+" small",label);b.type="button";b.addEventListener("click",()=>work(b));head.append(b);};
   if(running)action("quiet",tr("Pause"),b=>busy(b,async()=>{await json("multi-export/"+encodeURIComponent(x.id)+"/pause",{},{root:true});await pollMulti(x.id);}));
   if(["paused","failed","cancelled"].includes(x.phase))action("primary",tr("Resume saved chunks"),b=>busy(b,async()=>{await json("multi-export/"+encodeURIComponent(x.id)+"/resume",{},{root:true});await pollMulti(x.id);}));
@@ -7600,7 +7601,7 @@ async function pollMulti(id,attempt=0){
     state.multi=x;renderMulti();
     if(multiActive(x))multiPoll=setTimeout(()=>{if(current())pollMulti(id);},1500);
     else if(before==="running"&&x.phase==="done")toast(tr("Chat export finished: {n} messages. Save the signed archive.",{n:x.captured.toLocaleString(LANG)}));
-    else if(before==="running"&&x.phase==="failed")toast(tr("Chat export failed: {error}",{error:x.error||tr("unknown error")}),true);
+    else if(before==="running"&&x.phase==="failed")toast(tr("Chat export failed: {error}",{error:x.message?tr(x.message):x.error||tr("unknown error")}),true);
   }catch(e){
     if(!current()||e instanceof StaleView)return;
     if(multiRetryable(e))multiPoll=setTimeout(()=>{if(current())pollMulti(id,attempt+1);},multiRetryDelay(attempt));
@@ -7731,7 +7732,7 @@ function renderLinkJob(){
   const counts={title:x.title||tr("chat"),captured:(x.phase==="done"?x.counts?.selected??x.captured:x.captured).toLocaleString(LANG),total:(x.total||0).toLocaleString(LANG),percent};
   box.append(node("b","",running?tr("Exporting {title}: ",counts)+(percent===null&&x.phase!=="running"&&x.phase!=="preparing"?EXPORT_PHASES[x.phase]||x.phase:tr(x.total?"{captured} of {total} messages ({percent}%)":"{captured} messages",counts)):
     x.phase==="done"?tr(x.ready?"Export ready: {captured} messages, signed.":"Export saved: {captured} messages, signed.",counts):
-    x.phase==="failed"?tr("Export failed: {error}",{error:x.error||tr("unknown error")}):x.phase==="paused"?tr("Export paused; saved chunks are retained."):tr("Export cancelled.")));
+    x.phase==="failed"?tr("Export failed: {error}",{error:x.message?tr(x.message):x.error||tr("unknown error")}):x.phase==="paused"?tr("Export paused; saved chunks are retained."):tr("Export cancelled.")));
   if(running){const bar=node("progress","export-bar");bar.max=100;if(percent!==null)bar.value=percent;bar.setAttribute("aria-label",tr("Export progress"));box.append(bar);}
   box.append(node("p","hint",tr("Read {done} of {total} planned ranges.",{done:x.ranges_done||0,total:x.ranges_total||0})+" "+(EXPORT_PHASES[x.phase]||x.phase)));
   if(x.phase==="paused"&&x.error)box.append(node("p","hint",tr(x.error)));

@@ -11202,5 +11202,9 @@
   "Include similar spellings": "รวมการสะกดที่คล้ายกัน",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "ค้นหาการสะกดแบบอำพราง เช่น USДТ, юсдт หรือ ю5dт แทน usdt ด้วย ผลลัพธ์เหล่านี้จะถูกทำเครื่องหมาย",
   "Similar spelling: found by a disguised form, not by the exact words searched": "การสะกดคล้ายกัน: พบจากรูปแบบอำพราง ไม่ใช่จากคำที่ค้นหาตรงตัว",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "อ่านการตั้งค่า Object Lock ของบักเก็ตไม่ได้ ตรวจสอบปลายทาง คีย์การเข้าถึง และเส้นทางสำหรับคำขอนอก Telegram"
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "อ่านการตั้งค่า Object Lock ของบักเก็ตไม่ได้ ตรวจสอบปลายทาง คีย์การเข้าถึง และเส้นทางสำหรับคำขอนอก Telegram",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "การสังเกตถูกหยุดลงเนื่องจากไม่สามารถบันทึกในสมุดบันทึกได้ ในช่วงระหว่าง{from} ถึง{to} บันทึกช่องว่างที่มีลายมือของผู้เก็บข้อมูลลงนามไว้แสดงถึงช่วงเวลานี้",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "พื้นที่ดิสก์เต็ม หรือไม่สามารถเขียนข้อมูลลงในโฟลเดอร์ได้ โปรดเพิ่มพื้นที่ว่างบนดิสก์แล้วเริ่มการส่งออกใหม่",
+"Some journal records could not be written; observation continued": "ไม่สามารถบันทึกรายการในสมุดบันทึกบางรายการได้; การสังเกตการณ์ยังคงดำเนินต่อไป",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "ไม่สามารถเขียนลงในสมุดบันทึกได้ จึงยังไม่เริ่มการสังเกตการณ์ ระบบจะเริ่มทำงานอัตโนมัติเมื่อการเขียนกลับมาทำงานได้ปกติ; โปรดตรวจสอบพื้นที่ว่างบนดิสก์หรือตรวจสอบโฟลเดอร์ข้อมูล"
 }

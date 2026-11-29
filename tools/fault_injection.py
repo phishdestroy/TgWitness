@@ -9,6 +9,7 @@ import tempfile
 import time
 import zipfile
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -263,6 +264,108 @@ async def scenarios(root, vault, store):
     result = store.verify(vault.public_key)
     check("the journal still verifies after the full disk", result.get("events") == head(store),
           {key: result.get(key) for key in ("events", "error", "problems")} | {"head": head(store)})
+
+    class Client:
+        async def disconnect(self):
+            pass
+
+    print("-- 5b. handler and journal fail together", flush=True)
+    before = head(store)
+    lost = types.UpdateNewChannelMessage(message=types.Message(id=78, peer_id=PEER, date=None, message="lost twice"),
+                                         pts=2, pts_count=1)
+    collector.running, collector.phase, collector.client = True, "observing", Client()
+    collector.dispatch_queues[key] = deque([(3, False, collector.client, broken, lost, (0, 0), lambda: None)])
+    restarted.clear()
+    store.signer, full["on"] = FullSigner(), True
+    collector_module.DISK_RESUME_SECONDS = 0.01
+    try:
+        await collector.drain_updates(key)
+        stopped = (collector.phase, collector.running, collector.disk_watch is not None)
+        await asyncio.sleep(0.1)
+        waiting = (collector.phase, list(restarted), head(store))
+        full["on"] = False
+        if collector.disk_watch:
+            await asyncio.wait_for(collector.disk_watch, 10)
+    finally:
+        collector_module.DISK_RESUME_SECONDS = seconds
+        store.signer, full["on"] = signer, False
+    gaps = [event for event in records(store, before) if event["kind"] == "coverage.gap"]
+    lost_ids = [item.get("first_message_id") for item in (gaps[0]["payload"].get("updates_not_recorded") or [])] if gaps else []
+    check("a handler failure that cannot be journaled stops observation as a storage error",
+          stopped == ("storage_error", False, True), stopped)
+    check("free space alone does not resume observation while the journal still cannot be written",
+          waiting == ("storage_error", [], before), waiting)
+    check("once writes succeed, one signed gap names the lost update before observation restarts",
+          len(gaps) == 1 and lost_ids == [78] and restarted == [True], (len(gaps), lost_ids, restarted))
+
+    print("-- 5c. operator stop while the journal cannot be written", flush=True)
+    before = head(store)
+    restarted.clear()
+    collector.running, collector.phase = True, "observing"
+    set_setting = store.set_setting
+
+    def refused_setting(*args, **kwargs):
+        if full["on"]:
+            raise sqlite3.OperationalError("database or disk is full")
+        return set_setting(*args, **kwargs)
+    store.signer, full["on"], store.set_setting = FullSigner(), True, refused_setting
+    collector_module.DISK_RESUME_SECONDS = 0.01
+    try:
+        await collector.failure(OSError(errno.ENOSPC, "No space left on device"), "live update", fatal=True)
+        try:
+            await collector.pause()
+            paused = collector.phase
+        except Exception as exc:
+            paused = type(exc).__name__
+        full["on"] = False
+        if collector.disk_watch:
+            await asyncio.wait_for(collector.disk_watch, 10)
+    finally:
+        collector_module.DISK_RESUME_SECONDS = seconds
+        store.signer, full["on"], store.set_setting = signer, False, set_setting
+    check("an operator stop during a storage error succeeds and observation does not restart by itself",
+          paused == "paused" and restarted == [] and not collector.running, (paused, restarted))
+    if hasattr(collector, "record_storage_outage"):
+        collector.record_storage_outage()
+    gaps = [event for event in records(store, before) if event["kind"] == "coverage.gap"]
+    check("the stopped interval is signed when observation is started again",
+          [gap["payload"].get("reason") for gap in gaps] == ["disk_full"], [gap["payload"] for gap in gaps])
+    from tgwitness import health
+    state = health.intake({"journal_write_failures": 1, "phase": "paused", "running": False}, 60,
+                          datetime.now(timezone.utc))
+    check("after an operator stop the panel shows observation as paused, not as a disk fault",
+          state.get("reason") == "paused", state)
+
+    print("-- 5d. chat export cut off by a crash", flush=True)
+    started = store.append("chat_export.started", {"chat_id": CHAT, "title": "Fault injection chat"}, CHAT)
+    close = getattr(collector, "close_interrupted_export", lambda reason: None)
+    closed, again = close("process_ended"), close("process_ended")
+    payload = (closed or {}).get("payload") or {}
+    check("a chat export without a recorded end is closed once with a signed chat_export.interrupted",
+          closed is not None and closed["kind"] == "chat_export.interrupted" and payload.get("reason") == "process_ended"
+          and payload.get("started_event") == started["seq"] and again is None, (payload, again))
+
+    print("-- 5e. a record lost while observation continues", flush=True)
+    before = head(store)
+    started = store.append("chat_export.started", {"chat_id": CHAT, "title": "Fault injection chat"}, CHAT)
+    store.signer, full["on"] = FullSigner(), True
+    try:
+        collector.note("chat_export.interrupted", {"chat_id": CHAT, "error_type": "OperationalError"}, CHAT)
+    finally:
+        store.signer, full["on"] = signer, False
+    lost = (collector.journal_write_failures, dict(getattr(collector, "notes_lost", {})))
+    if hasattr(collector, "record_lost_notes"):
+        collector.record_lost_notes()
+    rows = records(store, before)
+    gaps = [row["payload"] for row in rows if row["kind"] == "coverage.gap"]
+    closed = [row["payload"] for row in rows if row["kind"] == "chat_export.interrupted"]
+    check("a record lost while observation runs is summarised once in a signed gap when writing works again",
+          lost == (1, {"chat_export.interrupted": 1}) and len(gaps) == 1 and gaps[0].get("reason") == "records_not_written"
+          and gaps[0].get("journal_records_not_written") == 1 and collector.journal_write_failures == 0, (lost, gaps))
+    check("the chat export whose end was lost is closed",
+          len(closed) == 1 and closed[0].get("reason") == "journal_not_writable"
+          and closed[0].get("started_event") == started["seq"], closed)
+    collector.client = None
     return collector
 
 

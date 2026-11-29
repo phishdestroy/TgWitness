@@ -297,6 +297,16 @@ SHORT_POLL_LIMIT = 50
 SHORT_POLL_SEED_RETRY = 60
 SHORT_POLL_TURN_SECONDS = 600
 GAP_DETAIL_LIMIT = 1000
+EXPORT_STORAGE_FAILED = "The disk is full or the data folder cannot be written. Free disk space and start the export again."
+STORAGE_START_REFUSED = ("The journal cannot be written, so observation did not start. It starts by itself once "
+                         "writing works again; free disk space or check the data folder.")
+EXPORT_KINDS = ("chat_export.started", "chat_export.completed", "chat_export.interrupted")
+INTERRUPTED_EXPORT_MEANING = {
+    "process_ended": "TgWitness stopped while this chat export ran, so no archive was signed as complete.",
+    "journal_not_writable": "The journal could not be written when this chat export stopped, so its stop was recorded "
+                            "once writing worked again.",
+    "not_recorded": "This chat export stopped without a record of its end; it is closed before the next chat export "
+                    "starts."}
 SCOPE_RETRY_SECONDS = 300
 SCOPE_UNDETERMINED_MEANING = ("Telegram delivered updates from this chat, but the chat's details could not be read, "
                               "so it was not possible to check whether the chat belongs to the observation scope. "
@@ -690,6 +700,11 @@ def disk_full(exc):
     return isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT)
 
 
+def storage_failed(exc):
+    return (isinstance(exc, sqlite3.OperationalError) or disk_full(exc)
+            or isinstance(exc, OSError) and exc.errno in (errno.EIO, errno.EROFS))
+
+
 class Collector:
     def __init__(self, store, vault, client_factory=WitnessClient):
         self.store, self.vault = store, vault
@@ -741,6 +756,8 @@ class Collector:
         self.phase = "offline"
         self.last_error = None
         self.journal_write_failures = 0
+        self.notes_lost, self.notes_lost_since = {}, None
+        self.storage_outage = None
         self.authorization_required = False
         self.authorization_generation = 0
         self.authorization_cleanup = None
@@ -1589,15 +1606,24 @@ class Collector:
                     raise
                 except Exception as exc:
                     LOG.exception("Handling a Telegram update failed")
-                    with suppress(Exception):
-                        numbers = update_message_ids(update)
-                        self.note("coverage.gap", {
-                            "reason": "handler_failed", "handler": getattr(handler, "__name__", "handler"),
-                            "update": type(update).__name__, "error_type": type(exc).__name__,
-                            **({"first_message_id": min(numbers), "last_message_id": max(numbers)} if numbers else {}),
+                    numbers = update_message_ids(update)
+                    chat_id = update_chat(update)
+                    detail = {"handler": getattr(handler, "__name__", "handler"), "update": type(update).__name__,
+                              "error_type": type(exc).__name__,
+                              **({"first_message_id": min(numbers), "last_message_id": max(numbers)} if numbers else {})}
+                    try:
+                        self.store.append("coverage.gap", {
+                            "reason": "handler_failed", **detail,
                             "meaning": "An update reached this collector but could not be processed and was not "
                                        "saved. Records it would have produced may be missing; a later recheck can "
-                                       "find them."}, update_chat(update))
+                                       "find them."}, chat_id)
+                    except Exception as write_error:
+                        self.begin_storage_outage(write_error)
+                        self.storage_outage["lost"].append({"chat_id": chat_id, **detail})
+                        await self.failure(write_error, "record a failed update handler", fatal=True)
+                    else:
+                        with suppress(Exception):
+                            self.request_recheck(None if chat_id is None else [chat_id])
                 finally:
                     queue.popleft()
                     self.dispatch_barriers.discard(order)
@@ -3615,12 +3641,19 @@ class Collector:
                         await self.client.disconnect()
             if isinstance(exc, AUTHORIZATION_ERRORS):
                 self.handle_authorization_error(exc, "start observation", client=client)
+            elif isinstance(exc, Exception) and storage_failed(exc):
+                self.storage_stopped(exc)
             raise
         finally:
             self.observation_starting = False
             self.observation_task = None
 
     async def start_observation(self):
+        self.record_storage_outage()
+        watch = getattr(self, "disk_watch", None)
+        if watch and watch is not asyncio.current_task():
+            watch.cancel()
+            self.disk_watch = None
         if (self.watchdog or self.media_worker or self.urgent_media_worker or self.ephemeral_media_worker
                 or self.reconciler or self.intake_worker or self.chat_state_worker or self.presence_worker
                 or self.probe_worker):
@@ -3754,7 +3787,16 @@ class Collector:
 
     async def pause(self):
         await self.stop()
-        self.store.set_setting("operator_paused", True)
+        watch = getattr(self, "disk_watch", None)
+        if watch and watch is not asyncio.current_task():
+            watch.cancel()
+            self.disk_watch = None
+        try:
+            self.store.set_setting("operator_paused", True)
+        except Exception as exc:
+            if not (self.storage_outage and storage_failed(exc)):
+                raise
+            LOG.warning("The pause could not be saved because the journal cannot be written")
 
     async def stop(self, shutdown=False):
         self.observation_stopping += 1
@@ -3784,7 +3826,10 @@ class Collector:
         self.dispatch_closing = True
         if active:
             await self.drain_dispatch()
-            self.persist_update_state()
+            try:
+                self.persist_update_state()
+            except Exception as exc:
+                self.stop_unrecorded(exc)
         self.running = False
         if isinstance(self.client, WitnessClient):
             self.client.poll_channels([])
@@ -3801,14 +3846,20 @@ class Collector:
         if shutdown or not self.history.busy:
             await self.avatar_history.close()
         if not shutdown:
-            self.store.set_setting("resume", False)
+            try:
+                self.store.set_setting("resume", False)
+            except Exception as exc:
+                self.stop_unrecorded(exc)
         if active:
             self.flush_undetermined()
             with suppress(Exception):
                 await self._snapshot_session_state("observation_stop")
-            self.store.append("observation.stopped", {"reason": "shutdown" if shutdown else "operator",
-                                                    "media_jobs_preserved": self.store.media_stats()})
-            retain_checkpoint(self.store, self.vault)
+            try:
+                self.store.append("observation.stopped", {"reason": "shutdown" if shutdown else "operator",
+                                                        "media_jobs_preserved": self.store.media_stats()})
+                retain_checkpoint(self.store, self.vault)
+            except Exception as exc:
+                self.stop_unrecorded(exc)
 
         if shutdown:
             if self.idle_release is not None and not self.idle_release.done():
@@ -3866,6 +3917,7 @@ class Collector:
                     "connected": connected, "run_id": self.run_id, "monotonic_ns": time.monotonic_ns(),
                     "media_jobs": self.store.media_stats(), "interval_seconds": interval,
                     "meaning": "collector liveness"})
+                self.record_lost_notes()
                 from .people import refresh_one
                 await refresh_one(self)
             if checkpoint_at is None or now - checkpoint_at >= self.param("checkpoint_minutes") * 60 - 1:
@@ -3976,10 +4028,11 @@ class Collector:
                                                  "observation_stopped": fatal, "run_id": self.run_id,
                                                  **(details or {}),
                                                  "coverage": "this update may not have been recorded"})
-        except Exception:
+        except Exception as write_error:
             self.dispatch_closing = True
             self.running, self.phase = False, "storage_error"
             fatal = True
+            self.begin_storage_outage(write_error)
         if fatal:
             self.buffered, self.buffering = [], False
             await self.cancel_workers()
@@ -3988,34 +4041,119 @@ class Collector:
                 try:
                     self.store.append("observation.stopped", {"reason": "collector_error", "operation": context,
                                                               "run_id": self.run_id})
-                except Exception:
+                except Exception as write_error:
                     self.phase = "storage_error"
-            if (disk_full(exc) or self.phase == "storage_error") and not getattr(self, "disk_watch", None):
-                self.disk_watch = asyncio.create_task(self.resume_when_disk_frees(utcnow()))
+                    self.begin_storage_outage(write_error)
+            if disk_full(exc):
+                self.begin_storage_outage(exc)
+            if self.storage_outage:
+                self.watch_storage()
             if self.client and not (self.export_busy() or self.export_claim):
                 await self.client.disconnect()
 
-    async def resume_when_disk_frees(self, stopped_at):
+    def begin_storage_outage(self, exc):
+        if self.storage_outage is None:
+            self.storage_outage = {"from": utcnow(), "error_type": type(exc).__name__, "disk_full": disk_full(exc),
+                                   "lost": []}
+        elif disk_full(exc):
+            self.storage_outage["disk_full"] = True
+
+    def stop_unrecorded(self, exc):
+        if not storage_failed(exc):
+            raise exc
+        self.begin_storage_outage(exc)
+        LOG.warning("Observation stops, but the journal cannot be written; the interval is recorded when it can be")
+
+    def storage_stopped(self, exc):
+        self.dispatch_closing = True
+        self.running, self.phase, self.last_error = False, "storage_error", type(exc).__name__
+        self.begin_storage_outage(exc)
+        self.watch_storage()
+
+    def watch_storage(self):
+        if not getattr(self, "disk_watch", None):
+            self.disk_watch = asyncio.get_running_loop().create_task(self.resume_when_disk_frees())
+
+    def disk_resume_bytes(self):
+        try:
+            wal = (self.store.root / "journal.sqlite3-wal").stat().st_size
+        except OSError:
+            wal = 0
+        return DISK_RESUME_MB * 1024**2 + wal
+
+    def record_storage_outage(self):
+        outage = self.storage_outage
+        if outage is None:
+            return
+        lost = outage["lost"]
+        self.store.append("coverage.gap", {
+            "reason": "disk_full" if outage["disk_full"] else "storage_error", "from": outage["from"], "to": utcnow(),
+            "error_type": outage["error_type"],
+            **({"journal_records_not_written": self.journal_write_failures} if self.journal_write_failures else {}),
+            **({"kinds_not_written": dict(self.notes_lost)} if self.notes_lost else {}),
+            **({"updates_not_recorded": lost[:GAP_DETAIL_LIMIT]} if lost else {}),
+            **({"updates_not_listed": len(lost) - GAP_DETAIL_LIMIT} if len(lost) > GAP_DETAIL_LIMIT else {}),
+            "meaning": ("The disk was full" if outage["disk_full"] else "The journal could not be written")
+                       + ", so observation stopped and nothing could be recorded in this interval. Updates Telegram "
+                         "still holds are fetched when observation resumes; edits and deletions in between can be "
+                         "missing."})
+        self.storage_outage = None
+        self.journal_write_failures, self.notes_lost, self.notes_lost_since = 0, {}, None
+        try:
+            self.close_interrupted_export("journal_not_writable")
+        except Exception:
+            LOG.exception("The end of an interrupted chat export could not be recorded")
+
+    def record_lost_notes(self):
+        if not self.journal_write_failures or self.storage_outage is not None:
+            return
+        self.store.append("coverage.gap", {
+            "reason": "records_not_written", "from": self.notes_lost_since, "to": utcnow(),
+            "journal_records_not_written": self.journal_write_failures, "kinds_not_written": dict(self.notes_lost),
+            "meaning": "The journal could not be written for a while, so these records are missing; they are counted "
+                       "here by kind. Observation continued."})
+        self.journal_write_failures, self.notes_lost, self.notes_lost_since = 0, {}, None
+        self.close_interrupted_export("journal_not_writable")
+
+    def close_interrupted_export(self, reason, running_ok=False):
+        if self.export_busy() and not running_ok:
+            return None
+        placeholders = ",".join("?" * len(EXPORT_KINDS))
+        with self.store.reading() as db:
+            row = db.execute(f"SELECT seq, kind, chat_id FROM events WHERE kind IN ({placeholders}) "
+                             "ORDER BY seq DESC LIMIT 1", EXPORT_KINDS).fetchone()
+        if not row or row[1] != "chat_export.started":
+            return None
+        seq, _, chat_id = row
+        kept = chat_id is not None and (self.store.root / "partial-exports" / str(chat_id)).is_dir()
+        return self.store.append("chat_export.interrupted", {
+            "chat_id": chat_id, "reason": reason, "started_event": seq, "partial_kept": kept,
+            "meaning": INTERRUPTED_EXPORT_MEANING[reason]}, chat_id)
+
+    async def resume_when_disk_frees(self):
         try:
             while True:
                 await asyncio.sleep(DISK_RESUME_SECONDS)
                 if self.running or self.phase not in ("collector_error", "storage_error"):
                     return
-                if shutil.disk_usage(self.store.root).free < DISK_RESUME_MB * 1024**2:
+                if shutil.disk_usage(self.store.root).free < self.disk_resume_bytes():
                     continue
                 restart = getattr(self, "restart_observation", None)
-                if restart:
-                    self.note("coverage.gap", {
-                        "reason": "disk_full", "from": stopped_at, "to": utcnow(),
-                        "meaning": "The disk was full, so observation stopped and nothing could be recorded in "
-                                   "this interval. Updates Telegram still holds are fetched when observation "
-                                   "resumes; edits and deletions in between can be missing."})
-                    LOG.info("Free disk space is back; resuming observation")
-                    self.journal_write_failures = 0
-                    await restart()
-                return
+                if not restart:
+                    return
+                try:
+                    self.record_storage_outage()
+                except Exception:
+                    LOG.warning("Free space is reported, but the journal still cannot be written; observation "
+                                "stays stopped")
+                    continue
+                LOG.info("The journal can be written again; resuming observation")
+                await restart()
+                if self.running or self.storage_outage is None:
+                    return
         finally:
-            self.disk_watch = None
+            if getattr(self, "disk_watch", None) is asyncio.current_task():
+                self.disk_watch = None
 
     async def live_failure(self, exc, context, client, chat_ids, update=None):
         await self.failure(exc, context, client=client, details=update_details(update, chat_ids))
@@ -5105,6 +5243,9 @@ class Collector:
             self.store.append(kind, payload, chat_id, message_id)
         except Exception:
             self.journal_write_failures = getattr(self, "journal_write_failures", 0) + 1
+            self.notes_lost_since = getattr(self, "notes_lost_since", None) or utcnow()
+            self.notes_lost = getattr(self, "notes_lost", {})
+            self.notes_lost[kind] = self.notes_lost.get(kind, 0) + 1
             LOG.exception("Journal record %s was not written", kind)
 
     async def chat_scale(self, chat_id):
@@ -5195,6 +5336,7 @@ class Collector:
             scratch, media_dir = partial.start(record["id"], record.get("started_at"), files), partial.media
             record.update(partial.public())
             live = await self.open_live(record, info, partial, report_options)
+            self.close_interrupted_export("not_recorded", running_ok=True)
             self.store.append("chat_export.started", {"chat_id": chat_id, "title": info.get("title"),
                                                       "meaning": "full visible history snapshot",
                                                       "attachments": files or ("within the workspace's attachment settings"
@@ -5276,6 +5418,8 @@ class Collector:
             record.update(phase="failed", error=type(exc).__name__)
             if isinstance(exc, ExportRefused):
                 record["message"] = str(exc)
+            elif storage_failed(exc):
+                record["message"] = EXPORT_STORAGE_FAILED
             elif not isinstance(exc, (RPCError, *AUTHORIZATION_ERRORS)):
                 LOG.warning("Chat export %s of %s stopped at stage %s", record.get("id"), chat_id,
                             record.get("stage") or "history", exc_info=exc)

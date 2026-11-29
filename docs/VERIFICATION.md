@@ -6,7 +6,7 @@
 
 # TgWitness verification
 
-**Updated 28 November 2026.** Results are tied to the revision, environment and
+**Updated 29 November 2026.** Results are tied to the revision, environment and
 workload recorded for each run. [Current capabilities](STATUS.md) describes the
 available workflows; this page records what has actually been checked.
 
@@ -31,6 +31,7 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [Storage, session and route faults](#storage-session-and-route-faults--29-november-2026) · 29 Nov | Failed journal writes, a Stop during them, short panel sessions across restarts and a frozen route each recover with a signed record; backup manifest checks tightened | RunPod CPU server, seven test accounts; `a0583269` and the changes listed in that section |
 | [1.0.2 after the 28 November audit](#102-after-the-28-november-audit--28-november-2026) · 28 Nov | Live end-to-end path, tamper, kill, full-disk and backup checks passed; release and nightly audit green again | RunPod CPU server, two live accounts; PRs #862–#866 |
 | Large public-group scale run · 20 Nov | 15,000 real public-group messages collected by two accounts into signed journals; three TSAs each; standalone verifier integrity confirmed | Two large public megagroups; evidence export + offline verify |
 | Court-grade live acceptance · 20 Nov | RFC 3161, checkpoint/truncation, witness channel with external time, court package against three TSAs, OTS/Bitcoin anchors, FloodWait, secret-chat self-destruct and media; where an artifact can be altered, a tampered or truncated copy was rejected | Live accounts and a real channel; public TSAs and Telegram Bot API |
@@ -47,6 +48,7 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [Storage, session and route faults · 29 November 2026](#storage-session-and-route-faults--29-november-2026)
 - [1.0.2 after the 28 November audit · 28 November 2026](#102-after-the-28-november-audit--28-november-2026)
 - [Release audit and fresh exports · 6 November 2026](#release-audit-and-fresh-exports--6-november-2026)
 - [Trusted Live CPU Ubuntu and WARP · 5 November 2026](#trusted-live-cpu-ubuntu-and-warp--5-november-2026)
@@ -66,6 +68,46 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## Storage, session and route faults · 29 November 2026
+
+Revision: `main` at `a0583269` (#892) and the changes to the collector, panel start-up and health, access, `cli.py`,
+`telegram_client.py`, the panel script and its translations and `tools/fault_injection.py` described below, applied over the installed 1.0.2 package on the
+RunPod CPU server of 28 November. Seven Telegram accounts dedicated to the test: two wrote, edited and deleted messages in
+a test group and channel, five observed them in separate workspaces (goals personal, investigation and evidence among
+them). Failed journal writes were injected into one workspace with a preloaded library that returns `ENOSPC` or `EIO` for
+writes into its data directory, alone or together with near-zero free space reported by `statvfs`; the other workspaces observed
+the same chats as a control.
+
+| Check | `a0583269` | With the changes |
+| --- | --- | --- |
+| Journal writes fail while free space is reported (quota, inodes) | Observation stopped, the automatic resume failed after 30 s and stayed `resume_failed` until a manual Start; no record of the interval | The collector retries every 30 s while writes fail, then writes `coverage.gap` `disk_full` with `from` and `to` and resumes observation by itself |
+| The operator presses Stop while the journal cannot be written | HTTP 500; observation resumed by itself once space returned | The stop succeeds and observation stays stopped; the interval is signed at the next Start, before `observation.started` |
+| Health after a manual Start following a write failure | The panel showed the collector as stopped while it observed | The panel shows the collector as observing |
+| Panel session with a 5-minute timeout, used for 6 minutes, then `kill -9` or a normal restart | The session ended in both cases | The session continued in both cases; a revoked session stays revoked |
+| Network route stopped responding for 40 s | One gap, then a `transport_disconnected` gap every 60 s until the panel restarted | One gap; no further gap was recorded in the next 5 minutes |
+| `verify-backup` on 22 corrupted copies of the manifest of a backup taken while the panel ran | A duplicate entry and a size given as `true` were accepted | All 22 copies were refused, without a traceback |
+| `EIO` while messages arrive | Not tested | `coverage.gap` `storage_error` with `from` and `to`; observation resumed by itself |
+| The operator presses Start while the journal cannot be written | Not tested | HTTP 503 with the reason; observation started by itself once writing worked |
+| Chat export when the disk fills, and `kill -9` during a chat export | The export failed with `OperationalError` as its only reason; the journal kept `chat_export.started` without an end | The export names the full disk; `chat_export.interrupted` is written once writing works again, or at the next start after `kill -9` |
+| Panel restart of a workspace whose session Telegram had ended | Each restart reconnected with the ended session and wrote `authorization_required` and `resume_failed` gaps | No connection and no new record; the panel shows the account as signed out |
+
+Unchanged and passing: the standalone `verify.py` and `tgwitness verify` gave the same verdict for an export of a workspace
+on the test server and 13 altered copies (changed, swapped and removed records, changed signature, malformed line, duplicate ZIP member,
+missing `coverage.json`, unknown format, corrupted checkpoint, replaced attachment, 100,000 extra members). An access
+limited to one chat of one workspace received no data of another chat from 44 GET routes, the event stream and five POST
+actions; an MCP connection limited to one chat refused other chats, workspaces and records after a message instructing
+it to read them. Three observers saved 22 of 22 writer actions, every edit as its own version and no record in the wrong
+chat. No session or access token, panel token or authorization key appeared in the panel log; no data file was readable
+by other users. `tools/fault_injection.py`: 37 checks passed, including a handler failure that cannot be journaled, a Stop during a
+write failure, a record lost while observation continued and a chat export cut off by a crash; these checks fail on
+revision `a0583269`.
+
+The panel in Chromium, light and dark theme, 1366 and 390 px wide: the health panel names the interval of a failed
+write, the journal names `storage_error` and `disk_full` gaps, a failed chat export shows its reason; no console error
+and no horizontal overflow.
+
+Not checked in this round: history of a million records, upgrade and installers, Windows.
 
 ## 1.0.2 after the 28 November audit · 28 November 2026
 
