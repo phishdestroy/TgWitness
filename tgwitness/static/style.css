@@ -2257,6 +2257,27 @@ button.primary[aria-busy=true]::after { color: #fff; }
 .account-export-job-note.error { color: var(--danger); }
 .account-export-job-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .account-export-job-actions button { min-height: 34px; }
+.action-menu.account-export-danger > summary { min-height: 30px; padding: 5px 10px; color: var(--danger); }
+.action-menu.account-export-danger::details-content { transition: none; }
+.account-export-danger .action-menu-panel { z-index: 15; width: 220px; padding: 10px; }
+.account-export-danger .action-menu-panel button { width: 100%; }
+.account-export-result { margin: 10px 0 0; font-size: 13.5px; font-weight: 600; }
+.account-export-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 12px 0; }
+.account-export-summary > div { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.account-export-summary dt { color: var(--muted); font-size: 12px; }
+.account-export-summary dd { margin: 3px 0 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.account-export-summary dd span { display: block; margin-top: 2px; color: var(--text-2); font-size: 12px; font-weight: 500; }
+.account-export-issues { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.account-export-issues h3 { margin: 0; font-size: 14px; }
+.account-export-issues > .hint { margin: 6px 0 0; font-size: 12.5px; }
+.account-export-issue { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--warning-border);
+  border-radius: var(--radius); background: var(--surface); }
+.account-export-issue h4 { margin: 0 0 4px; font-size: 13px; }
+.account-export-issue p, .account-export-issue li { margin: 4px 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.account-export-issue ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.account-export-figures { margin-top: 12px; font-size: 12.5px; }
+.account-export-figures > summary { cursor: pointer; color: var(--accent-text); font-weight: 600; }
+.account-export-figures code { overflow-wrap: anywhere; }
 .account-export-dialog { width: min(760px, calc(100vw - 28px)); max-height: min(92dvh, 960px); padding: 0; overflow: auto;
   border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
 .account-export-dialog::backdrop { background: rgb(15 23 40 / .58); backdrop-filter: blur(3px); }

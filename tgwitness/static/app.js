@@ -3264,6 +3264,73 @@ function accountExportTimeLeft(job){
   if(elapsed<30)return null;
   return {seconds:Math.round(elapsed/done*(total-done)),done,total};
 }
+function accountExportAccount(job){
+  if(job.account_id===undefined||job.account_id===null)return '';
+  const known=state.status?.collector?.account;
+  return (known?.username&&known.id===job.account_id?'@'+known.username+' · ':'')+'ID '+job.account_id;
+}
+function accountExportOmissions(omissions){
+  const list=node("ul");for(const item of omissions.slice(0,100)){
+    const description=typeof item==="string"?item:[item.section||item.chat_id||item.kind,item.reason||item.error||item.status].filter(Boolean).join(": ");
+    list.append(node("li","",description||tr("Not available")));
+  }
+  if(omissions.length>100)list.append(node("li","",tr("More omissions are recorded in the signed archive.")));
+  return list;
+}
+function accountExportSummary(job){
+  const counts=job.counts||{},list=node('dl','account-export-summary'),number=value=>Number.isFinite(value)?value.toLocaleString(LANG):tr('Unknown');
+  const item=(label,value,note)=>{const row=node('div'),data=node('dd','',value);if(note)data.append(node('span','',note));row.append(node('dt','',label),data);list.append(row);};
+  const messages=[counts.messages_exported,job.acquisition?.messages_preserved].filter(Number.isFinite);
+  item(tr('Messages'),messages.length?Math.max(...messages).toLocaleString(LANG):tr('Unknown'));
+  item(tr('Chats'),Number.isFinite(counts.chats_done)&&Number.isFinite(counts.chats_selected)?
+    tr('{done} of {total} finished',{done:counts.chats_done.toLocaleString(LANG),total:counts.chats_selected.toLocaleString(LANG)}):tr('Unknown'));
+  const fileBytes=Number.isFinite(counts.unique_media_bytes)?counts.unique_media_bytes:counts.bytes_saved;
+  item(tr('Files saved'),number(counts.media_saved),Number.isFinite(fileBytes)?humanSize(fileBytes):'');
+  item(tr('Archive size'),Number.isFinite(job.archive_bytes)?humanSize(job.archive_bytes):tr('Unknown'));
+  return list;
+}
+function accountExportIssues(job){
+  const counts=job.counts||{},coverage=job.coverage||{},issues=job.issues&&typeof job.issues==='object'?job.issues:null;
+  const section=node('section','account-export-issues'),shown=value=>value.toLocaleString(LANG),some=value=>Number.isFinite(value)&&value>0;
+  section.append(node('h3','',tr('What could not be saved and why')));
+  const group=(kind,title,lines,extra)=>{
+    if(!lines.length)return;
+    const box=node('div','account-export-issue');box.dataset.issue=kind;box.append(node('h4','',title));
+    for(const line of lines)box.append(node('p','',line));
+    if(extra)box.append(extra);section.append(box);
+  };
+  const omissions=Array.isArray(job.omissions)?job.omissions:[],limits=[];
+  const notes=Number.isFinite(issues?.known_limits)?issues.known_limits:omissions.length;
+  if(coverage.inventory_complete===false)limits.push(tr("Chat inventory is still being read or was interrupted; this is not a complete account inventory."));
+  if(notes)limits.push(tr('Notes recorded: {n}. Each note describes a limit of what Telegram returned to this account or connection method; it is not a count of missing messages or files.',{n:shown(notes)}));
+  group('telegram',tr('Telegram limitations'),limits,omissions.length?accountExportOmissions(omissions):null);
+  const stopped=value=>some(value)?[tr('Of these, not reached before the export was finished with saved data: {n}.',{n:shown(value)})]:[];
+  const settings=[];
+  if(issues&&some(issues.excluded_files))settings.push(tr('Files not downloaded because of the selected media types, size or duration limits: {n}.',{n:shown(issues.excluded_files)}));
+  if(some(counts.media_hashed))settings.push(tr('Files saved as server hashes only, without their content: {n}.',{n:shown(counts.media_hashed)}));
+  group('settings',tr('Left out by export settings'),settings);
+  if(issues){
+    group('downloads',tr('Download errors'),some(issues.failed_files)?[tr('Files that failed to download: {n}. Each one is recorded with its reason in the archive.',{n:shown(issues.failed_files)}),
+      ...stopped(counts.media_not_reached)]:[]);
+  }else if(some(counts.media_skipped)){
+    group('files',tr('Files not downloaded'),[tr('Files not downloaded: {n}. This number includes files left out by your settings and files that failed to download; this job record does not separate them. The archive records each file with its reason.',
+      {n:shown(counts.media_skipped)}),...stopped(counts.media_not_reached)]);
+  }
+  const problems=[];
+  if(issues){
+    if(some(issues.failed_steps))problems.push(tr('Reading steps that ended with an error: {n}. A step is one chat history or one account data section, such as contacts; its reason is recorded in the archive.',
+      {n:shown(issues.failed_steps)}),...stopped(counts.steps_not_reached));
+  }else if(some(coverage.failures)){
+    problems.push(tr('Coverage issues recorded: {n}. This total counts failed reading steps, failed files and Telegram limitation notes together, so it is not a number of missing messages or files. This job record does not separate them; the archive lists each one.',
+      {n:shown(coverage.failures)}));
+  }
+  if(some(coverage.omitted))problems.push(tr('Selected chats or account data sections that had no reading task: {n}.',{n:shown(coverage.omitted)}));
+  if(Number.isFinite(coverage.tasks_done)&&Number.isFinite(coverage.tasks_total)&&coverage.tasks_done<coverage.tasks_total)
+    problems.push(tr('Reading tasks finished: {done} of {total}.',{done:shown(coverage.tasks_done),total:shown(coverage.tasks_total)}));
+  group('coverage',tr('Coverage problems'),problems);
+  if(!section.querySelector('.account-export-issue'))section.append(node('p','hint',tr('No limitations, exclusions or failures were recorded for this export.')));
+  return section;
+}
 function renderAccountExportJobs(){
   const box=$("account-export-jobs"),focused=document.activeElement,
     action=focused?.dataset?.accountExportAction,jobId=focused?.dataset?.jobId,disclosureId=focused?.dataset?.disclosureId;
@@ -3299,11 +3366,27 @@ function renderAccountExportJobs(){
     head.append(node("strong","",tr("Account export {id}",{id:String(job.id||"").slice(0,10)})),
       node("span","account-export-state "+phase,accountExportPhase(phase,job.stage)));
     card.append(head);
+    const active=["preparing","running","waiting","packaging"].includes(phase)&&job.active!==false;
+    if(!active){
+      const danger=node('details','action-menu account-export-danger'),summary=node('summary','',tr('Dangerous actions')),panel=node('div','action-menu-panel');
+      danger.dataset.exportDetail=job.id+':danger';identify(summary,job,'danger');
+      addAction(panel,job,tr('Delete job'),'delete',async()=>{danger.open=false;summary.focus();await accountExportDelete(job);},'danger');
+      danger.append(summary,panel);head.append(danger);
+    }
+    const account=accountExportAccount(job);
+    if(job.ready&&account)card.append(node("p","account-export-job-sub",tr("Account: {account}",{account})));
     const when=accountExportTime(job.created_at);
     if(when)card.append(node("p","account-export-job-sub",tr("Started {time}",{time:when})));
+    const completed=job.ready&&accountExportTime(job.completed_at);
+    if(completed)card.append(node("p","account-export-job-sub",tr("Archive created {time}",{time:completed})));
     const next=accountExportNextStep(job);
     if(next)card.append(node('p','account-export-next',next));
-    if(Number.isFinite(coverage.tasks_total)&&coverage.tasks_total>0){
+    if(job.ready){
+      const result={done:'Archive ready. Every selected chat and data section was read; no coverage issues were recorded.',
+        partial:'Archive ready, but incomplete. See what could not be saved and why below.'}[phase];
+      if(result)card.append(node('p','account-export-result',tr(result)));
+      card.append(accountExportSummary(job),accountExportIssues(job));
+    }else if(Number.isFinite(coverage.tasks_total)&&coverage.tasks_total>0){
       const bar=node("progress");bar.max=coverage.tasks_total;bar.value=Math.min(coverage.tasks_total,coverage.tasks_done||0);
       bar.setAttribute("aria-label",tr("Export tasks completed"));card.append(bar);
     }else if(["preparing","running","waiting","packaging"].includes(phase)&&job.active!==false){
@@ -3331,7 +3414,8 @@ function renderAccountExportJobs(){
     metric(tr("media skipped"),counts.media_skipped);
     if(Number.isFinite(counts.unique_media_bytes))metric(tr("unique file bytes saved"),counts.unique_media_bytes);
     else if(Number.isFinite(counts.bytes_saved))metric(tr("bytes saved"),counts.bytes_saved);
-    if(facts.childNodes.length)card.append(facts);
+    if(job.ready)metric(tr("archive bytes"),job.archive_bytes);
+    else if(facts.childNodes.length)card.append(facts);
     const transfer=job.active!==false&&job.transfer;
     if(transfer){
       const received=humanSize(transfer.received_bytes),total=transfer.total_bytes==null?tr('Unknown'):humanSize(transfer.total_bytes);
@@ -3343,26 +3427,19 @@ function renderAccountExportJobs(){
     if(accountExportWaiting(job))card.append(node("p","account-export-job-note warning",tr("Telegram asked this job to wait until {time}.",
       {time:accountExportTime(job.wait_until)})));
     else if(job.delay_seconds&&!job.wait_until&&job.active!==false)card.append(node("p","account-export-job-note warning",tr("Telegram delay: {n} seconds.",{n:job.delay_seconds})));
-    if(coverage.inventory_complete===false)card.append(node("p","account-export-job-note warning",
+    if(coverage.inventory_complete===false&&!job.ready)card.append(node("p","account-export-job-note warning",
       tr("Chat inventory is still being read or was interrupted; this is not a complete account inventory.")));
-    if(coverage.scope)card.append(node("p","account-export-job-note",tr("Coverage: {scope}",{scope:tr(coverage.scope)})));
-    if(coverage.failures)card.append(node("p","account-export-job-note warning",
+    if(coverage.scope&&!job.ready)card.append(node("p","account-export-job-note",tr("Coverage: {scope}",{scope:tr(coverage.scope)})));
+    if(coverage.failures&&!job.ready)card.append(node("p","account-export-job-note warning",
       tr("Coverage issues: {n}.",{n:Array.isArray(coverage.failures)?coverage.failures.length:coverage.failures})));
     const omissions=Array.isArray(job.omissions)?job.omissions:[];
-    if(omissions.length){
+    if(omissions.length&&!job.ready){
       const details=node("details","account-export-omissions"),summary=node("summary","",tr("Omissions and unavailable data ({n})",{n:omissions.length}));
       details.dataset.exportDetail=job.id+':omissions';identify(summary,job,'omissions');
-      const list=node("ul");for(const item of omissions.slice(0,100)){
-        const description=typeof item==="string"?item:[item.section||item.chat_id||item.kind,item.reason||item.error||item.status].filter(Boolean).join(": ");
-        list.append(node("li","",description||tr("Not available")));
-      }
-      if(omissions.length>100)list.append(node("li","",tr("More omissions are recorded in the signed archive.")));
-      details.append(summary,list);card.append(details);
+      details.append(summary,accountExportOmissions(omissions));card.append(details);
     }
     if(job.error)card.append(node("p","account-export-job-note error",tr("Job error: {error}",{error:job.error})));
-    const actions=node("div","account-export-job-actions"),
-      active=["preparing","running","waiting","packaging"].includes(phase)&&job.active!==false,
-      waitPending=accountExportWaiting(job);
+    const actions=node("div","account-export-job-actions"),waitPending=accountExportWaiting(job);
     if(active&&phase!=="packaging")addAction(actions,job,tr("Pause"),"pause",()=>accountExportAction(job,"pause"),"quiet");
     if(!job.ready&&(["paused","failed"].includes(phase)||(phase==="waiting"&&!active&&(job.wait_reason!=="rate_limit"||!waitPending))))
       addAction(actions,job,tr(phase==="waiting"&&waitPending?"Check approval":"Resume"),"resume",()=>accountExportAction(job,"resume"));
@@ -3389,6 +3466,12 @@ function renderAccountExportJobs(){
       addAction(actions,job,tr('Download original archive'),'download',()=>accountExportDownload(job),'primary');
       addAction(actions,job,tr('Prepare a sharing copy'),'disclosure',()=>openAccountDisclosure(job));
       original.append(actions);card.append(original);
+      const figures=node('details','account-export-figures'),summary=node('summary','',tr('Exact figures'));
+      figures.dataset.exportDetail=job.id+':figures';identify(summary,job,'figures');figures.append(summary,facts);
+      if(job.archive_sha256){const hash=node('p','account-export-job-note');hash.append(tr('SHA-256')+': ',node('code','',job.archive_sha256));figures.append(hash);}
+      const ident=node('p','account-export-job-note');ident.append(node('code','',job.id));figures.append(ident);
+      if(coverage.scope)figures.append(node("p","account-export-job-note",tr("Coverage: {scope}",{scope:tr(coverage.scope)})));
+      card.append(figures);
     }else card.append(actions);
     const saved=state.accountDisclosures[job.id]||[];
     const persisted=Array.isArray(job.disclosures)?job.disclosures:[];
@@ -3422,8 +3505,6 @@ function renderAccountExportJobs(){
       }
       card.append(derivatives);
     }
-    if(!active){const management=node('div','account-export-management');
-      addAction(management,job,tr('Delete job'),'delete',()=>accountExportDelete(job),'quiet');card.append(management);}
     box.append(card);
   }
   for(const details of box.querySelectorAll('details'))details.open=openDetails.has(details.dataset.exportDetail);
