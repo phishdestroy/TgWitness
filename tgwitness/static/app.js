@@ -856,8 +856,15 @@ function lock() {
   state.token=""; sessionStorage.removeItem("tgwitness-token"); closeDetail({history:false});
   $("export-dialog").close("cancel");stopExportPoll();clearTimeout(multiPoll);multiPoll=null;state.multiChecked=false;
   clearSecrets();resetWitnessSetup();selectExtra(null);
-  $("panel-token").value=""; show("workspace",false); show("gate",true);
+  $("panel-token").value=""; hideToken(); show("workspace",false); showGate();
 }
+function showGate(){show("boot-splash",false);show("gate",true);}
+function hideToken(){$("panel-token").type="password";$("panel-token-show").setAttribute("aria-pressed","false");}
+function bootError(text){
+  window.TgWitnessLive?.stop();if(state.token)sessionStorage.setItem('tgwitness-token',state.token);
+  $('boot-splash').setAttribute('aria-busy','false');show('boot-splash-text',false);$('boot-error-text').textContent=text;show('boot-error',true);$('boot-retry').focus();
+}
+$('boot-retry').addEventListener('click',event=>{event.currentTarget.disabled=true;location.reload();});
 async function bootstrapSettings(options={}) {
   const revision=state.workspaceRevision,token=state.token,initialRoute=location.href;
   await settingsHubReady;
@@ -870,6 +877,7 @@ function unlockFailed(error) {
   if(error.status===401||error.status===403){
     lock();$('login-error').textContent=error.message;return;
   }
+  if(!$('boot-splash').hidden){bootError(error.message||tr('Panel connection unavailable'));return;}
   const message=$('login-error');message.textContent=error.message||tr('Panel connection unavailable');
   if(!state.token)return;
   sessionStorage.setItem('tgwitness-token',state.token);
@@ -919,7 +927,7 @@ async function unlock(prefetched=null,languageChoice=null) {
   if(!viewAllowed(state.view)){analysisOff(state.view);state.view="chats";}
   state.opened=true;
   sessionStorage.setItem("tgwitness-token", state.token);
-  show("gate",false); show("workspace",true); $("panel-token").value="";
+  show("boot-splash",false); show("gate",false); show("workspace",true); $("panel-token").value=""; hideToken();
   bootstrapProfiles={profiles:state.profiles};
   try{
     await navigate(state.view,{history:false,...(requested.explicit&&!requested.error?{load:async()=>{}}:{})});
@@ -933,14 +941,17 @@ async function unlock(prefetched=null,languageChoice=null) {
 }
 $("unlock-form").addEventListener("submit", async event => {
   event.preventDefault(); $("login-error").textContent="";
-  const button = event.submitter; button.disabled=true;
+  const button = event.submitter, field=$("panel-token"), entered=field.value.trim(); button.disabled=true; field.value=entered;
   try {
 
-    const entered=$("panel-token").value.trim();
     state.token=(await json("access/login",{token:entered},{root:true,token:""})).session;
     await unlock();
-  } catch (e) { unlockFailed(e); } finally { button.disabled=false; }
+  } catch (e) { unlockFailed(e); if(!(e instanceof StaleView)&&!$("gate").hidden){field.value=entered;field.focus();field.select();} } finally { button.disabled=false; }
 });
+$("panel-token-show").addEventListener("click",event=>{
+  const field=$("panel-token"),reveal=field.type==="password";field.type=reveal?"text":"password";event.currentTarget.setAttribute("aria-pressed",String(reveal));
+});
+$("panel-token").addEventListener("input",event=>{const field=event.target;if(event.inputType==="insertFromPaste"&&field.value!==field.value.trim())field.value=field.value.trim();});
 function may(permission){return !!state.me&&(state.me.admin||state.me.permissions.includes(permission));}
 
 function viewAllowed(view){
@@ -8171,6 +8182,7 @@ async function bootstrap(){
   }catch(error){                                                                     }
   if(!accessStarted&&revision===state.workspaceRevision&&state.token)
     await unlock().catch(unlockFailed);
+  else if(!accessStarted&&revision===state.workspaceRevision)showGate();
 }
 const HSCROLL=".demo-actions,.chat-list-views,.journal-type-filters,.chat-view-tabs,.profile-tabs,.parameters-nav,.health-part-tabs,.doc-tabs,.sources-tabs";
 const hscrollSeen=new WeakSet(),hscrollSize=new ResizeObserver(entries=>entries.forEach(entry=>hscrollMark(entry.target)));

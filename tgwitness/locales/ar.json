@@ -11686,5 +11686,7 @@
   "Same number, different record": "نفس الرقم، سجل مختلف",
   "The journal record of this event is missing.": "السجل اليومي لهذا الحدث مفقود.",
   "Export verification": "التحقق من التصدير",
-  "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج."
+  "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج.",
+  "Show token": "إظهار الرمز",
+  "Opening workspace…": "جارٍ فتح مساحة العمل…"
 }

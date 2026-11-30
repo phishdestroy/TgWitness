@@ -11533,5 +11533,7 @@
   "Same number, different record": "אותו מספר, תיעוד שונה",
   "The journal record of this event is missing.": "הרישום ביומן של אירוע זה חסר.",
   "Export verification": "אימות ייצוא",
-  "Only the controls the work supports are offered.": "מוצגים רק הפקדים הנתמכים על ידי התוכנה."
+  "Only the controls the work supports are offered.": "מוצגים רק הפקדים הנתמכים על ידי התוכנה.",
+  "Show token": "הצג אסימון",
+  "Opening workspace…": "פותח את סביבת העבודה…"
 }

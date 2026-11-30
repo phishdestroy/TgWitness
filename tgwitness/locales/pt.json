@@ -11492,5 +11492,7 @@
   "Same number, different record": "Mesmo número, registro diferente",
   "The journal record of this event is missing.": "O registro no diário desse evento está faltando.",
   "Export verification": "Verificação de exportação",
-  "Only the controls the work supports are offered.": "São oferecidos apenas os controles compatíveis com o programa."
+  "Only the controls the work supports are offered.": "São oferecidos apenas os controles compatíveis com o programa.",
+  "Show token": "Mostrar token",
+  "Opening workspace…": "Abrindo a área de trabalho…"
 }

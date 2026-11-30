@@ -11482,5 +11482,7 @@
   "Same number, different record": "Aynı numara, farklı kayıt",
   "The journal record of this event is missing.": "Bu olayın günlük kaydı eksik.",
   "Export verification": "Doğrulama işlemini dışa aktarma",
-  "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır."
+  "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır.",
+  "Show token": "Jetonu göster",
+  "Opening workspace…": "Çalışma alanı açılıyor…"
 }

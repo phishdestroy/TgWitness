@@ -11482,5 +11482,7 @@
   "Same number, different record": "একই নম্বর, ভিন্ন রেকর্ড",
   "The journal record of this event is missing.": "এই ঘটনার জার্নাল রেকর্ড অনুপস্থিত।",
   "Export verification": "রপ্তানি যাচাইকরণ",
-  "Only the controls the work supports are offered.": "শুধুমাত্র সেই নিয়ন্ত্রণগুলোই দেওয়া হয়েছে যেগুলো কাজ সমর্থন করে।"
+  "Only the controls the work supports are offered.": "শুধুমাত্র সেই নিয়ন্ত্রণগুলোই দেওয়া হয়েছে যেগুলো কাজ সমর্থন করে।",
+  "Show token": "টোকেন দেখান",
+  "Opening workspace…": "কর্মক্ষেত্র খোলা হচ্ছে…"
 }

@@ -11431,5 +11431,7 @@
   "Same number, different record": "หมายเลขเดียวกัน แต่บันทึกต่างกัน",
   "The journal record of this event is missing.": "บันทึกในวารสารของเหตุการณ์นี้หายไป",
   "Export verification": "การตรวจสอบการส่งออก",
-  "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น"
+  "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น",
+  "Show token": "แสดงโทเค็น",
+  "Opening workspace…": "กำลังเปิดพื้นที่ทำงาน…"
 }

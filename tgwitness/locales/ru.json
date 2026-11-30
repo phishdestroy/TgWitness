@@ -11569,5 +11569,7 @@
   "Same number, different record": "Один и тот же номер, разные записи",
   "The journal record of this event is missing.": "Запись об этом событии в журнале отсутствует.",
   "Export verification": "Проверка экспорта",
-  "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа."
+  "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа.",
+  "Show token": "Показать токен",
+  "Opening workspace…": "Открываем рабочую область…"
 }

@@ -339,6 +339,11 @@ kbd { font: 11px/1.4 var(--mono); }
 .gate-token-help .hint { margin-top: 8px; }
 #login-error { margin-top: 14px; color: var(--danger); font-size: 13.5px; }
 #login-error:empty { display: none; }
+.token-field { display: flex; gap: 8px; align-items: stretch; }
+.token-field input { flex: 1; min-width: 0; }
+.token-field button { flex-shrink: 0; white-space: nowrap; }
+.boot-splash { display: grid; place-content: center; justify-items: center; gap: 14px; min-height: 100vh; padding: 24px; text-align: center; color: var(--muted); background: var(--bg); }
+#boot-error { display: grid; justify-items: center; gap: 12px; max-width: 420px; color: var(--danger); }
 .workspace { display: flex; min-height: 100vh; }
 .sidebar {
   --focus: #9dbcff;
