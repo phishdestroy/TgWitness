@@ -8654,7 +8654,8 @@
   "f992a322be268af7c82546fc66b42a4a2b5feb299e3b6d8e80eaf5619bf645e5": "او سی آر رہنما خطوط",
   "f9dac75c7c9dfc0698e231de348c2af3f32471eb9a4121e5553c3dc78c35c0ad": "<code>EIO</code> جب پیغامات آتے ہیں",
   "fc5b30c8cd29f0fa2c272839347b35f235dc85f68706ac293623f58c4797ce3b": "محفوظ شدہ انٹیگریشن رن نے صرف سی پی یو والا Ubuntu 24.04.5 گیسٹ (4 vCPU، 8 GiB) استعمال کیا QEMU کے تحت ایک Linux سی پی یو ہوسٹ کے اندر۔ کلیکٹر نے استعمال کیا <code>14e642a5</code>؛ تصدیق کے لیے استعمال ہوا\n<code>02072461</code>۔ حتمی اصلاحات <a href=\"https://github.com/phishdestroy/TgWitness/pull/114\">PR #114</a> میں ضم کی گئیں\nکے طور پر <code>755f78f6</code>، جس کا ٹری ٹیسٹ کیے گئے PR ہیڈ سے میل کھاتا تھا۔ یہ TEE نہیں تھا۔",
-  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "تبدیلیوں کے ساتھ"
+  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "تبدیلیوں کے ساتھ",
+  "0ad5a015bbbe626e12545527cead5dabdebcb25615f26166796f13ee68bc9cf0": "ٹیسراکیٹ 5.5.5؛ <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119517031\">میڈیا ورکر بلڈ کے ساتھ</a> <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119519224\">رات بھر سیکیورٹی آڈٹ</a> اور <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119517031\">چیکس</a> کامیاب"
  },
  "modes": {
   "modes.actions.body": "پریویو، درخواست اور نتیجہ رسیدیں دستخط شدہ ہیں۔ بٹن دبانے سے پہلے، سرور پیغام کو دوبارہ حاصل کرتا ہے اور تبدیل شدہ کی بورڈ کو مسترد کر دیتا ہے۔ واپس کردہ کال بیک متن اور یو آر ایلز ریکارڈ شدہ سیاق و سباق میں رہتے ہیں۔",

@@ -8601,7 +8601,9 @@
   "f96c8e32de29262b094e3d98e6c6e1be7ae3fba7513538adf27b8e9fb0b07b17": "<strong>2026년 11월 29일 업데이트.</strong> 결과는 각 실행 시 기록된 리비전, 환경 및\n워크로드와 연동됩니다. <a href=\"STATUS.md\">현재 기능</a> 섹션에서는\n사용 가능한 워크플로를 설명하며, 이 페이지에는 실제로 검증된 내용이 기록되어 있습니다.",
   "f992a322be268af7c82546fc66b42a4a2b5feb299e3b6d8e80eaf5619bf645e5": "OCR 권고 사항",
   "f9dac75c7c9dfc0698e231de348c2af3f32471eb9a4121e5553c3dc78c35c0ad": "<code>EIO</code> 메시지가 도착하는 동안",
-  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "변경 사항"
+  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "변경 사항",
+  "0ad5a015bbbe626e12545527cead5dabdebcb25615f26166796f13ee68bc9cf0": "Tesseract 5.5.5; <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119519224\">매일 밤 진행되는 보안 감사</a> 및 <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119517031\">미디어 워커 빌드에 대한 검사가</a> 통과되었습니다.",
+  "fc5b30c8cd29f0fa2c272839347b35f235dc85f68706ac293623f58c4797ce3b": "보존된 통합 실행에서는 리눅스 CPU 호스트 내의 QEMU에서\nCPU 전용 우분투 24.04.5 게스트(4 vCPU, 8 GiB)를 사용했습니다. 컬렉터에는 <code>14e642a5</code>가 사용되었고, 검증에는\n<code>02072461</code>가 사용되었습니다. <a href=\"https://github.com/phishdestroy/TgWitness/pull/114\">PR #114에</a> 병합된 최종 수정 사항은\n<code>755f78f6</code>였으며, 해당 트리는 테스트된 PR 헤드와 일치했습니다. 이는 TEE가 아니었습니다."
  },
  "modes": {
   "modes.actions.body": "미리보기, 요청 및 결과 수신 확인은 서명됩니다. 버튼을 누르기 전에 서버는 메시지를 다시 가져오고, 변경된 키보드는 거부합니다. 반환된 콜백 텍스트와 URL은 기록된 컨텍스트로 유지됩니다.",

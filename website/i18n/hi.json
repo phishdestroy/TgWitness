@@ -8654,7 +8654,8 @@
   "f992a322be268af7c82546fc66b42a4a2b5feb299e3b6d8e80eaf5619bf645e5": "ओसीआर सलाहकार",
   "f9dac75c7c9dfc0698e231de348c2af3f32471eb9a4121e5553c3dc78c35c0ad": "<code>EIO</code> जब संदेश आते हैं",
   "fc5b30c8cd29f0fa2c272839347b35f235dc85f68706ac293623f58c4797ce3b": "रखें गए इंटीग्रेशन रन में QEMU के तहत एक लिनक्स CPU होस्ट के अंदर केवल-CPU वाला Ubuntu 24.04.5 गेस्ट (4 vCPU, 8 GiB) का उपयोग किया गया। कलेक्टर ने <code>14e642a5</code>; सत्यापन के लिए उपयोग किया गया\n<code>02072461</code>. अंतिम फिक्स <a href=\"https://github.com/phishdestroy/TgWitness/pull/114\">PR #114</a> में मर्ज किए गए\nके रूप में <code>755f78f6</code>, जिसका ट्री परीक्षण किए गए PR हेड से मेल खाता था। यह TEE नहीं था।",
-  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "बदलावों के साथ"
+  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "बदलावों के साथ",
+  "0ad5a015bbbe626e12545527cead5dabdebcb25615f26166796f13ee68bc9cf0": "टेसेराक्ट 5.5.5; <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119517031\">मीडिया वर्कर बिल्ड के साथ</a> <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119519224\">रात भर का सुरक्षा ऑडिट</a> और <a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119517031\">जाँच</a> सफल"
  },
  "modes": {
   "modes.actions.body": "प्रीव्यू, अनुरोध और परिणाम रसीदों पर हस्ताक्षर किए जाते हैं। बटन दबाने से पहले, सर्वर संदेश को फिर से प्राप्त करता है और बदले हुए कीबोर्ड को अस्वीकार कर देता है। लौटाया गया कॉलबैक टेक्स्ट और यूआरएल रिकॉर्ड किए गए संदर्भ के रूप में बने रहते हैं।",

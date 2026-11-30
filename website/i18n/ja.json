@@ -8602,7 +8602,8 @@
   "f992a322be268af7c82546fc66b42a4a2b5feb299e3b6d8e80eaf5619bf645e5": "OCRに関する勧告",
   "f9dac75c7c9dfc0698e231de348c2af3f32471eb9a4121e5553c3dc78c35c0ad": "<code>EIO</code> メッセージが届いている間",
   "fc5b30c8cd29f0fa2c272839347b35f235dc85f68706ac293623f58c4797ce3b": "保持された統合実行では、Linux CPUホスト内のQEMU上で、CPUのみのUbuntu 24.04.5ゲスト（4 vCPU、8 GiB）を使用しました。\nコレクターでは <code>14e642a5</code>; 検証には\n<code>02072461</code>を使用しました。最終的な修正は<a href=\"https://github.com/phishdestroy/TgWitness/pull/114\">PR #114</a>にマージされ\n、 <code>755f78f6</code>としてマージされ、そのツリーはテスト済みのPRヘッドと一致していました。これはTEEではありませんでした。",
-  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "変更点について"
+  "fd179383803be7b4ad82e8bcd0de00e6283ec3fd9b44459ba0e99b7813586ef7": "変更点について",
+  "0ad5a015bbbe626e12545527cead5dabdebcb25615f26166796f13ee68bc9cf0": "Tesseract 5.5.5；<a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119519224\">毎晩行われるセキュリティ監査</a>および<a href=\"https://github.com/phishdestroy/TgWitness/actions/runs/46119517031\">メディアワーカービルドによるチェックに</a>合格しました"
  },
  "modes": {
   "modes.actions.body": "プレビュー、リクエスト、および結果の受信確認には署名が付与されます。ボタンが押される前に、サーバーはメッセージを再度取得し、変更されたキーボードを拒否します。返されたコールバックのテキストおよびURLは、記録されたコンテキストとして残ります。",

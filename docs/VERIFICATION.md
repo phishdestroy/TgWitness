@@ -6,7 +6,7 @@
 
 # TgWitness verification
 
-**Updated 29 November 2026.** Results are tied to the revision, environment and
+**Updated 30 November 2026.** Results are tied to the revision, environment and
 workload recorded for each run. [Current capabilities](STATUS.md) describes the
 available workflows; this page records what has actually been checked.
 
@@ -31,6 +31,7 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [Chat search, panel state and the OS keyring](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026) · 30 Nov | Search inside a chat of a million-record journal 3,430 → 10 ms per page with the same results; a chat search and a message filter survive a jump and a reload; keyring mode without a backend stops cleanly | Linux CPU server, synthetic journals of 100,000 and 1,000,200 records; Chromium at 1366 and 390 px |
 | [Distributed export with one, four and eight accounts](EXPORT-BENCHMARK-2026-11-29.md) · 29 Nov | 85.3, 336.2 and 679.0 messages/s for the same 231,990 messages; every archive verified; 805,465 exported messages identical to an independent traversal | Linux CPU server, eight test accounts; text and metadata through WARP |
 | [Storage, session and route faults](#storage-session-and-route-faults--29-november-2026) · 29 Nov | Failed journal writes (full disk, quota, read-only, I/O error), a Stop during them, short panel sessions across restarts, a frozen route and a vault opened with the wrong key each end with a signed record or a clear refusal; paused, cancelled and killed distributed exports finish with the same messages | Linux CPU server, eight test accounts; `a0583269` and the changes listed in that section |
 | [1.0.2 after the 28 November audit](#102-after-the-28-november-audit--28-november-2026) · 28 Nov | Live end-to-end path, tamper, kill, full-disk and backup checks passed; release and nightly audit green again | Linux CPU server, two live accounts; PRs #862–#866 |
@@ -49,6 +50,7 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [Chat search on a million records, panel state and the OS keyring · 30 November 2026](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026)
 - [Storage, session and route faults · 29 November 2026](#storage-session-and-route-faults--29-november-2026)
 - [1.0.2 after the 28 November audit · 28 November 2026](#102-after-the-28-november-audit--28-november-2026)
 - [Release audit and fresh exports · 6 November 2026](#release-audit-and-fresh-exports--6-november-2026)
@@ -69,6 +71,58 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## Chat search on a million records, panel state and the OS keyring · 30 November 2026
+
+Revision: `main` at `105fd890` (#893) and the changes to chat search in `store.py`, the panel script, its router and
+translations, and `tools/fault_injection.py` described below, run from source on the Linux CPU server (4 vCPU, 8 GB)
+of 28 November. Synthetic signed journals of 100,000 and 1,000,200 records in 50 chats were written with a fixed seed;
+no Telegram account was used.
+
+**Search inside one chat.** In the busiest chat of the million-record journal (254,162 records), a page of 60 messages
+for a word found in about a fifth of the messages took 3,430 ms on `105fd890` (3,367 ms in the 28 November run). The
+search collected the matches of every chat from the text index, read each of their records and tested its text, and
+did so three times for every page (the page, then whether older and newer matches exist). It now checks the newest
+2,000 messages of the chat one by one first, where a common word fills the page; otherwise it collects the hits of
+this chat once per page, with the index looked up first so that other chats' records are not read.
+
+| Search in the busiest chat, page of 60 | `105fd890` | With the change |
+| --- | --- | --- |
+| A word in about 20% of messages, first and next pages | 3,184–3,430 ms | 4.1–10.4 ms |
+| A domain in about 1.5% of messages | 3,105–3,161 ms | 59–63 ms |
+| A handle in 28 messages | 2,992 ms | 18 ms |
+| A word that is not there | 1,018 ms | 12 ms |
+
+The pages are the same. 651 page requests on the 100,000-record journal (seven chats from the largest to the smallest;
+eleven searches including two-letter words, a NUL character, Cyrillic case and a phrase; no filter, the deleted, edited
+and media filters and one author; pages towards older and newer messages) and ten on the million-record journal
+returned the same messages and cursors as `105fd890`, also with the one-by-one check cut to 7 and to 1 message so that
+every request took the other path. The other 14 API timings of the scale benchmark stayed within noise, for example the
+newest 60 messages of a chat 7.6 and 7.7 ms, a journal page with its count 487.7 and 488.5 ms, full-text search 121.7
+and 123.5 ms. `tools/fault_injection.py` gained a check that search pages of a chat list every matching message once,
+in order and with the right cursors, for both paths and for words the text index cannot narrow.
+
+**Panel state.** Chromium, light and dark theme, 1366 and 390 px wide, on the 100,000-record workspace:
+
+| Check | `105fd890` | With the changes |
+| --- | --- | --- |
+| Search inside a chat, then open the original of a reply that is outside the results | The search was cleared; the only way back, “Back to reply”, led to the unfiltered chat | “Back to search results” restores the search, its count and the focus on the result the jump started from |
+| A message filter of a chat (edited), then reload the page | The chat opened with all messages | The filter is kept in the address (`show=`, and `author=` for an author filter) and applied again |
+
+Unchanged and passing: loading, empty and error states with Retry in the chat and the journal; the scroll position of a
+chat after another section or another chat; the journal search after “Open in chat” and Back; a message filter after
+leaving the section; no page errors.
+
+**OS keyring on a Linux server without a keyring backend.** A new workspace asked to keep its master key in the OS
+keyring stopped with “No OS keyring backend is available” and left its folder empty; opened later without that request,
+it used a key file. `tgwitness --check` failed `keyring_key` with the same explanation. `migrate-to-keyring` on a
+workspace with a key file stopped with that message and left `vault.key` byte for byte unchanged; the workspace still
+opened.
+
+**Website.** The nine page blocks left in English on 29 November are translated; links are unchanged.
+
+Not checked in this round: the full panel on a million records in a browser, upgrade from a release to these changes,
+a live call to a language model.
 
 ## Storage, session and route faults · 29 November 2026
 

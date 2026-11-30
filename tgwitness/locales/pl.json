@@ -11359,5 +11359,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Obserwacja została przerwana, ponieważ nie można było zapisać dziennika w przedziale od {from} do {to}. Ten przedział jest oznaczony wpisem o luce, podpisanym przez osobę prowadzącą obserwację.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Dysk jest pełny lub nie można zapisać danych w folderze. Zwolnij miejsce na dysku i ponownie uruchom eksport.",
 "Some journal records could not be written; observation continued": "Nie udało się zapisać niektórych wpisów do dziennika; obserwacja była kontynuowana",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Nie można zapisać dziennika, więc obserwacja nie została uruchomiona. Rozpocznie się ona automatycznie, gdy tylko zapisanie danych znów będzie działać; sprawdź wolne miejsce na dysku lub folder z danymi."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Nie można zapisać dziennika, więc obserwacja nie została uruchomiona. Rozpocznie się ona automatycznie, gdy tylko zapisanie danych znów będzie działać; sprawdź wolne miejsce na dysku lub folder z danymi.",
+"Back to search results": "Powrót do wyników wyszukiwania"
 }
