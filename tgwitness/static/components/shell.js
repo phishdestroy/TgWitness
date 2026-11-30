@@ -33,9 +33,13 @@ export function createResponsiveShell({node, icon, tr}) {
   });
   workspace.prepend(rail);
   const measure = document.createElement("canvas").getContext("2d");
-  function fitRail() {
+  let fitted = null;
+  function fitRail(force = false) {
     const shown = railItems.filter(item => !item.hidden && item.lastElementChild.textContent);
     if (!measure || !shown.length) return;
+    const key = shown.map(item => item.lastElementChild.textContent).join("\n");
+    if (!force && key === fitted) return;
+    fitted = key;
     const style = getComputedStyle(shown[0]), room = 112 - 18;
     measure.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
     const widest = Math.max(...shown.flatMap(item => item.lastElementChild.textContent.split(/\s+|(?<=-)/)).map(word => measure.measureText(word).width));
@@ -63,7 +67,7 @@ export function createResponsiveShell({node, icon, tr}) {
   }
   new MutationObserver(() => syncRail()).observe(sidebar.querySelector("nav"), {attributes: true, subtree: true, childList: true, characterData: true, attributeFilter: ["class", "hidden", "aria-expanded"]});
   syncRail();
-  document.fonts?.ready.then(fitRail);
+  document.fonts?.ready.then(() => fitRail(true));
   let opened = false, previousFocus = null, openMenu = null;
   const closeMenus = (except = null) => {
     if (openMenu && openMenu !== except) {openMenu.open = false; openMenu = null;}
