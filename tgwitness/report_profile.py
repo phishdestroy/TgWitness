@@ -142,7 +142,7 @@ def directories(events, titles, say, basis):
                                 + escape('@' + username if username else say('Not recorded')) + '</bdi></td><td>'
                                 + report.when(version['first']) + '</td><td>' + report.when(version['last']) + '</td></tr>')
     profile = ('<section id="observed-profiles">' + basis + '<p class="profile-basis">'
-               + escape(say('Names and usernames as observed in the selected records. Dates show observations, not registration or change dates.'))
+               + escape(say('Names and usernames as observed in the selected records. Dates are observation times by the collector clock in UTC, not registration or change dates.'))
                + '</p><table><thead><tr>' + ''.join('<th>' + escape(say(label)) + '</th>' for label in
                    ('Observed sender profile', 'Username', 'First observed', 'Last observed'))
                + '</tr></thead><tbody>' + ''.join(profile_rows) + '</tbody></table></section>')

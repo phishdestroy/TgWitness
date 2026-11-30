@@ -32,6 +32,8 @@ Builds stay local. See [publishing](../docs/internal/PUBLISHING.md) and
 | --- | --- |
 | `python tools/publication_guard.py --git-index` | Public source selection, local links, language catalogues, known secret formats and staged content |
 | `python -m ruff check .` | Python static checks |
+| `python -I tools/fault_injection.py` | Synthetic workspace faults, verifier, exports, reports and access checks; runs in CI on Linux, Windows and macOS |
+| `python -I tools/panel_checks.py` | Panel checks in Chromium against a panel on a free local port; needs the `dev` extra and `playwright install chromium` |
 
 Regression tests, fixtures and runners are maintained in the private validation
 workspace. Preserve them when publishing. See the [validation map](../docs/CODE-MAP.md#validation)

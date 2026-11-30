@@ -142,12 +142,12 @@ def text_keys():
     from pathlib import Path
     from .chat_export import EXPORT_LIMITS, JOURNAL_LIMIT
     from .evidence import LIMITS
-    from . import report_composition_pdf
-    sources = (Path(__file__), Path(__file__).with_name("pdf_report.py"))
+    from . import report_composition_pdf, report_provenance
+    sources = (Path(__file__), Path(__file__).with_name("pdf_report.py"), Path(__file__).with_name("board_report.py"))
     keys = [node.args[0].value for source in sources for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "say"
             and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)]
-    return list(dict.fromkeys(keys + case_assessment.text_keys() + report_charts.text_keys() + snapshot_analytics.text_keys() + report_selection_view.text_keys() + report_repeats.text_keys() + report_media.text_keys() + report_forwards.text_keys() + report_layouts.text_keys() + report_composition_pdf.text_keys() + report_secret.text_keys() + list(SCRIPT_WORDS) + list(SINGULAR.values()) + LIMITS + EXPORT_LIMITS + [JOURNAL_LIMIT] + list(MEDIA_NAMES.values()) + ["Media", "Sticker", RECEIVED_WHERE, RECEIVED_RENAMED]
+    return list(dict.fromkeys(keys + case_assessment.text_keys() + report_charts.text_keys() + snapshot_analytics.text_keys() + report_selection_view.text_keys() + report_repeats.text_keys() + report_media.text_keys() + report_forwards.text_keys() + report_provenance.text_keys() + list(report_history.GONE_BASIS[kind][1] for kind in report_history.GONE_BASIS) + report_layouts.text_keys() + report_composition_pdf.text_keys() + report_secret.text_keys() + list(SCRIPT_WORDS) + list(SINGULAR.values()) + LIMITS + EXPORT_LIMITS + [JOURNAL_LIMIT] + list(MEDIA_NAMES.values()) + ["Media", "Sticker", RECEIVED_WHERE, RECEIVED_RENAMED]
                               + list(ROUTE_KINDS.values()) + list(EXPOSURES.values()) + list(FILE_STATUS.values()) + list(SCOPE_REASONS)
                               + list(ACTION_NAMES.values()) + [label for _, label in OUTCOMES.values()]
                               + ["Action", "no result recorded"] + list(OTHERS.values()) + list(TEXTS.values())
@@ -386,21 +386,25 @@ class Digest:
             self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"])
         if CATEGORIES.get(kind) in ("message", "edited"):
             self.indicators.message(payload.get("text"), shown_details(payload),
-                                    {"chat": chat, "message": event["message_id"], "seq": event["seq"]},
+                                    {"chat": chat, "message": event["message_id"], "seq": event["seq"],
+                                     "hash": event.get("hash"), "record_kind": kind},
                                     event["observed_at"])
         if kind == "webapp.inspected" and isinstance(payload.get("addresses"), list):
             from .webapp import note_indicators
             note_indicators(self.indicators, payload["addresses"], "mini app",
-                            {"chat": chat, "message": event["message_id"], "seq": event["seq"]},
+                            {"chat": chat, "message": event["message_id"], "seq": event["seq"],
+                             "hash": event.get("hash"), "record_kind": kind},
                             event["observed_at"])
         if kind == "webapp.captured":
             from .webapp import note_capture
-            note_capture(self.indicators, payload, {"chat": chat, "message": event["message_id"], "seq": event["seq"]},
+            note_capture(self.indicators, payload, {"chat": chat, "message": event["message_id"], "seq": event["seq"],
+                                                    "hash": event.get("hash"), "record_kind": kind},
                          event["observed_at"])
         digest = payload.get("media_sha256") if kind in ("media.saved", "secret_chat.file") else None
         if isinstance(digest, str):
             self.media[digest] = {"mime_type": payload.get("mime_type"), "size": payload.get("size"),
-                                  "ref": {"chat": chat, "message": event["message_id"], "seq": event["seq"]},
+                                  "ref": {"chat": chat, "message": event["message_id"], "seq": event["seq"],
+                                          "hash": event.get("hash"), "record_kind": kind},
                                   "at": event["observed_at"]}
         self.add_action(event)
 
@@ -2052,13 +2056,13 @@ def report_data(events_again, coverage, context):
                     **({"context_records": shown_context} if shown_context else {})},
         "chats": [{"chat_id": chat, "title": digest["titles"].get(chat), "records": count}
                   for chat, count in sorted(digest["chats"].items(), key=lambda item: -item[1])],
-        "changes": {"messages_changed": len(changed), "listed": len(histories),
+        "changes": {"messages_changed": len(changed), "listed": len(histories), "time_basis": report_history.TIME_BASIS,
                     "messages": [{"chat_id": chat, "message_id": message, **item}
                                  for (chat, message), item in histories.items()]},
         "actions": {"panel_actions": digest.get("action_count", 0), "listed": digest.get("actions") or [],
                     "messages_sent": digest.get("own_total", 0), "sent_listed": digest.get("own_messages") or []},
         "timestamps": anchors, "coverage": coverage, "custody": custody(context),
-        "encrypted_chats": context.get("encrypted_chats") or [],
+        "encrypted_chats": report_secret.annotate(context.get("encrypted_chats") or [], context),
         "sequence_continuity": sequence_continuity(context, options),
         "case_assessment": case_assessment.journal(context, coverage),
         "case_board": context.get("case_board"),
@@ -2130,7 +2134,7 @@ def message_histories(events, changed, limit=HISTORY_LIMIT):
         item, kind, payload = found[key], event["kind"], event["payload"]
         if kind in VERSION_KINDS:
             times = message_times(payload)
-            version = {"seq": event["seq"], "kind": kind, "observed_at": event["observed_at"],
+            version = {"seq": event["seq"], "hash": event.get("hash"), "kind": kind, "observed_at": event["observed_at"],
                        "text": payload.get("text") if isinstance(payload.get("text"), str) else "",
                        **times, "telegram_at": times["edited_at"] or times["sent_at"],
                        "sender": payload.get("sender_observation") if isinstance(payload.get("sender_observation"), dict)
@@ -2142,7 +2146,8 @@ def message_histories(events, changed, limit=HISTORY_LIMIT):
                 continue
             item["versions"].append(version)
         elif kind in ("message.deleted", "message.missing_on_recheck"):
-            item["gone"].append({"seq": event["seq"], "kind": kind, "observed_at": event["observed_at"],
+            item["gone"].append({"seq": event["seq"], "hash": event.get("hash"), "kind": kind,
+                                 "observed_at": event["observed_at"],
                                  **({"auto_delete": True} if timer_expected(payload) else {}),
                                  **({"attribution": {key: payload.get(key) for key in ("attribution", "attribution_facts")}}
                                     if kind == "message.deleted" else {})})
@@ -2156,8 +2161,9 @@ def history_context(context, events_again, changed, limit=HISTORY_LIMIT):
         return {}
     if context.get("selection") and context.get("source_events"):
         predicate = report_selection.compile_selection(context["selection"]["selection"])
-        return report_history.collect(context["source_events"](), changed, limit=limit, predicate=predicate)
-    return message_histories(events_again(), changed, limit)
+        return report_history.annotate(report_history.collect(context["source_events"](), changed, limit=limit,
+                                                              predicate=predicate), context)
+    return report_history.annotate(message_histories(events_again(), changed, limit), context)
 
 
 def diff_html(old, new):
@@ -2215,6 +2221,9 @@ def history_card(say, key, item, titles, linked=True):
         if "sent_at" not in version and "edited_at" not in version and version.get("telegram_at"):
             head += " · " + e(say("Telegram time")) + " " + when(version["telegram_at"])
         head += " · " + record_link(version["seq"], False if version.get("context_only") else linked)
+        if version.get("revisions", 0) > 1:
+            head += ' · <span class="pill">' + e(say("Revision {n} / {m}", n=version["revision"], m=version["revisions"])) \
+                + "</span>"
         if version.get("context_only"):
             head += ' · <span class="pill">' + e(say("Context outside the report filters")) + '</span>'
         if version.get("withheld"):
@@ -2235,7 +2244,9 @@ def history_card(say, key, item, titles, linked=True):
         if media and (previous is None or pointing(previous)[2] != pointing(version)[2]):
             shown += '<div class="file">' + e(media_name(say, media)) + " · " \
                 + e(media_text(say, media)) + "</div>"
-        steps.append('<li><div class="vhead">' + head + '</div><div class="text">' + text + "</div>" + shown + "</li>")
+        steps.append('<li><div class="vhead">' + head + '</div><div class="text">' + text + "</div>" + shown
+                     + ('<code class="ident evidence-ref" dir="ltr">' + e(version["ref"]) + "</code>" if version.get("ref") else "")
+                     + "</li>")
         previous = version
     from .deletions import attribution_text as deletion_attribution_text
     for gone in item["gone"]:
@@ -2254,10 +2265,12 @@ def history_card(say, key, item, titles, linked=True):
                      + e(timer_text(say, gone["kind"]) if gone.get("auto_delete") else
                          say("This is when the deletion notice was observed; the chat's admin log names the acting "
                              "administrator where the account can read it.") if deleted
-                         else say("Telegram no longer returned this message at a later check."))
+                         else say("Telegram no longer returned this message at a later check.") + " "
+                         + say("A message missing at a later check is recorded as missing, not as deleted."))
                      + (" " + e(deletion_attribution_text(say, gone["attribution"], item.get("link")))
                         if deleted and "attribution" in gone and not gone.get("auto_delete") else "")
-                     + "</p>" + kept + "</li>")
+                     + "</p>" + kept + ('<code class="ident evidence-ref" dir="ltr">' + e(gone["ref"]) + "</code>"
+                                        if gone.get("ref") else "") + "</li>")
     return ('<article class="hist" id="m' + e(chat) + "-" + e(message_id) + '"><header><b>'
             + e(titles.get(chat) or say("Chat {id}", id=chat)) + " · " + e(say("message {id}", id=message_id)) + "</b>"
             + (" <span>" + who + "</span>" if who else "") + '</header><ol class="versions">' + "".join(steps)
@@ -2785,7 +2798,8 @@ class EvidenceHTML:
                                                  self.context_count)).encode("utf-8")
         yield report_selection_view.html(self.material.get("selection"), say).encode("utf-8")
         if self.context.get("encrypted_chats"):
-            yield report_secret.html(self.context["encrypted_chats"], say, next(self.numbers), utc_text, size_text,
+            yield report_secret.html(report_secret.annotate(self.context["encrypted_chats"], self.context), say,
+                                     next(self.numbers), utc_text, size_text,
                                      self.context.get("media_root"), self.archive).encode("utf-8")
         analysis_sections = [report_charts.examination_html(self.material.get("examination"), say),
                              report_charts.html(self.material.get("analytics"), say)
@@ -2803,8 +2817,9 @@ class EvidenceHTML:
         if self.handover:
             yield minimisation_section(say, next(self.numbers), self.handover, self.count).encode("utf-8")
         if self.context.get("case_board"):
-            from . import board_report
-            yield board_report.html(self.context["case_board"], say, self.digest.get("titles")).encode("utf-8")
+            from . import board_report, report_provenance
+            yield board_report.html(self.context["case_board"], say, self.digest.get("titles"), next(self.numbers),
+                                    report_provenance.citer(self.context)).encode("utf-8")
         if self.changed and self.events_again and self.options.get("show_changes", True):
             yield changes_section(say, next(self.numbers), history_context(self.context, self.events_again, self.changed), len(self.changed),
                                   self.digest["titles"], links, self.filtered).encode("utf-8")
@@ -2814,10 +2829,15 @@ class EvidenceHTML:
         if self.options.get("show_indicators", True) and (self.digest.get("repeated") or {}).get("rows"):
             yield report_repeats.html(say, next(self.numbers), self.digest["repeated"], self.digest["titles"]).encode("utf-8")
         if self.options.get("show_indicators", True):
-            for key, module in (("repeated_media", report_media), ("forward_sources", report_forwards)):
+            from . import report_provenance
+            cite = report_provenance.citer(self.context)
+            for key, render in (("repeated_media", report_provenance.media_html),
+                                ("forward_sources", report_provenance.sources_html)):
                 data = self.digest.get(key) or {}
                 if data.get("rows") or data.get("dropped"):
-                    yield module.html(say, next(self.numbers), data, self.digest["titles"]).encode("utf-8")
+                    yield render(say, next(self.numbers), data, self.digest["titles"], cite).encode("utf-8")
+            if report_provenance.graph_edges(self.context.get("graph")):
+                yield report_provenance.graph_html(say, next(self.numbers), self.context["graph"]).encode("utf-8")
         if not self.filtered:
             yield actions_section(say, next(self.numbers), self.digest, self.digest["titles"], links).encode("utf-8")
 

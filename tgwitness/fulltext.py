@@ -1000,7 +1000,10 @@ class DerivedIndex:
         db.execute("CREATE VIRTUAL TABLE fulltext USING fts5(body, ref, meta, content='', tokenize=\"" + TOKENIZE + "\")")
         items = {}
         for number, entry in enumerate(jobs, 1):
-            artifact = vault.read("media-analysis-" + entry["id"]) if vault is not None else {}
+            try:
+                artifact = vault.read("media-analysis-" + entry["id"]) if vault is not None else {}
+            except (RuntimeError, ValueError):
+                artifact = {}
             text = artifact.get("text") if isinstance(artifact.get("text"), str) else ""
             request = entry.get("request") or {}
             if not text or type(request.get("chat_id")) is not int:

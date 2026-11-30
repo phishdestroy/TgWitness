@@ -7,50 +7,50 @@
 <meta name="color-scheme" content="light dark">
 <title>TgWitness · Observation workspace</title>
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
-<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals2">
+<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals3">
 <link rel="stylesheet" href="/components/shell.css?v=3">
 <link rel="stylesheet" href="/components/health.css?v=3">
 <link rel="stylesheet" href="/components/collection.css?v=2">
 <link rel="stylesheet" href="/components/notifications.css?v=1">
 <link rel="stylesheet" href="/components/modes.css?v=1">
 <link rel="stylesheet" href="/components/session-warnings.css?v=1">
-<link rel="stylesheet" href="/views/sources.css?v=29">
+<link rel="stylesheet" href="/views/sources.css?v=30">
 <link rel="stylesheet" href="/views/parameters.css?v=21">
 <link rel="stylesheet" href="/views/accounts.css?v=34">
 <link rel="stylesheet" href="/views/group.css?v=1">
 <link rel="stylesheet" href="/views/setup.css?v=4">
-<link rel="stylesheet" href="/views/settings-hub.css?v=20">
+<link rel="stylesheet" href="/views/settings-hub.css?v=21">
 <link rel="stylesheet" href="/views/connection.css?v=3">
 <link rel="stylesheet" href="/views/system-map.css?v=3">
 <link rel="stylesheet" href="/services.css?v=1">
 <link rel="stylesheet" href="/independent-capture.css?v=1">
-<link rel="stylesheet" href="/investigate.css?v=10">
+<link rel="stylesheet" href="/investigate.css?v=11">
 <link rel="stylesheet" href="/workspace-safety.css?v=1">
 <link rel="stylesheet" href="/account-import.css?v=3">
 <link rel="stylesheet" href="/views/access.css?v=30">
 <link rel="stylesheet" href="/components/journal.css?v=11">
-<link rel="stylesheet" href="/views/chats.css?v=27">
+<link rel="stylesheet" href="/views/chats.css?v=28">
 <link rel="stylesheet" href="/views/mini-apps.css?v=1">
 <link rel="stylesheet" href="/views/chat-list.css?v=24">
-<link rel="stylesheet" href="/views/visibility.css?v=1">
-<link rel="stylesheet" href="/views/board.css?v=4">
+<link rel="stylesheet" href="/views/visibility.css?v=2">
+<link rel="stylesheet" href="/views/board.css?v=5">
 <link rel="stylesheet" href="/views/topology.css?v=6">
 <link rel="stylesheet" href="/views/swarm.css?v=4">
 <link rel="stylesheet" href="/cloud-capture.css?v=5"><link rel="stylesheet" href="/cloud-capture-story.css?v=3">
-<script src="/theme.js?v=0.7.0"></script>
+<script src="/theme.js?v=0.7.1"></script>
 <script src="/guide-locale.js" data-scope="panel"></script>
 <script defer src="/i18n.js?v=0.7.1"></script>
 <script defer src="/dialogs.js?v=3"></script>
 <script defer src="/privacy.js?v=4"></script>
 <script defer src="/chat-safety.js?v=2"></script>
-<script defer src="/app.js?v=0.9.3-alike4"></script>
+<script defer src="/app.js?v=0.9.3-alike7"></script>
 <script defer src="/services.js?v=1-m"></script>
 <script defer src="/independent-capture.js?v=2"></script>
-<script defer src="/investigate.js?v=19"></script>
+<script defer src="/investigate.js?v=20"></script>
 <script defer src="/account-import.js?v=6"></script>
 <script defer src="/integrations.js?v=6"></script>
-<script defer src="/analysis.js?v=6"></script>
-<script defer src="/media-analysis.js?v=2"></script>
+<script defer src="/analysis.js?v=7"></script>
+<script defer src="/media-analysis.js?v=3"></script>
 <script defer src="/webhooks.js?v=3"></script>
 <script defer src="/operations.js?v=1"></script>
 <script defer src="/proxies.js?v=5"></script>
@@ -63,9 +63,9 @@
 <link href="/views/disclosure-preview.css?v=1" rel="stylesheet">
 <link href="/components/forms.css?v=36" rel="stylesheet">
 <link href="/components/feedback.css?v=38" rel="stylesheet">
-<link href="/components/layout.css?v=22" rel="stylesheet">
+<link href="/components/layout.css?v=23" rel="stylesheet">
 <link href="/components/polish.css?v=11" rel="stylesheet">
-<link href="/views/pulse.css?v=2" rel="stylesheet">
+<link href="/views/pulse.css?v=3" rel="stylesheet">
 <link href="/components/account-switch.css?v=4" rel="stylesheet">
 </head>
 <body>
@@ -122,8 +122,8 @@
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 
-<section aria-busy="true" class="boot-splash" id="boot-splash"><img alt="" height="40" src="/mark.svg" width="40"><p id="boot-splash-text" role="status">Opening workspace…</p><div hidden id="boot-error" role="alert"><p id="boot-error-text"></p><button class="secondary" id="boot-retry" type="button">Retry</button></div></section>
-<section class="gate" hidden id="gate">
+<div class="boot-splash" id="boot-splash" role="status"><img alt="" height="48" src="/mark.svg" width="48"><span aria-hidden="true" class="boot-splash-spinner"></span><span class="boot-splash-text">Opening your workspace…</span></div>
+<section class="gate" id="gate">
 <div class="gate-story">
   <p class="gate-eyebrow">YOUR TELEGRAM OBSERVATION WORKSPACE</p>
   <h1><span id="gate-story-title">Messages change.</span><span class="gate-accent" id="gate-story-promise">Keep what you saw.</span></h1>
@@ -141,7 +141,7 @@
   <p id="gate-description">Paste your panel access token to continue.</p>
   <form id="unlock-form">
     <label for="panel-token">Panel access token</label>
-    <div class="token-field"><input autocomplete="off" spellcheck="false" id="panel-token" placeholder="Paste your access token" required type="password"><button aria-controls="panel-token" aria-pressed="false" class="quiet" id="panel-token-show" type="button">Show token</button></div>
+    <div class="token-field"><input aria-describedby="login-error" autocomplete="off" spellcheck="false" id="panel-token" placeholder="Paste your access token" required type="password"><button aria-controls="panel-token" aria-label="Show token" aria-pressed="false" class="token-reveal" id="panel-token-reveal" title="Show token" type="button"><svg aria-hidden="true" class="icon"><use href="#i-eye"/></svg></button></div>
     <button class="primary full" type="submit">Open workspace</button>
   </form>
   <button class="primary full" hidden id="open-demo" type="button">Explore demo</button>

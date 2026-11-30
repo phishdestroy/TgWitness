@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 from types import SimpleNamespace
 from typing import Literal
 
@@ -61,11 +62,23 @@ def identity_view(who):
             "expires_at": who.grant["expires_at"]}
 
 
+def rechecked(manager, token, tool, stopped):
+    def recheck(principal):
+        if stopped.is_set():
+            raise Refused("The archive request ended before it was processed.")
+        return manager.resolve(token, count=False, tool=tool)
+    return recheck
+
+
 async def read(app, token, body, address=None):
-    manager = connections(app)
+    manager, stopped = connections(app), threading.Event()
     who = manager.resolve(token, count=False, tool=body.tool)
-    async with asyncio.timeout(QUERY_TIMEOUT):
-        result = await limited_in_thread(app.state.archive_slots, ArchiveReader(app.state.profiles, who).read, body)
+    reader = ArchiveReader(app.state.profiles, who, recheck=rechecked(manager, token, body.tool, stopped))
+    try:
+        async with asyncio.timeout(QUERY_TIMEOUT):
+            result = await limited_in_thread(app.state.archive_slots, reader.read, body)
+    finally:
+        stopped.set()
     manager.resolve(token, count=False, tool=body.tool)
     if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_RESPONSE:
         raise ValueError("Archive response is too large. Narrow the query.")
@@ -190,10 +203,12 @@ def register(app, authenticate):
     @app.post("/api/archive/export")
     async def export(request: Request, body: ArchiveQuery):
         principal(request)
-        token = credential(request)
+        token, stopped = credential(request), threading.Event()
         try:
-            who = connections(app).resolve(token, count=False, tool=body.tool)
-            lines = await limited_in_thread(app.state.archive_slots, ArchiveReader(app.state.profiles, who).export, body)
+            manager = connections(app)
+            who = manager.resolve(token, count=False, tool=body.tool)
+            reader = ArchiveReader(app.state.profiles, who, recheck=rechecked(manager, token, body.tool, stopped))
+            lines = await limited_in_thread(app.state.archive_slots, reader.export, body)
         except Refused as exc:
             raise HTTPException(403, str(exc)) from None
         except ValueError as exc:
@@ -212,6 +227,8 @@ def register(app, authenticate):
                     yield (json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
             except (Refused, TimeoutError):
                 return
+            finally:
+                stopped.set()
         return StreamingResponse(stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
     from .mcp_transport import Endpoint

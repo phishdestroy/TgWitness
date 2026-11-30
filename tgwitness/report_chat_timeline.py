@@ -7,14 +7,15 @@ MAX_CHATS = 5000
 DAY_LIMIT = 120
 WEEK_LIMIT = 104
 TITLE = "Chats over time"
-NOTE = ("Each row is a chat and each column a period (UTC); a stronger colour means more observed messages. Hatched columns "
-        "had no capture confirmation at all: what was posted then is unknown. A pale cell in an observed column means "
-        "no message was recorded there.")
+NOTE = ("Each row is a chat and each column a period of observation dates by the collector clock (UTC); a stronger "
+        "colour means more observed messages. Hatched columns had no capture confirmation at all: what was posted then "
+        "is unknown. A pale cell in an observed column means no message was recorded there, not that one was deleted.")
+CLOCK = "UTC · collector clock"
 COLOR = "#247e8c"
 
 
 def text_keys():
-    return [TITLE, NOTE, "Not observed", "Chat", "Observations", "First observed", "Last observed", "Chat {id}"]
+    return [TITLE, NOTE, CLOCK, "Not observed", "Chat", "Observations", "First observed", "Last observed", "Chat {id}"]
 
 
 class ChatDays:
@@ -82,7 +83,7 @@ def timeline(raw, limit):
         output.append({"id": chat, "label": "Chat {id}", "label_values": {"id": str(chat)}, "total": sum(cells),
                        "first": label_of(bins[active[0]][0], granularity), "last": label_of(bins[active[-1]][0], granularity),
                        "cells": cells})
-    return {"status": "available", "granularity": granularity, "timezone": "UTC",
+    return {"status": "available", "granularity": granularity, "timezone": "UTC", "clock": "collector_clock",
             "bins": [{"from": start.isoformat(), "to": end.isoformat(), "label": label_of(start, granularity)} for start, end in bins],
             "rows": output, "other_chats": max(0, len(rows) - limit), "untracked_chats": (raw or {}).get("dropped", 0)}
 
@@ -153,7 +154,8 @@ def svg(chart, say, flags):
                                 escape(chat_label(row, say) + " · " + bins[index]["label"] + " · " + number_text(value, say))))
     parts.append('<text class="analytics-axis" x="%d" y="16">%s</text>' % (left, escape(bins[0]["label"])))
     parts.append('<text class="analytics-axis" x="750" y="16" text-anchor="end">%s</text>' % escape(bins[-1]["label"]))
-    parts.append('<text class="analytics-axis" x="750" y="%d" text-anchor="end">UTC</text></svg></div>' % (height - 4))
+    parts.append('<text class="analytics-axis" x="750" y="%d" text-anchor="end">%s</text></svg></div>'
+                 % (height - 4, escape(say(CLOCK))))
     return "".join(parts)
 
 
@@ -199,6 +201,6 @@ def pdf(lay, chart):
                 with pdf_file.local_context(fill_color=fill):
                     pdf_file.rect(left + index * step, y + .3, max(step - .2, .2), 4.4, style="F")
     pdf_file.set_y(top + height + 2)
-    lay.text(bins[0]["label"] + "  →  " + bins[-1]["label"] + " · UTC", size=8)
+    lay.text(bins[0]["label"] + "  →  " + bins[-1]["label"] + " · " + say(CLOCK), size=8)
     lay.grid([say("Chat"), say("Observations"), say("First observed"), say("Last observed")],
              [(chat_label(row, say), number_text(row["total"], say), row["first"], row["last"]) for row in rows], (40, 20, 20, 20))

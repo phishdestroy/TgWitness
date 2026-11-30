@@ -701,7 +701,8 @@ def verification_output(args, checked, console, mode):
         return
     if mode == "json":
         verification_print(json.dumps({"verified": True, "kind": shown, "signer_pinned": pinned, "notes": notes, "result": result,
-                          "evidence_profile": evidence["profile"], "requirements_met": not failed},
+                          "evidence_profile": evidence["profile"], "requirements_met": not failed,
+                          "overall": result["verdict"].get("overall")},
                          indent=2, ensure_ascii=True))
         if failed:
             raise SystemExit(2)
@@ -773,7 +774,9 @@ def verification_output(args, checked, console, mode):
         verification_print("SHA256SUMS matches the signed manifest.")
     for line in notes:
         verification_print(line)
-    verification_print("Integrity verified. " + evidence_line(evidence)[len("EVIDENCE: "):].capitalize() + ".")
+    unfinished = [item["title"] for item in result["verdict"]["checks"] if item["id"] in result["verdict"].get("overall_open", ())]
+    verification_print(("Integrity verified in part; not checked or incomplete: " + ", ".join(unfinished) + ". "
+                        if unfinished else "Integrity verified. ") + evidence_line(evidence)[len("EVIDENCE: "):].capitalize() + ".")
     if failed:
         raise SystemExit(2)
 
@@ -787,6 +790,11 @@ def main(argv=None):
     if argv and argv[0] == "resolve":
         from .refs import ref_command
         return ref_command(argv[1:])
+    if argv and (argv[0] in ("timeline", "analysis") or argv[0].lower().endswith(".zip")):
+        from .timeline import offline_command
+        handled = offline_command(argv)
+        if handled is not None:
+            return handled
     parser = verification_parser()
     args = verification_arguments(parser, argv)
     try:

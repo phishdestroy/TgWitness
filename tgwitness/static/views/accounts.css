@@ -7,6 +7,14 @@
 .accounts-tools label{display:grid;gap:5px;margin:0;font-size:12px;color:var(--muted)}
 .accounts-bulk{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0;font-size:12px}.accounts-bulk .check-label{margin:0}.accounts-bulk button{font-size:12px;padding:7px 9px}
 .accounts-bulk.has-selection{position:sticky;top:0;z-index:5;background:var(--surface);box-shadow:var(--shadow-sm)}
+.accounts-operation{display:grid;gap:8px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+.accounts-operation[data-state=failed]{border-color:var(--warning-border);background:var(--warning-soft)}.accounts-operation-title{margin:0;font-size:14px;font-weight:600}.accounts-operation-title:focus{outline:none}.accounts-operation-title:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.accounts-operation-counts{margin:0;font-size:13px;color:var(--text-2);font-variant-numeric:tabular-nums}.accounts-operation-progress{width:100%;height:6px}
+.accounts-operation-notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;font-size:12px}.accounts-operation-actions{display:flex;flex-wrap:wrap;gap:8px}
+.accounts-operation-items>summary{cursor:pointer;font-size:12px;color:var(--muted)}.accounts-operation-items ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;max-height:320px;overflow-y:auto}
+.accounts-operation-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px}
+.accounts-operation-name{overflow-wrap:anywhere}.accounts-operation-state{font-weight:600;color:var(--muted)}.accounts-operation-reason{grid-column:1/-1;color:var(--text-2);overflow-wrap:anywhere}
+.accounts-operation-item[data-state=done] .accounts-operation-state{color:var(--success)}.accounts-operation-item[data-state=failed] .accounts-operation-state{color:var(--danger)}
 .accounts-overview-list{display:block!important}.accounts-columns{display:none}.accounts-pagination{display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:14px 0;font-size:13px}.accounts-pagination button{padding:8px 10px}
 .accounts-groups{margin:0 0 20px;border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px}.accounts-groups>summary{font-weight:600;cursor:pointer}.accounts-groups #fleet-groups{margin-top:12px}.fleet-groups-empty{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;color:var(--text-2)}.fleet-groups-empty p{margin:0;flex:1 1 260px}
 #view-accounts .account-card{position:relative;margin:0 0 10px;padding:14px 16px}

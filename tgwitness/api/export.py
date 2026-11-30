@@ -711,6 +711,14 @@ async def prepared_exports(request: Request, *, ctx=Depends(current_context)):
 UNSAVED_MEDIA = ("media.failed", "media.skipped", "media.missing_after_restart")
 
 
+def absent_summary(absences):
+    attachments = {}
+    for entry in absences.get("attachments") or []:
+        attachments[entry["status"]] = attachments.get(entry["status"], 0) + entry["count"]
+    return {"files": [{key: entry[key] for key in ("file", "status", "reason")} for entry in absences.get("files") or []],
+            "attachments": attachments}
+
+
 async def handover_checklist(request: Request, chats: str = "", since: str = "", until: str = "", *,
                              ctx=Depends(current_context)):
     from datetime import datetime, timezone
@@ -1093,7 +1101,7 @@ class ExportOperations:
 
         if fmt == "asice" and password is not None:
             raise HTTPException(422, ASIC_PASSWORD)
-        receipt = {}
+        receipt, absences = {}, {}
         container = {"timestamp": self.export_timestamp(asyncio.get_running_loop())} if fmt == "asice" else None
         if draft is not None:
             options = draft.model_dump()
@@ -1118,10 +1126,19 @@ class ExportOperations:
                 container=container,
                 through=sealed.get("through"),
                 chosen_at=sealed.get("chosen_at"),
+                absences=absences if fmt in ("zip", "asice") else None,
             )
             try:
                 if password is not None:
                     path = encrypt_export(path, fmt, password, mode=encryption)
+                described = export_history.about(
+                    "archive" if fmt in ("zip", "asice") else "journal" if fmt in ("jsonl", "csv") else "report",
+                    options,
+                    options.get("selection") if fmt in ("zip", "asice", "html", "json", "pdf") else None,
+                    covers["seq"] if covers else None,
+                )
+                if absences:
+                    described["absent"] = absent_summary(absences)
                 receipt.update(
                     export_history.prepared(
                         self.app.state.store,
@@ -1133,12 +1150,7 @@ class ExportOperations:
                         required_permissions=permissions,
                         encryption=encryption,
                         covers=covers,
-                        described=export_history.about(
-                            "archive" if fmt in ("zip", "asice") else "journal" if fmt in ("jsonl", "csv") else "report",
-                            options,
-                            options.get("selection") if fmt in ("zip", "asice", "html", "json", "pdf") else None,
-                            covers["seq"] if covers else None,
-                        ),
+                        described=described,
                         request={"format": fmt, "options": options if password is None else None, "language": language,
                                  "previous": previous, "profile": options.get("profile_name") or None},
                     )
@@ -1183,6 +1195,9 @@ class ExportOperations:
         headers = export_history.headers(receipt)
         headers["X-TgWitness-Sealed-Through"] = str(sealed["through"]) if sealed.get("through") else "none"
         headers["X-TgWitness-Seal"] = ",".join(sealed["proofs"]) if sealed.get("through") else sealed.get("skipped", "none")
+        if absences:
+            headers["X-TgWitness-Absent-Files"] = ",".join(
+                entry["file"] + "=" + entry["status"] for entry in absences["files"]) or "none"
         if container is not None:
             headers["X-TgWitness-CAdES-Level"] = container["result"]["level"]
             if container.get("evidence_record"):

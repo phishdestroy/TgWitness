@@ -18,6 +18,13 @@ INDICATOR_KINDS = ("wallet", "domain", "url", "telegram", "telegram-invite", "em
 NODE_COLORS = {"account": "#2f6fc4", "source": "#8f4fb3", "mention": "#6b7b8b", "indicator": "#c98a12"}
 EDGE_COLORS = {"reply": "#2f6fc4", "forward": "#8f4fb3", "mention": "#8c96a0", "posted": "#c98a12"}
 COMMUNITY_COLORS = ("#2f6fc4", "#3d9a46", "#b03a14", "#8f4fb3", "#c98a12", "#1b8a8a", "#a0306a", "#5b6b7b")
+GROUNDS = {"reply": ("observed", "The message replies to a message of the target account in the same chat."),
+           "forward": ("observed", "Telegram delivered a forward header that names the target as the source."),
+           "mention": ("extracted", "The message text names the target with a mention or a t.me link."),
+           "posted": ("extracted", "The indicator string was extracted from the message text. A shared indicator means "
+                                   "the same string appeared, not the same owner.")}
+SAMPLE = ("Sample limits: {shown} of {nodes} nodes shown, {edges} edges between them; up to {refs} record references "
+          "per edge; at most {events} message records read{truncated}.")
 LIMITS = (
     "Edges count observed messages in the chosen chats.",
     "A shared indicator means the same string appeared.",
@@ -73,7 +80,9 @@ class Graph:
         return node
 
     def edge(self, source, target, kind, ref):
+        basis, grounds = GROUNDS[kind]
         item = self.edges.setdefault((source, target, kind), {"source": source, "target": target, "kind": kind,
+                                                              "basis": basis, "grounds": grounds,
                                                               "weight": 0, "refs": []})
         item["weight"] += 1
         if len(item["refs"]) < MAX_REFS:
@@ -110,7 +119,7 @@ def communities(ids, edges):
     return {node: order[label[node]] for node in ids}
 
 
-def build(messages, chats=(), kinds=KINDS, truncated=False, max_nodes=MAX_NODES):
+def build(messages, chats=(), kinds=KINDS, truncated=False, max_nodes=MAX_NODES, limit=EVENT_LIMIT):
     graph = Graph()
     index = {(m["chat"], m["id"]): m for m in messages}
     for message in messages:
@@ -167,7 +176,12 @@ def build(messages, chats=(), kinds=KINDS, truncated=False, max_nodes=MAX_NODES)
     groups = communities(keep, edges)
     nodes = [{**graph.nodes[key], "degree": degree[key], "community": groups[key]} for key in ordered if key in keep]
     shared = Counter(e["target"] for e in edges if e["kind"] == "posted")
-    return {"format": FORMAT, "chats": sorted(chats), "kinds": list(kinds), "nodes": nodes, "edges": edges,
+    cut = truncated or len(graph.nodes) > max_nodes
+    sample = {"truncated": cut, "nodes": len(graph.nodes), "shown_nodes": len(nodes), "edges": len(edges),
+              "max_nodes": max_nodes, "references_per_edge": MAX_REFS, "message_records_read_limit": limit,
+              "statement": SAMPLE.format(shown=len(nodes), nodes=len(graph.nodes), edges=len(edges), refs=MAX_REFS,
+                                         events=limit, truncated="; the limit was reached" if truncated else "")}
+    return {"format": FORMAT, "sample": sample, "chats": sorted(chats), "kinds": list(kinds), "nodes": nodes, "edges": edges,
             "totals": {"nodes": len(graph.nodes), "shown_nodes": len(nodes), "edges": len(edges),
                        "accounts": sum(n["kind"] == "account" for n in nodes),
                        "communities": len({n["community"] for n in nodes if n["degree"]}),
@@ -177,7 +191,7 @@ def build(messages, chats=(), kinds=KINDS, truncated=False, max_nodes=MAX_NODES)
 
 def collect(reader, chats, kinds=KINDS, limit=EVENT_LIMIT):
     messages, truncated = read_messages(reader, chats, limit)
-    return build(messages, chats, kinds, truncated)
+    return build(messages, chats, kinds, truncated, limit=limit)
 
 
 def layout(nodes, edges, width=1200, height=760, iterations=150):
@@ -283,14 +297,15 @@ def gexf(model, description="TgWitness analyzer graph"):
     root = ElementTree.Element("gexf", {"xmlns": "http://gexf.net/1.3", "version": "1.3"})
     meta = ElementTree.SubElement(root, "meta")
     ElementTree.SubElement(meta, "creator").text = "TgWitness analyzer"
-    ElementTree.SubElement(meta, "description").text = description + ". " + " ".join(model["limits"])
+    ElementTree.SubElement(meta, "description").text = " ".join([description + ".", *model["limits"]]
+                                                                + ([model["sample"]["statement"]] if model.get("sample") else []))
     graph = ElementTree.SubElement(root, "graph", {"defaultedgetype": "directed", "mode": "static"})
     node_attributes = ElementTree.SubElement(graph, "attributes", {"class": "node"})
     for index, (name, kind) in enumerate((("kind", "string"), ("community", "integer"), ("messages", "integer"),
                                           ("indicator_kind", "string"))):
         ElementTree.SubElement(node_attributes, "attribute", {"id": str(index), "title": name, "type": kind})
     edge_attributes = ElementTree.SubElement(graph, "attributes", {"class": "edge"})
-    for index, name in enumerate(("kind", "records")):
+    for index, name in enumerate(("kind", "records", "basis", "grounds")):
         ElementTree.SubElement(edge_attributes, "attribute", {"id": str(index), "title": name, "type": "string"})
     nodes = ElementTree.SubElement(graph, "nodes")
     for node in model["nodes"]:
@@ -304,6 +319,7 @@ def gexf(model, description="TgWitness analyzer graph"):
                                                       "target": edge["target"], "weight": str(edge["weight"])})
         values = ElementTree.SubElement(item, "attvalues")
         records = " ".join(str(r["seq"]) + ":" + str(r["hash"]) for r in edge["refs"])
-        for index, value in enumerate((edge["kind"], records)):
+        basis, grounds = GROUNDS.get(edge["kind"], ("", ""))
+        for index, value in enumerate((edge["kind"], records, edge.get("basis") or basis, edge.get("grounds") or grounds)):
             ElementTree.SubElement(values, "attvalue", {"for": str(index), "value": value})
     return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)

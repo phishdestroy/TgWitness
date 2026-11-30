@@ -197,6 +197,14 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
     if(title||id)box.append(make('span',tr('Case: {name}',{name:[title,id&&(title?'('+id+')':id)].filter(Boolean).join(' ')}),'export-case'));
     return box;
   }
+  const absenceName=status=>status==='excluded'?tr('excluded on purpose'):status==='dependency_unavailable'?tr('dependency unavailable')
+    :status==='generation_error'?tr('generation failed'):String(status);
+  function absentFiles(entry){
+    const absent=entry.about?.absent;if(!absent)return [];
+    const items=(Array.isArray(absent.files)?absent.files:[]).map(item=>String(item.file)+' ('+absenceName(item.status)+')');
+    for(const [status,count] of Object.entries(absent.attachments||{}))items.push(tr('{n} attachment(s)',{n:count})+' ('+absenceName(status)+')');
+    return items.length?[make('p',tr('Not in this package, as the signed manifest states: {items}',{items:items.join('; ')}),'hint')]:[];
+  }
   const kindField=make('div','','exports-kind'),kindLabel=make('label',tr('Show')),kindFilter=make('select');
   kindFilter.id='exports-history-kind';kindLabel.htmlFor=kindFilter.id;kindField.hidden=true;kindField.append(kindLabel,kindFilter);
   find('exports-history-list').before(kindField);
@@ -214,52 +222,127 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
   kindFilter.addEventListener('change',filterRows);
   const VERIFIED={verified:'Verified with this workspace key',other_key:'Verified, signed by another key',failed:'Check failed',
     unavailable:'Saved copy not available',digest_only:'Saved file unchanged (SHA-256)'};
-  let catalog=[];
+  const MANIFESTS={same:'Same manifest SHA-256: both rows describe the same signed package',
+    different:'Different manifest SHA-256: these are different signed packages',
+    missing:'No manifest SHA-256 is recorded for one or both packages, so whether they are the same signed package is not known'};
+  const stale=error=>['AbortError','StaleView'].includes(error?.name);
+  const formatName=format=>format==='asice'?'ASiC-E':String(format).toUpperCase();
+  let catalog=[],catalogRequest=0,compareRequest=0,timelineRequest=0,timelineFor=null,chosen=null,pages=[],cursor=null,following=null,applied={},offset=0;
+  const catalogTools=make('form','','exports-catalog-tools'),field=(text,control)=>{const box=make('div'),label=make('label',text);
+    label.htmlFor=control.id;box.append(label,control);return box;};
+  const search=make('input'),formatFilter=make('select'),since=make('input'),until=make('input');
+  search.id='exports-catalog-sha256';search.type='search';search.maxLength=64;search.spellcheck=false;search.autocomplete='off';
+  formatFilter.id='exports-catalog-format';since.id='exports-catalog-since';since.type='date';until.id='exports-catalog-until';until.type='date';
+  const searchButton=make('button',tr('Search'),'secondary small'),clearButton=make('button',tr('Clear filters'),'quiet small');
+  searchButton.type='submit';clearButton.type='button';
+  catalogTools.append(field(tr('SHA-256 of the package or manifest'),search),field(tr('Format'),formatFilter),
+    field(tr('From'),since),field(tr('To'),until),searchButton,clearButton);
+  const chosenLine=make('div','','exports-catalog-chosen'),pager=make('div','','exports-catalog-pager');
+  const newer=make('button',tr('Newer packages'),'quiet small'),older=make('button',tr('Older packages'),'quiet small'),pageText=make('span','','hint');
+  newer.type=older.type='button';chosenLine.hidden=pager.hidden=true;pager.append(newer,pageText,older);
+  const formatChoices=(formats=[])=>{const wanted=formatFilter.value;
+    formatFilter.replaceChildren(new Option(tr('All formats'),''),...[...new Set([...formats,...(wanted?[wanted]:[])])].map(format=>new Option(formatName(format),format)));
+    formatFilter.value=wanted;};
+  formatChoices();
+  if(find('exports-catalog-list')){find('exports-catalog-list').before(catalogTools,chosenLine);find('exports-catalog-list').after(pager);}
+  const restart=()=>{pages=[];cursor=null;offset=0;void loadCatalog();};
+  catalogTools.addEventListener('submit',event=>{event.preventDefault();
+    applied={sha256:search.value.trim(),format:formatFilter.value,since:since.value,until:until.value};restart();});
+  formatFilter.addEventListener('change',()=>catalogTools.requestSubmit());
+  clearButton.addEventListener('click',()=>{search.value=since.value=until.value='';formatFilter.value='';applied={};restart();});
+  older.addEventListener('click',()=>{if(!following)return;pages.push([cursor,offset]);offset+=catalog.length;cursor=following;void loadCatalog();});
+  newer.addEventListener('click',()=>{if(!pages.length)return;[cursor,offset]=pages.pop();void loadCatalog();});
+  const catalogPath=()=>{const query=new URLSearchParams();if(cursor)query.set('before',cursor);
+    for(const [key,value] of Object.entries(applied))if(value)query.set(key,value);
+    const text=query.toString();return 'exports/catalog'+(text?'?'+text:'');};
+  function renderChosen(){
+    chosenLine.hidden=!chosen;if(!chosen)return chosenLine.replaceChildren();
+    const cancel=make('button',tr('Cancel comparison'),'quiet small');cancel.type='button';
+    cancel.addEventListener('click',()=>{chosen=null;renderCatalog();});
+    chosenLine.replaceChildren(make('p',tr('Chosen for comparison: {format} · {time} · {n} records',{format:formatName(chosen.format),
+      time:fmtTime(chosen.created_at),n:(chosen.records??0).toLocaleString()}),'hint'),
+      make('p',tr('Find the other package on any page or by its SHA-256, then choose Compare with the chosen package.'),'hint'),cancel);
+  }
+  function catalogRow(item){
+    const row=make('div','','export-receipt'),time=make('time');time.dateTime=item.created_at;
+    row.append(make('strong',formatName(item.format)),time,
+      make('span',item.records!==null&&item.records!==undefined?tr('{n} records',{n:item.records.toLocaleString()}):tr('Record list not kept'),'hint'),
+      make('span',tr(item.storage),'hint'));
+    if(item.about?.case?.title)row.append(make('span',item.about.case.title,'hint'));
+    const digests=make('details');digests.append(make('summary',tr('Digests')),make('code',tr('Package')+' '+item.artifact_sha256),
+      make('code',item.manifest_sha256?tr('Manifest')+' '+item.manifest_sha256:tr('Manifest SHA-256 not recorded')));row.append(digests);
+    if(item.matched?.length)row.append(make('p',item.matched.map(name=>tr(name==='manifest'?'The manifest SHA-256 matches the search':'The package SHA-256 matches the search')).join(' · '),'hint'));
+    if(item.previous)row.append(make('p',tr('Repeats an earlier package of the same scope'),'hint'));
+    const check=item.verification;row.append(make('p',check?tr(VERIFIED[check.status]||check.status)+' · '+check.checked_at+(check.detail?' · '+tr(check.detail):''):tr('Not checked again yet'),'hint'));
+    row.append(make('div',tr('Object of the check: the saved copy of this archive file, not the journal.'),'hint export-check-object'));
+    const tools=make('div','','route-actions');
+    const again=make('button',tr('Check again'),'secondary small');again.type='button';
+    again.addEventListener('click',()=>run(again,async()=>{const owner=getSession();await json('exports/catalog/'+item.id+'/verify',{});if(owner===getSession())await loadCatalog();}));tools.append(again);
+    if(item.composition){
+      const pick=make('button','','secondary small');pick.type='button';
+      if(chosen?.id===item.id){pick.textContent=tr('Cancel comparison');pick.addEventListener('click',()=>{chosen=null;renderCatalog();});}
+      else if(chosen){pick.textContent=tr('Compare with the chosen package');pick.addEventListener('click',()=>void compare(chosen,item));}
+      else{pick.textContent=tr('Choose for comparison');pick.addEventListener('click',()=>{chosen={id:item.id,created_at:item.created_at,format:item.format,records:item.records};renderCatalog();});}
+      tools.append(pick);
+    }
+    if(item.repeatable){const repeat=make('button',tr('Make a new package of the same scope'),'secondary small');repeat.type='button';
+      repeat.addEventListener('click',()=>run(repeat,async()=>{const owner=getSession();await json('exports/catalog/'+item.id+'/repeat',{});
+        if(owner!==getSession())return;toast(tr('New package made. It is listed above and in the catalog.'));await load();}));tools.append(repeat);}
+    row.append(tools);return row;
+  }
+  function renderCatalog(){
+    const list=find('exports-catalog-list');if(!list)return;
+    renderChosen();list.replaceChildren(...catalog.map(catalogRow));renderTimes();
+  }
   async function loadCatalog(options={}){
     const list=find('exports-catalog-list'),status=find('exports-catalog-status');if(!list)return;
-    let result;try{result=await json('exports/catalog',undefined,options);}catch(error){status.textContent=error.message;return;}
-    catalog=result.exports||[];status.textContent=catalog.length?tr(result.note):tr('No evidence packages yet.');
-    const rows=catalog.map(item=>{
-      const row=make('div','','export-receipt'),time=make('time');time.dateTime=item.created_at;
-      row.append(make('strong',item.format==='asice'?'ASiC-E':String(item.format).toUpperCase()),time,
-        make('span',item.records!==null&&item.records!==undefined?tr('{n} records',{n:item.records.toLocaleString()}):tr('Record list not kept'),'hint'),
-        make('span',tr(item.storage),'hint'));
-      if(item.about?.case?.title)row.append(make('span',item.about.case.title,'hint'));
-      const digests=make('details');digests.append(make('summary',tr('Digests')),make('code',tr('Package')+' '+item.artifact_sha256),
-        ...(item.manifest_sha256?[make('code',tr('Manifest')+' '+item.manifest_sha256)]:[]));row.append(digests);
-      if(item.previous)row.append(make('p',tr('Repeats an earlier package of the same scope'),'hint'));
-      const check=item.verification;row.append(make('p',check?tr(VERIFIED[check.status]||check.status)+' · '+check.checked_at+(check.detail?' · '+tr(check.detail):''):tr('Not checked again yet'),'hint'));
-      row.append(make('div',tr('Object of the check: the saved copy of this archive file, not the journal.'),'hint export-check-object'));
-      const tools=make('div','','route-actions');
-      const again=make('button',tr('Check again'),'secondary small');again.type='button';
-      again.addEventListener('click',()=>run(again,async()=>{await json('exports/catalog/'+item.id+'/verify',{});await loadCatalog();}));tools.append(again);
-      const others=catalog.filter(other=>other.id!==item.id&&other.composition);
-      if(item.composition&&others.length){const pick=make('select');pick.append(new Option(tr('Compare with…'),''),...others.map(other=>new Option(other.created_at+' · '+(other.records??'')+' '+tr('records'),other.id)));
-        pick.addEventListener('change',()=>{if(pick.value)void compare(item.id,pick.value);});tools.append(pick);}
-      if(item.repeatable){const repeat=make('button',tr('Make a new package of the same scope'),'secondary small');repeat.type='button';
-        repeat.addEventListener('click',()=>run(repeat,async()=>{await json('exports/catalog/'+item.id+'/repeat',{});toast(tr('New package made. It is listed above and in the catalog.'));await load();}));tools.append(repeat);}
-      row.append(tools);return row;});
-    list.replaceChildren(...rows);renderTimes();
+    const mine=++catalogRequest,owner=getSession(),current=()=>mine===catalogRequest&&owner===getSession();
+    let result;
+    try{result=await json(catalogPath(),undefined,options);}
+    catch(error){if(current()&&!stale(error))status.textContent=error.message;return;}
+    if(!current())return;
+    catalog=result.exports||[];following=result.next||null;formatChoices(result.formats||[]);
+    const filtered=Object.values(applied).some(Boolean);
+    status.textContent=catalog.length?tr(result.note):tr(filtered?'No evidence packages match these filters.':'No evidence packages yet.');
+    pager.hidden=!catalog.length||(!pages.length&&!following);newer.disabled=!pages.length;older.disabled=!following;
+    pageText.textContent=catalog.length?tr('{first}–{last} of {total}',{first:offset+1,last:offset+catalog.length,total:result.total??catalog.length}):'';
+    renderCatalog();
   }
-  async function run(button,action){button.disabled=true;try{await action();}catch(error){toast(error.message,true);}finally{button.disabled=false;}}
+  async function run(button,action){button.disabled=true;try{await action();}catch(error){if(!stale(error))toast(error.message,true);}finally{button.disabled=false;}}
   async function compare(first,second){
-    const box=find('exports-catalog-compare');box.replaceChildren(make('p',tr('Loading…'),'hint'));
-    try{
-      const position=id=>catalog.findIndex(item=>item.id===id),[older,newer]=position(first)>position(second)?[first,second]:[second,first];
-      const result=await json('exports/catalog/'+older+'/compare/'+newer);
-      box.replaceChildren(make('h3',tr('Comparison of two packages')),
-        make('p',tr('Same records: {same} · only in the earlier package: {missing} · only in the later package: {added} · same number, different record: {different}',result.counts),'hint'),
-        make('p',tr(result.note),'hint'));
-      for(const [key,title] of [['added','Only in the later package'],['missing','Only in the earlier package'],['different','Same number, different record']]){
-        if(!result.samples[key].length)continue;const details=make('details');details.append(make('summary',tr(title)+' · '+result.counts[key]));
-        for(const item of result.samples[key])details.append(make('p','#'+item.seq+' · '+item.kind+(item.chat_id!==null?' · '+item.chat_id:'')+(item.message_id!==null?' / '+item.message_id:''),'hint'));
-        box.append(details);}
-    }catch(error){box.replaceChildren(make('p',error.message,'hint'));}
+    const box=find('exports-catalog-compare');if(!box)return;
+    const mine=++compareRequest,owner=getSession(),current=()=>mine===compareRequest&&owner===getSession();
+    box.replaceChildren(make('p',tr('Loading…'),'hint'));
+    const [earlier,later]=String(first.created_at)<=String(second.created_at)?[first,second]:[second,first];
+    let result;
+    try{result=await json('exports/catalog/'+earlier.id+'/compare/'+later.id);}
+    catch(error){if(current()&&!stale(error))box.replaceChildren(make('p',error.message,'hint'));return;}
+    if(!current())return;
+    box.replaceChildren(make('h3',tr('Comparison of two packages')),
+      make('p',tr('Same records: {same} · only in the earlier package: {missing} · only in the later package: {added} · same number, different record: {different}',result.counts),'hint'),
+      make('p',tr(MANIFESTS[result.manifest_match]||MANIFESTS.missing),'hint'),
+      make('p',tr(result.note),'hint'));
+    for(const [key,title] of [['added','Only in the later package'],['missing','Only in the earlier package'],['different','Same number, different record']]){
+      if(!result.samples[key].length)continue;const details=make('details');details.append(make('summary',tr(title)+' · '+result.counts[key]));
+      for(const item of result.samples[key])details.append(make('p','#'+item.seq+' · '+item.kind+(item.chat_id!==null?' · '+item.chat_id:'')+(item.message_id!==null?' / '+item.message_id:''),'hint'));
+      box.append(details);}
   }
   async function loadTimeline(options={}){
-    const chats=find('timeline-chats'),cases=find('timeline-case');if(!chats||chats.options.length)return;
-    try{const data=await json('chats',undefined,options);for(const chat of data.chats||[])chats.append(new Option(chat.title||String(chat.chat_id),chat.chat_id));}catch{}
-    try{const board=await json('board?limit=1',undefined,options);for(const item of board.collections||[])cases.append(new Option(item.title,item.id));}catch{}
+    const chats=find('timeline-chats'),cases=find('timeline-case'),owner=getSession();if(!chats||!cases||timelineFor===owner)return;
+    const mine=++timelineRequest,current=()=>mine===timelineRequest&&owner===getSession();
+    const read=async path=>{try{return await json(path,undefined,options);}catch(error){if(stale(error))throw error;return null;}};
+    let found,board;
+    try{[found,board]=await Promise.all([read('chats'),read('board?limit=1')]);}catch{return;}
+    if(!current())return;
+    if(found){chats.replaceChildren(...(found.chats||[]).map(chat=>new Option(chat.title||String(chat.chat_id),chat.chat_id)));timelineFor=owner;}
+    if(board)cases.replaceChildren(new Option(tr('No case'),''),...(board.collections||[]).map(item=>new Option(item.title,item.id)));
+  }
+  function resetCatalog(){
+    catalogRequest++;compareRequest++;timelineRequest++;timelineFor=null;catalog=[];chosen=null;pages=[];cursor=null;following=null;applied={};offset=0;
+    search.value=since.value=until.value='';formatFilter.value='';formatChoices();renderChosen();pager.hidden=true;pageText.textContent='';
+    find('exports-catalog-list')?.replaceChildren();find('exports-catalog-compare')?.replaceChildren();
+    if(find('exports-catalog-status'))find('exports-catalog-status').textContent='';
+    find('timeline-chats')?.replaceChildren();find('timeline-case')?.replaceChildren(new Option(tr('No case'),''));
   }
   find('timeline-form')?.addEventListener('submit',event=>{event.preventDefault();const button=event.submitter;void run(button,async()=>{
     const local=value=>value?new Date(value).toISOString():null;
@@ -286,7 +369,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
             time,make('span',bytes(entry.bytes)));
           const hash=make('code',entry.sha256),copy=make('button',tr('Copy SHA-256'),'quiet');
           copy.type='button';copy.addEventListener('click',()=>window.TgWitnessDialogs.copyText(entry.sha256,tr('SHA-256'),{done:tr('Hash copied.')}));
-          const detail=make('details'),summary=make('summary',tr('SHA-256'));detail.append(summary,hash,copy);row.append(detail,describe(entry));
+          const detail=make('details'),summary=make('summary',tr('SHA-256'));detail.append(summary,hash,copy);row.append(detail,describe(entry),...absentFiles(entry));
           if(entry.cache_warning)row.append(make('p',tr(entry.cache_warning),'hint'));
           if(entry.format==='asice'&&entry.members>1000)row.append(make('p',tr('This container holds {n} files. EU DSS with default settings refuses containers of more than 1000 files.',{n:entry.members}),'hint'));
           if(entry.available&&entry.id){const again=make('button',tr('Download again'),'secondary');again.type='button';
@@ -344,9 +427,9 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
       retryButton.hidden=update.phase!=='failed'||!retry;
     };
   }
-  return {load,select,begin,get tab(){return selected;},leave(){request++;find('exports-history-refresh').disabled=false;},resetSession(){
+  return {load,select,begin,get tab(){return selected;},leave(){request++;catalogRequest++;timelineRequest++;find('exports-history-refresh').disabled=false;},resetSession(){
     session=getSession();request++;transfer++;entries=[];select('downloads',false,{history:false});find('exports-progress').hidden=true;find('exports-next').hidden=true;
-    retryButton.hidden=true;retryButton.onclick=null;
+    retryButton.hidden=true;retryButton.onclick=null;resetCatalog();
     find('exports-history-list').replaceChildren();delete find('exports-history-list').dataset.stamp;
     find('exports-last').textContent=find('exports-history-status').textContent='';delete find('exports-history-status').dataset.error;
   },destroy(){window.removeEventListener('tgwitness:time-zone',renderTimes);},

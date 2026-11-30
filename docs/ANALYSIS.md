@@ -117,5 +117,38 @@ answer differently on the same context; the comparison shows where to look again
 not which run is right. Reports saved before manifests open and compare as before,
 without a manifest.
 
+### Seals and integrity checks
+
+A new report also carries an analysis seal (`tgwitness.analysis-seal/1`), signed
+with the workspace key: digests of the model's answer, the generation details, the
+saved sources and coverage, the chronology and extracted values, the context
+manifest and the question, with the version, the report it repeats and the digest
+of that report's seal. Its signed context manifest names the seal, so a seal cannot
+be removed unnoticed. Each analyst revision re-signs the revision history
+(`tgwitness.analysis-revisions/1`): a digest of every revision in order, the title
+and the review state.
+
+Opening, listing, revising, re-analysing or downloading a report first checks it:
+the manifest signature and digests against the saved sources, the seals, every
+model quotation against the saved text of the source it cites and every cited
+reference against the saved sources, the exact request recomputed from the saved
+context, and for a re-analysis that it repeats the context of the report it names.
+A report that fails is refused and listed as failing its integrity check.
+`GET /api/analysis/reports/{id}/verification` returns what was checked.
+
+A quotation that matches its saved record proves the quotation, not the conclusion
+drawn from it. The check labels each finding's quotations as found in the record
+and its conclusion as a model inference (or an analyst's conclusion) that is not
+verified.
+
+A downloaded report is checked offline with `verify.py analysis
+tgwitness-analysis.json --fingerprint FINGERPRINT`; add `--previous` with the
+downloaded report it repeats to check a re-analysis. Reports saved before seals
+keep their signed manifest and open as before: their manifest signature, digests,
+quotations and references are checked, their answer is reported as not signed,
+and revisions added later are sealed from then on, with the earlier ones counted.
+A seal shows that nothing changed since signing; it cannot show that an earlier,
+equally signed state of the report was not put back.
+
 For manual OCR and transcripts, see [media processing](MEDIA-ANALYSIS.md).
 For client access, see [MCP](MCP.md).

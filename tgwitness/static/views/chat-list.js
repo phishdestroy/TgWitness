@@ -435,7 +435,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
       star.title = label; star.setAttribute('aria-label', label); return row;
     });
     const extras = terms.length ? searchExtras(terms, search.value.trim()) : [];
-    if (!state.chats.length && state.chatsLoading) {
+    if (!state.chats.length && !state.chatsError && (state.chatsLoading || !state.chatsLoaded)) {
       const loading = viewState('loading', tr('Loading…')), skeleton = node('div', 'chat-list-skeleton');
       skeleton.setAttribute('aria-hidden', 'true');
       for (let index = 0; index < 3; index++) skeleton.append(node('span'));

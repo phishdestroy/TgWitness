@@ -1,6 +1,6 @@
 import re
 
-from . import device_attribution, report_analytics
+from . import device_attribution, evidence_graph, report_analytics
 
 MAX_KEYS = 100_000
 MAX_OCCURRENCES = 200_000
@@ -93,59 +93,18 @@ class MediaRepeats:
         rows = []
         for kind, value, places, files in candidates[:SHOWN]:
             timeline = sorted(places.values(), key=sequence)
-            row = {"match": kind, "value": value, "messages": len(places),
+            row = {"match": kind, **evidence_graph.describe("visual_similarity" if kind == "dhash" else "file_match"),
+                   "value": value, "messages": len(places),
                    "chats": sorted({place[0] for place in places}, key=str),
                    "first": timeline[0], "last": timeline[-1], "timeline": timeline[:TIMELINE],
                    "timeline_not_listed": max(0, len(timeline) - TIMELINE)}
             if files is not None:
                 row.update(files=files[:TIMELINE], files_not_listed=max(0, len(files) - TIMELINE))
             rows.append(row)
+        sample = evidence_graph.media_sample(len(rows), len(candidates), TIMELINE,
+                                             sum(row["timeline_not_listed"] for row in rows), self.dropped)
         return {"format": "tgwitness-media-repeats-v1", "meaning": NOTE, "total": len(candidates), "rows": rows,
+                "sample": sample, "kinds": [evidence_graph.describe(kind) for kind in ("file_match", "visual_similarity")],
                 "dropped": self.dropped, "compared_keys": len(self.groups), "occurrences": self.occurrences,
                 "limits": {"keys": MAX_KEYS, "occurrences": MAX_OCCURRENCES, "groups_shown": SHOWN,
                            "timeline": TIMELINE}, "complete": not self.dropped}
-
-
-def html(say, number, data, titles):
-    from .report import e, ref_key, ref_label, section, table, when
-    from .report_repeats import CHATS_SHOWN
-
-    def seen(ref):
-        return when(ref["at"]) + ' · <a href="#data" data-goto="' + e(ref_key(ref)) + '">' + e(ref_label(ref)) + "</a>"
-
-    out = section(number, "repeated-media", say(TITLE), say(NOTE))
-    out += "<p>" + e(say(LISTED, n=data["total"], shown=len(data["rows"]))) + "</p>"
-    for row in data["rows"]:
-        out += "<h3>" + e(say(LABELS[row["match"]])) + '</h3><p><code dir="ltr">' + e(row["value"]) + "</code></p>"
-        chats = [chat_label(chat, titles) for chat in row["chats"][:CHATS_SHOWN]]
-        if len(row["chats"]) > CHATS_SHOWN:
-            chats.append('<bdi dir="ltr">+' + str(len(row["chats"]) - CHATS_SHOWN) + "</bdi>")
-        out += table([say("Chats"), say("Messages"), say("First observed"), say("Last observed")],
-                     [[", ".join(chats), str(row["messages"]),
-                       seen(row["first"]), seen(row["last"])]])
-        out += "<details><summary>" + e(say("Observation timeline")) + "</summary><ol>"
-        for ref in row["timeline"]:
-            out += "<li>" + seen(ref) + " · " + chat_label(ref["chat"], titles) + "</li>"
-        out += "</ol>"
-        if row["timeline_not_listed"]:
-            out += "<p>" + e(say(MORE, n=row["timeline_not_listed"])) + "</p>"
-        out += "</details>"
-    if data["dropped"]:
-        out += '<p class="hint">' + e(say(PARTIAL, n=data["dropped"])) + "</p>"
-    return out + "</section>"
-
-
-def pdf(lay, say, data, titles):
-    from .report import utc_text
-    from .report_repeats import chat_names
-
-    lay.section(say(TITLE), say(NOTE))
-    lay.text(say(LISTED, n=data["total"], shown=len(data["rows"])))
-    for row in data["rows"]:
-        lay.text(say(LABELS[row["match"]]) + ": " + row["value"])
-        lay.text(", ".join(chat_names(row["chats"], titles)) + " · " + say("Messages") + ": " + str(row["messages"]))
-        for key, label in (("first", "First observed"), ("last", "Last observed")):
-            ref = row[key]
-            lay.text(say(label) + ": " + utc_text(ref["at"]) + " · #" + str(ref["seq"]))
-    if data["dropped"]:
-        lay.text(say(PARTIAL, n=data["dropped"]))

@@ -514,3 +514,8 @@ html[data-ui-level=simple] #mode-switch,html[data-ui-level=standard] #mode-switc
 .hub-sheet .hub-more-options>:not(summary):last-child{margin-bottom:0}
 .hub-sheet .connection-result{min-height:0;margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);padding-inline-start:calc(var(--icon-box) + 2*var(--space-4));border-radius:var(--radius-panel);font:var(--type-body);font-weight:600}
 .hub-sheet .connection-result::before{top:var(--space-3);inset-inline-start:var(--space-4);width:var(--icon-box);height:var(--icon-box);font-size:16px}
+.hub-evidence-state{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr);gap:6px 14px;margin:16px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}
+.hub-evidence-state dt{font-weight:600}
+.hub-evidence-state dd{margin:0}
+.hub-moved{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px}
+@media (max-width:640px){.hub-evidence-state{grid-template-columns:1fr}.hub-evidence-state dd{margin-bottom:6px}}

@@ -18,6 +18,9 @@ SQLITE_HEADER = b"SQLite format 3\x00"
 BACKUP_SKIP_SUFFIXES = ("-wal", "-shm", "-journal", ".tmp", ".pid")
 BACKUP_SKIP_NAMES = (".instance.lock", "fulltext.sqlite3", "backup-manifest.json")
 BACKUP_SKIP_DIRS = ("temporary-exports",)
+EXPORT_STATEMENTS = ("partial.json", "file-results.json")
+RESTORE_OK = ("\nFit for a restore: no problem found in the journal, its checkpoint, attachments, vault key "
+              "or unfinished exports.")
 EXIT_FAILURE, EXIT_USAGE, EXIT_BUSY, EXIT_REFUSED = 1, 2, 3, 4
 HTTP_EXITS = {401: EXIT_REFUSED, 403: EXIT_REFUSED, 404: EXIT_USAGE, 422: EXIT_USAGE, 429: EXIT_BUSY, 503: EXIT_BUSY}
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -560,24 +563,42 @@ def backup_sources(root):
             yield path
 
 
+def backup_kind(root, path):
+    parts = path.relative_to(root).parts
+    if is_sqlite(path):
+        return "database"
+    if "checkpoints" in parts:
+        return "checkpoint"
+    if len(parts) >= 3 and parts[-3] == "partial-exports" and parts[-1] in EXPORT_STATEMENTS:
+        return "statement"
+    return "file"
+
+
 def copy_backup(root, target):
-    files, databases, vanished, copies = [], [], [], {}
-    kinds = {path: "database" if is_sqlite(path) else "checkpoint" if "checkpoints" in path.relative_to(root).parts
-             else "file" for path in backup_sources(root)}
+    files, databases, vanished, copies, damaged = [], [], [], {}, []
+    kinds = {path: backup_kind(root, path) for path in backup_sources(root)}
 
     def place(path, kind):
         relative = path.relative_to(root)
         copy = target / relative
         copy.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        digest = None
+        digest = identity = None
         if kind == "database":
             source = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
             destination = sqlite3.connect(copy)
             try:
                 source.backup(destination)
+                destination.execute("PRAGMA journal_mode=DELETE").fetchone()
+                checked = destination.execute("PRAGMA quick_check").fetchone()[0]
+                if checked != "ok":
+                    damaged.append(relative.as_posix() + ": the copied database is damaged (" + str(checked)[:120] + ")")
             finally:
                 destination.close()
                 source.close()
+            for suffix in ("-wal", "-journal"):
+                side = copy.with_name(copy.name + suffix)
+                if side.is_file() and side.stat().st_size:
+                    damaged.append(relative.as_posix() + ": the copy kept unwritten changes in " + side.name)
             databases.append(path)
         else:
             try:
@@ -601,25 +622,88 @@ def copy_backup(root, target):
             copies.setdefault(identity, (copy, digest))
         files.append({"path": relative.as_posix(), "bytes": copy.stat().st_size, "sha256": digest})
 
-    for wanted in ("checkpoint", "database"):
+    for wanted in ("checkpoint", "database", "statement"):
         for path, kind in kinds.items():
             if kind == wanted:
                 place(path, kind)
     later = set()
     for path in backup_sources(root):
-        kind = kinds.get(path) or ("database" if is_sqlite(path) else "checkpoint"
-                                   if "checkpoints" in path.relative_to(root).parts else "file")
+        kind = kinds.get(path) or backup_kind(root, path)
         later.add(path)
-        if kind == "file" or kind == "database" and path not in kinds:
+        if kind == "file" or kind in ("database", "statement") and path not in kinds:
             place(path, kind)
-    vanished += [path.relative_to(root).as_posix() for path, kind in kinds.items() if kind == "file" and path not in later]
+    vanished += [path.relative_to(root).as_posix() for path, kind in kinds.items()
+                 if kind in ("file", "statement") and path not in later]
+    findings = restore_findings(target, False, {item["path"]: item["sha256"] for item in files})
+    again = sorted({root / relative for relative in findings["recopy"] if (root / relative).is_file()},
+                   key=lambda path: (path.name not in EXPORT_STATEMENTS, str(path)))
+    if again:
+        redo = {path.relative_to(root).as_posix() for path in again}
+        files[:] = [item for item in files if item["path"] not in redo]
+        vanished = [item for item in vanished if item not in redo]
+        for path in again:
+            place(path, backup_kind(root, path))
+        findings = restore_findings(target, False, {item["path"]: item["sha256"] for item in files})
+    findings["problems"] = damaged + findings["problems"]
     heads = journal_heads(target)
-    return files, databases, heads, sorted(vanished)
+    return files, databases, heads, sorted(vanished), findings
+
+
+def prefix_sha256(path, size):
+    digest, left = hashlib.sha256(), size
+    with open(path, "rb") as handle:
+        while left:
+            chunk = handle.read(min(left, 1024 * 1024))
+            if not chunk:
+                return None
+            digest.update(chunk)
+            left -= len(chunk)
+    return digest.hexdigest()
+
+
+def partial_exports(root, name, workspace):
+    problems, recopy, folder = [], [], workspace / "partial-exports"
+    if not folder.is_dir() or folder.is_symlink():
+        return problems, recopy
+    for directory in sorted(folder.iterdir()):
+        if not directory.is_dir() or directory.is_symlink() or not re.fullmatch(r"-?[0-9]+", directory.name):
+            continue
+        for statement_name, label in (("partial.json", "saved messages"), ("file-results.json", "file results")):
+            statement_path = directory / statement_name
+            if not statement_path.is_file():
+                if statement_name == "partial.json" and any(directory.glob("history-*.jsonl")):
+                    problems.append(name + ": the chat export of chat " + directory.name
+                                    + " has saved messages without a signed statement and cannot resume from this copy")
+                continue
+            try:
+                statement = json.loads(statement_path.read_bytes())["statement"]
+                data_name = statement["file"] if statement_name == "partial.json" else "file-results.jsonl"
+                size, digest = statement["bytes"], statement["sha256"]
+                if (not isinstance(data_name, str) or not re.fullmatch(r"history-[A-Za-z0-9_-]{1,64}\.jsonl|file-results\.jsonl",
+                                                                         data_name) or type(size) is not int or size < 0
+                        or not isinstance(digest, str)):
+                    raise ValueError
+            except (OSError, ValueError, KeyError, TypeError):
+                problems.append(name + ": the chat export of chat " + directory.name + " has an unreadable "
+                                + statement_name + " and cannot resume from this copy")
+                continue
+            data = directory / data_name
+            try:
+                same = data.is_file() and data.stat().st_size >= size and prefix_sha256(data, size) == digest
+            except OSError:
+                same = False
+            if not same:
+                problems.append(name + ": the chat export of chat " + directory.name + " was being written when it was "
+                                "copied: its " + label + " are shorter than or differ from their signed statement, "
+                                "so it cannot resume from this copy")
+                recopy += [statement_path.relative_to(root).as_posix(), data.relative_to(root).as_posix()]
+    return problems, recopy
 
 
 def uncommitted_pages(root):
     problems = []
     for name, workspace in workspaces(root, "all"):
+        problems += partial_exports(root, name, workspace)[0]
         connection = sqlite3.connect((workspace / "journal.sqlite3").as_uri() + "?mode=ro&immutable=1", uri=True)
         try:
             rows = connection.execute(
@@ -644,6 +728,182 @@ def uncommitted_pages(root):
                 problems.append(name + ": account export " + job + " lacks history page " + str(missing)
                                 + " that its journal records as saved")
     return problems
+
+
+def vault_findings(name, workspace, journal_key):
+    from cryptography.fernet import Fernet, InvalidToken
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    sealed = sorted(path for path in workspace.glob("*.enc") if path.is_file() and path.name != "witness-key.enc")
+    if (workspace / "vault.keyring.json").is_file():
+        return [], [name + ": the vault key is kept in the operating system keyring, not in this backup; "
+                    "keep it with the backup, it cannot be checked here"], "keyring"
+    if (workspace / "vault.external.json").is_file():
+        external = os.environ.get("TGWITNESS_VAULT_KEY_FILE")
+        if not external:
+            return [], [name + ": the vault key is kept outside the data directory; set TGWITNESS_VAULT_KEY_FILE "
+                        "to check that it opens this copy"], "external"
+        try:
+            from .security import external_fernet
+            config = json.loads((workspace / "vault.external.json").read_bytes())
+            fernet = external_fernet(Path(external).read_bytes().strip(), base64.b64decode(config["salt"], validate=True))
+        except Exception:
+            return [name + ": the key in TGWITNESS_VAULT_KEY_FILE cannot open this vault"], [], "external"
+        mode = "external"
+    else:
+        mode, key = "local", workspace / "vault.key"
+        if not key.is_file():
+            return ([name + ": vault.key is missing, so the encrypted files and the signing key cannot be opened"]
+                    if sealed else []), [], mode
+        try:
+            fernet = Fernet(key.read_bytes().strip())
+        except (OSError, ValueError):
+            return [name + ": vault.key is not a valid vault key"], [], mode
+    problems, opened = [], {}
+    for path in sealed:
+        try:
+            opened[path.name] = fernet.decrypt(path.read_bytes())
+        except (InvalidToken, OSError):
+            pass
+    unopened = [path.name for path in sealed if path.name not in opened]
+    if unopened:
+        problems.append(name + ": the vault key in this copy does not open " + ", ".join(unopened[:5])
+                        + (" and " + str(len(unopened) - 5) + " more" if len(unopened) > 5 else ""))
+    if "signing.enc" in opened and journal_key:
+        try:
+            private = Ed25519PrivateKey.from_private_bytes(base64.b64decode(json.loads(opened["signing.enc"])["private_key"]))
+            public = base64.b64encode(private.public_key().public_bytes(serialization.Encoding.Raw,
+                                                                        serialization.PublicFormat.Raw)).decode()
+        except (ValueError, KeyError, TypeError):
+            public = None
+        if public != journal_key:
+            problems.append(name + ": signing.enc holds a different signing key than the one that signed the journal")
+    elif journal_key and not (workspace / "signing.enc").is_file():
+        problems.append(name + ": signing.enc is missing, so the journal cannot be continued after a restore")
+    return problems, [], mode
+
+
+def restore_findings(root, full=True, digests=None):
+    from .verify import fingerprint, verify_checkpoint, verify_events
+    problems, unchecked, recopy, facts = [], [], [], {}
+    for pattern, text in (("-wal", " has a write-ahead log that was not checkpointed into it; the copied database "
+                                   "alone lacks those changes"),
+                          ("-journal", " has an interrupted transaction left in its rollback journal")):
+        for side in sorted(root.rglob("*" + pattern)):
+            base = side.with_name(side.name[:-len(pattern)])
+            if side.is_file() and side.stat().st_size > (32 if pattern == "-wal" else 0) and is_sqlite(base):
+                problems.append(base.relative_to(root).as_posix() + text)
+    for name, workspace in workspaces(root, "all"):
+        prefix = workspace.relative_to(root).as_posix()
+        prefix = "" if prefix == "." else prefix + "/"
+        connection = sqlite3.connect((workspace / "journal.sqlite3").as_uri() + "?mode=ro&immutable=1", uri=True)
+        try:
+            checked = connection.execute("PRAGMA quick_check").fetchone()[0]
+            if checked != "ok":
+                problems.append(name + ": the journal database is damaged (" + str(checked)[:120] + ")")
+                continue
+            row = connection.execute("SELECT value FROM settings WHERE key='public_key'").fetchone()
+            key = json.loads(row[0]) if row else None
+            head = connection.execute("SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+            count = head[0] if head else 0
+            fact = {"journal_records": count, "key_fingerprint": None}
+            facts[name] = fact
+            try:
+                fact["key_fingerprint"] = fingerprint(key) if isinstance(key, str) else None
+            except ValueError:
+                fact["key_fingerprint"] = None
+            if fact["key_fingerprint"] is None:
+                if count:
+                    unchecked.append(name + ": the journal does not name a valid signing key; its signatures cannot be "
+                                     "checked")
+                key = None
+            if full and key:
+                rows = connection.execute("SELECT * FROM events ORDER BY seq")
+                columns = [column[0] for column in rows.description]
+
+                def events():
+                    for values in rows:
+                        event = dict(zip(columns, values))
+                        event["payload"] = json.loads(event["payload"])
+                        yield event
+                try:
+                    verify_events(events(), key)
+                except Exception as exc:
+                    problems.append(name + ": the journal records do not verify: " + (str(exc) or type(exc).__name__)[:200])
+            latest = workspace / "checkpoints" / "latest.json"
+            if latest.is_file():
+                try:
+                    retained = json.loads(latest.read_bytes())
+                    covered = retained["statement"]["event_count"]
+                    if type(covered) is not int:
+                        raise TypeError
+                except (OSError, ValueError, KeyError, TypeError):
+                    problems.append(name + ": checkpoints/latest.json cannot be read")
+                else:
+                    fact["checkpoint_records"] = covered
+                    if covered > count:
+                        problems.append(name + ": the retained checkpoint covers " + str(covered) + " records but the "
+                                        "journal in this copy ends at record " + str(count) + "; after a restore the "
+                                        "journal would be reported as rolled back")
+                    elif key:
+                        def hash_at(seq):
+                            if seq == 0:
+                                return "0" * 64
+                            found = connection.execute("SELECT hash FROM events WHERE seq=?", (seq,)).fetchone()
+                            return found[0] if found else None
+                        try:
+                            verify_checkpoint(retained, key, count, hash_at)
+                        except Exception as exc:
+                            problems.append(name + ": the retained checkpoint does not match the journal: "
+                                            + (str(exc) or type(exc).__name__)[:200])
+            media, where = workspace / "media", {}
+            rows = connection.execute(
+                "SELECT seq, kind, json_extract(payload,'$.media_sha256'), json_extract(payload,'$.sha256') FROM events "
+                "WHERE kind IN ('media.saved','actor.avatar_saved','secret_chat.file','webapp.file','storage.offloaded',"
+                "'storage.restored','media.missing_after_restart') ORDER BY seq")
+            for seq, kind, digest, stored in rows:
+                value = stored if kind.startswith("storage.") else digest
+                if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
+                    where[value] = ({"storage.offloaded": "remote", "media.missing_after_restart": "lost"}.get(kind, "local"), seq)
+        except sqlite3.Error as exc:
+            problems.append(name + ": the journal database cannot be read (" + (str(exc) or type(exc).__name__)[:120] + ")")
+            continue
+        finally:
+            connection.close()
+        absent, changed = [], []
+        for digest, (state, seq) in sorted(where.items(), key=lambda item: item[1][1]):
+            if state != "local":
+                continue
+            path = media / digest
+            if not path.is_file():
+                absent.append((digest, seq))
+                recopy.append(prefix + "media/" + digest)
+            elif digests is not None and digests.get(prefix + "media/" + digest, digest) != digest:
+                changed.append((digest, seq))
+        fact["attachments"] = sum(state == "local" for state, _ in where.values())
+        for found, text in ((absent, " attachment(s) the journal records as saved are missing from this copy"),
+                            (changed, " attachment(s) in this copy do not match the SHA-256 the journal records")):
+            if found:
+                problems.append(name + ": " + str(len(found)) + text + ", for example media/" + found[0][0]
+                                + " (record #" + str(found[0][1]) + ")")
+        remote = sum(state == "remote" for state, _ in where.values())
+        lost = sum(state == "lost" for state, _ in where.values())
+        if remote:
+            unchecked.append(name + ": " + str(remote) + " attachment(s) are offloaded to remote storage and are not "
+                             "part of this copy")
+        if lost:
+            unchecked.append(name + ": " + str(lost) + " attachment(s) were already recorded by the journal as missing "
+                             "before this copy was made")
+        found, again, fact["key_storage"] = vault_findings(name, workspace, key)
+        problems += found
+        unchecked += again
+        recopy += partial_exports(root, name, workspace)[1]
+        distributed = workspace / "distributed-exports"
+        if distributed.is_dir() and any(item.is_dir() for item in distributed.iterdir()):
+            unchecked.append(name + ": distributed exports are not checked here; they verify their saved chunks when "
+                             "resumed")
+    return {"restorable": not problems, "problems": problems, "not_checked": unchecked, "workspaces": facts,
+            "recopy": recopy}
 
 
 def publish_into(staging, target):
@@ -690,12 +950,15 @@ def backup(args):
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".tgwitness-backup-", dir=target if inside else target.parent))
     try:
-        files, databases, heads, vanished = copy_backup(root, staging)
+        files, databases, heads, vanished, findings = copy_backup(root, staging)
         incomplete = uncommitted_pages(staging)
+        checks = {"restorable": not findings["problems"] and not incomplete, "problems": findings["problems"],
+                  "not_checked": findings["not_checked"], "workspaces": findings["workspaces"]}
         from . import __version__
         manifest = {"format": "tgwitness-backup-v1", "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "source": str(root), "version": __version__, "journal_heads": heads, "files": files,
                     "complete": not incomplete, "incomplete": incomplete, "vanished": vanished,
+                    "restore_check": checks,
                     "restore": "Stop TgWitness, replace the whole data directory with this folder (without this manifest), "
                                "then start. The journal records that it was restored from an older copy."}
         unsigned = sign_manifest(root, manifest)
@@ -725,6 +988,8 @@ def backup(args):
     summary = {"backup": str(target), "files": len(files), "databases": len(databases),
                "bytes": sum(item["bytes"] for item in files), "journal_heads": heads,
                "complete": not incomplete, "incomplete": incomplete, "vanished": vanished,
+               "restorable": checks["restorable"], "restore_problems": checks["problems"],
+               "not_checked": checks["not_checked"],
                "signed": not unsigned, "fingerprint": (manifest.get("signature") or {}).get("fingerprint")}
     print(json.dumps(summary, ensure_ascii=False) if args.json else
           "Backed up " + str(len(files)) + " files (" + str(len(databases)) + " databases) to " + str(target)
@@ -736,9 +1001,15 @@ def backup(args):
     if unsigned:
         print("The manifest is not signed (" + unsigned + "). verify-backup can only check that the files match it.",
               file=sys.stderr)
+    if checks["not_checked"]:
+        print("Not checked:\n" + "\n".join("  " + item for item in checks["not_checked"]), file=sys.stderr)
+    if checks["problems"]:
+        print("The copy is written, but it is not fit for a restore:\n"
+              + "\n".join("  " + item for item in checks["problems"]), file=sys.stderr)
     if incomplete:
         print("The backup is incomplete and cannot resume these exports:\n" + "\n".join("  " + item for item in incomplete)
               + "\nStop TgWitness and run the backup again for a consistent copy.", file=sys.stderr)
+    if incomplete or checks["problems"]:
         return EXIT_FAILURE
     return 0
 
@@ -837,6 +1108,7 @@ def verify_backup(args):
                 problems.append("Changed: " + relative)
         except (KeyError, TypeError, OSError):
             problems.append("Unreadable manifest entry #" + str(number))
+    unfit, unchecked = [], []
     if manifest:
         for path in folder.rglob("*"):
             if path.is_file() and path != folder / "backup-manifest.json" and path.resolve() not in listed:
@@ -844,24 +1116,47 @@ def verify_backup(args):
         try:
             if journal_heads(folder) != manifest.get("journal_heads"):
                 problems.append("Journal heads differ from the manifest")
-            problems += uncommitted_pages(folder)
         except sqlite3.Error:
             problems.append("A journal in the backup cannot be read")
-    result = {"folder": str(folder), "verified": not problems, "files": len(listed), "problems": problems,
+        if not isinstance(manifest.get("restore_check"), dict):
+            unchecked.append("This backup was made before restore checks were recorded in its manifest; "
+                             "they were run on its files now")
+    if not workspaces(folder, "all"):
+        unfit.append("The backup holds no journal to restore")
+    else:
+        digests = {item["path"]: item["sha256"] for item in manifest.get("files", [])
+                   if isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("sha256"), str)}
+        try:
+            findings = restore_findings(folder, True, digests)
+            unfit += findings["problems"] + uncommitted_pages(folder)
+            unchecked += findings["not_checked"]
+            if signer and findings["workspaces"].get("default", {}).get("key_fingerprint") not in (None, signer):
+                unfit.append("The manifest is signed by a different key than the one that signed the journal")
+        except (sqlite3.Error, OSError) as exc:
+            unfit.append("A journal in the backup cannot be read (" + (str(exc) or type(exc).__name__)[:120] + ")")
+    result = {"folder": str(folder), "verified": not problems and not unfit, "files": len(listed),
+              "problems": problems + unfit, "intact": not problems, "integrity_problems": problems,
+              "restorable": not unfit, "restore_problems": unfit, "not_checked": unchecked,
               "level": "signed" if signer else "self-consistency", "fingerprint": signer,
               "key_pinned": bool(signer and signer == args.fingerprint)}
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
-    elif problems:
-        print("Backup verification failed:\n" + "\n".join("  " + item for item in problems), file=sys.stderr)
+    elif problems or unfit:
+        print(("Copy integrity failed:\n" + "\n".join("  " + item for item in problems) if problems
+               else "Copy integrity: " + str(len(listed)) + " files match the manifest.")
+              + ("\nNot fit for a restore:\n" + "\n".join("  " + item for item in unfit) if unfit
+                 else "\nRestore checks found no problem.")
+              + ("\nNot checked:\n" + "\n".join("  " + item for item in unchecked) if unchecked else ""), file=sys.stderr)
     elif signer:
         print("Backup verified: " + str(len(listed)) + " files match the manifest.\nManifest signature valid, key fingerprint "
               + signer + (" (matches --fingerprint)." if result["key_pinned"]
-                          else ". Not compared with a fingerprint kept elsewhere: add --fingerprint."))
+                          else ". Not compared with a fingerprint kept elsewhere: add --fingerprint.") + RESTORE_OK
+              + ("\nNot checked:\n" + "\n".join("  " + item for item in unchecked) if unchecked else ""))
     else:
         print("Self-consistency only: " + str(len(listed)) + " files match the local manifest.\nThe manifest is not signed, "
-              "so this does not show that the manifest itself is unchanged; --fingerprint needs a signed backup.")
-    return 0 if not problems else EXIT_FAILURE
+              "so this does not show that the manifest itself is unchanged; --fingerprint needs a signed backup." + RESTORE_OK
+              + ("\nNot checked:\n" + "\n".join("  " + item for item in unchecked) if unchecked else ""))
+    return 0 if not problems and not unfit else EXIT_FAILURE
 
 
 def archive_command(args):

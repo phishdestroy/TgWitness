@@ -3,6 +3,7 @@ import {createProfileCollection} from './profile-collection.js?v=3';
 export function createPeopleTimeline({root, json, tr, owner, active, record, formatTime,canCollect,attachment,single=false,onClose=null,actions=null}) {
   const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el;};
   let bound=null, request=0, offset=0, person=null, days=7, mode='all', pending=false, lastLoad=0;
+  const rhythms=new Map(),memory={person:null,opened:[],scroll:0,numbers:false};
   const collection=createProfileCollection({json,tr,owner,active,record,formatTime,canCollect,attachment,onComplete:()=>load(true)});
   const current=(key,ticket)=>active()&&owner()===key&&bound===key&&ticket===request;
   const labels={online:'Online observed',offline:'Offline observed',unknown:'Unknown',recently:'Recently',last_week:'Within a week',last_month:'Within a month',
@@ -25,21 +26,36 @@ export function createPeopleTimeline({root, json, tr, owner, active, record, for
     input.addEventListener('change',()=>{if(!input.reportValidity())return;days=input.valueAsNumber;offset=0;load(true);});
     heading.append(filter,field,button('Refresh',guard(()=>load(true))));box.append(heading,node('p','','hint people-timeline-status'),node('div','','people-timeline-content'));root.append(box);
   }
+  function blocks(){const seen=new Map();return [...root.querySelectorAll('.people-timeline details')].map(item=>{const n=seen.get(item.className)||0;seen.set(item.className,n+1);return [item,item.className+'#'+n];});}
+  const shownPerson=()=>root.querySelector('.people-timeline.person-open>.people-timeline-content')?.dataset.person??null;
+  root.addEventListener('toggle',()=>{if(root.querySelector('.people-timeline'))memory.opened=blocks().filter(([item])=>item.open).map(([,name])=>name);},true);
+  root.addEventListener('scroll',()=>{if(memory.person!==null&&shownPerson()===memory.person)memory.scroll=root.scrollTop;},{passive:true});
+  function restore(same){
+    for(const [item,name] of blocks())if((same||!item.closest('.people-timeline-content'))&&memory.opened.includes(name)&&!item.open)item.open=true;
+    if(same)root.scrollTop=memory.scroll;
+  }
   function summary(data){
     const status=root.querySelector('.people-timeline-status');status.textContent=label(data.coverage==='unknown'?'unknown_coverage':data.coverage);
   }
   async function load(force=false){
     if(!active())return;
-    const key=owner();if(bound!==key||!root.querySelector('.people-timeline')){bound=key;request++;offset=0;person=null;pending=false;lastLoad=0;mount();}
+    const key=owner();let remounted=false;
+    if(bound!==key||!root.querySelector('.people-timeline')){
+      if(bound!==key){offset=0;person=null;rhythms.clear();Object.assign(memory,{person:null,opened:[],scroll:0});}
+      bound=key;request++;pending=false;lastLoad=0;mount();remounted=true;
+    }
     if(force)void collection.refresh();
-    if(!force&&(pending||person!==null||Date.now()-lastLoad<15000))return;
+    if(!force&&!remounted&&(pending||person!==null||Date.now()-lastLoad<15000))return;
     const ticket=++request,chat=key.split(':').at(-1);pending=true;
     lastLoad=Date.now();
     try{
       const query=person?`people/${person}?quiet_days=${days}`:`people?offset=${offset}&limit=100&quiet_days=${days}&mode=${mode}`;
       const data=await json(`chats/${encodeURIComponent(chat)}/${query}`);if(!current(key,ticket))return;
-      summary(data);root.querySelector('.people-timeline').classList.toggle('person-open',person!==null);const content=root.querySelector('.people-timeline-content');content.replaceChildren();
+      summary(data);const box=root.querySelector('.people-timeline'),content=root.querySelector('.people-timeline-content');
+      const same=person!==null&&memory.person===String(person);
+      box.classList.toggle('person-open',person!==null);content.replaceChildren();content.dataset.person=person===null?'':String(person);
       if(person)detail(content,data,key,ticket);else list(content,data);
+      restore(same);memory.person=person===null?null:String(person);if(!same)memory.scroll=root.scrollTop;
     }catch(error){if(current(key,ticket))root.querySelector('.people-timeline-status').textContent=error.message;}
     finally{if(current(key,ticket))pending=false;}
   }
@@ -69,12 +85,9 @@ export function createPeopleTimeline({root, json, tr, owner, active, record, for
     if(p.profile.flags?.deleted)content.append(node('p',tr('Telegram marked this account deleted. The cause and exact deletion time are unknown.'),'hint'));
     content.append(node('p',`${label(p.activity)} · ${tr('Last message')}: ${p.last_message_at?formatTime(p.last_message_at):'—'}`,'hint'));
     if(data.last_message_gap_days!=null&&data.last_message_gap_days>=1)content.append(node('p',tr('Gap between the two latest saved message times: {days} days. Historical imports do not mean a return today.').replace('{days}',data.last_message_gap_days.toFixed(1)),'hint'));
-    const rhythm=node('details','','person-rhythm');rhythm.append(node('summary',tr('Rhythm')));content.append(rhythm);
-    rhythm.addEventListener('toggle',guard(async()=>{
-      if(!rhythm.open||rhythm.dataset.loaded)return;rhythm.dataset.loaded='1';
-      const chat=key.split(':').at(-1),value=await json(`chats/${encodeURIComponent(chat)}/people/${p.user_id}/rhythm`);
-      if(current(key,ticket))showRhythm(rhythm,value);
-    }));
+    const rhythm=node('details','','person-rhythm'),rhythmKey=key+'|'+p.user_id;rhythm.dataset.rhythm=rhythmKey;rhythm.append(node('summary',tr('Rhythm')),node('div','','person-rhythm-body'));content.append(rhythm);
+    paintRhythm(rhythm);
+    rhythm.addEventListener('toggle',()=>{if(rhythm.open&&['idle','error'].includes((rhythms.get(rhythmKey)||{state:'idle'}).state))loadRhythm(rhythmKey);});
     const history=node('details','','profile-history');history.append(node('summary',tr('Activity timeline')));content.append(history);
     const events=node('ol','','people-timeline-events');history.append(events);
     function append(items){for(const item of items){const li=node('li'),title={message:item.data.edited?'Message edited':'Message observed',profile:'Profile observed',status:'Status observed',membership:'Membership observed',refresh_requested:'Profile refresh requested',profile_unavailable:'Profile unavailable'}[item.category]||item.category;
@@ -93,27 +106,74 @@ export function createPeopleTimeline({root, json, tr, owner, active, record, for
       }finally{if(more.isConnected)more.disabled=false;}
     }));history.append(more);}
   }
+  function paintRhythm(element){
+    const entry=rhythms.get(element.dataset.rhythm)||{state:'idle'},body=element.querySelector('.person-rhythm-body');
+    element.dataset.state=entry.state;element.setAttribute('aria-busy',String(['loading','retry'].includes(entry.state)));
+    if(entry.state==='ready'){if(body.dataset.state!=='ready'){body.replaceChildren();showRhythm(body,entry.data);}}
+    else if(entry.state==='error'){const box=node('div','','person-rhythm-error'),text=node('p',entry.error,'bad');box.setAttribute('role','alert');
+      box.append(text,button('Try again',()=>loadRhythm(element.dataset.rhythm)));body.replaceChildren(box);}
+    else if(entry.state==='idle')body.replaceChildren();
+    else{const text=node('p',tr(entry.state==='retry'?'Trying again…':'Loading…'),'hint');text.setAttribute('role','status');body.replaceChildren(text);}
+    body.dataset.state=entry.state;
+  }
+  async function loadRhythm(rhythmKey){
+    const previous=rhythms.get(rhythmKey);if(previous&&['loading','retry','ready'].includes(previous.state))return;
+    const [key,userId]=rhythmKey.split('|'),attempt={state:previous?.state==='error'?'retry':'loading'};rhythms.set(rhythmKey,attempt);repaint(rhythmKey);
+    let next=null;
+    try{next={state:'ready',data:await json(`chats/${encodeURIComponent(key.split(':').at(-1))}/people/${userId}/rhythm`)};}
+    catch(error){if(error?.name!=='StaleView')next={state:'error',error:error?.message||tr('Request failed')};}
+    if(rhythms.get(rhythmKey)!==attempt)return;
+    if(next)rhythms.set(rhythmKey,next);else rhythms.delete(rhythmKey);
+    repaint(rhythmKey);
+  }
+  function repaint(rhythmKey){for(const element of root.querySelectorAll('.person-rhythm'))if(element.dataset.rhythm===rhythmKey)paintRhythm(element);}
   function showRhythm(box,r){
     const lang=document.documentElement.lang||undefined,count=new Intl.NumberFormat(lang),percent=new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:0});
     const duration=seconds=>{if(seconds==null)return '—';const [value,unit]=seconds<3600?[Math.max(1,Math.round(seconds/60)),'minute']:[Math.round(seconds/360)/10,'hour'];
       return new Intl.NumberFormat(lang,{style:'unit',unit,unitDisplay:'short',maximumFractionDigits:1}).format(value);};
+    const days=new Intl.DateTimeFormat(lang,{weekday:'short',timeZone:'UTC'}),longDays=new Intl.DateTimeFormat(lang,{weekday:'long',timeZone:'UTC'});
+    const dayName=index=>days.format(new Date(Date.UTC(2024,0,1+index))),longDay=index=>longDays.format(new Date(Date.UTC(2024,0,1+index)));
+    const hourText=hour=>String(hour).padStart(2,'0')+':00–'+String((hour+1)%24).padStart(2,'0')+':00';
+    const cellText=(day,hour,value)=>`${longDay(day)}, ${hourText(hour)} UTC · ${tr('Messages')}: ${count.format(value)}`;
+    let busiest=null;r.heatmap.forEach((hours,day)=>hours.forEach((value,hour)=>{if(value>0&&(!busiest||value>busiest[2]))busiest=[day,hour,value];}));
     const facts=node('dl','','person-rhythm-facts');
     for(const [title,value] of [[tr('Messages'),count.format(r.messages)],[tr('Active days'),count.format(r.active_days)],
       [tr('Starts after {hours} h of silence').replace('{hours}',r.pause_hours),count.format(r.started_after_pause)],
       [tr('Median reply time'),duration(r.median_reply_seconds)],[tr('Longest run in a row'),count.format(r.longest_run)],
-      [tr('Night share, 00–06 UTC'),r.night_share==null?'—':percent.format(r.night_share)]]){const row=node('div');row.append(node('dt',title),node('dd',value));facts.append(row);}
+      [tr('Night share, 00–06 UTC'),r.night_share==null?'—':percent.format(r.night_share)],
+      [tr('Busiest hour, UTC'),busiest?`${dayName(busiest[0])} ${hourText(busiest[1])} · ${count.format(busiest[2])}`:'—']]){const row=node('div');row.append(node('dt',title),node('dd',value));facts.append(row);}
     const table=node('table','','person-rhythm-heat'),caption=node('caption',tr('Weekday × hour, UTC. Counted from the saved messages of this chat.')),head=node('tr');
-    head.append(node('th'));for(let hour=0;hour<24;hour++){const th=node('th',hour%6?'':String(hour));th.scope='col';head.append(th);}
-    const body=node('tbody'),peak=Math.max(1,...r.heatmap.flat()),days=new Intl.DateTimeFormat(lang,{weekday:'short',timeZone:'UTC'});
-    r.heatmap.forEach((hours,index)=>{const row=node('tr'),day=days.format(new Date(Date.UTC(2024,0,1+index))),label=node('th',day);label.scope='row';row.append(label);
-      hours.forEach((value,hour)=>{const cell=node('td');cell.style.setProperty('--level',String(Math.round(value/peak*100)));cell.title=`${day} ${String(hour).padStart(2,'0')}:00 · ${count.format(value)}`;
-        if(!value)cell.className='empty';row.append(cell);});body.append(row);});
+    table.setAttribute('role','grid');table.setAttribute('aria-readonly','true');
+    const corner=node('th');corner.setAttribute('aria-label',tr('Weekday'));head.append(corner);
+    for(let hour=0;hour<24;hour++){const th=node('th',hour%6?'':String(hour));th.scope='col';th.setAttribute('aria-label',hourText(hour));head.append(th);}
+    const body=node('tbody'),peak=Math.max(1,...r.heatmap.flat()),cells=[];
+    r.heatmap.forEach((hours,index)=>{const row=node('tr'),label=node('th',dayName(index));label.scope='row';label.setAttribute('aria-label',longDay(index));row.append(label);cells.push([]);
+      hours.forEach((value,hour)=>{const cell=node('td'),text=node('span',count.format(value),'person-rhythm-value');
+        cell.style.setProperty('--level',String(Math.round(value/peak*100)));cell.title=`${dayName(index)} ${String(hour).padStart(2,'0')}:00 · ${count.format(value)}`;
+        cell.setAttribute('aria-label',cellText(index,hour,value));cell.tabIndex=-1;cell.dataset.day=String(index);cell.dataset.hour=String(hour);text.setAttribute('aria-hidden','true');cell.append(text);
+        if(!value)cell.className='empty';cells.at(-1).push(cell);row.append(cell);});body.append(row);});
     const thead=node('thead');thead.append(head);table.append(caption,thead,body);
-    box.append(facts,table);if(r.limited)box.append(node('p',tr('Only the latest {n} saved messages are included.').replace('{n}',count.format(r.limit)),'hint'));
+    const readout=node('p','','hint person-rhythm-readout');readout.setAttribute('aria-live','polite');
+    const mode=on=>{memory.numbers=on;table.classList.toggle('numbers',on);toggle.setAttribute('aria-pressed',String(on));toggle.textContent=tr(on?'Show shading':'Show numbers');};
+    const toggle=button('Show numbers',()=>mode(!memory.numbers),'quiet small person-rhythm-mode');mode(memory.numbers);
+    const tools=node('div','','person-rhythm-tools'),scroll=node('div','','person-rhythm-scroll');
+    tools.append(toggle,node('span',tr('Use the arrow keys to move between hours.'),'hint'));scroll.append(table);
+    const start=busiest?cells[busiest[0]][busiest[1]]:cells[0]?.[0];if(start)start.tabIndex=0;
+    const focusCell=cell=>{if(!cell)return;for(const row of cells)for(const item of row)item.tabIndex=item===cell?0:-1;cell.focus();};
+    table.addEventListener('focusin',event=>{const cell=event.target.closest('td');if(cell)readout.textContent=cellText(+cell.dataset.day,+cell.dataset.hour,r.heatmap[+cell.dataset.day][+cell.dataset.hour]);});
+    table.addEventListener('keydown',event=>{
+      const cell=event.target.closest('td');if(!cell||event.altKey||event.metaKey)return;
+      const day=+cell.dataset.day,hour=+cell.dataset.hour,last=cells.length-1;
+      const moves={ArrowRight:[day,Math.min(23,hour+1)],ArrowLeft:[day,Math.max(0,hour-1)],ArrowDown:[Math.min(last,day+1),hour],ArrowUp:[Math.max(0,day-1),hour],
+        Home:event.ctrlKey?[0,0]:[day,0],End:event.ctrlKey?[last,23]:[day,23],PageUp:[0,hour],PageDown:[last,hour]};
+      if(document.documentElement.dir==='rtl')[moves.ArrowRight,moves.ArrowLeft]=[moves.ArrowLeft,moves.ArrowRight];
+      const target=moves[event.key];if(!target)return;event.preventDefault();focusCell(cells[target[0]][target[1]]);
+    });
+    box.append(facts,tools,scroll,readout);if(r.limited)box.append(node('p',tr('Only the latest {n} saved messages are included.').replace('{n}',count.format(r.limit)),'hint'));
   }
   function openPerson(userId){
-    const key=owner();if(bound!==key||!root.querySelector('.people-timeline')){bound=key;request++;offset=0;pending=false;lastLoad=0;mount();}
+    const key=owner();if(bound!==key||!root.querySelector('.people-timeline')){bound=key;request++;offset=0;pending=false;lastLoad=0;rhythms.clear();mount();}
     person=userId;pending=false;return load(true);
   }
-  return {load,openPerson,reset(){collection.reset();bound=null;request++;pending=false;lastLoad=0;person=null;}};
+  return {load,openPerson,reset(){collection.reset();bound=null;request++;pending=false;lastLoad=0;person=null;rhythms.clear();Object.assign(memory,{person:null,opened:[],scroll:0});}};
 }

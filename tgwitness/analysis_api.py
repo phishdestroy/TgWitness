@@ -2,13 +2,14 @@ import asyncio
 import re
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import ai, operations
 from .access import Refused, check as access_check
-from .analysis import (GENERATION_SETTINGS, Analysis, Generate, Question, Reanalysis, ReportEdit, compare, prompt,
-                       report_from, retrieve, revision_entry, saved_context, verified_claims, verify_sources)
+from .analysis import (GENERATION_SETTINGS, Altered, Analysis, Generate, Question, Reanalysis, ReportEdit, compare,
+                       prompt, report_from, report_integrity, retrieve, revision_entry, saved_context, seal_revisions,
+                       verified_claims, verify_sources)
 from .archive import ArchiveQuery, ArchiveReader
 from .store import utcnow
 from .workers import limited_in_thread
@@ -121,9 +122,13 @@ def register(app, authenticate):
                 access_check(request.state.principal, ref['workspace'],
                              ('export', 'path' if ref['chat_id'] is not None else None),
                              {'chat_id': ref['chat_id']})
-            data = package(plan, selected, current.vault)
-            return Response(data, media_type="application/zip", headers={
-                "Content-Disposition": 'attachment; filename="tgwitness-research-context.zip"'})
+            from .downloads import TemporaryDownload, build_file
+            try:
+                path = await build_file(lambda: package(plan, selected, current.vault,
+                                                        current.store.root / "temporary-exports"))
+            except OSError:
+                raise ValueError("The research context could not be written. Free disk space, then try again.") from None
+            return TemporaryDownload(path, filename="tgwitness-research-context.zip", media_type="application/zip")
         return await execute(build)
 
     @app.post("/api/analysis/generate", dependencies=[Depends(authenticate)])
@@ -165,8 +170,21 @@ def register(app, authenticate):
         report = state.vault.read("analysis-report-" + ident)
         if not report or (report["owner"] != request.state.principal.owner and not request.state.principal.admin):
             raise Refused("Report is unavailable.")
+        integrity(state, report)
         verify_sources(reader(request), report["sources"] + report["coverage"]["events"])
         return report
+
+    def integrity(state, report):
+        previous = report.get("previous")
+        earlier = None
+        if isinstance(previous, str) and re.fullmatch(r"[a-f0-9]{32}", previous):
+            earlier = state.vault.read("analysis-report-" + previous) or None
+        if earlier is not None:
+            try:
+                report_integrity(earlier, state.vault.public_key)
+            except Altered:
+                raise Altered("The report this re-analysis repeats failed its integrity check.") from None
+        return report_integrity(report, state.vault.public_key, earlier)
 
     @app.post("/api/analysis/reports", dependencies=[Depends(authenticate)])
     async def save(request: Request, body: SaveReport):
@@ -201,6 +219,10 @@ def register(app, authenticate):
                                    "version": report.get("version", 1), "previous": report.get("previous"),
                                    "model": report["generation"].get("model"),
                                    "review_state": (report.get("review") or {}).get("state", "unreviewed")})
+                except Altered as exc:
+                    result.append({"id": entry["id"], "title": entry.get("title"), "created_at": entry.get("created_at"),
+                                   "version": entry.get("version", 1), "previous": entry.get("previous"), "model": None,
+                                   "review_state": None, "integrity": "failed", "error": str(exc)})
                 except Refused:
                     pass
             return {"reports": result}
@@ -233,6 +255,7 @@ def register(app, authenticate):
                 report["analyst_revisions"].append(entry)
                 if body.review_state:
                     report["review"] = {"state": body.review_state, "by": request.state.principal.label, "at": entry["at"]}
+                seal_revisions(report, state.vault)
                 state.vault.save("analysis-report-" + report_id, report)
                 return report
         return await execute(revise)
@@ -270,6 +293,14 @@ def register(app, authenticate):
                 state.store.set_setting("analysis_reports", entries)
             return report
         return await execute(again)
+
+    @app.get("/api/analysis/reports/{report_id}/verification", dependencies=[Depends(authenticate)])
+    async def verification(request: Request, report_id: str, workspace_id: str = "default"):
+        async def checked():
+            state = workspace(request, workspace_id)
+            report = await asyncio.to_thread(get_report, request, state, report_id)
+            return await asyncio.to_thread(integrity, state, report)
+        return await execute(checked)
 
     @app.get("/api/analysis/reports/{report_id}/compare/{other_id}", dependencies=[Depends(authenticate)])
     async def comparison(request: Request, report_id: str, other_id: str, workspace_id: str = "default"):

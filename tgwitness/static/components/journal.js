@@ -305,6 +305,14 @@ export function createJournal(context){
     toggle.addEventListener("click",event=>{event.stopPropagation();expanded.has(group.event.seq)?expanded.delete(group.event.seq):expanded.add(group.event.seq);sync();restoreSelection();});
     return {key,rows:[row,...children],sync};
   }
+  function skeleton(){
+    const body=$("events-body");if(body.children.length)return;
+    const columns=body.closest("table")?.querySelectorAll("thead th").length||5;
+    for(let index=0;index<6;index++){
+      const row=node("tr","journal-skeleton"),cell=node("td");cell.colSpan=columns;cell.append(node("span"));
+      row.setAttribute("aria-hidden","true");row.append(cell);body.append(row);
+    }
+  }
   function renderRows(events,makeRow){
     // Rows of records already shown stay in place: a refresh adds new rows and removes those that left the window,
     // so focus, an open attachment group and the reading position survive an automatic update.
@@ -350,7 +358,7 @@ export function createJournal(context){
   },{rootMargin:"400px"});watcher.observe(sentinel);
   function setBusy(on){listBusy=on;syncPage();}
   window.addEventListener("tgwitness:lock",leave);
-  sync();syncPage();return {sync,leave,renderRows,syncPage,setBusy,countKeys:()=>TYPES.map(([key])=>key).join(","),openDetail:openInspector,closeDetail:closeInspector,
+  sync();syncPage();return {sync,leave,renderRows,skeleton,syncPage,setBusy,countKeys:()=>TYPES.map(([key])=>key).join(","),openDetail:openInspector,closeDetail:closeInspector,
     signedRecord:value=>signedRecordPreview(value,{node,tr}),
     canRefresh:()=>!root.contains(document.activeElement)&&!picker.contains(document.activeElement),
     reset(){leave();expanded.clear();rowCache.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=null;}};
