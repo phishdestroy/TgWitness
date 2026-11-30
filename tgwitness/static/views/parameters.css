@@ -1,12 +1,14 @@
-#view-parameters .parameters-toolbar { position: sticky; top: var(--parameters-top, 60px); z-index: 3; padding: 10px 0; margin-bottom: 16px; background: var(--bg); }
-#view-parameters .parameters-tools { margin-bottom: 8px; gap: 8px 16px; }
+#view-parameters .parameters-toolbar { position: sticky; top: var(--parameters-top, 60px); z-index: 3; padding: var(--space-3) 0 0; margin-bottom: var(--space-4); background: var(--bg); }
+#view-parameters .parameters-tools { margin-bottom: var(--space-3); gap: var(--space-2) var(--space-4); }
 #view-parameters .parameters-tools input[type=search] { margin: 0; max-width: 520px; }
 #view-parameters .parameters-layout { display: block; }
-#view-parameters .parameters-nav { position: static; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 3px; padding: 5px; scrollbar-width: thin; }
-#view-parameters .parameters-nav a { flex: 0 0 auto; min-height: 40px; padding: 8px 12px; white-space: nowrap; }
-#view-parameters .parameters-nav a[aria-current="location"] { color: var(--accent-text); background: var(--accent-soft); }
+#view-parameters .parameters-nav { position: static; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: var(--space-1); padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; scrollbar-width: thin; }
+#view-parameters .parameters-nav a { flex: 0 0 auto; min-height: var(--control-height); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control) var(--radius-control) 0 0; white-space: nowrap; }
+#view-parameters .parameters-nav a:focus-visible { outline-offset: -2px; }
+#view-parameters .parameters-nav a[aria-current="location"] { color: var(--accent-text); background: transparent; box-shadow: inset 0 -2px var(--accent); }
 #view-parameters .parameters-group { scroll-margin-top: var(--parameters-group-top, 180px); }
-#view-parameters .parameters-group h2 { font-size: 18px; }
+#view-parameters .parameters-group h2 { font: var(--type-section); }
+#view-parameters .parameters-form :is(a, button, input, select, textarea, summary) { scroll-margin-top: var(--parameters-group-top, 180px); scroll-margin-bottom: 120px; }
 #view-parameters .parameters-group > .muted { max-width: 84ch; }
 #view-parameters #parameters-count { margin-inline-start: auto; font-size: 12px; }
 #view-parameters #parameters-empty { padding: 28px 20px; text-align: center; }
@@ -20,20 +22,20 @@
 #view-parameters .parameter-row.invalid input { border-color: var(--danger); }
 #view-parameters .parameter-field .unit { font-size: 12px; }
 #view-parameters .parameter-impact { margin-top: 8px; padding: 8px 10px; border-inline-start: 2px solid var(--warning-border); background: var(--warning-soft); color: var(--text-2); font-size: 12px; line-height: 1.5; }
-#view-parameters .parameters-rate-note { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+#view-parameters .parameters-rate-note { margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); }
 #view-parameters .parameters-rate-note summary { font-size: 13px; }
 #view-parameters .parameters-rate-note p { margin-top: 8px; }
 #view-parameters .parameters-menu { position: relative; flex-shrink: 0; }
-#view-parameters .parameters-menu > summary { padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+#view-parameters .parameters-menu > summary { min-height: var(--control-height); padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--text-2); font-size: 13px; }
 #view-parameters .parameters-menu > button { position: absolute; inset-inline-end: 0; z-index: 5; top: 44px; width: 190px; border: 1px solid var(--border); background: var(--surface-popover); box-shadow: var(--shadow-md); text-align: start; }
-#view-parameters .parameters-actions { bottom: 12px; z-index: 4; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); }
+#view-parameters .parameters-actions { bottom: var(--space-3); z-index: 4; justify-content: space-between; gap: var(--space-3) var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
 #view-parameters .parameters-actions:not(.is-dirty) { position: static; box-shadow: none; padding-inline: 0; background: transparent; border-color: transparent; }
 #view-parameters .parameters-actions.is-dirty { border-color: var(--accent-border); }
 #view-parameters .parameters-actions strong { font-size: 13px; }
 #view-parameters .parameters-actions .hint { margin: 3px 0 0; }
 #view-parameters .parameters-actions .hint:empty { display: none; }
-#view-parameters .parameters-save-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: end; }
-#view-parameters .parameters-reset-dialog { width: min(640px, calc(100vw - 24px)); max-height: 85dvh; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; padding: 22px; }
+#view-parameters .parameters-save-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: end; }
+#view-parameters .parameters-reset-dialog { width: min(640px, calc(100vw - 24px)); max-height: 85dvh; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-large); padding: var(--space-6); }
 #view-parameters .parameters-reset-dialog::backdrop { background: rgb(0 0 0 / .5); }
 #view-parameters .parameters-reset-dialog > .hint { margin: 8px 0 12px; }
 #view-parameters #parameters-reset-list { max-height: 48dvh; overflow: auto; list-style: none; padding: 0; margin: 0 0 16px; }
