@@ -3648,8 +3648,11 @@ async function download(path,filename,stream=false,root=false,body=undefined,pro
   const current=()=>{if(profile!==state.profile||revision!==state.workspaceRevision||token!==state.token||owner&&!owner.current())throw new StaleView();workspaceSafety?.assert();};
   let handle=null,writer=null,reader=null;
   if(stream&&typeof window.showSaveFilePicker==="function"){
+    const opened=performance.now();let shown=false;const away=()=>{shown=true;};
+    window.addEventListener("blur",away);document.addEventListener("visibilitychange",away);
     try{handle=await window.showSaveFilePicker({suggestedName:filename});}
-    catch(error){if(error.name==="AbortError"){progress({phase:"cancelled"});return false;}handle=null;}
+    catch(error){if(error.name==="AbortError"&&(shown||performance.now()-opened>=400)){progress({phase:"cancelled"});return false;}handle=null;}
+    finally{window.removeEventListener("blur",away);document.removeEventListener("visibilitychange",away);}
   }
   current();
   if(handle){try{writer=await handle.createWritable();}catch{handle=null;}}
