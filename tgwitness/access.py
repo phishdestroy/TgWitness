@@ -202,6 +202,7 @@ POLICY = {
     "GET /api/account/loss-report": ("export", None),
     "POST /api/verify": ("view", None),
     "GET /api/operations": ("view", "root"),
+    "GET /api/observations/compare": ("view", "root"),
     "GET /api/exports/history": ("export", None),
     "GET /api/exports/handover": ("export", "filter"),
     "GET /api/export/{fmt}": ("export", None),

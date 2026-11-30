@@ -784,6 +784,9 @@ def register(app, ctx):
     router.get("/api/operations", dependencies=[Depends(authenticate)])(
         routes_operations.list_operations
     )
+    router.get("/api/observations/compare", dependencies=[Depends(authenticate)])(
+        routes_operations.compare_observations
+    )
     app.state.build_export = ctx.build_export
     app.state.export_delivered = ctx.export_delivered
     router.get("/api/export/{fmt}", dependencies=[Depends(authenticate)])(

@@ -2196,6 +2196,66 @@ def investigation_links(root):
     store.close()
 
 
+def observation_comparison(root):
+    """Several account workspaces observing one channel message are compared without merging their records: versions
+    are grouped by content with each original record named, an edit one account missed shows as a difference, a source
+    without a record or without the chat is listed as absent rather than as a deletion, a private chat number is
+    flagged as ambiguous, an access sees only its workspaces and the signed comparison verifies."""
+    from types import SimpleNamespace
+    from tgwitness import observation_compare
+    from tgwitness.access import Principal
+    from tgwitness.verify import Ed25519PublicKey
+    root.mkdir()
+    apps, private = [], 4242
+    for name in ("alpha", "bravo", "charlie", "delta"):
+        vault, store = open_workspace(root / name)
+        if name != "delta":
+            store.set_target(CHAT, "Shared channel", "channel", True)
+            store.set_target(private, "Private chat", "user", True)
+        apps.append((name, SimpleNamespace(state=SimpleNamespace(store=store, vault=vault))))
+    stores = {name: app.state.store for name, app in apps}
+    for name in ("alpha", "bravo"):
+        stores[name].append("message.new", {"text": "Send 100 to TQ1", "source": "live_update"}, CHAT, 77)
+        stores[name].append("message.new", {"text": "hello", "source": "live_update"}, private, 5)
+    stores["alpha"].append("message.edited", {"text": "Send 100 to TQ9", "source": "live_update"}, CHAT, 77)
+    admin = Principal(True, "Main administrator")
+    result = observation_compare.compare(observation_compare.gather(apps, admin, CHAT, 77), CHAT, 77)
+    first, second = (result["versions"] + [{}, {}])[:2]
+    absent = {item["workspace"]: item["observes_chat"] for item in result["absent"]}
+    references = [ref["hash"] for entry in result["mapping"] for ref in entry["records"]]
+    check("versions are grouped by content with every original record named; a missed edit is a difference",
+          first.get("seen_by") == ["alpha", "bravo"] and second.get("seen_by") == ["alpha"]
+          and second.get("not_seen_by") == ["bravo"] and result["findings"]["matching"] == [first.get("content_sha256")]
+          and result["findings"]["differing"] == [second.get("content_sha256")] and len(references) == 3
+          and first.get("reception_spread_seconds", -1) >= 0,
+          {"versions": [(v["seen_by"], v["not_seen_by"]) for v in result["versions"]], "records": len(references)})
+    check("a source without a record or without the chat is absent, not a deletion; private chat numbers are ambiguous",
+          absent == {"charlie": True, "delta": False} and not result["findings"]["ambiguous"]
+          and observation_compare.compare(observation_compare.gather(apps, admin, private, 5), private, 5)["findings"]["ambiguous"]
+          and any("absence alone" in item for item in result["limitations"]),
+          {"absent": absent})
+    limited = Principal(False, "Analyst", {"id": "0123456789abcdef", "label": "Analyst", "all_workspaces": False,
+                                           "workspaces": {"alpha": [CHAT]}, "expires_at": None, "permissions": ["view"]})
+    only = observation_compare.gather(apps, limited, CHAT, 77)
+    document = observation_compare.signed(apps[0][1].state.vault, result)
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(document["statement"]["public_key"])).verify(
+            base64.b64decode(document["signature"]), canonical_json(document["statement"]))
+        valid = True
+    except Exception:
+        valid = False
+    check("an access compares only the workspaces it opens; the signed comparison verifies",
+          [source["workspace"] for source in only] == ["alpha"] and valid
+          and document["statement"]["format"] == "tgwitness-observation-comparison-v1", {"valid": valid})
+    for _, app in apps:
+        app.state.store.close()
+
+
+def canonical_json(value):
+    from tgwitness.store import canonical
+    return canonical(value)
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -2353,6 +2413,9 @@ def main():
 
         print("-- 28. investigation links in the topology", flush=True)
         investigation_links(Path(folder) / "links")
+
+        print("-- 29. one message as several accounts observed it", flush=True)
+        observation_comparison(Path(folder) / "comparison")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

@@ -2626,6 +2626,8 @@ async function openDetail(e,options={}) {
   const tools=node("div","detail-actions"),message=e.chat_id!==null&&e.message_id!==null;
   if(may("board.write")&&boardView?.bookmarkOptions){const mark=node("button","secondary small",tr("Add to board"));mark.type="button";
     mark.addEventListener("click",()=>busy(mark,()=>boardView.bookmarkOptions(e)));tools.append(mark);}
+  if(message&&(state.profiles||[]).length>1){const compare=node("button","secondary small",tr("Compare across accounts"));compare.type="button";
+    compare.addEventListener("click",()=>busy(compare,()=>showComparison(e,content)));tools.append(compare);}
   if(message&&viewAllowed("evidence")){const report=node("button","secondary small",tr("Build report"));report.type="button";
     report.addEventListener("click",()=>busy(report,async()=>{const chat=e.chat_id,id=e.message_id;closeDetail({history:false});await reportFor(chat,null,[id]);}));tools.append(report);}
   if(tools.childElementCount)content.append(tools);
@@ -7034,6 +7036,31 @@ async function openDossier(personId){
   const ul=node("ul");statement.limitations.forEach(x=>ul.append(node("li","",x)));limits.append(ul);
   content.append(show_,limits,node("p","detail-hash",tr("Built {time} from {n} journal records · signed with this workspace's key",{time:fmtFull(statement.built_at),n:Object.keys(statement.record_hashes).length})));
   show("drawer-backdrop",true);show("detail-drawer",true);$("close-detail").focus();
+}
+async function showComparison(e,content){
+  // How every account workspace open to this access observed this message: one line per saved version with the
+  // workspaces that saw it and how far apart, then the workspaces without a record. Nothing is merged.
+  const query="observations/compare?"+new URLSearchParams({chat_id:String(e.chat_id),message_id:String(e.message_id)});
+  const data=await json(query,undefined,{root:true}),box=node("details","detail-block comparison");box.open=true;
+  const label=id=>state.profiles.find(profile=>profile.id===id)?.label||id;
+  box.append(node("summary","",tr("Observations across accounts")),
+    node("p","hint",tr("Seen by {n} of {total} workspaces",{n:data.sources_with_records.length,total:data.sources})));
+  data.versions.forEach((version,index)=>{const line=node("p","");line.append(node("strong","",tr("Version {n}",{n:index+1})+": "),
+    document.createTextNode(version.seen_by.map(label).join(", ")+(version.not_seen_by.length?" · "+tr("not in {list}",{list:version.not_seen_by.map(label).join(", ")}):"")
+      +(version.seen_by.length>1?" · "+tr("received {n} s apart",{n:version.reception_spread_seconds}):"")));box.append(line);});
+  for(const item of data.absent)box.append(node("p","hint",label(item.workspace)+": "+tr(item.meaning)));
+  for(const entry of data.mapping)if(entry.deleted_notice||entry.missing_on_recheck)box.append(node("p","hint",label(entry.workspace)+": "+tr(entry.deleted_notice?"Telegram deletion notice recorded":"Missing on recheck")));
+  if(data.findings.ambiguous)box.append(node("p","notice",tr(data.findings.ambiguity)));
+  const limits=node("ul");data.limitations.forEach(item=>limits.append(node("li","",tr(item))));box.append(limits);
+  const actions=node("div","detail-actions"),save=node("button","secondary small",tr("Download signed comparison"));save.type="button";
+  save.addEventListener("click",()=>busy(save,()=>download(query+"&signed=true","tgwitness-observation-comparison.json",false,true)));actions.append(save);
+  if(may("board.write")){const keep=node("button","secondary small",tr("Add comparison to the Case Board"));keep.type="button";
+    keep.addEventListener("click",()=>busy(keep,async()=>{
+      const note=data.versions.map((version,index)=>tr("Version {n}",{n:index+1})+": "+version.seen_by.map(label).join(", ")+(version.not_seen_by.length?" · "+tr("not in {list}",{list:version.not_seen_by.map(label).join(", ")}):"")).join("\n")
+        +(data.absent.length?"\n"+data.absent.map(item=>label(item.workspace)+": "+tr(item.meaning)).join("\n"):"")+(data.findings.ambiguous?"\n"+tr(data.findings.ambiguity):"");
+      await json("board/bookmark",{target:{event_hash:e.hash},title:tr("Observations across accounts")+" · #"+e.message_id,labels:["comparison"],note});
+      toast(tr("Added to the Case Board; reports with board cards include it."));}));actions.append(keep);}
+  box.append(actions);content.querySelector(".comparison")?.remove();content.append(box);box.scrollIntoView({block:"nearest"});
 }
 function versionsNode(m){
   // On a narrow screen every earlier version folds into its own line, opened one at a time, instead of a shrunken

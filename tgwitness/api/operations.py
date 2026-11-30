@@ -37,3 +37,33 @@ async def list_operations(request: Request, *, ctx=Depends(current_context)):
         return operations.ordered(found)
     items = await complete_in_thread(read)
     return {"operations": items, "active": sum(item["active"] for item in items), "checked_at": utcnow()}
+
+
+async def compare_observations(request: Request, chat_id: int, message_id: int, signed: bool = False, *,
+                               ctx=Depends(current_context)):
+    """How each account workspace this access opens observed one message; signed=1 returns the comparison signed
+    with this workspace's key, to keep with a case."""
+    from fastapi import HTTPException
+    from fastapi.responses import Response
+
+    from .. import observation_compare
+    from ..store import canonical
+    principal = request.state.principal
+    if not 1 <= message_id <= 2**53:
+        raise HTTPException(422, "Choose a message.")
+
+    def read():
+        profiles = getattr(ctx.app.state, "profiles", None)
+        entries = [(ctx.profile_id, ctx.app)]
+        if profiles is not None:
+            entries = [(key, entry.get("app")) for key, entry in list(profiles.entries.items())]
+        sources = observation_compare.gather(entries, principal, chat_id, message_id)
+        if not sources:
+            raise HTTPException(403, "This chat is not open to this access.")
+        return observation_compare.compare(sources, chat_id, message_id)
+    result = await complete_in_thread(read)
+    if not signed:
+        return result
+    document = await complete_in_thread(observation_compare.signed, ctx.app.state.vault, result)
+    return Response(canonical(document), media_type="application/json", headers={
+        "Content-Disposition": 'attachment; filename="tgwitness-observation-comparison.json"'})
