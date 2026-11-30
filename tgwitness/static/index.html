@@ -1302,6 +1302,14 @@
       <div class="storage-actions"><button class="primary" type="submit">Save storage settings</button><button class="secondary" id="storage-test" type="button">Test upload &amp; download</button><button class="secondary" id="storage-copy" type="button">Copy now</button><button class="quiet" id="storage-restore" type="button">Restore all files</button><button class="quiet" id="storage-recovery" type="button">Save recovery file</button></div>
       <details><summary>Recover files from a saved recovery file</summary><label>Signed recovery file<input id="storage-recovery-import" type="file" accept=".json,application/json"></label><p class="hint">For recovery on a new machine, use the recovery command in the storage guide. Keep the recovery file private: it contains the file decryption key.</p><a class="text-link" href="https://github.com/phishdestroy/TgWitness/blob/main/docs/STORAGE.md" target="_blank" rel="noopener noreferrer">Storage and recovery guide ↗</a></details>
     </form><div class="storage-stats" id="storage-stats"></div><p class="hint" id="storage-disk-status" role="status"></p><p class="hint" id="storage-status" role="status"></p><div class="hint" id="storage-conflicts" hidden></div>
+    <section class="media-sharing" id="media-sharing" aria-labelledby="media-sharing-title"><h3 id="media-sharing-title">Shared disk copies</h3>
+      <p class="hint">Identical saved files can share one copy on disk. Choose which workspaces may share copies with this one; saved files and their SHA-256 do not change.</p>
+      <div class="storage-stats" id="media-sharing-stats"></div><p class="hint" id="media-sharing-summary" role="status"></p>
+      <label>Share disk copies with<select id="media-sharing-mode"><option value="shared">All workspaces of this server</option><option value="domain">Workspaces of one storage domain</option><option value="workspace">No other workspace</option></select></label>
+      <label id="media-sharing-domain-label" hidden>Storage domain<input id="media-sharing-domain" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{0,39}" autocomplete="off"></label>
+      <label class="check-label"><input id="media-sharing-isolate" type="checkbox"> Give files that share bytes with other workspaces their own copy now</label>
+      <div class="storage-actions"><button class="secondary" id="media-sharing-save" type="button">Save disk sharing</button><button class="quiet" id="media-scrub" type="button">Check shared copies</button></div>
+    </section>
   </div>
 
   <div class="extra-panel" id="extras-setup" hidden role="region" aria-labelledby="extras-setup-title">

@@ -1263,6 +1263,71 @@ def server_images(root):
     store.close()
 
 
+def storage_domains(root):
+    """Identical saved files share disk copies only inside a workspace's storage trust domain; isolating gives a file
+    its own copy without touching other workspaces; a library check finds a copy whose bytes changed and such a copy is
+    never linked again; cleanup removes only copies no workspace uses."""
+    try:
+        from tgwitness.media.cas import MediaLibrary, isolate, library_root, sharing, usage
+    except ImportError as exc:
+        check("workspaces can keep their saved files out of other workspaces' disk copies", False, type(exc).__name__)
+        return
+    root.mkdir()
+    spaces = {name: root / "profiles" / name for name in ("a", "b", "c", "d")}
+    body = b"the same attachment saved by several workspaces" * 1000
+    digest = hashlib.sha256(body).hexdigest()
+
+    def save(space, choice):
+        media = spaces[space] / "media"
+        media.mkdir(parents=True, exist_ok=True)
+        path = media / digest
+        path.write_bytes(body)
+        library = MediaLibrary(library_root(root, spaces[space], choice))
+        library.adopt(path, digest)
+        return path
+
+    def same(first, second):
+        return os.stat(first).st_ino == os.stat(second).st_ino
+
+    shared = {"mode": "shared", "domain": None}
+    a, b = save("a", shared), save("b", {"mode": "workspace", "domain": None})
+    c, d = save("c", {"mode": "domain", "domain": "case-1"}), save("d", {"mode": "domain", "domain": "case-1"})
+    separated = not same(a, b) and not same(a, c) and same(c, d)
+    before = os.stat(a).st_nlink
+    e = save("b", shared)
+    joined = same(a, e)
+    result = isolate(spaces["b"] / "media")
+    isolated = not same(a, e) and os.stat(a).st_nlink == before and e.read_bytes() == body and result["isolated"] == 1
+    check("saved files share disk copies only inside their storage domain, and isolating one copies it",
+          separated and joined and isolated, {"separated": separated, "joined": joined, "isolate": result})
+
+    numbers = usage(spaces["c"] / "media")
+    library = MediaLibrary(library_root(root, spaces["c"], {"mode": "domain", "domain": "case-1"}))
+    with open(library.shared(digest), "r+b") as stream:
+        stream.seek(10)
+        stream.write(b"X")
+    scrub = library.scrub()
+    fresh = save("a", {"mode": "domain", "domain": "case-1"})
+    kept = not same(fresh, c)
+    orphan = library.root / "00" / ("00" + "0" * 62)
+    orphan.parent.mkdir(exist_ok=True)
+    orphan.write_bytes(b"nobody links this")
+    library.sweep()
+    check("a library check finds a changed shared copy, it is not linked again, and cleanup removes only unused copies",
+          [item["sha256"] for item in scrub["corrupt"]] == [digest] and scrub["corrupt"][0]["links"] == 2 and kept
+          and not orphan.exists() and library.shared(digest).exists()
+          and numbers["files"] == 1 and numbers["shared_files"] == 1,
+          {"scrub": scrub, "kept_separate": kept, "usage": numbers})
+
+    vault, store = open_workspace(spaces["a"])
+    default = sharing(store)["mode"]
+    store.set_setting("goal_preset", {"goal": "evidence"})
+    strict = sharing(store)["mode"]
+    store.close()
+    check("a workspace set up for case evidence keeps its saved files to itself unless told otherwise",
+          default == "shared" and strict == "workspace", (default, strict))
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1393,6 +1458,9 @@ def main():
 
         print("-- 19. chat images drawn on the server", flush=True)
         server_images(Path(folder) / "images")
+
+        print("-- 20. storage trust domains of saved files", flush=True)
+        storage_domains(Path(folder) / "domains")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
