@@ -60,6 +60,9 @@
 - Journal: the first page holds 50 records and shows placeholder rows while it loads; the number of matching records is counted in a separate request that no longer holds up the list. The original signed record of an entry is drawn as one block of text when it is opened.
 - Chats: while the chat list loads, only placeholder rows show and the All count reads “—” instead of 0 next to an empty-list message.
 - On touch screens, Accounts, Sources and Access controls answer a touch within 44 × 44 px, and Home cards no longer stay lifted and turned after a tap.
+- Report Studio shows its six steps (materials, parameters, preview, build, result, verification). Before a build it states the limits of the selection: chosen messages per report, messages without a journal record and a PDF record list above its limit. Bodies of up to 256 KiB are accepted, so a hand-over of 1,000 Case Board cards with a long examination note previews and builds.
+- Export builds report their real server stages to the access that started them. The result step gives the file's SHA-256, size and scope and the exact `verify.py` command with the workspace key fingerprint, and can check the copy saved on the server. After a stopped wait, a lost connection, a reload or a workspace switch, the panel finds the build on the server and offers the finished copy; a refused export says so and stops asking.
+- A ZIP whose PDF could not be rendered names the file, its status and reason and offers to build the PDF alone; a failed build keeps its stage and the server's error ID. The timeline export has a Case Board scope control that applies only with a chosen case.
 - Checks: new sections of `tools/fault_injection.py` cover each change, and `tools/panel_checks.py` drives the panel in Chromium for the Exports, AI analysis, recognition engine, Case Board, Settings, Accounts, Pseudo-secret and People views.
 
 ## 1.1.1 · 30 November 2026

@@ -1,4 +1,4 @@
-export function createExports({root, tr, trn, json, getSession, fmtTime, toast,downloadAgain,onTab}) {
+export function createExports({root, tr, trn, json, getSession, fmtTime, toast,downloadAgain,onTab,fingerprint=()=>''}) {
   const find = id => root.querySelector('#'+id), tabs = [...root.querySelectorAll('[data-export-tab]')];
   let session = getSession(), request = 0, transfer = 0, selected = 'downloads', entries = [];
   const bytes = size => size < 1024 ? tr('{n} B',{n:size}) : size < 1048576
@@ -193,11 +193,26 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
   }
   const absenceName=status=>status==='excluded'?tr('excluded on purpose'):status==='dependency_unavailable'?tr('dependency unavailable')
     :status==='generation_error'?tr('generation failed'):String(status);
-  function absentFiles(entry){
+  const ABSENCE_REASONS={not_requested:'not chosen in Report Studio',compact_packaging:'compact packaging',
+    pdf_renderer_unavailable:'the PDF renderer is not installed on the server',font_unavailable:'a font the PDF needs is missing on the server',
+    render_failed:'the renderer stopped with an error'};
+  function absentFiles(entry,{actions=false}={}){
     const absent=entry.about?.absent;if(!absent)return [];
-    const items=(Array.isArray(absent.files)?absent.files:[]).map(item=>String(item.file)+' ('+absenceName(item.status)+')');
+    const files=Array.isArray(absent.files)?absent.files:[];
+    const items=files.map(item=>String(item.file)+' ('+absenceName(item.status)+(ABSENCE_REASONS[item.reason]?': '+tr(ABSENCE_REASONS[item.reason]):'')+')');
     for(const [status,count] of Object.entries(absent.attachments||{}))items.push(tr('{n} attachment(s)',{n:count})+' ('+absenceName(status)+')');
-    return items.length?[make('p',tr('Not in this package, as the signed manifest states: {items}',{items:items.join('; ')}),'hint')]:[];
+    if(!items.length)return [];
+    const shown=[make('p',tr('Not in this package, as the signed manifest states: {items}',{items:items.join('; ')}),'hint')];
+    if(!actions)return shown;
+    const tools=make('div','','route-actions exports-absent-actions'),add=(text,work)=>{const button=make('button',tr(text),'secondary small');
+      button.type='button';button.addEventListener('click',work);tools.append(button);};
+    if(files.some(item=>/\.pdf$/.test(String(item.file))&&item.status!=='excluded'))
+      add('Build the PDF report on its own',()=>root.querySelector('#export-readable-report [data-export="pdf"]')?.click());
+    if(files.some(item=>item.reason==='not_requested'&&String(item.file).startsWith('viewer')))
+      add('Include journal records in the next file',()=>{select('settings');find('report-form')?.dispatchEvent(new CustomEvent('report:reveal',{detail:{id:'report-timeline'}}));});
+    if(Object.keys(absent.attachments||{}).length)shown.push(make('p',tr('Attachments that were not saved stay listed in the signed manifest with their reason. A later package includes files saved after this one.'),'hint'));
+    if(tools.children.length)shown.push(tools);
+    return shown;
   }
   const kindField=make('div','','exports-kind'),kindLabel=make('label',tr('Show')),kindFilter=make('select');
   kindFilter.id='exports-history-kind';kindLabel.htmlFor=kindFilter.id;kindField.hidden=true;kindField.append(kindLabel,kindFilter);
@@ -319,21 +334,49 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
     if(!current())return;
     if(found){chats.replaceChildren(...(found.chats||[]).map(chat=>new Option(chat.title||String(chat.chat_id),chat.chat_id)));timelineFor=owner;}
     if(board)cases.replaceChildren(new Option(tr('No case'),''),...(board.collections||[]).map(item=>new Option(item.title,item.id)));
+    caseScope();
   }
+  function caseScope(){
+    const scope=find('timeline-case-scope');if(!scope)return;
+    scope.disabled=!find('timeline-case')?.value;if(scope.disabled)scope.value='linked_chats';
+  }
+  find('timeline-case')?.addEventListener('change',caseScope);
   function resetCatalog(){
     catalogRequest++;compareRequest++;timelineRequest++;timelineFor=null;catalog=[];chosen=null;pages=[];cursor=null;following=null;applied={};offset=0;
     search.value=since.value=until.value='';formatFilter.value='';formatChoices();renderChosen();pager.hidden=true;pageText.textContent='';
     find('exports-catalog-list')?.replaceChildren();find('exports-catalog-compare')?.replaceChildren();
     if(find('exports-catalog-status'))find('exports-catalog-status').textContent='';
-    find('timeline-chats')?.replaceChildren();find('timeline-case')?.replaceChildren(new Option(tr('No case'),''));
+    find('timeline-chats')?.replaceChildren();find('timeline-case')?.replaceChildren(new Option(tr('No case'),''));caseScope();
   }
   find('timeline-form')?.addEventListener('submit',event=>{event.preventDefault();const button=event.submitter;void run(button,async()=>{
     const local=value=>value?new Date(value).toISOString():null;
     const body={chats:[...find('timeline-chats').selectedOptions].map(option=>Number(option.value)),case_id:find('timeline-case').value||null,
+      case_scope:find('timeline-case').value&&find('timeline-case-scope')?.value||'linked_chats',
       since:local(find('timeline-since').value),until:local(find('timeline-until').value),
       times:[...root.querySelectorAll('[name="timeline-time"]:checked')].map(input=>input.value),
       all_records:find('timeline-all').checked,include_text:find('timeline-text').checked};
     await download('timeline-export','tgwitness-timeline.zip',false,false,body);});});
+  function receipt(entry,{actions=false,again:again_label=''}={}){
+    const row=make('div','','export-receipt'),label=make('strong',entry.format==='asice'?'ASiC-E':entry.format.toUpperCase());
+    const time=make('time');time.dateTime=entry.created_at;
+    row.dataset.kind=kindOf(entry);
+    row.append(label,make('span',entry.encrypted?tr('Encrypted'):tr('Plain file'),'hint'),
+      time,make('span',bytes(entry.bytes)));
+    const hash=make('code',entry.sha256),copy=make('button',tr('Copy SHA-256'),'quiet');
+    copy.type='button';copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(entry.sha256);toast(tr('Hash copied.'));}catch{toast(tr('Could not copy. Select and copy the hash.'),true);}
+    });
+    const detail=make('details'),summary=make('summary',tr('SHA-256'));detail.append(summary,hash,copy);row.append(detail,describe(entry),...absentFiles(entry,{actions}));
+    if(entry.cache_warning)row.append(make('p',tr(entry.cache_warning),'hint'));
+    if(entry.format==='asice'&&entry.members>1000)row.append(make('p',tr('This container holds {n} files. EU DSS with default settings refuses containers of more than 1000 files.',{n:entry.members}),'hint'));
+    if(entry.available&&entry.id){const again=make('button',tr(again_label||'Download again'),again_label?'primary':'secondary');again.type='button';
+      again.addEventListener('click',async()=>{again.disabled=true;try{await downloadAgain(entry);}catch(error){toast(error.message,true);}finally{again.disabled=false;}});row.append(again);}
+    if(entry.available&&entry.id&&!entry.encrypted&&['zip','asice'].includes(entry.format)){
+      const sign=make('details','','external-signature'),body=make('div');sign.append(make('summary',tr('External signature')),body);
+      sign.addEventListener('toggle',()=>{if(sign.open)void signatures(entry,body);});row.append(sign);
+    }
+    return row;
+  }
   async function load(options={}) {
     void loadCatalog(options);void loadTimeline(options);
     const mine=++request, owner=getSession();
@@ -344,27 +387,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
       const list=find('exports-history-list');entries=result.exports||[];
       const stamp=JSON.stringify(entries);
       if(list.dataset.stamp!==stamp) {
-        const rows=entries.map(entry=>{
-          const row=make('div','','export-receipt'),label=make('strong',entry.format==='asice'?'ASiC-E':entry.format.toUpperCase());
-          const time=make('time');time.dateTime=entry.created_at;
-          row.dataset.kind=kindOf(entry);
-          row.append(label,make('span',entry.encrypted?tr('Encrypted'):tr('Plain file'),'hint'),
-            time,make('span',bytes(entry.bytes)));
-          const hash=make('code',entry.sha256),copy=make('button',tr('Copy SHA-256'),'quiet');
-          copy.type='button';copy.addEventListener('click',async()=>{
-            try{await navigator.clipboard.writeText(entry.sha256);toast(tr('Hash copied.'));}catch{toast(tr('Could not copy. Select and copy the hash.'),true);}
-          });
-          const detail=make('details'),summary=make('summary',tr('SHA-256'));detail.append(summary,hash,copy);row.append(detail,describe(entry),...absentFiles(entry));
-          if(entry.cache_warning)row.append(make('p',tr(entry.cache_warning),'hint'));
-          if(entry.format==='asice'&&entry.members>1000)row.append(make('p',tr('This container holds {n} files. EU DSS with default settings refuses containers of more than 1000 files.',{n:entry.members}),'hint'));
-          if(entry.available&&entry.id){const again=make('button',tr('Download again'),'secondary');again.type='button';
-            again.addEventListener('click',async()=>{again.disabled=true;try{await downloadAgain(entry);}catch(error){toast(error.message,true);}finally{again.disabled=false;}});row.append(again);}
-          if(entry.available&&entry.id&&!entry.encrypted&&['zip','asice'].includes(entry.format)){
-            const sign=make('details','','external-signature'),body=make('div');sign.append(make('summary',tr('External signature')),body);
-            sign.addEventListener('toggle',()=>{if(sign.open)void signatures(entry,body);});row.append(sign);
-          }
-          return row;
-        });
+        const rows=entries.map(entry=>receipt(entry));
         list.replaceChildren(...rows);list.dataset.stamp=stamp;
         const kinds=KINDS.filter(kind=>entries.some(entry=>kindOf(entry)===kind)),wanted=kinds.includes(kindFilter.value)?kindFilter.value:'';
         kindFilter.replaceChildren(new Option(tr('All'),''),...kinds.map(kind=>new Option(tr(KIND_NAMES[kind]),kind)));
@@ -378,46 +401,241 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
     }finally{if(owner===getSession()&&mine===request)find('exports-history-refresh').disabled=false;}
   }
   find('exports-history-refresh').addEventListener('click',()=>load());
-  function begin({format='zip',encrypted=false,encryption='zip',retry=null}={}) {
-    const owner=getSession(), mine=++transfer;
-    retryButton.hidden=true;retryButton.onclick=()=>{if(owner===getSession()&&mine===transfer)retry?.();};
-    select('downloads');find('exports-progress').hidden=false;
-    find('exports-next').hidden=true;
-    find('exports-progress-bar').hidden=false;
-    find('exports-progress-label').textContent=tr('Confirm');
-    find('exports-progress-bar').removeAttribute('value');find('exports-progress-bytes').textContent='';
-    return update=>{
-      if(owner!==getSession()||mine!==transfer)return;
-      const labels={preparing:tr('Checking journal integrity and preparing the export…'),saving:tr('Saving export…'),done:tr('Export saved.'),browser:tr('Download started. Check your browser’s downloads.'),cancelled:tr('Download cancelled.'),failed:tr('Download failed. Retry the export.')};
-      if(labels[update.phase])find('exports-progress-label').textContent=labels[update.phase];
-      if(update.total!==undefined)find('exports-progress-bytes').textContent=update.expected
-        ? tr('{saved} of {total}',{saved:bytes(update.total),total:bytes(update.expected)}):bytes(update.total);
-      const bar=find('exports-progress-bar');
-      if(update.expected){bar.max=update.expected;bar.value=update.total||0;}
-      if(['done','browser'].includes(update.phase)){
-        bar.max=1;bar.value=1;void load();
-        find('exports-next-copy').textContent=tr(format==='asice'
-          ? 'The .asice file is a ZIP archive: extract it and open report.html. Review coverage gaps and personal information. README.txt explains how to check integrity with an independently obtained signing-key fingerprint.'
-          : format==='zip'
-          ? 'Extract the ZIP and open report.html. Review coverage gaps and personal information. README.txt explains how to check integrity with an independently obtained signing-key fingerprint.'
-          : format==='html'
-          ? 'Open the HTML report in your browser. Review coverage gaps and personal information before sending the unchanged file.'
-          : 'Review this data file in a compatible tool. Download the signed ZIP when your recipient also needs the readable report and verification tools.');
-        find('exports-next-encrypted').textContent=tr(encryption==='tgwpw'
-          ? 'Open with an independently obtained verify.py: python verify.py unseal-password export.tgwpw --out output-file. Then verify the decrypted evidence.'
-          : 'Open the encrypted ZIP with 7-Zip or WinRAR and the password. Keep the password separate from the file.');
-        find('exports-next-encrypted').hidden=!encrypted;find('exports-next').hidden=false;
+  const BUILD_KEY='tgwitness-export-build',denied=status=>status===401||status===403;
+  const profileOf=value=>String(value).slice(String(value).indexOf(':')+1);
+  const progressCard=find('exports-progress'),outcome=make('div','','card padded exports-outcome'),stageList=make('ol','','exports-stages');
+  const outcomeActions=make('div','','route-actions exports-outcome-actions'),resultBox=make('section','','exports-result'),verifyBox=make('section','','exports-verify');
+  outcome.id='exports-outcome';stageList.id='exports-stages';resultBox.id='exports-result';verifyBox.id='exports-verify';
+  stageList.setAttribute('aria-label',tr('Stages of this export'));outcome.hidden=resultBox.hidden=verifyBox.hidden=true;
+  progressCard.classList.remove('card','padded');progressCard.before(outcome);outcome.append(progressCard,stageList,outcomeActions,resultBox,verifyBox);
+  const home=outcome.parentElement,homeNext=outcome.nextSibling;
+  const STAGE_NAMES={confirm:'Confirm the workspace',server:'Preparing the file on the server',
+    sealing:'Requesting independent timestamps for the journal checkpoint',queued:'Waiting for another export of this workspace to finish',
+    media:'Checking that the attachments are stored on this server',building:'Verifying the journal and writing the file',
+    access:'Checking access to the finished file',transfer:'Transferring the file',delivered:'File delivered'};
+  let job=null,watch=null;
+  function place(studio){
+    const target=studio?find('report-outcome-body'):null;
+    if(target){if(outcome.parentElement!==target)target.append(outcome);}
+    else if(outcome.parentElement!==home)home.insertBefore(outcome,homeNext);
+  }
+  function announce(current,stage,focus=true){
+    if(current?.studio)find('report-form')?.dispatchEvent(new CustomEvent('report:outcome',{detail:{stage,focus}}));
+  }
+  function persist(current){
+    if(!current.build)return;
+    try{sessionStorage.setItem(BUILD_KEY,JSON.stringify({build:current.build,workspace:profileOf(current.owner),format:current.format,
+      filename:current.filename,studio:current.studio,encrypted:current.encrypted,encryption:current.encryption}));}catch{}
+  }
+  function forget(current){
+    try{if(JSON.parse(sessionStorage.getItem(BUILD_KEY)||'null')?.build===current.build)sessionStorage.removeItem(BUILD_KEY);}catch{}
+  }
+  function sealNote(seal){
+    if(seal?.through)return tr('Timestamped through record #{n}: {proofs}',{n:Number(seal.through).toLocaleString(),proofs:(seal.proofs||[]).join(', ')});
+    return seal?.skipped?tr('Skipped: {reason}',{reason:tr(seal.skipped)}):'';
+  }
+  function renderStages(){
+    const current=job;if(!current)return stageList.replaceChildren();
+    const rows=[],server=current.server,ended=['failed','cancelled'].includes(current.phase)?current.phase:'';
+    const at=ended?current.ended:current.phase==='resumed'?'server':current.phase;
+    const add=(key,state,note='')=>{const item=make('li');item.dataset.stage=key;item.dataset.state=state;item.append(make('span',tr(STAGE_NAMES[key])));
+      if(note)item.append(make('small',note));if(state==='current')item.setAttribute('aria-current','step');rows.push(item);};
+    add('confirm',at==='confirm'?ended||'current':'done');
+    if(at!=='confirm'){
+      const names=(server?.stages||[]).map(item=>item.stage).filter(name=>['sealing','queued','media','building','access'].includes(name));
+      const through=['transfer','delivered'].includes(at)||server?.stage==='ready';
+      names.forEach((name,index)=>{
+        const state=through||index<names.length-1?'done':server.stage==='failed'?'failed':'current';
+        const note=name==='sealing'?sealNote(server.seal):state==='failed'?[server.error?tr(server.error):'',server.error_id?tr('Error ID for the panel log: {id}',{id:server.error_id}):''].filter(Boolean).join(' '):'';
+        add(name,state,note);
+      });
+      if(!names.length)add('server',through?'done':ended&&at==='server'?ended:'current');
+    }
+    add('transfer',at==='delivered'?'done':at==='transfer'?ended||'current':'todo');
+    add('delivered',at==='delivered'?'done':'todo');
+    stageList.replaceChildren(...rows);
+  }
+  function renderActions(){
+    const current=job;outcomeActions.replaceChildren();if(!current)return;
+    const add=(text,cls,work)=>{const button=make('button',tr(text),cls);button.type='button';button.addEventListener('click',work);outcomeActions.append(button);};
+    if(current.phase==='server'&&current.abort)add('Stop waiting','quiet',()=>current.abort());
+    if(['failed','cancelled'].includes(current.phase)&&!denied(current.status)&&current.studio&&!current.recovered){
+      if(current.format==='pdf')add('Build HTML instead','secondary',()=>find('report-form')?.querySelector('[data-report-download][data-export="html"]')?.click());
+      add('Back to preview','quiet',()=>find('report-form')?.querySelector('[data-report-step="report-preview"]')?.click());
+    }
+  }
+  async function historyEntry(id){
+    if(!id)return null;
+    const listed=await json('exports/history');
+    return (listed.exports||[]).find(item=>item.id===id)||null;
+  }
+  function showVerify(current,entry){
+    const title=make('h3',tr('Independent verification'));title.tabIndex=-1;verifyBox.replaceChildren(title);verifyBox.hidden=false;
+    const key=fingerprint(),name=current.filename||'tgwitness-'+entry.id.slice(0,8)+'.'+(entry.encrypted?entry.encryption||'zip':entry.format);
+    if(entry.encrypted)verifyBox.append(make('p',tr(entry.encryption==='tgwpw'
+      ? 'Open with an independently obtained verify.py: python verify.py unseal-password export.tgwpw --out output-file. Then verify the decrypted evidence.'
+      : 'Open the encrypted ZIP with 7-Zip or WinRAR and the password. Keep the password separate from the file.')));
+    else if(['jsonl','csv'].includes(entry.format))verifyBox.append(make('p',tr('Review this data file in a compatible tool. Download the signed ZIP when your recipient also needs the readable report and verification tools.'),'hint'));
+    else{
+      const command='python verify.py '+name+' --fingerprint '+(key||'TRUSTED_SHA256'),code=make('code',command,'exports-command');
+      code.id='exports-verify-command';code.dataset.noTranslate='';
+      const copy=make('button',tr('Copy command'),'quiet small');copy.type='button';
+      copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(command);toast(tr('Copied.'));}catch{toast(command);}});
+      verifyBox.append(make('p',tr('Run a verify.py obtained independently of this panel, with the signing-key fingerprint received through a separate channel:')),code,copy);
+    }
+    const facts=make('dl','','exports-verify-facts');facts.dataset.noTranslate='';
+    if(key)facts.append(make('dt',tr('Signing-key fingerprint of this workspace')),make('dd',key));
+    facts.append(make('dt',tr('SHA-256 of the delivered file')),make('dd',entry.sha256));
+    verifyBox.append(facts,make('p',tr('Send this fingerprint through a separate channel (phone, letter, another messenger), never inside the archive.'),'hint'));
+    if(!entry.available)return;
+    const status=make('p','','hint'),check=make('button',tr('Check the copy saved on this server'),'secondary small');
+    status.setAttribute('role','status');check.type='button';
+    check.addEventListener('click',()=>run(check,async()=>{
+      const owner=getSession(),result=await json('exports/catalog/'+entry.id+'/verify',{});
+      if(owner!==getSession()||job!==current)return;
+      status.textContent=tr(VERIFIED[result.status]||result.status)+(result.detail?' · '+tr(result.detail):'');announce(current,'verify',false);
+    }));
+    verifyBox.append(check,status);
+  }
+  function showResult(current,entry,late=false){
+    const title=make('h3',tr('Result'));title.tabIndex=-1;resultBox.replaceChildren(title);resultBox.hidden=false;
+    if(late)resultBox.append(make('p',tr('The server finished this file after this page stopped waiting for it.'),'hint'));
+    if(!entry){resultBox.append(make('p',tr('This file is not listed in Prepared exports for this access.'),'hint'));verifyBox.hidden=true;return;}
+    resultBox.append(receipt(entry,{actions:true,again:late?'Download the prepared copy':''}));
+    showVerify(current,entry);
+  }
+  async function finish(current){
+    let entry=null;
+    try{
+      if(current.build){const found=await json('export-builds/'+current.build).catch(error=>{if(stale(error))throw error;return null;});
+        if(found&&job===current){current.server=found;renderStages();}}
+      entry=await historyEntry(current.id||current.server?.export?.id);
+    }catch(error){if(stale(error))return;}
+    if(job!==current||current.owner!==getSession())return;
+    void load();showResult(current,entry);announce(current,'result',false);
+  }
+  async function recovered(current){
+    let entry=null;
+    try{entry=await historyEntry(current.server?.export?.id);}catch(error){if(stale(error))return;}
+    if(job!==current||current.owner!==getSession())return;
+    forget(current);current.recovered=true;
+    find('exports-progress-label').textContent=tr(entry?.available?'The server finished this file. Download the copy it kept.'
+      :'The server finished this file but kept no copy for another download. Prepare it again.');
+    retryButton.hidden=true;void load();showResult(current,entry,true);renderActions();announce(current,'result',false);
+  }
+  function poll(current,delay){
+    clearTimeout(watch);if(!current.build)return;
+    watch=setTimeout(async()=>{
+      if(job!==current||current.owner!==getSession())return;
+      const waiting=['server','resumed'].includes(current.phase);
+      let found;
+      try{found=await json('export-builds/'+current.build);}
+      catch(error){
+        if(job!==current||current.owner!==getSession()||stale(error))return;
+        if(current.phase==='server'&&error.status===404)return poll(current,700);
+        if(error.status===404||denied(error.status)||(!waiting&&++current.polls>150)){
+          forget(current);
+          if(current.phase==='resumed'){current.phase='failed';current.ended='server';current.status=error.status??null;
+            find('exports-progress-label').textContent=error.message;find('exports-progress-bar').hidden=true;renderActions();announce(current,'failed',false);}
+          renderStages();return;
+        }
+        return poll(current,2000);
       }
-      if(['failed','cancelled'].includes(update.phase)){bar.hidden=true;if(update.error)find('exports-progress-bytes').textContent=update.error;void load();}
-      else bar.hidden=false;
-      retryButton.hidden=update.phase!=='failed'||!retry;
-    };
+      if(job!==current||current.owner!==getSession())return;
+      current.server=found;renderStages();
+      if(found.stage==='ready'){if(['failed','cancelled','resumed'].includes(current.phase))void recovered(current);return;}
+      if(found.stage==='failed'){
+        forget(current);
+        if(current.phase==='resumed'){current.phase='failed';current.ended='server';current.status=found.status??null;
+          find('exports-progress-label').textContent=tr('The server could not finish the file.');find('exports-progress-bar').hidden=true;
+          renderStages();renderActions();announce(current,'failed',false);}
+        return;
+      }
+      if(['transfer','delivered'].includes(current.phase))return;
+      if(!waiting)current.polls++;
+      poll(current,waiting?700:2000);
+    },delay);
+  }
+  function open(current){
+    const previous=job;clearTimeout(watch);job=current;
+    if(previous?.studio&&!current.studio)find('report-form')?.dispatchEvent(new CustomEvent('report:outcome',{detail:{stage:''}}));
+    retryButton.hidden=true;retryButton.onclick=()=>{if(job===current&&current.owner===getSession())current.retry?.();};
+    place(current.studio);if(!current.studio)select('downloads');
+    outcome.hidden=progressCard.hidden=false;resultBox.hidden=verifyBox.hidden=true;resultBox.replaceChildren();verifyBox.replaceChildren();
+    find('exports-next').hidden=true;
+    find('exports-progress-bar').hidden=false;find('exports-progress-bar').removeAttribute('value');
+    find('exports-progress-label').textContent=tr(current.phase==='resumed'?'Checking the export started before this page was reloaded…':'Confirm');
+    find('exports-progress-bytes').textContent='';
+    renderStages();renderActions();announce(current,'build');
+  }
+  function resume(){
+    let saved=null;try{saved=JSON.parse(sessionStorage.getItem(BUILD_KEY)||'null');}catch{}
+    if(job||!saved||!/^[0-9a-f]{32}$/.test(String(saved.build||''))||saved.workspace!==profileOf(getSession()))return;
+    const current={owner:getSession(),format:String(saved.format||''),encrypted:!!saved.encrypted,encryption:saved.encryption||'zip',retry:null,
+      studio:!!saved.studio&&!!find('report-outcome-body'),filename:String(saved.filename||''),build:saved.build,abort:null,
+      phase:'resumed',server:null,id:null,error:'',status:null,polls:0};
+    transfer++;open(current);poll(current,0);
+  }
+  function begin({format='zip',encrypted=false,encryption='zip',retry=null,studio=false,filename='',track=false}={}) {
+    transfer++;
+    const controller=track?new AbortController():null,values=new Uint8Array(16);if(track)crypto.getRandomValues(values);
+    const current={owner:getSession(),format,encrypted,encryption,retry,studio:studio&&!!find('report-outcome-body'),filename,
+      build:track?[...values].map(value=>value.toString(16).padStart(2,'0')).join(''):null,abort:controller&&(()=>controller.abort()),
+      phase:'confirm',server:null,id:null,error:'',status:null,polls:0};
+    open(current);
+    const update=value=>progress(current,value);
+    update.build=current.build;update.signal=controller?.signal;
+    return update;
+  }
+  function progress(current,update){
+    const {encrypted,encryption,format,retry}=current;
+    if(current.owner!==getSession()||job!==current)return;
+    const at=current.phase,lost=update.phase==='failed'&&at==='server'&&!update.status;
+    const labels={preparing:tr('Checking journal integrity and preparing the export…'),saving:tr('Saving export…'),done:tr('Export saved.'),browser:tr('Download started. Check your browser’s downloads.'),
+      cancelled:tr(at==='server'?'Stopped waiting for this file.':'Download cancelled.'),
+      failed:tr(denied(update.status)?'The export was refused.':lost?'The connection was interrupted while the server prepared the file.'
+        :at==='server'?'The server could not finish the file.':'Download failed. Retry the export.')};
+    if(labels[update.phase])find('exports-progress-label').textContent=labels[update.phase];
+    if(update.phase==='preparing'){current.phase='server';persist(current);poll(current,300);}
+    else if(update.phase==='answered')current.id=update.id||null;
+    else if(update.phase==='saving'&&at==='server')current.phase='transfer';
+    else if(['done','browser'].includes(update.phase)){current.phase='delivered';clearTimeout(watch);forget(current);}
+    else if(['failed','cancelled'].includes(update.phase)){
+      current.ended=at==='resumed'?'server':at;current.phase=update.phase;current.status=update.status??null;
+      if(current.build&&current.ended==='server'&&!denied(current.status))poll(current,1500);else{clearTimeout(watch);forget(current);}
+    }
+    if(update.total!==undefined)find('exports-progress-bytes').textContent=update.expected
+      ? tr('{saved} of {total}',{saved:bytes(update.total),total:bytes(update.expected)}):bytes(update.total);
+    const bar=find('exports-progress-bar');
+    if(update.expected){bar.max=update.expected;bar.value=update.total||0;}
+    if(['done','browser'].includes(update.phase)){
+      bar.max=1;bar.value=1;void finish(current);
+      find('exports-next-copy').textContent=tr(format==='asice'
+        ? 'The .asice file is a ZIP archive: extract it and open report.html. Review coverage gaps and personal information. README.txt explains how to check integrity with an independently obtained signing-key fingerprint.'
+        : format==='zip'
+        ? 'Extract the ZIP and open report.html. Review coverage gaps and personal information. README.txt explains how to check integrity with an independently obtained signing-key fingerprint.'
+        : format==='html'
+        ? 'Open the HTML report in your browser. Review coverage gaps and personal information before sending the unchanged file.'
+        : 'Review this data file in a compatible tool. Download the signed ZIP when your recipient also needs the readable report and verification tools.');
+      find('exports-next-encrypted').textContent=tr(encryption==='tgwpw'
+        ? 'Open with an independently obtained verify.py: python verify.py unseal-password export.tgwpw --out output-file. Then verify the decrypted evidence.'
+        : 'Open the encrypted ZIP with 7-Zip or WinRAR and the password. Keep the password separate from the file.');
+      find('exports-next-encrypted').hidden=!encrypted;find('exports-next').hidden=false;
+    }
+    if(['failed','cancelled'].includes(update.phase)){bar.hidden=true;if(update.error)find('exports-progress-bytes').textContent=update.error;void load();
+      announce(current,update.phase,false);}
+    else bar.hidden=false;
+    retryButton.hidden=update.phase!=='failed'||!retry||denied(current.status);
+    renderStages();renderActions();
   }
   return {load,select,begin,get tab(){return selected;},leave(){request++;catalogRequest++;timelineRequest++;find('exports-history-refresh').disabled=false;},resetSession(){
     session=getSession();request++;transfer++;entries=[];select('downloads',false,{history:false});find('exports-progress').hidden=true;find('exports-next').hidden=true;
     retryButton.hidden=true;retryButton.onclick=null;resetCatalog();
+    clearTimeout(watch);job=null;place(false);outcome.hidden=resultBox.hidden=verifyBox.hidden=true;
+    stageList.replaceChildren();outcomeActions.replaceChildren();resultBox.replaceChildren();verifyBox.replaceChildren();
+    find('report-form')?.dispatchEvent(new CustomEvent('report:outcome',{detail:{stage:''}}));
     find('exports-history-list').replaceChildren();delete find('exports-history-list').dataset.stamp;
     find('exports-last').textContent=find('exports-history-status').textContent='';
-  },destroy(){window.removeEventListener('tgwitness:time-zone',renderTimes);},
-    enter(options){if(session!==getSession())this.resetSession();return load(options);}};
+  },destroy(){window.removeEventListener('tgwitness:time-zone',renderTimes);clearTimeout(watch);},
+    enter(options){if(session!==getSession())this.resetSession();resume();return load(options);}};
 }

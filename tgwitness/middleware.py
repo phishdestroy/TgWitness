@@ -42,6 +42,8 @@ def request_limit(path, default=16384):
         return 128 * 1024
     if path.endswith("/api/accounts/bulk"):
         return 64 * 1024
+    if path.endswith(("/api/report-preview", "/api/report-design-preview", "/api/report-options")) or "/api/export/" in path:
+        return 256 * 1024
     if path.endswith(("/api/auth/import", "/api/auth/import/preview", "/api/profiles/import", "/api/profiles/check")):
         from .account_import import IMPORT_REQUEST_LIMIT
         return IMPORT_REQUEST_LIMIT
