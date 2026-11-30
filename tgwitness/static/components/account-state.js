@@ -11,7 +11,7 @@ export function accountState(profile = {}) {
   const kind = unavailable ? "unavailable" : needsSignIn ? "sign_in" : !hasSession ? "empty"
     : collector.running ? collector.connected ? "collecting" : "reconnecting" : failed ? "failed" : "paused";
   const label = {unavailable: "Unavailable", sign_in: "Sign-in required", empty: "Not connected",
-    collecting: "Collecting", reconnecting: "Reconnecting", failed: "Needs attention", paused: "Paused"}[kind];
+    collecting: "Observing", reconnecting: "Reconnecting", failed: "Needs attention", paused: "Connected · observation off"}[kind];
   return {kind, label, hasSession, needsSignIn, sourcesReady,
     canStart: !unavailable && hasSession && !needsSignIn && !collector.running &&
       collector.phase !== "storage_error" && sourcesReady && (collector.available_for_observation ??
@@ -22,7 +22,7 @@ export function accountActivity(profile = {}) {
   const account = accountState(profile), collector = profile.collector || {};
   const task = collector.account_task || (collector.running ? "monitoring" : null), running = Boolean(collector.running);
   const kind = account.kind === "unavailable" ? "unavailable" : account.needsSignIn ? "sign_in" : !account.hasSession ? "empty"
-    : task === "monitoring" ? (account.kind === "reconnecting" ? "reconnecting" : "monitoring")
+    : task === "monitoring" ? (!running ? "starting" : account.kind === "reconnecting" ? "reconnecting" : "monitoring")
     : task || (account.kind === "failed" ? "failed" : "free");
   const observing = kind === "monitoring" || kind === "reconnecting";
   return {kind, observing, running, busy: ["history", "export", "profile_image"].includes(kind),

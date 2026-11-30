@@ -1720,12 +1720,12 @@ function renderCollectorHealth(h){
 }
 
 let collectionUI=null;
-const collectionReady=import("./components/collection.js?v=3").then(({createCollectionControl})=>{
+const collectionReady=import("./components/collection.js?v=4").then(({createCollectionControl})=>{
   collectionUI=createCollectionControl({node,tr,status:()=>state.status,workspace:$("workspace")});collectionUI.update();return collectionUI;
 });
 collectionReady.catch(error=>toast(error.message,true));
 let accountSwitch=null;
-const accountSwitchReady=import("./components/account-switch.js?v=4").then(({createAccountSwitch})=>{
+const accountSwitchReady=import("./components/account-switch.js?v=5").then(({createAccountSwitch})=>{
   accountSwitch=createAccountSwitch({node,icon,tr,avatar:avatarNode,profiles:()=>state.profiles,current:()=>state.profile,status:()=>state.status,
     choose:id=>{const select=$("profile-select");select.value=id;select.dispatchEvent(new Event("change"));},
     add:()=>$("manage-profiles").click(),canAdd:()=>!$("manage-profiles").hidden,
@@ -1771,7 +1771,7 @@ function renderStatus() {
   // Connected with chosen-chats scope and no enabled chat: nothing from chats is recorded, so not "Observing".
   const unchosen=!s.demo&&c.running&&c.connected&&!s.chats_limited&&!hasSources(s);
   $("status-chip").textContent=tr(s.demo ? "Demo workspace" : accountState(s).needsSignIn?'Sign in again':c.running ? (c.connected?(unchosen?"Connected · no chats chosen":"Observing"):"Reconnecting") :
-    c.has_session ? "Observation off" : ({code_required:"Waiting for code",password_required:"Waiting for 2FA",qr_pending:"Waiting for QR"}[c.phase]||"Account not connected"));
+    c.has_session ? "Connected · observation off" : ({code_required:"Waiting for code",password_required:"Waiting for 2FA",qr_pending:"Waiting for QR"}[c.phase]||"Account not connected"));
   $("status-chip").classList.toggle("live",!s.demo && c.running && c.connected && !unchosen);
   $("status-chip").classList.toggle("warn",!s.demo && (!c.running || !c.connected || unchosen));
   $("workspace-status").dataset.state=s.demo?"demo":c.running&&c.connected&&!unchosen?"live":c.running||accountState(s).needsSignIn?"warn":"off";
@@ -1971,7 +1971,7 @@ function accountPhaseLabel(p){
 }
 const activityTitles=()=>({reconnecting:tr("Reconnecting to Telegram"),history:tr("Downloading history"),
   export:tr("Export in progress"),profile_image:tr("Updating profile photos"),sign_in:tr("Sign-in required"),
-  empty:tr("No Telegram account"),failed:tr("Needs attention"),unavailable:tr("Unavailable"),free:tr("Free")});
+  empty:tr("No Telegram account"),failed:tr("Needs attention"),unavailable:tr("Unavailable"),free:tr("Connected · observation off"),starting:tr("Starting observation")});
 const activityHints=()=>({monitoring:tr("History and account exports can run alongside observation."),
   reconnecting:tr("Observation resumes when the connection returns."),history:tr("History loads in the background. Keep observation on to preserve new messages, edits and deletion notices as they arrive."),
   export:tr("Observation keeps running. Other exports and full history wait until it finishes."),profile_image:tr("Takes a moment."),
@@ -1982,7 +1982,7 @@ function accountActivityText(p){
   const activity=activityOf(p),chats=p.sources_enabled;
   const title=activity.kind==="monitoring"?(chats>0?trn("Observing {n} chat","Observing {n} chats",chats):tr("Observing")):
     activityTitles()[activity.kind];
-  return {...activity,title,hint:activityHints()[activity.kind]||""};
+  return {...activity,title,hint:activity.kind==="export"&&!activity.running?tr("Observation is off. Other exports and full history wait until it finishes."):activityHints()[activity.kind]||""};
 }
 function busyAccountText(p){
   const activity=accountActivityText(p);

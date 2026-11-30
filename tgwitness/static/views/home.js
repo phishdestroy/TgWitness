@@ -168,7 +168,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     const head = node('div', 'home-hero-head'), title = node('h2', 'home-hero-title');
     title.append(node('span', 'home-hero-dot'), document.createTextNode(unchosen ? tr('Connected · no chats chosen')
       : reconnecting ? tr('Reconnecting') : running ? tr('Observing') : starting ? tr('Starting observation')
-      : none ? tr('No Telegram account connected') : tr('Observation off')));
+      : none ? tr('No Telegram account connected') : tr(collector.has_session && !accountState(state.status).needsSignIn ? 'Connected · observation off' : 'Observation off')));
     if (observation.since && !starting && !none && !unchosen) title.append(node('span', 'home-hero-since', ' · '), clock(observation.since, 'lasting'));
     head.append(title);
     if (unchosen && (state.me?.admin || state.me?.permissions?.includes('sources'))) {
