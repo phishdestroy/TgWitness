@@ -11492,5 +11492,10 @@
   "Same number, different record": "Mismo número, registro diferente",
   "The journal record of this event is missing.": "Falta el registro de este evento en el diario.",
   "Export verification": "Verificación de la exportación",
-  "Only the controls the work supports are offered.": "Solo se ofrecen los controles compatibles con la aplicación."
+  "Only the controls the work supports are offered.": "Solo se ofrecen los controles compatibles con la aplicación.",
+  "Copied: {label}": "Copiado: {label}",
+  "Copy it manually: {keys}": "Cópielo manualmente: {keys}",
+  "Witness token": "Token de Witness",
+  "Install command": "Comando de instalación",
+  "Passphrase": "Frase de contraseña"
 }

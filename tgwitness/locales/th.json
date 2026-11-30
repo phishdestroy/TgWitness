@@ -11431,5 +11431,10 @@
   "Same number, different record": "หมายเลขเดียวกัน แต่บันทึกต่างกัน",
   "The journal record of this event is missing.": "บันทึกในวารสารของเหตุการณ์นี้หายไป",
   "Export verification": "การตรวจสอบการส่งออก",
-  "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น"
+  "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น",
+  "Copied: {label}": "คัดลอกแล้ว: {label}",
+  "Copy it manually: {keys}": "คัดลอกด้วยตนเอง: {keys}",
+  "Witness token": "โทเค็น Witness",
+  "Install command": "คำสั่งติดตั้ง",
+  "Passphrase": "วลีรหัสผ่าน"
 }

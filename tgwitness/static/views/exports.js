@@ -268,9 +268,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
           row.append(label,make('span',entry.encrypted?tr('Encrypted'):tr('Plain file'),'hint'),
             time,make('span',bytes(entry.bytes)));
           const hash=make('code',entry.sha256),copy=make('button',tr('Copy SHA-256'),'quiet');
-          copy.type='button';copy.addEventListener('click',async()=>{
-            try{await navigator.clipboard.writeText(entry.sha256);toast(tr('Hash copied.'));}catch{toast(tr('Could not copy. Select and copy the hash.'),true);}
-          });
+          copy.type='button';copy.addEventListener('click',()=>window.TgWitnessDialogs.copyText(entry.sha256,tr('SHA-256'),{done:tr('Hash copied.')}));
           const detail=make('details'),summary=make('summary',tr('SHA-256'));detail.append(summary,hash,copy);row.append(detail,describe(entry));
           if(entry.cache_warning)row.append(make('p',tr(entry.cache_warning),'hint'));
           if(entry.format==='asice'&&entry.members>1000)row.append(make('p',tr('This container holds {n} files. EU DSS with default settings refuses containers of more than 1000 files.',{n:entry.members}),'hint'));

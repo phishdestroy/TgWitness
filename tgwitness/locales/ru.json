@@ -11569,5 +11569,10 @@
   "Same number, different record": "Один и тот же номер, разные записи",
   "The journal record of this event is missing.": "Запись об этом событии в журнале отсутствует.",
   "Export verification": "Проверка экспорта",
-  "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа."
+  "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа.",
+  "Copied: {label}": "Скопировано: {label}",
+  "Copy it manually: {keys}": "Скопируйте вручную: {keys}",
+  "Witness token": "Токен свидетеля",
+  "Install command": "Команда установки",
+  "Passphrase": "Парольная фраза"
 }

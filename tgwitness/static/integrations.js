@@ -215,13 +215,13 @@
       }finally{if(expected===revision){creating=false;controls();}}
     });
   });
-  $("mcp-copy-token").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(secret){await navigator.clipboard.writeText(secret);toast(tr("Archive token copied. It grants access to the selected chats."));}}));
+  $("mcp-copy-token").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(secret)await window.TgWitnessDialogs.copyText(secret,tr("Archive access token"),{done:tr("Archive token copied. It grants access to the selected chats.")});}));
   $("mcp-hide-token").addEventListener("click",()=>{
     forget();$("mcp-form").reset();customExpiry.hidden=true;customMinutes.required=false;customMinutes.setCustomValidity("");groups.clear();$("mcp-scope").replaceChildren();$("mcp-tools").replaceChildren();
     scope();renderTools(runtime?.tools||[]);$("mcp-name").focus();
   });
-  $("mcp-copy-install").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(runtime?.install_command){await navigator.clipboard.writeText(runtime.install_command);toast(tr("Copied"));}}));
-  $("mcp-copy-config").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(configuration){await navigator.clipboard.writeText(JSON.stringify(configuration.data,null,2)+"\n");toast(tr("Configuration copied."));}}));
+  $("mcp-copy-install").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(runtime?.install_command)await window.TgWitnessDialogs.copyText(runtime.install_command,tr("Install command"));}));
+  $("mcp-copy-config").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(configuration)await window.TgWitnessDialogs.copyText(JSON.stringify(configuration.data,null,2)+"\n",tr("Copy configuration"),{done:tr("Configuration copied.")});}));
   $("mcp-download").addEventListener("click",()=>{
     if(!configuration||!secret)return;
     const url=URL.createObjectURL(new Blob([JSON.stringify(configuration.data,null,2)+"\n"],{type:"application/json"})),link=node("a");

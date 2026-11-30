@@ -133,7 +133,7 @@ export function createCaseBoard(ctx){
     if(!presentation){const actions=n('div','board-card-actions');
       if(canReport?.()&&card.target?.chat_id!=null&&card.target.message_id!=null){const pick=n('label','board-pick'),box=n('input');box.type='checkbox';box.checked=picked.has(card.id);
         box.setAttribute('aria-label',t('Select')+': '+(card.title||typeLabel(card.kind)));box.addEventListener('change',()=>{if(box.checked)picked.set(card.id,card);else picked.delete(card.id);marked();});pick.append(box,n('span','',t('Select')));actions.append(pick);}
-      actions.append(btn('Open',()=>openCard(card)),btn('Comment',()=>choose(card.id)),btn('Copy ref',()=>navigator.clipboard.writeText(card.target?'tgw://'+(state.status?.fingerprint||'').slice(0,8)+'/'+card.target.seq:'Case Board '+card.id)));
+      actions.append(btn('Open',()=>openCard(card)),btn('Comment',()=>choose(card.id)),btn('Copy ref',()=>window.TgWitnessDialogs.copyText(card.target?'tgw://'+(state.status?.fingerprint||'').slice(0,8)+'/'+card.target.seq:'Case Board '+card.id,t('Reference'))));
       if(may('board.write'))actions.append(btn('Edit',()=>editDialog(card)),btn('Move',()=>moveDialog(card)),btn('Status',()=>statusDialog(card)),btn('Remove',()=>removeCard(card)));
       actions.append(n('span','board-comment-count',trn('{n} comments','{n} comments',card.comment_count||0)));article.append(actions);}
     return article;

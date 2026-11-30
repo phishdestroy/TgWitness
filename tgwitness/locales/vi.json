@@ -11431,5 +11431,10 @@
   "Same number, different record": "Cùng một số, nhưng bản ghi khác nhau",
   "The journal record of this event is missing.": "Bản ghi nhật ký của sự kiện này bị thiếu.",
   "Export verification": "Xuất bản xác minh",
-  "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp."
+  "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp.",
+  "Copied: {label}": "Đã sao chép: {label}",
+  "Copy it manually: {keys}": "Hãy sao chép thủ công: {keys}",
+  "Witness token": "Token Witness",
+  "Install command": "Lệnh cài đặt",
+  "Passphrase": "Cụm mật khẩu"
 }
