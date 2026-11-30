@@ -2091,10 +2091,13 @@ function renderAccounts(){
         tr("Deletion is incomplete. Close programs using this workspace's files, then retry Delete. Observation remains stopped."):
         tr("This workspace could not start. Its data directory is preserved for inspection.")));
     }
-    const actions=node("div","account-actions");
-    const open=node("button","secondary",tr(current?"Current":"Open"));open.dataset.action='open';open.disabled=down||current;
-    open.addEventListener("click",()=>busy(open,()=>switchProfile(p.id)));
-    actions.append(open);
+    const actions=node("div","account-actions");const more=[];
+    if(current)actions.append(node("span","account-current",tr("Current")));
+    else{
+      const open=node("button","secondary",tr("Open"));open.type="button";open.dataset.action='open';open.disabled=down;
+      open.addEventListener("click",()=>busy(open,()=>switchProfile(p.id)));
+      actions.append(open);
+    }
     if(!down&&(!c.has_session||accountState(p).needsSignIn)){
       const connect=node("button","secondary",tr(accountState(p).needsSignIn?"Sign in again":"Connect"));connect.type="button";connect.dataset.action="connect";connect.disabled=state.status.demo;
       connect.addEventListener("click",()=>busy(connect,async()=>{if(state.profile!==p.id)await switchProfile(p.id);if(state.profile===p.id&&state.token)await navigate("connection");}));
@@ -2125,7 +2128,7 @@ function renderAccounts(){
       profile.addEventListener("click",()=>busy(profile,()=>reach(()=>window.TgWitnessDocumentation?.openAccount())));
       const security=node("button","quiet",tr("Account security"));security.type="button";security.dataset.action="security";
       security.addEventListener("click",()=>busy(security,()=>reach(async()=>{await navigate("connection");$("account-tools-title").scrollIntoView({block:"center"});})));
-      actions.append(profile,security);
+      more.push(profile,security);
     }
     const rename=node("button","quiet",tr("Rename"));rename.dataset.action='rename';rename.disabled=state.status.demo;
     rename.addEventListener("click",()=>busy(rename,async()=>{
@@ -2134,7 +2137,7 @@ function renderAccounts(){
       await api("profiles/"+encodeURIComponent(p.id),{label},{root:true,method:"PATCH"});
       toast(tr("Renamed workspace."));await loadProfiles();
     }));
-    actions.append(rename);
+    more.push(rename);
     if(p.id!=="default"){
       const del=node("button","danger",tr("Delete"));del.dataset.action='delete';del.disabled=state.status.demo||!!p.deletion_blocked;
       if(p.deletion_blocked)del.title=tr(p.deletion_blocked);
@@ -2155,8 +2158,10 @@ function renderAccounts(){
         if(state.profile===p.id){await switchProfile("default");}
         toast(tr("Workspace deleted."));await loadProfiles();
       }).then(renderAccounts));
-      actions.append(del);
+      more.push(node("hr","account-more-gap"),del);
     }
+    if(more.length){const menu=node('details','action-menu account-more'),summary=node('summary','',tr('Actions')),panel=node('div','action-menu-panel');
+      panel.append(...more);menu.append(summary,panel);actions.append(menu);}
     card.append(actions);
     if(!existing){grid.append(card);continue;}
     existing.className=card.className;

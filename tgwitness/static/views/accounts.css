@@ -53,3 +53,9 @@
 @keyframes account-task-pulse{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){#view-accounts .account-task dt::before{animation:none}}
 @media(min-width:1200px){#view-accounts .account-value.account-task dt{font-size:12px}#view-accounts .account-value.account-task dd{font-size:11px}}
+#view-accounts .account-current{display:inline-flex;align-items:center;min-height:30px;padding:0 4px;font-size:12px;font-weight:600;color:var(--muted)}
+#view-accounts .account-more>summary{min-height:30px;padding:5px 10px;font-size:12px}
+#view-accounts .account-more .action-menu-panel{z-index:15;width:230px;padding:8px;display:grid;gap:4px}
+#view-accounts .account-more .action-menu-panel button{width:100%;justify-content:flex-start;min-height:34px;font-size:13px}
+#view-accounts .account-more-gap{margin:4px 0;border:0;border-top:1px solid var(--border)}
+#view-accounts .accounts-overview{border:0;padding:0;background:transparent;gap:6px}
