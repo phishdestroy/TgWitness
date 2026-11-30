@@ -246,6 +246,52 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             changed.close()
     check("a record changed in the journal file is refused", refused)
 
+
+
+def tlv(tag, body):
+    size = len(body)
+    if size < 0x80:
+        return bytes([tag, size]) + body
+    count = (size.bit_length() + 7) // 8
+    return bytes([tag, 0x80 | count]) + size.to_bytes(count, "big") + body
+
+
+def stored_requests():
+    """A timestamp reply for one hash, checked against stored requests for that hash, another hash and a damaged one.
+    The reply is unsigned: only the comparison of request and reply is under test here."""
+    from tgwitness import verify as standalone_module
+    from tgwitness.verifier import timestamps as verifier_module
+    digest, other, nonce = hashlib.sha256(b"checkpoint").digest(), hashlib.sha256(b"another").digest(), bytes([7, 33])
+    algorithm = tlv(0x06, bytes.fromhex("608648016503040201")) + tlv(0x05, b"")
+
+    def imprint(value):
+        return tlv(0x30, tlv(0x30, algorithm) + tlv(0x04, value))
+
+    def request(value, damaged=False):
+        body = imprint(value)
+        if damaged:
+            body = body.replace(tlv(0x04, value), tlv(0x05, value), 1)
+        return tlv(0x30, tlv(0x02, bytes([1])) + body + tlv(0x02, nonce) + tlv(0x01, bytes([255])))
+    info = tlv(0x30, tlv(0x02, bytes([1])) + tlv(0x06, bytes.fromhex("2a030405")) + imprint(digest)
+               + tlv(0x02, bytes([7])) + tlv(0x18, b"20261130000000Z") + tlv(0x02, nonce))
+    content = tlv(0x30, tlv(0x06, bytes.fromhex("2a864886f70d0109100104")) + tlv(0xA0, tlv(0x04, info)))
+    signed = tlv(0x30, tlv(0x02, bytes([3])) + tlv(0x31, b"") + content + tlv(0x31, tlv(0x30, b"")))
+    reply = tlv(0x30, tlv(0x30, tlv(0x02, bytes([0])))
+                + tlv(0x30, tlv(0x06, bytes.fromhex("2a864886f70d010702")) + tlv(0xA0, signed)))
+    for label, module in (("verify.py", standalone_module), ("verifier modules", verifier_module)):
+        outcomes = []
+        for query in (request(digest), request(other), request(digest, damaged=True)):
+            try:
+                module.timestamp_reply_summary(reply, digest, query)
+                outcomes.append("accepted")
+            except ValueError as exc:
+                outcomes.append(str(exc))
+        check("a stored timestamp request must ask for the hash the timestamp covers (" + label + ")",
+              outcomes[0] == "accepted" and "another hash" in outcomes[1] and "malformed" in outcomes[2], str(outcomes))
+
+
+stored_requests()
+
 if failures:
     print("FAILED: " + ", ".join(failures))
     raise SystemExit(1)
