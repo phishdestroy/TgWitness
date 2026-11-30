@@ -292,7 +292,7 @@ function restoreScroll(saved){
   setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
 }
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=15m").then(({createRouter})=>{
+  if(!routerTask)routerTask=import("./router.js?v=16m").then(({createRouter})=>{
     window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
@@ -3830,7 +3830,7 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=afterSignIn(()=>import('./views/exports.js?v=12')).then(({createExports})=>{
+const exportsReady=afterSignIn(()=>import('./views/exports.js?v=13')).then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
     canAccount:()=>!!state.me?.admin&&viewAllowed('evidence'),
     fingerprint:()=>state.status?.fingerprint||"",

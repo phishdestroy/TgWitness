@@ -99,7 +99,7 @@ export function createRouter(context){
     if(!context.ready())return;
     generation++;lastReplay=null;
     const route={...context.snapshot(),...patch},url=routeURL(route,{staticDemo});
-    const method=options.replace||url.href===location.href?"replaceState":"pushState";
+    const method=options.replace||url.href===location.href||history.state?.investigation?"replaceState":"pushState";
     // The page being left keeps its reading position, so Back returns to the same place.
     if(method==="pushState"&&history.state?.tgwitness)history.replaceState({tgwitness:{...history.state.tgwitness,scroll:options.scroll||context.scroll?.()}},"",location.href);
     history[method]({tgwitness:{route}},"",url);
