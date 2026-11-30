@@ -2406,5 +2406,6 @@
     drawer.querySelector('.doc-top button:last-child')?.focus();
     return true;
   }};
-  document.addEventListener('DOMContentLoaded', () => {watch(); setInterval(watch, 2000);});
+  const begin = () => {watch(); setInterval(watch, 2000);};
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();
 })();
