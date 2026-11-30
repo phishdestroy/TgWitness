@@ -413,7 +413,7 @@ Every record the workspace has signed, newest first.
   address that opens the same record. Possible secrets are masked in this preview;
   exports keep the original.
 - The journal is append-only: nothing in the panel edits or deletes a record. Check it
-  with **Exports → Verify journal** or `python -m tgwitness.verify`; see
+  with **Exports → Journal archive → Verify journal** or `python -m tgwitness.verify`; see
   [export and verify](EVIDENCE.md). The panel checks new records in the background against
   the last checked one; a full check runs ten minutes after start, every six hours and on
   **Check now**. Until a check covers the last record, the overview and Exports show
@@ -494,7 +494,11 @@ Progress survives a restart; attachments follow your media settings. See
 
 ## Exports
 
-**Downloads** prepares files; **Build report** chooses how reports look.
+Choose one of three tasks; the page then shows only that task's settings, results and actions, and the address keeps the choice
+(`/exports?tab=downloads`, `settings` or `account`), so reload and Back return to it.
+**Journal archive** prepares the signed ZIP and other journal files; its **Journal check** line checks the journal of this
+workspace, not a downloaded file, and **How strong is this record** expands the full list of conditions.
+**Report from selected records** opens the report studio. **Account history from Telegram** lists account export jobs first.
 
 | What | Use it for | Guide |
 | --- | --- | --- |
@@ -523,7 +527,8 @@ Progress survives a restart; attachments follow your media settings. See
   repeat downloads, each with its SHA-256 for the recipient to compare. Each card names what the file holds:
   **Signed archive** (complete journal and its record count), **Report**, **Journal records** or **Handover
   extract**, the case title and ID, and the report selection it was built with (chats, chosen messages, dates).
-  **Show** narrows the list to one kind when it holds more than one.
+  Each task lists only its own files: archives, journal records and handover extracts under **Journal archive**, reports
+  under **Report from selected records**. **Show** narrows the list to one kind when it holds more than one.
 - **Evidence catalog** keeps a row for every package this workspace made, beyond the 20 saved
   copies: its time, workspace, case, scope, the SHA-256 of the file and of its signed manifest, its
   format, the number of journal records inside, where the file is, its last check and the package

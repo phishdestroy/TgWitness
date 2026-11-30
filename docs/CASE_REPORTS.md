@@ -19,7 +19,7 @@ observations retain their existing signatures.
 
 ### Report studio
 
-Open **Exports → Configure and preview**. Work through **Data → Design & contents → Preview**:
+Open **Exports → Report from selected records**. Work through **Data → Design & contents → Preview**:
 
 1. Use the whole workspace or choose chats, authors, inclusive UTC observation
    dates and event types. Load the catalog to search chats and authors, or enter
