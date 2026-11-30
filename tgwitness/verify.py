@@ -1,4 +1,4 @@
-# TgWitness verifier sources SHA-256: 8afebe82cc123b8c738760d4f293db934391468d646d9a6e78826c9c075ada97
+# TgWitness verifier sources SHA-256: eb32febfc682eebb07dd4addc812eea517bca5cb268b70de87ef3ca1509c4935
 """Standalone verifier"""
 import argparse
 import base64 as _base64
@@ -1419,10 +1419,29 @@ def tst_info(tst):
             "time": generalized_time(tst[items[4][2]:items[4][3]]), "nonce": nonce}
 
 
+def timestamp_query(query):
+    """Hash algorithm, hash and nonce of a stored RFC 3161 request; every field is checked, not only the nonce."""
+    tag, start, end = der(query, 0)
+    items = children(query, start, end) if tag == 0x30 and end == len(query) else []
+    if len(items) < 2 or items[0][0] != 0x02 or query[items[0][2]:items[0][3]] != b"\x01" or items[1][0] != 0x30:
+        raise ValueError("The stored timestamp request is malformed")
+    imprint = children(query, items[1][2], items[1][3])
+    algorithm = children(query, imprint[0][2], imprint[0][3]) if imprint and imprint[0][0] == 0x30 else []
+    if (len(imprint) != 2 or imprint[1][0] != 0x04 or not 1 <= len(algorithm) <= 2 or algorithm[0][0] != 0x06
+            or algorithm[1:] and (algorithm[1][0] != 0x05 or algorithm[1][2] != algorithm[1][3])):
+        raise ValueError("The stored timestamp request is malformed")
+    nonce, order, position = None, (0x06, 0x02, 0x01, 0xA0), 0
+    for tag, _, value_start, value_end in items[2:]:
+        if tag not in order[position:]:
+            raise ValueError("The stored timestamp request is malformed")
+        position = order.index(tag) + 1
+        if tag == 0x02:
+            nonce = int.from_bytes(query[value_start:value_end], "big", signed=True)
+    return {"algorithm": oid(query, *algorithm[0][2:]), "hash": query[imprint[1][2]:imprint[1][3]], "nonce": nonce}
+
+
 def query_nonce(query):
-    _, start, end = der(query, 0)
-    return next((int.from_bytes(query[s:e], "big", signed=True) for t, _, s, e in children(query, start, end)[2:]
-                 if t == 0x02), None)
+    return timestamp_query(query)["nonce"]
 
 
 def timestamp_reply_summary(reply, digest, query=None, data=None):
@@ -1432,8 +1451,12 @@ def timestamp_reply_summary(reply, digest, query=None, data=None):
         hashed(info["algorithm"], data) if data is not None and info["algorithm"] in DIGEST_NAMES else None)
     if expected is None or info["hash"] != expected:
         raise ValueError("The timestamp does not cover this checkpoint")
-    if query is not None and info["nonce"] != query_nonce(query):
-        raise ValueError("The timestamp nonce differs from the request")
+    if query is not None:
+        asked = timestamp_query(query)
+        if (asked["algorithm"], asked["hash"]) != (info["algorithm"], info["hash"]):
+            raise ValueError("The stored timestamp request asks for another hash than the timestamp covers")
+        if info["nonce"] != asked["nonce"]:
+            raise ValueError("The timestamp nonce differs from the request")
     return {"status": token["status"], "time": info["time"].strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
