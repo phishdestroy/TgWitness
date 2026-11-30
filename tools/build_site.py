@@ -117,6 +117,7 @@ DEMO_STATIC.update({"demo/views/" + name: "tgwitness/static/views/" + name for n
 DEMO_STATIC.update({"demo/views/" + name: "tgwitness/static/views/" + name
                     for name in ("system-map.js", "system-map-scene.js", "system-map.css")})
 DEMO_STATIC.update({"demo/views/topology.js": "tgwitness/static/views/topology.js",
+                    "demo/views/topology-links.js": "tgwitness/static/views/topology-links.js",
                     "demo/views/topology.css": "tgwitness/static/views/topology.css",
                     "demo/topology-data.js": "website/demo/topology-data.js"})
 DEMO_STATIC.update({"demo/views/" + name: "tgwitness/static/views/" + name
