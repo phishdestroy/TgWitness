@@ -82,7 +82,7 @@
   const thumbnails = new Map();
   const analysisState = {chat: null, zone: null, data: null};
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
-  let opener = null;
+  let opener = null, openedIn = null;
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
@@ -237,6 +237,10 @@
     const anchor = document.querySelector('.sidebar nav .nav[data-view="secret-chats"]');
     if (anchor) anchor.after(toggle); else document.querySelector('.sidebar nav').append(toggle);
     document.body.append(drawer);
+    const leave = () => {if (open()) hide(false);}, workspace = document.getElementById('workspace');
+    window.addEventListener('popstate', leave);
+    window.addEventListener('tgwitness:route', event => {if (event.detail?.view !== openedIn) leave();});
+    if (workspace) new MutationObserver(leave).observe(workspace, {attributeFilter: ['data-current-view']});
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && open()) {
         const composer = drawer.querySelector('.doc-mark');
@@ -258,6 +262,7 @@
     if (owner !== key()) {owner = key(); reset();}
     const active = document.activeElement;
     if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : null;
+    openedIn = document.getElementById('workspace')?.dataset.currentView || null;
     drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true');
     if (!drawer.contains(document.activeElement)) drawer.focus({preventScroll: true});
     if (!modules) modules = await json('extensions').catch(() => ({loaded: [], goal: null}));
@@ -281,9 +286,10 @@
     else if (!event.shiftKey && (active === last || !drawer.contains(active))) {event.preventDefault(); first.focus();}
   }
 
-  function hide() {
-    const back = opener;
+  function hide(restore = true) {
+    const inside = drawer.contains(document.activeElement), back = opener;
     drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null; opener = null;
+    if (!restore && !inside) return;
     if (back?.isConnected && !back.closest('[inert]') && back.checkVisibility()) {back.focus(); return;}
     const rail = document.querySelector('.rail-item[data-rail-view="investigation"]');
     if (matchMedia('(max-width: 767px)').matches) document.getElementById('navigation-toggle')?.focus();
