@@ -8,6 +8,7 @@ from .. import replica
 from .. import secret_module
 from .. import tuning
 from ..access import AccessControl
+from ..account_bulk import AccountBulk
 from ..account_export import AccountExport
 from ..history_forward import HistoryForward
 from ..anchoring import anchor_loop
@@ -366,6 +367,7 @@ class LifecycleOperations:
                 app.state.multi_export = DistributedExport(profiles)
                 app.state.swarm_exports = SwarmExports(app)
                 app.state.swarm_bulk = BulkActions(app)
+                app.state.account_bulk = AccountBulk(app, self.root)
                 from ..archive_api import startup as start_mcp
 
                 await start_mcp(app)
@@ -389,6 +391,8 @@ class LifecycleOperations:
                     await app.state.media_analysis.close()
                 if getattr(app.state, "swarm_bulk", None):
                     await app.state.swarm_bulk.close()
+                if getattr(app.state, "account_bulk", None):
+                    await app.state.account_bulk.close()
                 if getattr(app.state, "swarm_exports", None):
                     await app.state.swarm_exports.close()
                 if getattr(app.state, "multi_export", None):

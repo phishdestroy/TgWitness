@@ -5511,6 +5511,240 @@ def board_selection_large(root):
               statuses == [200, 200, 200] and result.get("counts", {}).get("cards") == 250 and stale.status_code == 404,
               {"statuses": statuses, "counts": result.get("counts"), "stale": stale.status_code})
 
+
+def bulk_collectors(app, outcomes, gates, ready=lambda collector: True):
+    bulk = getattr(app.state, "account_bulk", None)
+    if bulk is not None:
+        bulk.signed_in = ready
+    for profile_id, entry in app.state.profiles.entries.items():
+        collector = entry["app"].state.collector
+
+        def fake(name, collector=collector, profile_id=profile_id):
+            async def call():
+                gate = gates.get(profile_id)
+                while gate is not None and not gate.is_set():
+                    await asyncio.sleep(0.02)
+                if outcomes.get(profile_id) == "fail":
+                    raise ValueError("Select at least one group or channel first.")
+                collector.running = name == "start"
+            call.__name__ = name
+            return call
+
+        collector.start, collector.pause = fake("start"), fake("pause")
+
+
+def bulk_settle(http, headers, operation_id, wait=30):
+    deadline, value = time.time() + wait, {}
+    while time.time() < deadline:
+        answer = http.get("/api/accounts/bulk/" + operation_id, headers=headers)
+        value = answer.json() if answer.status_code == 200 else {"status": answer.status_code}
+        if not value.get("running", True) or "status" in value:
+            return value
+        time.sleep(0.05)
+    return value
+
+
+def bulk_get(http, headers, operation_id):
+    answer = http.get("/api/accounts/bulk/" + operation_id, headers=headers)
+    return answer.json() if answer.status_code == 200 else {}
+
+
+def bulk_states(value):
+    return {item["label"]: (item["state"], item.get("code"), item.get("attempts")) for item in value.get("items", [])}
+
+
+def account_bulk_server(root):
+    import importlib.util
+    import types as namespace
+    from tgwitness.access import GrantSettings
+    account_bulk = (importlib.import_module("tgwitness.account_bulk") if importlib.util.find_spec("tgwitness.account_bulk")
+                    else namespace.SimpleNamespace(AT_ONCE=4))
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        ids = {}
+        for label in ("Alpha", "Bravo", "Charlie", "Delta"):
+            made = http.post("/api/profiles", headers=admin, json={"label": label})
+            ids[label] = made.json().get("id") if made.status_code == 200 else None
+        names = {value: key for key, value in ids.items()}
+        outcomes, gates = {ids["Charlie"]: "fail"}, {}
+        bulk_collectors(app, outcomes, gates, ready=lambda collector: collector is not app.state.profiles.entries[ids["Delta"]]["app"].state.collector)
+        app.state.profiles.entries[ids["Bravo"]]["app"].state.collector.running = True
+        chosen = [ids[name] for name in ("Alpha", "Bravo", "Charlie", "Delta")]
+        begun = http.post("/api/accounts/bulk", headers=admin, json={"action": "start", "profiles": chosen})
+        first = bulk_settle(http, admin, begun.json().get("id", "-")) if begun.status_code == 200 else {"id": "-"}
+        states = bulk_states(first)
+        check("a bulk resume runs as a server task with a durable ID and one result per workspace: done, skipped and failed apart",
+              begun.status_code == 200 and len(begun.json().get("id", "")) == 24
+              and states == {"Alpha": ("done", "started", 1), "Bravo": ("skipped", "already_running", 1),
+                             "Charlie": ("failed", "error", 1), "Delta": ("skipped", "no_session", 1)}
+              and first.get("counts") == {"pending": 0, "working": 0, "done": 1, "skipped": 2, "failed": 1}
+              and [item["message"] for item in first["items"] if item["state"] == "failed"]
+              == ["Select at least one group or channel first."],
+              {"status": begun.status_code, "states": states, "counts": first.get("counts")})
+        outcomes.clear()
+        retried = http.post("/api/accounts/bulk/%s/retry" % first.get("id", "-"), headers=admin)
+        second = bulk_settle(http, admin, first.get("id", "-"))
+        states = bulk_states(second)
+        check("retrying a bulk operation repeats only its failed actions and keeps the finished ones",
+              retried.status_code == 200 and second.get("attempt") == 2
+              and states == {"Alpha": ("done", "started", 1), "Bravo": ("skipped", "already_running", 1),
+                             "Charlie": ("done", "started", 2), "Delta": ("skipped", "no_session", 1)},
+              {"status": retried.status_code, "states": states})
+        listed = http.get("/api/accounts/bulk", headers=admin)
+        saved = json.loads((root / "account-bulk.json").read_text()) if (root / "account-bulk.json").exists() else {}
+        check("a closed tab finds its bulk operation again: the server lists it and keeps it in the data folder",
+              listed.status_code == 200 and [item["id"] for item in listed.json()["operations"]][:1] == [first.get("id")]
+              and [job["id"] for job in saved.get("jobs", [])] == [first.get("id")],
+              {"status": listed.status_code, "saved": len(saved.get("jobs", []))})
+
+        for collector in (entry["app"].state.collector for entry in app.state.profiles.entries.values()):
+            collector.running = True
+        many = sorted(ids.values()) + ["default"]
+        gates.update({profile: threading.Event() for profile in many})
+        paused = http.post("/api/accounts/bulk", headers=admin, json={"action": "stop", "profiles": many})
+        operation = paused.json().get("id", "-") if paused.status_code == 200 else "-"
+        deadline = time.time() + 10
+        while time.time() < deadline and bulk_get(http, admin, operation).get(
+                "counts", {}).get("working", 0) < min(account_bulk.AT_ONCE, len(many)):
+            time.sleep(0.02)
+        second_job = http.post("/api/accounts/bulk", headers=admin, json={"action": "start", "profiles": many})
+        cancelled = http.post("/api/accounts/bulk/%s/cancel" % operation, headers=admin)
+        for gate in gates.values():
+            gate.set()
+        after = bulk_settle(http, admin, operation)
+        codes = sorted((item["state"], item["code"]) for item in after.get("items", []))
+        check("cancelling a bulk pause skips the actions that had not started and lets the running ones finish",
+              cancelled.status_code == 200 and second_job.status_code == 409 and after.get("cancelled") is True
+              and codes == sorted([("done", "paused")] * account_bulk.AT_ONCE + [("skipped", "cancelled")] * (len(many) - account_bulk.AT_ONCE)),
+              {"cancel": cancelled.status_code, "second": second_job.status_code, "codes": codes})
+
+        token, grant = app.state.access.issue(GrantSettings(label="bulk operator", permissions=["view", "collect"],
+                                                             workspaces={ids[name]: None for name in ("Alpha", "Bravo", "Charlie")}))
+        scoped = {"Authorization": "Bearer " + app.state.access.login(token, "testclient", "")[0]}
+        refused = http.post("/api/accounts/bulk", headers=scoped, json={"action": "start", "profiles": [ids["Alpha"], ids["Delta"]]})
+        for collector in (entry["app"].state.collector for entry in app.state.profiles.entries.values()):
+            collector.running = False
+        gates.clear()
+        gates[ids["Alpha"]] = threading.Event()
+        saved_limit, account_bulk.AT_ONCE = account_bulk.AT_ONCE, 1
+        try:
+            started = http.post("/api/accounts/bulk", headers=scoped,
+                                json={"action": "start", "profiles": [ids["Alpha"], ids["Bravo"], ids["Charlie"]]})
+            operation = started.json().get("id", "-") if started.status_code == 200 else "-"
+            deadline = time.time() + 10
+            while time.time() < deadline and bulk_get(http, scoped, operation).get(
+                    "counts", {}).get("working", 0) < 1:
+                time.sleep(0.02)
+            app.state.access.change(grant["id"], GrantSettings(label="bulk operator", permissions=["view", "collect"],
+                                                                workspaces={ids["Alpha"]: None, ids["Bravo"]: None}))
+            gates[ids["Alpha"]].set()
+            revoked = bulk_settle(http, scoped, operation)
+        finally:
+            account_bulk.AT_ONCE = saved_limit
+        foreign = http.get("/api/accounts/bulk/" + operation, headers=admin)
+        states = {names.get(item["profile"]): (item["state"], item["code"], item["message"]) for item in revoked.get("items", [])}
+        check("a bulk task applies the caller's current access to each workspace when it reaches it, and only the caller sees it",
+              refused.status_code == 403 and started.status_code == 200 and foreign.status_code == 404
+              and states == {"Alpha": ("done", "started", None), "Bravo": ("done", "started", None),
+                             "Charlie": ("failed", "refused", "This access does not open this workspace.")},
+              {"refused": refused.status_code, "started": started.status_code, "foreign": foreign.status_code, "states": states})
+
+        oversized = http.post("/api/accounts/bulk", headers=admin,
+                              json={"action": "start", "profiles": ["%032x" % number for number in range(1000)]})
+        check("a bulk request may name a thousand workspaces and is checked, not cut off by the body limit",
+              oversized.status_code == 400 and oversized.json().get("detail") == "Unknown account workspace.",
+              {"status": oversized.status_code, "body": oversized.text[:200]})
+
+        gates.clear()
+        gates[ids["Bravo"]] = threading.Event()
+        for collector in (entry["app"].state.collector for entry in app.state.profiles.entries.values()):
+            collector.running = False
+        account_bulk.AT_ONCE, saved_limit = 1, account_bulk.AT_ONCE
+        try:
+            interrupted = http.post("/api/accounts/bulk", headers=admin,
+                                    json={"action": "start", "profiles": [ids["Alpha"], ids["Bravo"], ids["Charlie"]]})
+            operation = interrupted.json().get("id", "-") if interrupted.status_code == 200 else "-"
+            deadline = time.time() + 10
+            while time.time() < deadline and bulk_states(bulk_get(http, admin, operation)).get(
+                    "Bravo", ("",))[0] != "working":
+                time.sleep(0.02)
+        finally:
+            account_bulk.AT_ONCE = saved_limit
+        for collector in (entry["app"].state.collector for entry in app.state.profiles.entries.values()):
+            collector.running = False
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        recovered = http.get("/api/accounts/bulk/" + operation, headers=admin)
+        value = recovered.json() if recovered.status_code == 200 else {}
+        before = bulk_states(value)
+        bulk_collectors(app, {}, {})
+        retried = http.post("/api/accounts/bulk/%s/retry" % operation, headers=admin)
+        after = bulk_states(bulk_settle(http, admin, operation))
+        for collector in (entry["app"].state.collector for entry in app.state.profiles.entries.values()):
+            collector.running = False
+    check("after a panel restart an interrupted bulk operation keeps its results, and a retry runs only what did not finish",
+          recovered.status_code == 200 and value.get("interrupted") is True and value.get("running") is False
+          and before == {"Alpha": ("done", "started", 1), "Bravo": ("failed", "interrupted", 1), "Charlie": ("pending", None, 0)}
+          and retried.status_code == 200
+          and after == {"Alpha": ("done", "started", 1), "Bravo": ("done", "started", 2), "Charlie": ("done", "started", 1)},
+          {"status": recovered.status_code, "before": before, "after": after})
+
+
+def secret_steps_workspace(root):
+    from tgwitness import secret_module
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    downloads = []
+
+    async def refuse_download(route):
+        downloads.append(route)
+        raise ValueError("no download in tests")
+
+    saved_install, secret_module.install = secret_module.install, refuse_download
+    try:
+        with Panel(app) as http:
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            other = http.post("/api/profiles", headers=admin, json={"label": "Other"}).json()["id"]
+            store = app.state.profiles.entries[other]["app"].state.store
+            after = head(store)
+            crossed = http.post("/profiles/%s/api/secret-chats/settings" % other, headers=admin,
+                                json={"enabled": False, "accept_incoming": True, "workspace": "default"})
+            install = http.post("/profiles/%s/api/secret-chats/install" % other, headers=admin, json={"workspace": "default"})
+            unchanged = kinds(store, after)
+            matched = http.post("/profiles/%s/api/secret-chats/settings" % other, headers=admin,
+                                json={"enabled": False, "accept_incoming": True, "workspace": other})
+            written = [event["payload"] for event in records(store, after) if event["kind"] == "secret_chat.settings"]
+            legacy = http.post("/profiles/%s/api/secret-chats/settings" % other, headers=admin,
+                               json={"enabled": False, "accept_incoming": False})
+            token, grant = app.state.access.issue(GrantSettings(label="settings", permissions=["view", "settings"],
+                                                                 workspaces={other: None}))
+            scoped = {"Authorization": "Bearer " + app.state.access.login(token, "testclient", "")[0]}
+            allowed = http.post("/profiles/%s/api/secret-chats/settings" % other, headers=scoped,
+                                json={"enabled": False, "accept_incoming": True, "workspace": other})
+            app.state.access.change(grant["id"], GrantSettings(label="settings", permissions=["view", "settings"],
+                                                                workspaces={"default": None}))
+            mark = head(store)
+            revoked = http.post("/profiles/%s/api/secret-chats/settings" % other, headers=scoped,
+                                json={"enabled": False, "accept_incoming": False, "workspace": other})
+            after_revoke = kinds(store, mark)
+    finally:
+        secret_module.install = saved_install
+    check("a pseudo-secret step names its workspace: another workspace and a revoked access refuse it and record nothing, "
+          "while the signed settings record keeps its fields and older clients still work",
+          crossed.status_code == 409 and install.status_code == 409 and not downloads and unchanged == []
+          and crossed.json().get("detail") == "This step belongs to another workspace. Nothing was changed."
+          and matched.status_code == 200 and written and set(written[0]) == {"enabled", "accept_incoming", "module_policy"}
+          and legacy.status_code == 200 and allowed.status_code == 200 and revoked.status_code == 403 and after_revoke == [],
+          {"settings": crossed.status_code, "install": install.status_code, "downloads": len(downloads), "kinds": unchanged,
+           "matched": matched.status_code, "written": written[:1], "legacy": legacy.status_code, "allowed": allowed.status_code,
+           "revoked": revoked.status_code})
+
 def main():
     logging.disable(logging.CRITICAL)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -5699,6 +5933,10 @@ def main():
         board_report_selection(Path(folder) / "board_report_selection")
         board_selection_access(Path(folder) / "board_selection_access")
         board_selection_large(Path(folder) / "board_selection_large")
+
+        print("-- 44. bulk account operations and pseudo-secret steps per workspace", flush=True)
+        account_bulk_server(Path(folder) / "account_bulk_server")
+        secret_steps_workspace(Path(folder) / "secret_steps_workspace")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

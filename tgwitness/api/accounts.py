@@ -30,6 +30,8 @@ from ..profiles import Profiles
 from ..proxy_catalog import NoProxyAvailable
 from ..failures import describe
 from .dependencies import current_context
+from ..access import Refused
+from ..account_bulk import Busy
 from contextlib import suppress
 from cryptography.exceptions import InvalidSignature
 from fastapi import Depends
@@ -37,6 +39,10 @@ from fastapi import HTTPException
 from fastapi import Request
 from fastapi import Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from pydantic import ConfigDict
+from pydantic import Field
+from typing import Literal
 import asyncio
 import base64
 import io
@@ -50,6 +56,55 @@ PROBE_CONFIGURED_MEANING = ("Witness-probe settings of this workspace. While obs
                             "ack as a live update.")
 PROBE_WITNESS_MEANING = ("This workspace answers probe messages that the prober workspace's account sends in this chat "
                          "(enabled true) or no longer answers them (enabled false).")
+
+
+class AccountBulkStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["start", "stop"]
+    profiles: list[str] = Field(min_length=1, max_length=1000)
+
+
+def account_bulk(ctx):
+    manager = getattr(ctx.app.state, "account_bulk", None)
+    if manager is None:
+        raise HTTPException(404, "Bulk account operations run in the main workspace.")
+    return manager
+
+
+def bulk_answer(work):
+    try:
+        return work()
+    except KeyError:
+        raise HTTPException(404, "This bulk operation is no longer kept.") from None
+    except Refused as exc:
+        raise HTTPException(403, str(exc)) from None
+    except Busy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+async def account_bulk_list(request: Request, *, ctx=Depends(current_context)):
+    return {"operations": account_bulk(ctx).listing(request.state.principal)}
+
+
+async def account_bulk_start(request: Request, body: AccountBulkStart, *, ctx=Depends(current_context)):
+    ctx.require_live()
+    manager = account_bulk(ctx)
+    return bulk_answer(lambda: manager.begin(request.state.principal, body.action, body.profiles))
+
+
+async def account_bulk_status(request: Request, operation_id: str, *, ctx=Depends(current_context)):
+    manager = account_bulk(ctx)
+    return bulk_answer(lambda: manager.get(request.state.principal, operation_id))
+
+
+async def account_bulk_control(request: Request, operation_id: str, action: Literal["retry", "cancel", "dismiss"], *,
+                               ctx=Depends(current_context)):
+    manager = account_bulk(ctx)
+    if action == "retry":
+        ctx.require_live()
+    return bulk_answer(lambda: getattr(manager, action)(request.state.principal, operation_id))
 
 
 def refuse_imported_session():

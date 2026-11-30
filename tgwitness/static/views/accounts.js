@@ -3,7 +3,7 @@ import {accountState} from "../components/account-state.js";
 export function createAccounts(context) {
   const {root,tr,getState,getSession,json,loadProfiles,refreshStatus,toast,switchProfile,navigate,diagnose}=context;
   const find=id=>root.querySelector('#'+id), listeners=new AbortController(), selected=new Set();
-  let session=getSession(), page=0, working=false, visible=[], operation=null;
+  let session=getSession(), page=0, working=false, visible=[], operation=null, job=null, recovered=false, pollTimer=null, pollFailures=0, poll=0;
   const make=(tag,cls='',text='')=>{const n=root.ownerDocument.createElement(tag);n.className=cls;n.textContent=text;return n;};
   const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:listeners.signal});
   const profiles=()=>getState().profiles||[];
@@ -23,9 +23,22 @@ export function createAccounts(context) {
   for(const [value,label] of [['sign_in','Sign-in required'],['paused','Paused']]){
     if(![...find('accounts-filter').options].some(option=>option.value===value))find('accounts-filter').add(new Option(tr(label),value));
   }
+  const panel=make('section','accounts-operation'),panelTitle=make('h2','accounts-operation-title'),panelCounts=make('p','accounts-operation-counts');
+  const panelProgress=make('progress','accounts-operation-progress'),panelNotice=make('p','notice warning accounts-operation-notice'),panelCheck=make('button','secondary small',tr('Check again'));
+  const panelActions=make('div','accounts-operation-actions'),panelRetry=make('button','primary small'),panelCancel=make('button','secondary small',tr('Cancel remaining')),panelClose=make('button','quiet small',tr('Close'));
+  const panelDetails=make('details','accounts-operation-items'),panelSummary=make('summary','',tr('Result for each workspace')),panelList=make('ul');
+  panel.hidden=true;panel.setAttribute('aria-labelledby','accounts-operation-title');panelTitle.id='accounts-operation-title';panelTitle.tabIndex=-1;
+  panelNotice.hidden=true;panelNotice.setAttribute('role','status');panelProgress.setAttribute('aria-labelledby','accounts-operation-title');
+  for(const button of [panelCheck,panelRetry,panelCancel,panelClose])button.type='button';
+  panelNotice.append(make('span'),panelCheck);panelActions.append(panelRetry,panelCancel,panelClose);panelDetails.append(panelSummary,panelList);
+  panel.append(panelTitle,panelCounts,panelProgress,panelNotice,panelActions,panelDetails);find('accounts-result').after(panel);
+  const stateNames={pending:'Pending',working:'In progress',done:'Done',skipped:'Skipped',failed:'Failed'};
+  const codeNames={started:'Collection resumed',paused:'Paused',already_running:'Already collecting',not_running:'Already paused',no_session:'No signed-in account',
+    sign_in:'Sign-in required',cancelled:'Cancelled before it ran',interrupted:'Interrupted when the panel stopped',timeout:'No answer in time',unavailable:'Workspace unavailable'};
   function resetSession(){
     session=getSession();operation=null;selected.clear();working=false;page=0;
-    find('accounts-result').hidden=true;find('accounts-result').textContent='';
+    job=null;recovered=false;poll++;clearTimeout(pollTimer);pollTimer=null;pollFailures=0;panel.hidden=true;panelList.replaceChildren();
+    find('accounts-result').hidden=true;find('accounts-result').textContent='';find('accounts-result').classList.remove('sr-only');delete find('accounts-result').dataset.phase;
     find('accounts-search').value='';find('accounts-filter').value='all';find('accounts-sort').value='attention';
     find('accounts-overview').replaceChildren();find('accounts-selected').textContent=tr('{n} selected',{n:0});
   }
@@ -101,6 +114,7 @@ export function createAccounts(context) {
   function updateStatus(){
     if(getState().view!=='accounts')return;
     if(session!==getSession())resetSession();
+    if(!recovered&&allowed())void recover();
     const list=profiles(), known=new Set(list.map(p=>p.id));for(const id of selected)if(!known.has(id))selected.delete(id);
     summary();
     const query=find('accounts-search').value.trim().toLowerCase(),filter=find('accounts-filter').value,sort=find('accounts-sort').value;
@@ -118,38 +132,101 @@ export function createAccounts(context) {
     find('accounts-page').textContent=filtered.length?tr('{first}–{last} of {total}',{first:page*10+1,last:Math.min((page+1)*10,filtered.length),total:filtered.length}):tr('0 workspaces');
     find('accounts-prev').disabled=page===0;find('accounts-next').disabled=(page+1)*10>=filtered.length;controls();
   }
+  function itemReason(item){
+    if(item.message)return tr(item.message);
+    return item.code&&codeNames[item.code]?tr(codeNames[item.code]):'';
+  }
+  function showJob(){
+    const result=find('accounts-result');
+    if(!job){panel.hidden=true;result.hidden=true;result.textContent='';result.classList.remove('sr-only');delete result.dataset.phase;return;}
+    const c=job.counts,total=job.items.length,left=c.pending+c.working,lang=document.documentElement.lang||undefined;
+    panel.hidden=false;panel.dataset.state=job.running?'running':c.failed?'failed':'finished';
+    panelTitle.textContent=job.running?tr(job.action==='stop'?'Pausing workspaces: {n}…':'Resuming workspaces: {n}…',{n:total}):
+      job.interrupted&&left?tr('Interrupted before every workspace was handled'):job.cancelled?tr('Bulk operation cancelled'):
+      tr(job.action==='stop'?'Pause finished':'Resume finished');
+    const summary=tr('Done: {done} · skipped: {skipped} · pending: {pending} · failed: {failed}',
+      {done:c.done.toLocaleString(lang),skipped:c.skipped.toLocaleString(lang),pending:left.toLocaleString(lang),failed:c.failed.toLocaleString(lang)});
+    panelCounts.textContent=summary;panelProgress.max=Math.max(1,total);panelProgress.value=total-left;
+    const phase=job.id+':'+job.attempt+':'+(job.running?'running':'finished');result.hidden=false;result.classList.add('sr-only');
+    if(result.dataset.phase!==phase){result.dataset.phase=phase;result.textContent=panelTitle.textContent+' · '+summary;}
+    const retryable=job.running?0:c.failed+left;
+    panelRetry.hidden=!retryable;panelRetry.textContent=tr(left?'Retry unfinished ({n})':'Retry failed ({n})',{n:retryable.toLocaleString(lang)});panelRetry.disabled=!allowed();
+    panelCancel.hidden=!job.running||job.cancelled||!c.pending;panelClose.hidden=job.running;
+    const order={failed:0,working:1,pending:2,skipped:3,done:4},items=[...job.items].sort((a,b)=>order[a.state]-order[b.state]);
+    panelList.replaceChildren(...items.map(item=>{const row=make('li','accounts-operation-item'),reason=itemReason(item);row.dataset.state=item.state;
+      row.append(make('span','accounts-operation-name',item.label),make('span','accounts-operation-state',tr(stateNames[item.state]||item.state)));
+      if(reason)row.append(make('span','accounts-operation-reason',reason));return row;}));
+    if(c.failed&&!job.running)panelDetails.open=true;
+    const focus=root.ownerDocument.activeElement;
+    if(panel.contains(focus)&&focus.hidden&&focus!==panelTitle)(panelRetry.hidden?panelClose:panelRetry).focus();
+  }
+  function schedulePoll(delay){
+    clearTimeout(pollTimer);const ticket=++poll;
+    pollTimer=setTimeout(()=>{if(ticket===poll)void refreshJob();},delay);
+  }
+  async function refreshJob(){
+    if(!job||listeners.signal.aborted)return;
+    const ticket=poll,started=getSession(),id=job.id;
+    try{
+      const value=await json('accounts/bulk/'+encodeURIComponent(id),undefined,{root:true});
+      if(ticket!==poll||started!==getSession()||job?.id!==id)return;
+      pollFailures=0;panelNotice.hidden=true;await accept(value);
+    }catch(error){
+      if(ticket!==poll||started!==getSession()||error.name==='StaleView')return;
+      if(error.status===404){job=null;working=false;showJob();updateStatus();return;}
+      pollFailures++;panelNotice.hidden=false;
+      panelNotice.firstElementChild.textContent=tr('Lost contact with the panel. The operation continues there; its state is checked again shortly.')+(error.status?' '+error.message:'');
+      schedulePoll(Math.min(15000,1500*2**Math.min(pollFailures,4)));
+    }
+  }
+  async function accept(value){
+    const finishing=job?.running&&!value.running;job=value;working=!!value.running;
+    if(!value.running)for(const item of value.items)if(item.state==='done')selected.delete(item.profile);
+    showJob();updateStatus();
+    if(value.running){schedulePoll(1500);return;}
+    if(finishing){const started=getSession();await loadProfiles();if(started===getSession())await refreshStatus();}
+  }
+  async function recover(){
+    recovered=true;const started=getSession();
+    try{
+      const value=await json('accounts/bulk',undefined,{root:true});
+      if(started!==getSession()||job)return;
+      const latest=(value.operations||[]).find(item=>!item.dismissed);if(latest)await accept(latest);
+    }catch(error){if(started===getSession()&&error.name!=='StaleView')recovered=false;}
+  }
+  async function control(action){
+    if(!job)return;
+    const started=getSession(),id=job.id;
+    try{
+      const value=await json('accounts/bulk/'+encodeURIComponent(id)+'/'+action,{},{root:true});
+      if(started!==getSession()||job?.id!==id)return;
+      if(action==='dismiss'){job=null;working=false;poll++;clearTimeout(pollTimer);showJob();updateStatus();return;}
+      pollFailures=0;panelNotice.hidden=true;await accept(value);
+      if(action==='retry')panelTitle.focus();
+    }catch(error){
+      if(started!==getSession()||error.name==='StaleView')return;
+      if(action==='dismiss'){job=null;working=false;showJob();updateStatus();return;}
+      toast(error.message,true);
+    }
+  }
   async function run(action){
     if(working||!allowed()||listeners.signal.aborted)return;
     if(session!==getSession()){resetSession();updateStatus();return;}
     const chosen=profiles().filter(p=>selected.has(p.id)&&eligible(p,action));if(!chosen.length)return;
-    const started=getSession(),ticket={},button=find(action==='stop'?'accounts-pause':'accounts-resume');
-    const focused=root.ownerDocument.activeElement===button;operation=ticket;working=true;
+    const started=getSession(),ticket={};operation=ticket;working=true;
     const current=()=>operation===ticket&&started===getSession()&&!listeners.signal.aborted;
     updateStatus();
     const text=action==='stop'?tr('Pause {n} workspaces? New messages, edits and deletions will not be collected while paused. Missed activity can only be recovered partly.',{n:chosen.length}):
       tr('Resume {n} workspaces? They will connect to Telegram and collect their selected sources. Telegram request limits still apply.',{n:chosen.length});
-    const done=[],failed=[];
+    let launched=false;
     try{
       if(!(await window.TgWitnessDialogs.confirm(text+'\n\n'+chosen.map(p=>p.label).join('\n')))||!current()||!allowed())return;
-      const result=find('accounts-result');result.hidden=true;result.textContent='';
-      for(const p of chosen){
-        if(!current()||!allowed())return;
-        const profile=profiles().find(value=>value.id===p.id);if(!profile||!eligible(profile,action))continue;
-        try{await json('collector/'+action,{},{profile:p.id});if(!current())return;done.push(p.label);selected.delete(p.id);}
-        catch(error){if(!current()||error.name==='StaleView')return;failed.push(p.label+': '+error.message);}
-      }
+      const value=await json('accounts/bulk',{action,profiles:chosen.map(p=>p.id)},{root:true});
       if(!current())return;
-      result.classList.toggle('warning',failed.length>0);result.hidden=false;
-      const summary=done.length||!failed.length?tr('{n} workspaces updated.',{n:done.length}):'';
-      result.textContent=summary+(failed.length?(summary?' ':'')+tr('Request failed')+': '+failed.join('; '):'');
-      await loadProfiles();if(current())await refreshStatus();
-    }catch(error){if(current()&&error.name!=='StaleView')toast(error.message,true);}
-    finally{if(current()){
-      operation=null;working=false;updateStatus();
-      if(focused&&root.isConnected&&root.ownerDocument.activeElement===root.ownerDocument.body){
-        const target=button.disabled?find('accounts-select-page'):button;if(!target.disabled)target.focus();
-      }
-    }}
+      launched=true;operation=null;pollFailures=0;panelNotice.hidden=true;await accept(value);
+      if(started===getSession())panelTitle.focus();
+    }catch(error){if(current()&&error.name!=='StaleView'){recovered=false;toast(error.message,true);}}
+    finally{if(!launched&&operation===ticket){operation=null;working=false;updateStatus();}}
   }
   for(const id of ['accounts-search','accounts-filter','accounts-sort'])on(find(id),id==='accounts-search'?'input':'change',()=>{page=0;updateStatus();});
   on(find('accounts-prev'),'click',()=>{page--;updateStatus();});on(find('accounts-next'),'click',()=>{page++;updateStatus();});
@@ -157,6 +234,8 @@ export function createAccounts(context) {
   on(find('accounts-clear'),'click',()=>{selected.clear();updateStatus();});
   on(find('accounts-pause'),'click',()=>run('stop'));
   on(find('accounts-resume'),'click',()=>run('start'));
+  on(panelRetry,'click',()=>control('retry'));on(panelCancel,'click',()=>control('cancel'));on(panelClose,'click',()=>control('dismiss'));
+  on(panelCheck,'click',()=>{poll++;clearTimeout(pollTimer);void refreshJob();});
   on(find('fleet-group-new'),'click',()=>{find('accounts-groups').open=true;});
   return {ownsRows:true,updateStatus,enter:updateStatus,resetSession,leave(){},destroy(){listeners.abort();resetSession();}};
 }
