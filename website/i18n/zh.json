@@ -8818,7 +8818,13 @@
   "dd823367c427b41e04d2b9df5512874cf823ed2316609fbe6472ba7db18c3577": "<a href=\"#journal-write-errors-and-account-export-periods--30-november-2026\">日志写入错误和账户导出周期</a> · 11月30日",
   "e5c7780333f6626594eacc733df2579baacba082afb7b23cd63ca9dc0e5fa8f5": "日志写入错误与账户导出周期 · 2026年11月30日",
   "e802ece3abad72950a3d240cfe22da87d7b1ef16f06c9df17af1c3285a9e3464": "“在收集停止前未处理完毕：2 个导出步骤，190 个文件”；已验证",
-  "f4b0ec08da4052324e7c45d87701c5999bba299b59283ee41ce7dfc05d31ab6f": "Linux CPU 服务器，实时工作区；<code>tools/fault_injection.py</code> 包含 144 项检查"
+  "f4b0ec08da4052324e7c45d87701c5999bba299b59283ee41ce7dfc05d31ab6f": "Linux CPU 服务器，实时工作区；<code>tools/fault_injection.py</code> 包含 144 项检查",
+  "36de3916dc9ae54e48693b2cb58a3bbbc5c34b4d3da012567de1fff37de47287": "<a href=\"#111--30-november-2026\">1.1.1 · 2026年11月30日</a>",
+  "3aceda8e89fffb376cd008ea78d627c02958a63a84edf47f2c9f91e34b9cda6d": "1.1.1 · 2026年11月30日",
+  "52996264001679e6ce1d185ade75e47946fbf55afedc2f4ebb0dd23ef0b0bb9f": "本文档描述了 TgWitness 1.1.1 的行为及其限制。身份验证、\n源访问、网络连接和捕获完整性属于各自独立的状态。\n有关登录步骤、文件格式和多账户支持，请先参阅\n<a href=\"ACCOUNTS.md\">账户与会话格式</a>部分。有关事件策略和重启\n行为，请参阅<a href=\"COLLECTION.md\">采集原理部分</a>。",
+  "769746407f865e0ec606004ea4cbb92af61728d5345e2bd2339b76b58e12a7ee": "Telethon 1.46.0（第 233 层）、FastAPI 0.165.0、 Pydantic 2.14.4、Apprise 2.3.0、PyYAML 6.0.4 及其他固定依赖项均已更新，同时重新生成运行时、浏览器、MCP 和安装程序的哈希锁，并更新了 Wolfi 基础镜像。",
+  "aff7faf99a30e2b44ec1eab52e6164d0716af7ed8d0b01cc56a0a4d74271fc14": "Telegram 以第 222 层和第 229 层布局发送的频道，仍可被 Telethon 1.46 读取，该版本的频道布局拥有新的构造函数，且仅添加了由标志保护的字段。 如果没有这一改动，Telethon 1.46 将会再次丢弃包含此类频道的实时更新批次。当已安装的 Telethon 修改了读取旧版布局的类时，<code>tools/fault_injection.py</code> 会报错。",
+  "f5e91ff846199bdd08ef4117138fe1b92c8afaab6f273d9f61dfd3f6eb5f2392": "在同一服务器上的新环境中安装了 Telethon 1.46.0（第 233 层）以及重新生成的哈希锁后，\n<code>tools/fault_injection.py</code> 通过了 145 项检查，<code>tools/evidence_roundtrip.py</code> 也通过了测试。 Telethon 1.46 为频道提供了一个新的\n构造函数（<code>0x7ad15240</code> 代替 <code>0xd49f34c6</code>），并且仅添加了受标志保护的字段。 第 34 节在当前布局中写入一个用户和一个\n频道，并在第 222 层和第 229 层的构造函数下读取它们：随着这一变更，这三者\n均被读取并序列化为相同的字节；而在 1.1.0 版的 <code>tgwitness/telegram_client.py</code> 中，两个旧版频道布局均会因\n会抛出<code>TypeNotFoundError</code>错误，而Telethon正是因该错误而丢失了多批实时更新。"
  },
  "modes": {
   "modes.actions.body": "预览、请求和结果回执均经过签名。在按下按钮之前，服务器会再次获取消息，并拒绝已更改的键盘输入。返回的回调文本和 URL 仍作为记录上下文保留。",

@@ -100,6 +100,13 @@ A preloaded library then made exactly one write to the journal files fail with `
 full disk while small records still fit) and 33 (account export periods and work not reached) fail with the 1.1.0
 modules; the other two confirm that imported history and exports without a period are still read in full.
 
+With Telethon 1.46.0 (layer 233) and the regenerated hash locks installed in a new environment on the same server,
+`tools/fault_injection.py` passed 145 checks and `tools/evidence_roundtrip.py` passed. Telethon 1.46 gave channels a new
+constructor (`0x7ad15240` instead of `0xd49f34c6`) and only added flag-guarded fields. Section 34 writes a user and a
+channel in the current layout and reads them under the constructors of layers 222 and 229: with the change all three
+are read and serialize to the same bytes; with the 1.1.0 `tgwitness/telegram_client.py` both older channel layouts fail
+with `TypeNotFoundError`, the error with which Telethon dropped batches of live updates.
+
 ## 1.1.0 features on live workspaces · 30 November 2026
 
 Revision: the changes merged in #897 (`1347af6b`), installed over the 1.0.2 installation on the Linux CPU server. The
