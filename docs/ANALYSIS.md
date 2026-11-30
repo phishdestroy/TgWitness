@@ -87,9 +87,35 @@ Analyst revisions and notes are stored separately from the model summary. Report
 live in encrypted derived files, with an index outside the signed event stream;
 the original events and media do not change. Only the owner or administrator can
 open a report, and source access is checked again. Download also requires export
-permission. Version 1 does not sign reports or imply that model conclusions are
-verified evidence. Limits: 100 reports per workspace and 100 analyst revisions
-per report.
+permission. Limits: 100 reports per workspace, counting every version, and 100
+analyst revisions per report.
+
+### Context manifest and versions
+
+Each report carries a context manifest (`tgwitness.analysis-context/1`) that is
+written once: the analysis ID, provider, model and endpoint, the prompt template
+and a digest of its instructions, the output, context and time limits, every
+source in the order it was sent with its workspace, chat, message, record sequence
+and hash, whether and where its text was shortened and a digest of that text, the
+coverage records, whether retrieval was partial, a digest of the exact request and
+the generation time. It holds no API key and no message text. The workspace key
+signs the manifest; opening a report recomputes its digests against the saved
+sources.
+
+The model labels each finding as an inference, a contradiction between cited
+sources (at least two) or insufficient evidence. Quoted records appear as observed
+facts. An analyst adds conclusions of their own, tied to the report's sources, and
+a review state: not reviewed, in review, accepted or disputed.
+
+**Analyze the saved context again** sends the same sources, in the same order and
+with the same excerpts, to the model configured now, after the records are checked
+against the journal again and with the same consent step. The answer becomes a new
+report version that names the one it repeats; the earlier report is not changed.
+**Compare with the previous version** lists identical findings, findings only one
+version made and findings worded differently on the same sources. A model may
+answer differently on the same context; the comparison shows where to look again,
+not which run is right. Reports saved before manifests open and compare as before,
+without a manifest.
 
 For manual OCR and transcripts, see [media processing](MEDIA-ANALYSIS.md).
 For client access, see [MCP](MCP.md).

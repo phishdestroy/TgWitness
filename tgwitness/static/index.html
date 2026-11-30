@@ -49,7 +49,7 @@
 <script defer src="/investigate.js?v=19"></script>
 <script defer src="/account-import.js?v=6"></script>
 <script defer src="/integrations.js?v=6"></script>
-<script defer src="/analysis.js?v=5"></script>
+<script defer src="/analysis.js?v=6"></script>
 <script defer src="/media-analysis.js?v=2"></script>
 <script defer src="/webhooks.js?v=3"></script>
 <script defer src="/proxies.js?v=5"></script>
@@ -1845,7 +1845,12 @@
   <section class="card padded" id="ask-answer" hidden><h2>Answer with sources</h2><div id="ask-claims"></div><p id="ask-usage" class="hint"></p><button class="secondary" type="button" id="ask-save-report">Save as an analytical report</button></section>
   <section class="card padded"><div class="card-heading compact"><h2>Analytical reports</h2><button class="quiet" id="ask-refresh-reports" type="button">Refresh</button></div><div id="ask-reports"></div></section>
   <section class="card padded" id="ask-report" hidden><h2>Review report</h2><p class="hint">Observed facts, model inferences and analyst notes remain distinct. The original signed events are unchanged.</p><div id="ask-report-content"></div>
-    <form id="ask-report-form"><label for="report-title">Report title</label><input id="report-title" required maxlength="160"><label for="report-summary">Analyst revision of the summary</label><textarea id="report-summary" rows="4" maxlength="6000"></textarea><label for="report-note">Analyst note</label><textarea id="report-note" rows="3" maxlength="6000"></textarea><div class="route-actions"><button type="submit" class="primary">Save analyst revision</button><button id="report-download" class="secondary" type="button">Download reviewed report</button></div></form>
+    <div class="route-actions"><button id="report-reanalyze" class="secondary" type="button">Analyze the saved context again</button><button id="report-compare" class="secondary" type="button" hidden>Compare with the previous version</button></div><div id="report-comparison"></div>
+    <form id="ask-report-form"><label for="report-title">Report title</label><input id="report-title" required maxlength="160"><label for="report-summary">Analyst revision of the summary</label><textarea id="report-summary" rows="4" maxlength="6000"></textarea><label for="report-note">Analyst note</label><textarea id="report-note" rows="3" maxlength="6000"></textarea>
+      <label for="report-conclusion">Analyst conclusion</label><textarea id="report-conclusion" rows="3" maxlength="6000"></textarea>
+      <div class="two-columns"><div><label for="report-conclusion-kind">Conclusion type</label><select id="report-conclusion-kind"><option value="analyst_conclusion">Analyst conclusion</option><option value="contradictory_evidence">Contradictory evidence</option><option value="insufficient_evidence">Insufficient evidence</option></select></div><div><label for="report-conclusion-sources">Sources it rests on, for example s1, s3</label><input id="report-conclusion-sources" maxlength="200"></div></div>
+      <label for="report-review">Review state</label><select id="report-review"><option value="">Keep the current state</option><option value="unreviewed">Not reviewed</option><option value="in_review">In review</option><option value="accepted">Accepted</option><option value="disputed">Disputed</option></select>
+      <div class="route-actions"><button type="submit" class="primary">Save analyst revision</button><button id="report-download" class="secondary" type="button">Download reviewed report</button></div></form>
   </section>
   <section class="card padded" id="media-analysis-section"><h2>Recognize an attachment</h2><p class="hint">Open a saved attachment's journal record and choose Recognize attachment. Processing runs locally in an isolated worker.</p><p id="media-worker-status" role="status"></p>
     <p class="hint"><a id="media-analysis-help" data-site-doc="media-analysis" href="https://phishdestroy.github.io/TgWitness/docs/reference/media-analysis/" target="_blank" rel="noopener noreferrer">Help &amp; documentation</a></p>
