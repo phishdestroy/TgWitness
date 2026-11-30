@@ -3,6 +3,14 @@ const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
 const WORKSPACE_SCRIPTS=["services.js?v=1-m","independent-capture.js?v=2","investigate.js?v=22","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=7","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
 let workspaceScripts=null;
+let workspaceStyles=null;
+function loadWorkspaceStyles(){
+  workspaceStyles??=Promise.all([...document.querySelectorAll('link[data-workspace-style][disabled]')].map(link=>new Promise(resolve=>{
+    link.addEventListener('load',resolve,{once:true});link.addEventListener('error',resolve,{once:true});link.disabled=false;
+    setTimeout(resolve,8000);
+  })));
+  return workspaceStyles;
+}
 function loadWorkspaceScripts(){
   workspaceScripts??=Promise.all(WORKSPACE_SCRIPTS.map(name=>new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.async=false;
@@ -933,7 +941,7 @@ function bootData(workspace,token){
 }
 async function unlock(prefetched=null,languageChoice=null) {
   openSignIn();
-  await loadWorkspaceScripts();
+  await Promise.all([loadWorkspaceScripts(),loadWorkspaceStyles()]);
   accessStarted=true;
   const owner=actionOwner();
   const restoreLanguageChoice=()=>{

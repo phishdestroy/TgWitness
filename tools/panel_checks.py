@@ -2668,6 +2668,8 @@ def studio_flow(root):
         time.sleep(2)
     check("the export flows raise no script errors", not errors_all, errors_all[:3])
 
+SECTION_STYLES = {"services.css", "independent-capture.css", "investigate.css", "workspace-safety.css", "account-import.css",
+                  "cloud-capture.css", "cloud-capture-story.css"}
 WORKSPACE_FILES = {"services.js", "independent-capture.js", "investigate.js", "account-import.js", "integrations.js",
                    "analysis.js", "media-analysis.js", "webhooks.js", "operations.js", "proxies.js", "fleet.js", "review.js",
                    "live.js"}
@@ -2706,7 +2708,9 @@ def login_weight_and_capture(root, port=18997):
             seen["login"] = {"requests": len(loaded), "script_kib": round(sum(s for kind, _, s in loaded if kind == "script") / 1024),
                              "capture": [url for _, url, _ in loaded if "cloud-capture" in url and url.endswith(".js")],
                              "views": sorted(url for _, url, _ in loaded if url.startswith("/views/") and url.endswith(".js")),
-                             "workspace": sorted(url for _, url, _ in loaded if url.lstrip("/") in WORKSPACE_FILES)}
+                             "workspace": sorted(url for _, url, _ in loaded if url.lstrip("/") in WORKSPACE_FILES),
+                             "section_styles": sorted(url for kind, url, _ in loaded if kind == "stylesheet"
+                                                      and (url.startswith("/views/") or url.lstrip("/") in SECTION_STYLES))}
             page.close()
             page = browser.new_page()
             page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
@@ -2720,6 +2724,7 @@ def login_weight_and_capture(root, port=18997):
                     break
                 page.wait_for_timeout(200)
             seen["capture view"] = filled
+            seen["styles left off"] = page.evaluate("() => document.querySelectorAll('link[data-workspace-style][disabled]').length")
             seen["signed in scripts"] = page.evaluate("""(names) => names.filter(name => [...document.scripts]
               .some(s => new URL(s.src || location.href).pathname === '/' + name)).length""", sorted(WORKSPACE_FILES))
             browser.close()
@@ -2732,6 +2737,9 @@ def login_weight_and_capture(root, port=18997):
           "capture view loads them when it opens and works",
           (seen.get("login") or {}).get("capture") == [] and seen.get("capture view") is True and not errors
           and "stopped" not in seen, {"seen": seen, "errors": errors})
+    check("the sign-in screen fetches no section stylesheet; all of them are enabled once the workspace opens",
+          (seen.get("login") or {}).get("section_styles") == [] and seen.get("styles left off") == 0,
+          {"styles": (seen.get("login") or {}).get("section_styles"), "left off": seen.get("styles left off")})
     check("the sign-in screen loads no section view module and none of the workspace-only scripts; they load once the "
           "workspace opens",
           (seen.get("login") or {}).get("views") == [] and (seen.get("login") or {}).get("workspace") == []
