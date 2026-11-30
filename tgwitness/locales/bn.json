@@ -11531,5 +11531,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match সমর্থন করে: \"বাক্যাংশ\", -শব্দ (বাদ দিতে), OR, #tag, @username, from:, chat:, since:, until:।",
   "Main tasks": "প্রধান কাজ",
   "Individual parameters": "পৃথক পরামিতি",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "ছোট বা আরও সাধারণ কোনো শব্দ লিখে দেখুন, যেমন প্রক্সি, অবহিতকরণ বা রপ্তানি।"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "ছোট বা আরও সাধারণ কোনো শব্দ লিখে দেখুন, যেমন প্রক্সি, অবহিতকরণ বা রপ্তানি।",
+  "Journal archive": "জার্নাল সংরক্ষণাগার",
+  "Report from selected records": "নির্বাচিত রেকর্ড থেকে প্রতিবেদন",
+  "Account history from Telegram": "Telegram থেকে অ্যাকাউন্টের ইতিহাস",
+  "Journal check": "জার্নাল যাচাই",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "যাচাইয়ের বিষয়: এই ওয়ার্কস্পেসের জার্নাল। ডাউনলোড করা সংরক্ষণাগার ও শেয়ারিং কপি আলাদাভাবে যাচাই করা হয়।",
+  "Object of the check: the saved copy of this archive file, not the journal.": "যাচাইয়ের বিষয়: এই সংরক্ষণাগার ফাইলের সংরক্ষিত কপি, জার্নাল নয়।",
+  "New export": "নতুন এক্সপোর্ট",
+  "Preview cover": "প্রচ্ছদের প্রিভিউ",
+  "Preview charts": "চার্টের প্রিভিউ",
+  "Preview guidance": "নির্দেশনার প্রিভিউ"
 }

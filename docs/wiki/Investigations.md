@@ -123,7 +123,7 @@ webhooks: [Archive and integrations](Archive-and-Integrations.md).
 A timeline citing saved records (source time and observed time), the source register, scope
 changes, gaps, signed ZIPs, history exports, checkpoints and fingerprints.
 
-**Exports → Configure and preview** lets you pick the data, design, contents and findings,
+**Exports → Report from selected records** lets you pick the data, design, contents and findings,
 optionally with Case Board items. [Report studio](../CASE_REPORTS.md) has eight designs.
 For a trimmed copy use the handover controls.
 

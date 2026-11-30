@@ -11480,5 +11480,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "“最佳匹配”支持 \"短语\", -词（排除）, OR, #tag, @username, from:, chat:, since:, until:。",
   "Main tasks": "主要任务",
   "Individual parameters": "单项参数",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "请尝试更短或更通用的词，例如代理、通知或导出。"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "请尝试更短或更通用的词，例如代理、通知或导出。",
+  "Journal archive": "日志存档",
+  "Report from selected records": "根据所选记录生成的报告",
+  "Account history from Telegram": "来自 Telegram 的账号历史记录",
+  "Journal check": "日志检查",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "检查对象：此工作区的日志。已下载的存档和共享副本另行检查。",
+  "Object of the check: the saved copy of this archive file, not the journal.": "检查对象：此存档文件的已保存副本，而非日志。",
+  "New export": "新建导出",
+  "Preview cover": "预览封面",
+  "Preview charts": "预览图表",
+  "Preview guidance": "预览指引"
 }

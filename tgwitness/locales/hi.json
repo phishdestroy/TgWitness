@@ -11531,5 +11531,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match इनका समर्थन करता है: \"वाक्यांश\", -शब्द (बाहर करने के लिए), OR, #tag, @username, from:, chat:, since:, until:।",
   "Main tasks": "मुख्य कार्य",
   "Individual parameters": "अलग-अलग पैरामीटर",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "कोई छोटा या अधिक सामान्य शब्द आज़माएँ, जैसे प्रॉक्सी, सूचनाएं या निर्यात।"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "कोई छोटा या अधिक सामान्य शब्द आज़माएँ, जैसे प्रॉक्सी, सूचनाएं या निर्यात।",
+  "Journal archive": "जर्नल संग्रह",
+  "Report from selected records": "चुने गए रिकॉर्ड से रिपोर्ट",
+  "Account history from Telegram": "Telegram से खाते का इतिहास",
+  "Journal check": "जर्नल जाँच",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "जाँच का विषय: इस वर्कस्पेस का जर्नल। डाउनलोड किए गए संग्रह और साझा करने वाली प्रतियाँ अलग से जाँची जाती हैं।",
+  "Object of the check: the saved copy of this archive file, not the journal.": "जाँच का विषय: इस संग्रह फ़ाइल की सहेजी गई प्रति, जर्नल नहीं।",
+  "New export": "नया निर्यात",
+  "Preview cover": "कवर का पूर्वावलोकन",
+  "Preview charts": "चार्ट का पूर्वावलोकन",
+  "Preview guidance": "मार्गदर्शन का पूर्वावलोकन"
 }

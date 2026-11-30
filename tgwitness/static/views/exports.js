@@ -1,4 +1,4 @@
-export function createExports({root, tr, trn, json, getSession, fmtTime, toast,downloadAgain,onTab}) {
+export function createExports({root, tr, trn, json, getSession, fmtTime, toast,downloadAgain,onTab,canAccount=()=>false}) {
   const find = id => root.querySelector('#'+id), tabs = [...root.querySelectorAll('[data-export-tab]')];
   let session = getSession(), request = 0, transfer = 0, selected = 'downloads', entries = [];
   const bytes = size => size < 1024 ? tr('{n} B',{n:size}) : size < 1048576
@@ -148,21 +148,27 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
       size:bytes(entries[0].bytes),time:fmtTime(entries[0].created_at)}):'';
   }
   window.addEventListener('tgwitness:time-zone',renderTimes);
+  const SCENARIO_KINDS={downloads:['archive','journal','handover'],settings:['report'],account:[]};
   function select(name, focus=false, {history=true}={}) {
-    selected = name === 'settings' ? 'settings' : 'downloads';
+    selected = name === 'settings' || name === 'account' && canAccount() ? name : 'downloads';
     for (const button of tabs) {
       const active = button.dataset.exportTab === selected;
       button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
       if(active&&focus)button.focus();
     }
-    find('exports-downloads').hidden=selected!=='downloads';find('report-form').hidden=selected!=='settings';
-    if(history)onTab?.(selected);
+    find('exports-downloads').hidden=selected!=='downloads';find('report-form').hidden=selected!=='settings';find('export-account-panel').hidden=selected!=='account';
+    for(const block of root.querySelectorAll('[data-export-for]'))block.hidden=!block.dataset.exportFor.split(' ').includes(selected);
+    root.dataset.exportScenario=selected;filterRows();
+    onTab?.(selected,{history});
   }
   for(const button of tabs) {
     button.addEventListener('click',()=>select(button.dataset.exportTab));
     button.addEventListener('keydown',event=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-      event.preventDefault();select(event.key==='Home'?'downloads':event.key==='End'?'settings':selected==='downloads'?'settings':'downloads',true);
+      event.preventDefault();
+      const shown=tabs.filter(tab=>!tab.hidden),at=shown.findIndex(tab=>tab.dataset.exportTab===selected);
+      const next=event.key==='Home'?0:event.key==='End'?shown.length-1:(at+(event.key==='ArrowRight'?1:-1)+shown.length)%shown.length;
+      select(shown[next].dataset.exportTab,true);
     });
   }
   // A prepared export's card names what the file holds: complete journal, report, journal records or handover extract,
@@ -194,7 +200,17 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
   const kindField=make('div','','exports-kind'),kindLabel=make('label',tr('Show')),kindFilter=make('select');
   kindFilter.id='exports-history-kind';kindLabel.htmlFor=kindFilter.id;kindField.hidden=true;kindField.append(kindLabel,kindFilter);
   find('exports-history-list').before(kindField);
-  const filterRows=()=>{for(const row of find('exports-history-list').children)row.hidden=!!kindFilter.value&&row.dataset.kind!==kindFilter.value;};
+  function filterRows(){
+    const kinds=SCENARIO_KINDS[selected]||[],shown=kinds.filter(kind=>entries.some(entry=>kindOf(entry)===kind)),list=find('exports-history-list'),status=find('exports-history-status');
+    if(kindFilter.dataset.kinds!==shown.join()){
+      const wanted=shown.includes(kindFilter.value)?kindFilter.value:'';kindFilter.dataset.kinds=shown.join();
+      kindFilter.replaceChildren(new Option(tr('All'),''),...shown.map(kind=>new Option(tr(KIND_NAMES[kind]),kind)));kindFilter.value=wanted;
+    }
+    kindField.hidden=shown.length<2;
+    const rows=[...list.children];
+    for(const row of rows)row.hidden=!kinds.includes(row.dataset.kind)||!!kindFilter.value&&row.dataset.kind!==kindFilter.value;
+    if(status.dataset.error!=='true'&&list.dataset.stamp!==undefined)status.textContent=rows.some(row=>!row.hidden)?'':tr('No exports prepared yet. Choose a format above.');
+  }
   kindFilter.addEventListener('change',filterRows);
   const VERIFIED={verified:'Verified with this workspace key',other_key:'Verified, signed by another key',failed:'Check failed',
     unavailable:'Saved copy not available',digest_only:'Saved file unchanged (SHA-256)'};
@@ -213,6 +229,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
         ...(item.manifest_sha256?[make('code',tr('Manifest')+' '+item.manifest_sha256)]:[]));row.append(digests);
       if(item.previous)row.append(make('p',tr('Repeats an earlier package of the same scope'),'hint'));
       const check=item.verification;row.append(make('p',check?tr(VERIFIED[check.status]||check.status)+' · '+check.checked_at+(check.detail?' · '+tr(check.detail):''):tr('Not checked again yet'),'hint'));
+      row.append(make('div',tr('Object of the check: the saved copy of this archive file, not the journal.'),'hint export-check-object'));
       const tools=make('div','','route-actions');
       const again=make('button',tr('Check again'),'secondary small');again.type='button';
       again.addEventListener('click',()=>run(again,async()=>{await json('exports/catalog/'+item.id+'/verify',{});await loadCatalog();}));tools.append(again);
@@ -281,15 +298,11 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
           return row;
         });
         list.replaceChildren(...rows);list.dataset.stamp=stamp;
-        const kinds=KINDS.filter(kind=>entries.some(entry=>kindOf(entry)===kind)),wanted=kinds.includes(kindFilter.value)?kindFilter.value:'';
-        kindFilter.replaceChildren(new Option(tr('All'),''),...kinds.map(kind=>new Option(tr(KIND_NAMES[kind]),kind)));
-        kindFilter.value=wanted;kindField.hidden=kinds.length<2;
-        filterRows();
       }
       renderTimes();
-      find('exports-history-status').textContent=entries.length?'':tr('No exports prepared yet. Choose a format above.');
+      delete find('exports-history-status').dataset.error;filterRows();
     }catch(error){
-      if(owner===getSession()&&mine===request&&!['AbortError','StaleView'].includes(error.name))find('exports-history-status').textContent=error.message;
+      if(owner===getSession()&&mine===request&&!['AbortError','StaleView'].includes(error.name)){find('exports-history-status').dataset.error='true';find('exports-history-status').textContent=error.message;}
     }finally{if(owner===getSession()&&mine===request)find('exports-history-refresh').disabled=false;}
   }
   find('exports-history-refresh').addEventListener('click',()=>load());
@@ -301,7 +314,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
         if(update.phase==='cancelled')return;
         mine=++transfer;
         retryButton.hidden=true;retryButton.onclick=()=>{if(owner===getSession()&&mine===transfer)retry?.();};
-        select('downloads');find('exports-progress').hidden=false;
+        find('exports-progress').hidden=false;
         find('exports-next').hidden=true;
         find('exports-progress-bar').hidden=false;
         find('exports-progress-bar').removeAttribute('value');find('exports-progress-bytes').textContent='';
@@ -335,7 +348,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
     session=getSession();request++;transfer++;entries=[];select('downloads',false,{history:false});find('exports-progress').hidden=true;find('exports-next').hidden=true;
     retryButton.hidden=true;retryButton.onclick=null;
     find('exports-history-list').replaceChildren();delete find('exports-history-list').dataset.stamp;
-    find('exports-last').textContent=find('exports-history-status').textContent='';
+    find('exports-last').textContent=find('exports-history-status').textContent='';delete find('exports-history-status').dataset.error;
   },destroy(){window.removeEventListener('tgwitness:time-zone',renderTimes);},
     enter(options){if(session!==getSession())this.resetSession();return load(options);}};
 }

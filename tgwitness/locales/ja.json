@@ -11480,5 +11480,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "「最適な一致」では \"フレーズ\", -単語（除外）, OR, #tag, @username, from:, chat:, since:, until: を使えます。",
   "Main tasks": "主なタスク",
   "Individual parameters": "個別のパラメータ",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "「プロキシ」「通知」「エクスポート」など、短い語や一般的な語で試してください。"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "「プロキシ」「通知」「エクスポート」など、短い語や一般的な語で試してください。",
+  "Journal archive": "ジャーナルアーカイブ",
+  "Report from selected records": "選択した記録からのレポート",
+  "Account history from Telegram": "Telegram からのアカウント履歴",
+  "Journal check": "ジャーナルの検査",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "検査の対象: このワークスペースのジャーナル。ダウンロードしたアーカイブと共有用コピーは別に検査します。",
+  "Object of the check: the saved copy of this archive file, not the journal.": "検査の対象: このアーカイブファイルの保存済みコピー（ジャーナルではありません）。",
+  "New export": "新しいエクスポート",
+  "Preview cover": "表紙のプレビュー",
+  "Preview charts": "グラフのプレビュー",
+  "Preview guidance": "ガイダンスのプレビュー"
 }

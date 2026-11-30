@@ -11480,5 +11480,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Padanan terbaik menyokong \"frasa\", -perkataan untuk mengecualikan, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Tugas utama",
   "Individual parameters": "Parameter individu",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Cuba perkataan yang lebih pendek atau lebih umum, seperti proksi, pemberitahuan atau eksport."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Cuba perkataan yang lebih pendek atau lebih umum, seperti proksi, pemberitahuan atau eksport.",
+  "Journal archive": "Arkib jurnal",
+  "Report from selected records": "Laporan daripada rekod terpilih",
+  "Account history from Telegram": "Sejarah akaun daripada Telegram",
+  "Journal check": "Semakan jurnal",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Objek semakan: jurnal ruang kerja ini. Arkib yang dimuat turun dan salinan perkongsian disemak secara berasingan.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Objek semakan: salinan tersimpan fail arkib ini, bukan jurnal.",
+  "New export": "Eksport baharu",
+  "Preview cover": "Pratonton kulit",
+  "Preview charts": "Pratonton carta",
+  "Preview guidance": "Pratonton panduan"
 }

@@ -11531,5 +11531,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Eng yaxshi moslik quyidagilarni qo‘llaydi: \"ibora\", -so‘z (chiqarib tashlash uchun), OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Asosiy vazifalar",
   "Individual parameters": "Alohida parametrlar",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Qisqaroq yoki umumiyroq so‘zni sinab ko‘ring, masalan proksi, bildirishnomalar yoki eksport."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Qisqaroq yoki umumiyroq so‘zni sinab ko‘ring, masalan proksi, bildirishnomalar yoki eksport.",
+  "Journal archive": "Jurnal arxivi",
+  "Report from selected records": "Tanlangan yozuvlar bo'yicha hisobot",
+  "Account history from Telegram": "Telegramdan akkaunt tarixi",
+  "Journal check": "Jurnal tekshiruvi",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Tekshiruv obyekti: ushbu ish maydonining jurnali. Yuklab olingan arxivlar va ulashish nusxalari alohida tekshiriladi.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Tekshiruv obyekti: ushbu arxiv faylining saqlangan nusxasi, jurnal emas.",
+  "New export": "Yangi eksport",
+  "Preview cover": "Muqovani ko'rib chiqish",
+  "Preview charts": "Diagrammalarni ko'rib chiqish",
+  "Preview guidance": "Tavsiyalarni ko'rib chiqish"
 }

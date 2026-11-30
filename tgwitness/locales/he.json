@@ -11582,5 +11582,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "\"התאמה הטובה ביותר\" תומכת ב־\"ביטוי\", -מילה להחרגה, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "משימות עיקריות",
   "Individual parameters": "פרמטרים בודדים",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "נסו מילה קצרה או כללית יותר, למשל פרוקסי, התראות או ייצוא."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "נסו מילה קצרה או כללית יותר, למשל פרוקסי, התראות או ייצוא.",
+  "Journal archive": "ארכיון היומן",
+  "Report from selected records": "דוח מרשומות נבחרות",
+  "Account history from Telegram": "היסטוריית החשבון מ-Telegram",
+  "Journal check": "בדיקת היומן",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "מושא הבדיקה: היומן של סביבת העבודה הזו. ארכיונים שהורדו ועותקים לשיתוף נבדקים בנפרד.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "מושא הבדיקה: העותק השמור של קובץ הארכיון הזה, לא היומן.",
+  "New export": "ייצוא חדש",
+  "Preview cover": "תצוגה מקדימה של השער",
+  "Preview charts": "תצוגה מקדימה של התרשימים",
+  "Preview guidance": "תצוגה מקדימה של ההנחיות"
 }
