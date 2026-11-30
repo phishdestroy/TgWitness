@@ -11541,5 +11541,19 @@
   "New export": "Yangi eksport",
   "Preview cover": "Muqovani ko'rib chiqish",
   "Preview charts": "Diagrammalarni ko'rib chiqish",
-  "Preview guidance": "Tavsiyalarni ko'rib chiqish"
+  "Preview guidance": "Tavsiyalarni ko'rib chiqish",
+  "Data sources": "Ma'lumot manbalari",
+  "Events, edits and deletions recorded while observation runs.": "Kuzatuv ishlayotganda yozib olingan hodisalar, tahrirlar va o'chirishlar.",
+  "Account archives": "Hisob arxivlari",
+  "History obtained by separate account export jobs.": "Alohida hisob eksporti vazifalari orqali olingan tarix.",
+  "Completed exports: {n}": "Yakunlangan eksportlar: {n}",
+  "Unfinished jobs: {n}": "Tugallanmagan vazifalar: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Hozirgacha bu davrda hech narsa saqlanmagan. Kuzatuvni boshlang yoki tarixni yuklang; saqlangan xabarlar, tahrirlar va o'chirishlar bu yerda kun bo'yicha ko'rsatiladi.",
+  "Report source": "Hisobot manbasi",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Kuzatuv jurnalida xabarlar yo'q, shuning uchun bu yerda tuzilgan hisobotda ham ular bo'lmaydi. Hisob arxivlari alohida: har bir yakunlangan eksport o'zining o'qiladigan hisobotini o'z ichiga oladi, uni yuklab olish yoki ulashish nusxasiga aylantirish mumkin. Report Studio hisob arxivlaridan hisobot tuzmaydi.",
+  "The observation journal has no messages.": "Kuzatuv jurnalida xabarlar yo'q.",
+  "Connected · observation off": "Ulangan · kuzatuv o'chirilgan",
+  "Observation is off. Other exports and full history wait until it finishes.": "Kuzatuv o'chirilgan. Boshqa eksportlar va to'liq tarixni yuklash ushbu eksport tugaguncha kutadi.",
+  "Invisible settings, not enforced": "Ko'rinmas sozlamalari, majburiy emas",
+  "Invisible is off. The settings below decide what is sent.": "Ko'rinmas o'chirilgan. Nima yuborilishini quyidagi sozlamalar belgilaydi."
 }

@@ -11490,5 +11490,19 @@
   "New export": "Xuất mới",
   "Preview cover": "Xem trước trang bìa",
   "Preview charts": "Xem trước biểu đồ",
-  "Preview guidance": "Xem trước hướng dẫn"
+  "Preview guidance": "Xem trước hướng dẫn",
+  "Data sources": "Nguồn dữ liệu",
+  "Events, edits and deletions recorded while observation runs.": "Các sự kiện, chỉnh sửa và xóa được ghi lại khi chế độ quan sát đang chạy.",
+  "Account archives": "Kho lưu trữ tài khoản",
+  "History obtained by separate account export jobs.": "Lịch sử thu được từ các tác vụ xuất tài khoản riêng biệt.",
+  "Completed exports: {n}": "Lượt xuất đã hoàn tất: {n}",
+  "Unfinished jobs: {n}": "Tác vụ chưa hoàn tất: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Chưa có dữ liệu nào được lưu trong khoảng thời gian này. Hãy bắt đầu quan sát hoặc tải lịch sử; các tin nhắn đã lưu, các thao tác chỉnh sửa và xóa sẽ hiển thị tại đây theo từng ngày.",
+  "Report source": "Nguồn báo cáo",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Sổ nhật ký quan sát không có tin nhắn nào, nên báo cáo tạo ở đây cũng sẽ không có. Kho lưu trữ tài khoản là riêng biệt: mỗi lượt xuất đã hoàn tất chứa báo cáo dễ đọc của riêng nó, bạn có thể tải xuống hoặc chuyển thành bản sao chia sẻ. Report Studio không tạo báo cáo từ kho lưu trữ tài khoản.",
+  "The observation journal has no messages.": "Sổ nhật ký quan sát không có tin nhắn nào.",
+  "Connected · observation off": "Đã kết nối · tắt quan sát",
+  "Observation is off. Other exports and full history wait until it finishes.": "Chế độ quan sát đang tắt. Các tác vụ xuất dữ liệu khác và việc tải lịch sử đầy đủ sẽ chờ cho đến khi quá trình xuất này hoàn tất.",
+  "Invisible settings, not enforced": "Cài đặt Ẩn, không bắt buộc",
+  "Invisible is off. The settings below decide what is sent.": "Ẩn đang tắt. Các cài đặt bên dưới quyết định những gì được gửi."
 }

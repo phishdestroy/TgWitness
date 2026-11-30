@@ -11541,5 +11541,19 @@
   "New export": "Yeni dışa aktarma",
   "Preview cover": "Kapak önizlemesi",
   "Preview charts": "Grafik önizlemesi",
-  "Preview guidance": "Yönlendirme önizlemesi"
+  "Preview guidance": "Yönlendirme önizlemesi",
+  "Data sources": "Veri kaynakları",
+  "Events, edits and deletions recorded while observation runs.": "Gözlem çalışırken kaydedilen olaylar, düzenlemeler ve silmeler.",
+  "Account archives": "Hesap arşivleri",
+  "History obtained by separate account export jobs.": "Ayrı hesap dışa aktarma işleriyle elde edilen geçmiş.",
+  "Completed exports: {n}": "Tamamlanan dışa aktarmalar: {n}",
+  "Unfinished jobs: {n}": "Tamamlanmamış işler: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Bu dönemde henüz kaydedilen bir şey yok. Gözlemi başlatın veya geçmişi yükleyin; kaydedilen mesajlar, düzenlemeler ve silme işlemleri burada günlere göre görüntülenir.",
+  "Report source": "Rapor kaynağı",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Gözlem günlüğünde mesaj yok, bu yüzden burada oluşturulan bir raporda da mesaj olmaz. Hesap arşivleri ayrıdır: tamamlanan her dışa aktarma, indirebileceğiniz veya paylaşım kopyasına dönüştürebileceğiniz kendi okunabilir raporunu içerir. Report Studio hesap arşivlerinden rapor oluşturmaz.",
+  "The observation journal has no messages.": "Gözlem günlüğünde mesaj yok.",
+  "Connected · observation off": "Bağlı · gözlem kapalı",
+  "Observation is off. Other exports and full history wait until it finishes.": "Gözlem kapalı. Diğer dışa aktarma işlemleri ve tam geçmişin yüklenmesi, bu dışa aktarma tamamlanana kadar bekler.",
+  "Invisible settings, not enforced": "Görünmez ayarları, zorunlu değil",
+  "Invisible is off. The settings below decide what is sent.": "Görünmez kapalı. Nelerin gönderileceğine aşağıdaki ayarlar karar verir."
 }

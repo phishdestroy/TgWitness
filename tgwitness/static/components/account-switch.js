@@ -2,7 +2,7 @@ import {accountState} from "./account-state.js";
 import {describeWorkspace} from "./workspaces.js?v=2";
 
 const TONES = {demo: "info", collecting: "ok", reconnecting: "warn", paused: "off", sign_in: "bad", failed: "bad", empty: "off", unavailable: "off"};
-const WORDS = {demo: "Demo", collecting: "Observing", reconnecting: "Reconnecting", paused: "Observation off", sign_in: "Sign-in required",
+const WORDS = {demo: "Demo", reconnecting: "Reconnecting", sign_in: "Sign-in required",
   failed: "Needs attention", empty: "Account not connected", unavailable: "Unavailable"};
 
 export function createAccountSwitch({node, icon, tr, avatar, profiles, current, status, choose, add, canAdd, manage, canManage}) {
@@ -27,7 +27,7 @@ export function createAccountSwitch({node, icon, tr, avatar, profiles, current, 
     const title = account?.name || handle || profile.label || profile.id;
     const problems = describeWorkspace(live, tr).problems;
     return {id: profile.id, account, kind, handle, title, label: profile.label || profile.id, problems,
-      disabled: Boolean(profile.error_type), word: tr(WORDS[kind] || "Unavailable"), tone: TONES[kind] || "off"};
+      disabled: Boolean(profile.error_type), word: ["collecting", "paused"].includes(kind) ? tr(info.label) : tr(WORDS[kind] || "Unavailable"), tone: TONES[kind] || "off"};
   }
   function chip(item) {
     const mark = node("span", "account-chip");

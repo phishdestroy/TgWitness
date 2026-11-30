@@ -11551,5 +11551,19 @@
   "New export": "Nuova esportazione",
   "Preview cover": "Anteprima della copertina",
   "Preview charts": "Anteprima dei grafici",
-  "Preview guidance": "Anteprima delle indicazioni"
+  "Preview guidance": "Anteprima delle indicazioni",
+  "Data sources": "Fonti dei dati",
+  "Events, edits and deletions recorded while observation runs.": "Eventi, modifiche e cancellazioni registrati mentre l’osservazione è attiva.",
+  "Account archives": "Archivi dell’account",
+  "History obtained by separate account export jobs.": "Cronologia ottenuta tramite processi separati di esportazione dell’account.",
+  "Completed exports: {n}": "Esportazioni completate: {n}",
+  "Unfinished jobs: {n}": "Processi non terminati: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Non è stato ancora salvato nulla in questo periodo. Avvia l’osservazione o carica la cronologia; i messaggi salvati, le modifiche e le cancellazioni vengono visualizzati qui per giorno.",
+  "Report source": "Origine del report",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Il registro di osservazione non contiene messaggi, quindi un report creato qui non ne avrà. Gli archivi dell’account sono separati: ogni esportazione completata contiene un proprio report leggibile, che puoi scaricare o trasformare in una copia condivisibile. Report Studio non crea report dagli archivi dell’account.",
+  "The observation journal has no messages.": "Il registro di osservazione non contiene messaggi.",
+  "Connected · observation off": "Collegato · osservazione disattivata",
+  "Observation is off. Other exports and full history wait until it finishes.": "L’osservazione è disattivata. Le altre esportazioni e il caricamento della cronologia completa attendono il completamento di questa esportazione.",
+  "Invisible settings, not enforced": "Impostazioni Invisibile, non imposte",
+  "Invisible is off. The settings below decide what is sent.": "Invisibile è disattivato. Le impostazioni qui sotto decidono cosa viene inviato."
 }

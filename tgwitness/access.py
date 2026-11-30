@@ -163,6 +163,7 @@ POLICY = {
     "GET /api/status": ("view", "filter"),
     "GET /api/overview/activity": ("view", None),
     "GET /api/overview/live": ("view", None),
+    "GET /api/overview/sources": ("view", None),
     "GET /api/profiles": ("view", "root"),
     "GET /api/bootstrap": ("view", "root"),
     "GET /api/profile-groups": ("view", "root"),

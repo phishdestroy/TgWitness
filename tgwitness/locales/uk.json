@@ -11643,5 +11643,19 @@
   "New export": "Новий експорт",
   "Preview cover": "Перегляд обкладинки",
   "Preview charts": "Перегляд діаграм",
-  "Preview guidance": "Перегляд рекомендацій"
+  "Preview guidance": "Перегляд рекомендацій",
+  "Data sources": "Джерела даних",
+  "Events, edits and deletions recorded while observation runs.": "Події, редагування та видалення, записані під час спостереження.",
+  "Account archives": "Архіви облікового запису",
+  "History obtained by separate account export jobs.": "Історія, отримана окремими завданнями експорту облікового запису.",
+  "Completed exports: {n}": "Завершених експортів: {n}",
+  "Unfinished jobs: {n}": "Незавершених завдань: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "У цей період ще нічого не збережено. Почніть спостереження або завантажте історію; збережені повідомлення, редагування та видалення відображаються тут за днями.",
+  "Report source": "Джерело звіту",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "У журналі спостережень немає повідомлень, тому у звіті, створеному тут, їх теж не буде. Архіви облікового запису зберігаються окремо: кожен завершений експорт містить власний читабельний звіт, який можна завантажити або перетворити на копію для обміну. Report Studio не створює звіти з архівів облікового запису.",
+  "The observation journal has no messages.": "У журналі спостережень немає повідомлень.",
+  "Connected · observation off": "Підключено · спостереження вимкнено",
+  "Observation is off. Other exports and full history wait until it finishes.": "Спостереження вимкнено. Інші операції експорту та завантаження повної історії чекають завершення цього експорту.",
+  "Invisible settings, not enforced": "Налаштування «Невидимий», не примусово",
+  "Invisible is off. The settings below decide what is sent.": "«Невидимий» вимкнено. Що надсилається, визначають налаштування нижче."
 }

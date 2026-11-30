@@ -97,6 +97,31 @@ async def overview_activity(days: int = 60, *, ctx=Depends(current_context)):
     return {"since": since, "days": days, "series": [series[day] for day in sorted(series)]}
 
 
+SOURCE_KINDS = {"messages": ("message.new", "message.snapshot", "message.recovered", "secret_chat.message"),
+                "edits": ("message.edited",), "deletions": ("message.deleted", "message.missing_on_recheck")}
+
+
+def archive_summary(jobs):
+    completed = [job for job in jobs if job.get("ready")]
+    known = []
+    for job in completed:
+        counts = [value for value in ((job.get("counts") or {}).get("messages_exported"),
+                                      (job.get("acquisition") or {}).get("messages_preserved"))
+                  if isinstance(value, int) and not isinstance(value, bool)]
+        known.append(max(counts) if counts else None)
+    return {"completed": len(completed), "messages": sum(value for value in known if value is not None),
+            "messages_unknown": sum(1 for value in known if value is None), "unfinished": len(jobs) - len(completed)}
+
+
+async def overview_sources(request: Request, *, ctx=Depends(current_context)):
+    counts = (await complete_in_thread(ctx.app.state.store.stats))["counts"]
+    journal = {name: sum(counts.get(kind, 0) for kind in kinds) for name, kinds in SOURCE_KINDS.items()}
+    archives = None
+    if request.state.principal.admin and getattr(ctx.app.state, "account_export", None) is not None:
+        archives = archive_summary(await complete_in_thread(ctx.app.state.account_export.list_jobs))
+    return {"journal": journal, "account_archives": archives}
+
+
 LIVE_MESSAGES = ("message.new", "message.edited", "message.deleted")
 OBSERVATION_KINDS = ("observation.started", "observation.stopped", "process.started", "process.stopped")
 

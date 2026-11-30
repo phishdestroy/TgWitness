@@ -116,14 +116,14 @@ let connectionView;
 const connectionViewReady=import('./views/connection.js?v=5').then(({createConnectionView})=>{
   connectionView=createConnectionView({root:$('connect-guide'),tr,json,state,refreshStatus,askConfirm,formatTime});
 });
-const accountStateReady=import('./components/account-state.js?v=4').then(module=>{
+const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([import('./views/home.js?v=20'),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([import('./views/home.js?v=21'),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
-    openChatIn:(profile,chat)=>openChatIn(profile,chat)});
+    openChatIn:(profile,chat)=>openChatIn(profile,chat),openArchives:openAccountArchives});
 });
 function busyExplanation(detail,profile){
   if(typeof detail!=='string'||!detail.startsWith('This account is busy'))return null;
@@ -1284,6 +1284,9 @@ async function exportEverything(){
   selectExportTask('account');await navigate('evidence');await loadAccountExport();
   toast(tr("Account export started. Progress and omissions appear here; you can leave this page and return."));
 }
+async function openAccountArchives(){
+  selectExportTask('account');await navigate('evidence');exportsView?.select('downloads');await loadAccountExport();
+}
 async function openAccountWorkflow(){
   if(!state.me?.admin||!viewAllowed('evidence'))return;
   const workflow=state.workflow={profile:state.profile,kind:'account'},revision=state.workspaceRevision;
@@ -1696,12 +1699,12 @@ function renderCollectorHealth(h){
 }
 
 let collectionUI=null;
-const collectionReady=import("./components/collection.js?v=3").then(({createCollectionControl})=>{
+const collectionReady=import("./components/collection.js?v=4").then(({createCollectionControl})=>{
   collectionUI=createCollectionControl({node,tr,status:()=>state.status,workspace:$("workspace")});collectionUI.update();return collectionUI;
 });
 collectionReady.catch(error=>toast(error.message,true));
 let accountSwitch=null;
-const accountSwitchReady=import("./components/account-switch.js?v=4").then(({createAccountSwitch})=>{
+const accountSwitchReady=import("./components/account-switch.js?v=5").then(({createAccountSwitch})=>{
   accountSwitch=createAccountSwitch({node,icon,tr,avatar:avatarNode,profiles:()=>state.profiles,current:()=>state.profile,status:()=>state.status,
     choose:id=>{const select=$("profile-select");select.value=id;select.dispatchEvent(new Event("change"));},
     add:()=>$("manage-profiles").click(),canAdd:()=>!$("manage-profiles").hidden,
@@ -1747,7 +1750,7 @@ function renderStatus() {
   // Connected with chosen-chats scope and no enabled chat: nothing from chats is recorded, so not "Observing".
   const unchosen=!s.demo&&c.running&&c.connected&&!s.chats_limited&&!hasSources(s);
   $("status-chip").textContent=tr(s.demo ? "Demo workspace" : accountState(s).needsSignIn?'Sign in again':c.running ? (c.connected?(unchosen?"Connected · no chats chosen":"Observing"):"Reconnecting") :
-    c.has_session ? "Observation off" : ({code_required:"Waiting for code",password_required:"Waiting for 2FA",qr_pending:"Waiting for QR"}[c.phase]||"Account not connected"));
+    c.has_session ? "Connected · observation off" : ({code_required:"Waiting for code",password_required:"Waiting for 2FA",qr_pending:"Waiting for QR"}[c.phase]||"Account not connected"));
   $("status-chip").classList.toggle("live",!s.demo && c.running && c.connected && !unchosen);
   $("status-chip").classList.toggle("warn",!s.demo && (!c.running || !c.connected || unchosen));
   $("workspace-status").dataset.state=s.demo?"demo":c.running&&c.connected&&!unchosen?"live":c.running||accountState(s).needsSignIn?"warn":"off";
@@ -1947,7 +1950,7 @@ function accountPhaseLabel(p){
 }
 const activityTitles=()=>({reconnecting:tr("Reconnecting to Telegram"),history:tr("Downloading history"),
   export:tr("Export in progress"),profile_image:tr("Updating profile photos"),sign_in:tr("Sign-in required"),
-  empty:tr("No Telegram account"),failed:tr("Needs attention"),unavailable:tr("Unavailable"),free:tr("Free")});
+  empty:tr("No Telegram account"),failed:tr("Needs attention"),unavailable:tr("Unavailable"),free:tr("Connected · observation off"),starting:tr("Starting observation")});
 const activityHints=()=>({monitoring:tr("History and account exports can run alongside observation."),
   reconnecting:tr("Observation resumes when the connection returns."),history:tr("History loads in the background. Keep observation on to preserve new messages, edits and deletion notices as they arrive."),
   export:tr("Observation keeps running. Other exports and full history wait until it finishes."),profile_image:tr("Takes a moment."),
@@ -1958,7 +1961,7 @@ function accountActivityText(p){
   const activity=activityOf(p),chats=p.sources_enabled;
   const title=activity.kind==="monitoring"?(chats>0?trn("Observing {n} chat","Observing {n} chats",chats):tr("Observing")):
     activityTitles()[activity.kind];
-  return {...activity,title,hint:activityHints()[activity.kind]||""};
+  return {...activity,title,hint:activity.kind==="export"&&!activity.running?tr("Observation is off. Other exports and full history wait until it finishes."):activityHints()[activity.kind]||""};
 }
 function busyAccountText(p){
   const activity=accountActivityText(p);
@@ -3942,11 +3945,11 @@ const reportGuidanceReady=import('./views/report-guidance.js?v=1').then(({create
   reportGuidance=createReportGuidance({root:$("report-guidance"),tr});
   return reportGuidance;
 });
-const reportSelectionReady=import('./views/report-selection.js?v=12').then(({createReportSelection})=>{
+const reportSelectionReady=import('./views/report-selection.js?v=13').then(({createReportSelection})=>{
   reportSelection=createReportSelection({root:$("report-form"),tr,json,titles:()=>new Map([...(state.status?.targets||[]),...(state.chats||[])].map(chat=>[chat.chat_id,chat.title])),
     getOwner:()=>state.workspaceRevision+":"+state.profile,
     ready:()=>reportReady&&reportOwner===reportKey()&&!reportSaving&&state.view==='evidence',
-    options:reportDraft,active:()=>state.view==='evidence'});
+    options:reportDraft,active:()=>state.view==='evidence',openArchives:openAccountArchives});
   return reportSelection;
 });
 const reportTemplate=()=>$("report-form").querySelector('[name="report-template"]:checked')?.value||"custom";

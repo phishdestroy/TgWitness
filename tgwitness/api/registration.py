@@ -79,6 +79,9 @@ def register(app, ctx):
     router.get("/api/overview/live", dependencies=[Depends(authenticate)])(
         routes_system.overview_live
     )
+    router.get("/api/overview/sources", dependencies=[Depends(authenticate)])(
+        routes_system.overview_sources
+    )
     router.get("/api/topology", dependencies=[Depends(authenticate)])(topology)
     router.get("/api/swarm", dependencies=[Depends(authenticate)])(routes_swarm.swarm)
     router.get("/api/metrics", dependencies=[Depends(authenticate)])(routes_swarm.metrics)

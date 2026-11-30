@@ -19,6 +19,12 @@ observations retain their existing signatures.
 
 ### Report studio
 
+The studio header names its source: the observation journal, which holds the events, edits and deletions
+recorded while observation runs. Account archives from separate account export jobs are not a source for
+these reports. When the journal holds no messages and completed account exports exist, the studio says so
+and links to **Open account exports**, where each archive's own readable report can be downloaded or turned
+into a sharing copy.
+
 Open **Exports → Report from selected records**. Work through **Data → Design & contents → Preview**:
 
 1. Use the whole workspace or choose chats, authors, inclusive UTC observation

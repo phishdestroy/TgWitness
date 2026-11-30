@@ -17,6 +17,7 @@ export function createVisibility(deps) {
     ['silent_send', 'Send without sound', SILENCE],
     ['show_peer_typing', 'Show when the other side is typing'], ['record_peer_typing', 'Record the other side’s typing in the journal']];
   const PRESET = [['invisible', 'Invisible'], ['visible', 'Visible like a regular app'], ['custom', 'Custom']];
+  const presets = enforced => PRESET.map(([key, name]) => [key, key === 'invisible' && !enforced ? 'Invisible settings, not enforced' : name]);
   const SCHEDULED = 'Scheduled sending is not offered: such messages carry a from_scheduled mark that the other side can see through the Telegram API.';
   const SECRET_WARNING = 'Marking a Secret Chat as read or its messages as opened starts the self-destruct timers on the other side. TgWitness keeps its own copies.';
   const DELIVERY = 'Telegram decides when the other side receives a read receipt: at once, or only with this account’s next message in the chat.';
@@ -72,7 +73,8 @@ export function createVisibility(deps) {
       };
       box.append(check('Invisible', chosen.invisible, (value, input) => save({invisible: value}, input)));
       box.append(node('p', 'hint', tr('While Invisible is on, read receipts, opened-media notices, story views and typing are never sent, and the account goes offline after each panel action, whatever is chosen below.')));
-      box.append(select('Preset', PRESET.filter(([key]) => key !== 'custom' || data.preset === 'custom'), data.preset,
+      box.append(node('p', 'hint vis-enforced', tr(fields.invisible ? 'Invisible is on for this workspace: nothing below is sent until it is turned off.' : 'Invisible is off. The settings below decide what is sent.')));
+      box.append(select('Preset', presets(fields.invisible).filter(([key]) => key !== 'custom' || data.preset === 'custom'), data.preset,
         (value, input) => value !== 'custom' && save(data.presets[value], input)));
       const list = node('div', 'vis-fields');
       for (const [key, name, options] of FIELDS) {
@@ -141,7 +143,7 @@ export function createVisibility(deps) {
         data = await json('visibility', {chat_id: chatId, secret, override: next}); draw(); toast(tr('Saved.'));
       });
       const presetValue = !Object.keys(override).length ? 'workspace' : data.preset;
-      panel.append(select('Preset', [['workspace', 'Use the workspace settings'], ...PRESET.filter(([key]) => key !== 'custom' || presetValue === 'custom')],
+      panel.append(select('Preset', [['workspace', 'Use the workspace settings'], ...presets(fields.invisible).filter(([key]) => key !== 'custom' || presetValue === 'custom')],
         presetValue, (value, input) => value === 'workspace' ? save({}, input) : value !== 'custom' && save({...override, ...data.presets[value]}, input)));
       const list = node('details', 'vis-more'), inner = node('div', 'vis-fields');
       list.append(node('summary', '', tr('Each setting')), inner);

@@ -11745,5 +11745,19 @@
   "New export": "تصدير جديد",
   "Preview cover": "معاينة الغلاف",
   "Preview charts": "معاينة المخططات",
-  "Preview guidance": "معاينة الإرشادات"
+  "Preview guidance": "معاينة الإرشادات",
+  "Data sources": "مصادر البيانات",
+  "Events, edits and deletions recorded while observation runs.": "الأحداث والتعديلات وعمليات الحذف المسجلة أثناء تشغيل المراقبة.",
+  "Account archives": "أرشيفات الحساب",
+  "History obtained by separate account export jobs.": "السجل الذي تم الحصول عليه عبر مهام تصدير حساب منفصلة.",
+  "Completed exports: {n}": "عمليات التصدير المكتملة: {n}",
+  "Unfinished jobs: {n}": "المهام غير المكتملة: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "لم يتم حفظ أي شيء في هذه الفترة حتى الآن. ابدأ المراقبة أو قم بتحميل السجل؛ تظهر هنا الرسائل المحفوظة والتعديلات وعمليات الحذف مرتبة حسب اليوم.",
+  "Report source": "مصدر التقرير",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "لا يحتوي سجل المراقبة على أي رسائل، لذا لن يحتوي التقرير الذي يُنشأ هنا على أي منها. أرشيفات الحساب منفصلة: يحتوي كل تصدير مكتمل على تقرير مقروء خاص به، يمكنك تنزيله أو تحويله إلى نسخة للمشاركة. لا ينشئ Report Studio تقارير من أرشيفات الحساب.",
+  "The observation journal has no messages.": "لا يحتوي سجل المراقبة على أي رسائل.",
+  "Connected · observation off": "متصل · المراقبة معطلة",
+  "Observation is off. Other exports and full history wait until it finishes.": "المراقبة معطلة. تنتظر عمليات التصدير الأخرى وتحميل السجل الكامل حتى تنتهي عملية التصدير هذه.",
+  "Invisible settings, not enforced": "إعدادات «غير مرئي»، غير مفروضة",
+  "Invisible is off. The settings below decide what is sent.": "وضع «غير مرئي» معطل. تحدد الإعدادات أدناه ما يتم إرساله."
 }

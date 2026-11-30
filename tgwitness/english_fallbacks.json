@@ -3783,5 +3783,19 @@
   "Individual parameters",
   "Try a shorter or more general word, such as proxy, notifications or export.",
   "Object of the check: the saved copy of this archive file, not the journal.",
-  "New export"
+  "New export",
+  "Data sources",
+  "Events, edits and deletions recorded while observation runs.",
+  "Account archives",
+  "History obtained by separate account export jobs.",
+  "Completed exports: {n}",
+  "Unfinished jobs: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.",
+  "Report source",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.",
+  "The observation journal has no messages.",
+  "Connected · observation off",
+  "Observation is off. Other exports and full history wait until it finishes.",
+  "Invisible settings, not enforced",
+  "Invisible is off. The settings below decide what is sent."
 ]

@@ -11628,5 +11628,19 @@
   "New export": "Новый экспорт",
   "Preview cover": "Просмотр обложки",
   "Preview charts": "Просмотр диаграмм",
-  "Preview guidance": "Просмотр рекомендаций"
+  "Preview guidance": "Просмотр рекомендаций",
+  "Data sources": "Источники данных",
+  "Events, edits and deletions recorded while observation runs.": "События, правки и удаления, записанные во время наблюдения.",
+  "Account archives": "Архивы аккаунта",
+  "History obtained by separate account export jobs.": "История, полученная отдельными заданиями экспорта аккаунта.",
+  "Completed exports: {n}": "Завершённых экспортов: {n}",
+  "Unfinished jobs: {n}": "Незавершённых заданий: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "В этот период пока ничего не сохранено. Начните наблюдение или загрузите историю; сохранённые сообщения, правки и удаления отображаются здесь по дням.",
+  "Report source": "Источник отчёта",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "В журнале наблюдений нет сообщений, поэтому в отчёте, собранном здесь, их тоже не будет. Архивы аккаунта хранятся отдельно: каждый завершённый экспорт содержит собственный читаемый отчёт, который можно скачать или превратить в копию для обмена. Конструктор отчётов не строит отчёты по архивам аккаунта.",
+  "The observation journal has no messages.": "В журнале наблюдений нет сообщений.",
+  "Connected · observation off": "Подключён · наблюдение выключено",
+  "Observation is off. Other exports and full history wait until it finishes.": "Наблюдение выключено. Другие операции экспорта и загрузка полной истории ждут завершения этого экспорта.",
+  "Invisible settings, not enforced": "Настройки «Невидимый», не принудительно",
+  "Invisible is off. The settings below decide what is sent.": "«Невидимый» выключен. Что отправляется, решают настройки ниже."
 }

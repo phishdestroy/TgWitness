@@ -11541,5 +11541,19 @@
   "New export": "نیا ایکسپورٹ",
   "Preview cover": "سرورق کا پیش منظر",
   "Preview charts": "چارٹس کا پیش منظر",
-  "Preview guidance": "رہنمائی کا پیش منظر"
+  "Preview guidance": "رہنمائی کا پیش منظر",
+  "Data sources": "ڈیٹا کے ماخذ",
+  "Events, edits and deletions recorded while observation runs.": "مشاہدہ چلنے کے دوران ریکارڈ کیے گئے واقعات، ترامیم اور حذف شدگیاں۔",
+  "Account archives": "اکاؤنٹ آرکائیوز",
+  "History obtained by separate account export jobs.": "اکاؤنٹ ایکسپورٹ کے الگ کاموں سے حاصل کی گئی تاریخ۔",
+  "Completed exports: {n}": "مکمل ایکسپورٹس: {n}",
+  "Unfinished jobs: {n}": "نامکمل کام: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "اس عرصے میں ابھی تک کچھ بھی محفوظ نہیں ہوا۔ مشاہدہ شروع کریں یا تاریخ لوڈ کریں؛ محفوظ شدہ پیغامات، ترامیم اور حذف شدگیاں یہاں روزانہ دکھائی دیتی ہیں۔",
+  "Report source": "رپورٹ کا ماخذ",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "مشاہدہ جرنل میں کوئی پیغام نہیں ہے، اس لیے یہاں بنائی گئی رپورٹ میں بھی کوئی پیغام نہیں ہوگا۔ اکاؤنٹ آرکائیوز الگ ہیں: ہر مکمل ایکسپورٹ میں اس کی اپنی قابلِ مطالعہ رپورٹ ہوتی ہے، جسے آپ ڈاؤن لوڈ کر سکتے ہیں یا شیئرنگ کاپی میں بدل سکتے ہیں۔ رپورٹ اسٹوڈیو اکاؤنٹ آرکائیوز سے رپورٹس نہیں بناتا۔",
+  "The observation journal has no messages.": "مشاہدہ جرنل میں کوئی پیغام نہیں ہے۔",
+  "Connected · observation off": "منسلک · مشاہدہ بند",
+  "Observation is off. Other exports and full history wait until it finishes.": "مشاہدہ بند ہے۔ دیگر ایکسپورٹس اور مکمل تاریخ کی لوڈنگ اس ایکسپورٹ کے ختم ہونے تک انتظار کرتی ہیں۔",
+  "Invisible settings, not enforced": "پوشیدہ ترتیبات، نافذ نہیں",
+  "Invisible is off. The settings below decide what is sent.": "پوشیدہ بند ہے۔ نیچے دی گئی ترتیبات طے کرتی ہیں کہ کیا بھیجا جائے۔"
 }

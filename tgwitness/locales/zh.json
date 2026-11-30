@@ -11490,5 +11490,19 @@
   "New export": "新建导出",
   "Preview cover": "预览封面",
   "Preview charts": "预览图表",
-  "Preview guidance": "预览指引"
+  "Preview guidance": "预览指引",
+  "Data sources": "数据来源",
+  "Events, edits and deletions recorded while observation runs.": "观察运行期间记录的事件、编辑和删除。",
+  "Account archives": "账户存档",
+  "History obtained by separate account export jobs.": "通过单独的账户导出任务获取的历史记录。",
+  "Completed exports: {n}": "已完成的导出：{n}",
+  "Unfinished jobs: {n}": "未完成的任务：{n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "该时间段内尚未保存任何内容。开始观察或加载历史记录；已保存的消息、编辑和删除操作将按日期显示在此处。",
+  "Report source": "报告来源",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "观察日志中没有消息，因此在此生成的报告也不会包含消息。账户存档是独立的：每个已完成的导出都包含其自己的可读报告，您可以下载它或将其制作成共享副本。Report Studio 不会根据账户存档生成报告。",
+  "The observation journal has no messages.": "观察日志中没有消息。",
+  "Connected · observation off": "已连接 · 观察已关闭",
+  "Observation is off. Other exports and full history wait until it finishes.": "观察已关闭。其他导出操作及加载完整历史记录的操作将等待此导出完成。",
+  "Invisible settings, not enforced": "不可见设置，未强制执行",
+  "Invisible is off. The settings below decide what is sent.": "不可见已关闭。下方设置决定发送哪些内容。"
 }
