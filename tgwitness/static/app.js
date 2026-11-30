@@ -2948,9 +2948,10 @@ $("handover-form").addEventListener("submit",event=>{event.preventDefault();busy
   const encryption=$("export-encryption").value;
   if(encrypt){body.password=password;body.encryption=encryption;}
   if(exportLanguage())body.language=exportLanguage();
-  const progress=(await exportsReady).begin({encrypted:encrypt,encryption});
+  const filename=encrypt?"tgwitness-handover-encrypted."+encryption:"tgwitness-handover.zip";
+  const progress=(await exportsReady).begin({encrypted:encrypt,encryption,filename});
   try{
-    const saved=await download("handover",encrypt?"tgwitness-handover-encrypted."+encryption:"tgwitness-handover.zip",true,false,body,progress);
+    const saved=await download("handover",filename,true,false,body,progress);
     if(saved===true)toast(tr("Handover extract saved. Its purpose and rules are recorded in the journal."));
   }catch(error){progress({phase:"failed",error:error.message});throw error;}
 });});
@@ -3650,8 +3651,9 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=import('./views/exports.js?v=10').then(({createExports})=>{
+const exportsReady=import('./views/exports.js?v=11').then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
+    fingerprint:()=>state.status?.fingerprint||"",
     onTab:tab=>{if(state.view==='evidence')window.TgWitnessRouter?.record({tab});},
     downloadAgain:entry=>download('exports/'+entry.id+'/download','tgwitness-'+entry.id.slice(0,8)+'.'+(entry.encrypted?(entry.encryption||'zip'):entry.format),true)});
   return exportsView;
@@ -3663,7 +3665,7 @@ function fillExportLanguage(){
   for(const [code,name] of Object.entries(PANEL_LANGUAGES)){const o=new Option(name,code);o.lang=code;select.append(o);}
 }
 const exportLanguage=()=>$("export-language").value;
-async function download(path,filename,stream=false,root=false,body=undefined,progress=()=>{},{confirmWorkspace=true,owner=null}={}){
+async function download(path,filename,stream=false,root=false,body=undefined,progress=()=>{},{confirmWorkspace=true,owner=null,build=null,signal=null}={}){
   workspaceSafety?.assert();
   const profile=state.profile,revision=state.workspaceRevision,token=state.token;
   if(confirmWorkspace&&(/export|handover|history\/report/.test(path))&&!path.startsWith('profile-groups/')&&!(await workspaceSafety.confirmExport())){progress({phase:'cancelled'});return false;}
@@ -3677,12 +3679,13 @@ async function download(path,filename,stream=false,root=false,body=undefined,pro
   if(handle){try{writer=await handle.createWritable();}catch{handle=null;}}
   progress({phase:'preparing'});
   let response;
-  const delivery={'X-TgWitness-Delivery':'confirm'};
-  try{current();response=await api(path,body,root?{root:true,token,headers:delivery}:{profile,token,headers:delivery});}
+  const delivery={'X-TgWitness-Delivery':'confirm',...(build?{'X-TgWitness-Build':build}:{})},cancel=signal?{signal}:{};
+  try{current();response=await api(path,body,root?{root:true,token,headers:delivery,...cancel}:{profile,token,headers:delivery,...cancel});}
   catch(error){await writer?.abort().catch(()=>{});throw error;}
   const expected=Number(response.headers.get("Content-Length")||0);
   const preparedId=response.headers.get('X-TgWitness-Export-ID');
   const kept=!preparedId||response.headers.get('X-TgWitness-Export-Kept')!=='no';
+  progress({phase:'answered',id:preparedId});
   const jobTicket=response.headers.get('X-TgWitness-Download-Ticket');
   const ticketPath=preparedId?(kept?'exports/'+preparedId+'/ticket':null):jobTicket;
   const limit=(state.status?.parameters?.browser_buffer_mib||128)*1024*1024;
@@ -3730,6 +3733,7 @@ async function download(path,filename,stream=false,root=false,body=undefined,pro
   }catch(error){
     if(reader)await reader.cancel().catch(()=>{});else await response.body?.cancel().catch(()=>{});
     if(writer)await writer.abort().catch(()=>{});
+    if(signal?.aborted)throw new StaleView();
     if(!(error instanceof StaleView)&&!error.downloadHint&&ticketPath&&!nativeAttempted){current();return await nativeDownload();}
     if(error instanceof StaleView)throw error;
     if(nativeAttempted)throw error;
@@ -3775,13 +3779,14 @@ panelQueries("[data-export]").forEach(b=>b.addEventListener("click",()=>busy(b,a
       {confirmText:tr(asice?"Download signed ASiC-E container":"Download signed ZIP")}))return;
     workspaceSafety.assert();if(zipOwner!==state.profile||zipRevision!==state.workspaceRevision)throw new StaleView();
   }
-  const progress=(await exportsReady).begin({format:fmt,encrypted:encrypt,encryption,retry:()=>b.click()}),language=exportLanguage();
-  const query=language?"?language="+encodeURIComponent(language):"",name=fmt==="json"||fmt==="pdf"?"tgwitness-report."+fmt:"tgwitness-evidence."+fmt;
+  const name=fmt==="json"||fmt==="pdf"?"tgwitness-report."+fmt:"tgwitness-evidence."+fmt,filename=encrypt?"tgwitness-evidence-"+fmt+"-encrypted."+encryption:name;
+  const progress=(await exportsReady).begin({format:fmt,encrypted:encrypt,encryption,retry:()=>b.click(),studio:!!options,filename,track:true}),language=exportLanguage();
+  const query=language?"?language="+encodeURIComponent(language):"";
   try{
     const body=encrypt||options?{...(encrypt?{password,encryption}:{}),...(options?{options}:{})}:undefined;
-    const saved=await download("export/"+fmt+query,encrypt?"tgwitness-evidence-"+fmt+"-encrypted."+encryption:name,true,false,body,progress,{confirmWorkspace:!journalZip});
+    const saved=await download("export/"+fmt+query,filename,true,false,body,progress,{confirmWorkspace:!journalZip,build:progress.build,signal:progress.signal});
     if(saved)toast(tr(encrypt?"Encrypted export sent to your browser. Keep its password separately.":"Export sent to your browser. Check Downloads for the saved file."));
-  }catch(error){progress({phase:"failed",error:error.message});throw error;}
+  }catch(error){progress(progress.signal?.aborted?{phase:"cancelled"}:{phase:"failed",error:error.message,status:error.status});throw error;}
 })));
 const REPORT_FIELDS={"report-language":"language","report-theme":"theme","report-case-title":"case_title",
   "report-case-board":"case_board",
@@ -3806,7 +3811,7 @@ const reportGuidanceReady=import('./views/report-guidance.js?v=1').then(({create
   reportGuidance=createReportGuidance({root:$("report-guidance"),tr});
   return reportGuidance;
 });
-const reportSelectionReady=import('./views/report-selection.js?v=12').then(({createReportSelection})=>{
+const reportSelectionReady=import('./views/report-selection.js?v=13').then(({createReportSelection})=>{
   reportSelection=createReportSelection({root:$("report-form"),tr,json,titles:()=>new Map([...(state.status?.targets||[]),...(state.chats||[])].map(chat=>[chat.chat_id,chat.title])),
     getOwner:()=>state.workspaceRevision+":"+state.profile,
     ready:()=>reportReady&&reportOwner===reportKey()&&!reportSaving&&state.view==='evidence',

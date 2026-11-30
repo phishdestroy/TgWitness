@@ -43,7 +43,7 @@
 <script defer src="/dialogs.js?v=3"></script>
 <script defer src="/privacy.js?v=4"></script>
 <script defer src="/chat-safety.js?v=2"></script>
-<script defer src="/app.js?v=0.9.3-alike7"></script>
+<script defer src="/app.js?v=0.9.3-alike8"></script>
 <script defer src="/services.js?v=1-m"></script>
 <script defer src="/independent-capture.js?v=2"></script>
 <script defer src="/investigate.js?v=20"></script>
@@ -58,7 +58,7 @@
 <script defer src="/review.js?v=1"></script>
 <script defer src="/live.js?v=6"></script>
 <script defer src="/cloud-capture-locales.js?v=1"></script><script defer src="/cloud-capture-story.js?v=4"></script><script defer src="/cloud-capture.js?v=6"></script>
-<link href="/views/exports.css?v=40" rel="stylesheet">
+<link href="/views/exports.css?v=41" rel="stylesheet">
 <link href="/views/workflows.css?v=18" rel="stylesheet">
 <link href="/views/disclosure-preview.css?v=1" rel="stylesheet">
 <link href="/components/forms.css?v=36" rel="stylesheet">
@@ -704,7 +704,9 @@
     <details id="timeline-export" class="exports-catalog"><summary>Investigation timeline for Timesketch</summary>
       <p class="hint">JSONL and CSV with one row per kind of time of each record: Telegram's time, when the collector received it, when it was written to the journal, independent time stamps and analyst notes. Each row carries its evidence reference; a signed manifest covers both files.</p>
       <form id="timeline-form"><div class="two-columns"><div><label for="timeline-chats">Chats</label><select id="timeline-chats" multiple size="5"></select></div>
-        <div><label for="timeline-case">Case</label><select id="timeline-case"><option value="">No case</option></select></div></div>
+        <div><label for="timeline-case">Case</label><select id="timeline-case"><option value="">No case</option></select>
+          <label for="timeline-case-scope">Case scope</label><select id="timeline-case-scope" aria-describedby="timeline-case-scope-hint" disabled><option value="linked_chats">Whole chats linked to the case</option><option value="case_board">Only the records pinned on the case’s cards</option></select>
+          <p class="hint" id="timeline-case-scope-hint">Records of the chats chosen under Chats are always included.</p></div></div>
         <div class="two-columns"><div><label for="timeline-since">From</label><input id="timeline-since" type="datetime-local"></div><div><label for="timeline-until">To</label><input id="timeline-until" type="datetime-local"></div></div>
         <fieldset class="access-group"><legend>Kinds of time</legend>
           <label class="check-label"><input type="checkbox" name="timeline-time" value="source" checked> Telegram source time</label>
@@ -735,6 +737,9 @@
       <button class="quiet" type="button" data-report-step="report-data"><b>1</b> Data</button>
       <button class="quiet" type="button" data-report-step="report-content"><b>2</b> Design &amp; contents</button>
       <button class="quiet" type="button" data-report-step="report-preview"><b>3</b> Preview</button>
+      <button class="quiet" type="button" data-report-step="report-outcome" data-report-stage="build"><b>4</b> Build</button>
+      <button class="quiet" type="button" data-report-step="report-outcome" data-report-stage="result"><b>5</b> Result</button>
+      <button class="quiet" type="button" data-report-step="report-outcome" data-report-stage="verify"><b>6</b> Verification</button>
     </nav>
     <section class="report-data" id="report-data" aria-labelledby="report-data-title">
       <div class="report-section-heading"><span aria-hidden="true">01</span><div><h3 id="report-data-title" tabindex="-1">Choose your data</h3><p class="hint">Use the complete workspace or focus on particular chats, authors and dates.</p></div></div>
@@ -978,6 +983,12 @@
       <div class="report-preview-toolbar"><button class="primary" type="button" id="report-preview-run">Build preview</button><button class="secondary" type="button" id="report-preview-retry" hidden>Retry preview</button><span id="report-preview-stale" class="report-preview-stale" hidden>Choices changed. Rebuild the preview.</span></div>
       <p id="report-preview-status" class="hint" role="status" data-no-translate></p>
       <div id="report-preview-result" data-no-translate></div>
+    </section>
+    <section class="report-outcome" id="report-outcome" aria-labelledby="report-outcome-title" hidden>
+      <div class="report-section-heading"><span aria-hidden="true">04</span><div><h3 id="report-outcome-title" tabindex="-1">Build, result and verification</h3><p class="hint">Stages appear as the server reports them. The finished file is listed with its SHA-256 and the command to check it independently.</p></div></div>
+      <p class="notice warning" id="report-outcome-stale" hidden>Choices changed after this file was built. The file below keeps the earlier choices; build it again to include the change.</p>
+      <div id="report-outcome-body"></div>
+      <p class="hint" id="report-outcome-empty">No file built yet. Build a PDF, HTML or JSON report in the Preview step.</p>
     </section>
     <div class="report-flow-actions"><button class="secondary" type="button" id="report-step-back" hidden>Back</button><span id="report-step-position" aria-live="polite"></span><button class="primary" type="button" id="report-step-next">Next</button><div class="report-formats" id="report-draft-downloads" hidden><button class="primary" data-export="pdf" data-report-download data-no-translate type="button">PDF</button><button class="secondary" data-export="html" data-report-download data-no-translate type="button">HTML</button><button class="secondary" data-export="json" data-report-download data-no-translate type="button">JSON</button></div></div>
     <div class="report-actions studio-save"><div><strong>Ready for the next export</strong><p class="hint">Saved settings apply to newly prepared files.</p></div><button class="secondary" type="submit">Save report settings</button><button class="secondary" type="button" id="report-open-downloads">Go to downloads</button></div>

@@ -23,6 +23,7 @@ from ..downloads import confirm_delivery
 from ..downloads import delivery
 from ..evidence import encrypt_export
 from ..evidence import EmptyReport
+from ..store import utcnow
 from ..workers import complete_in_thread
 from .dependencies import current_context
 from fastapi import Depends
@@ -41,11 +42,14 @@ import binascii
 import hashlib
 import json
 import logging
+import re
 import secrets
 
 LOG = logging.getLogger("tgwitness.export")
 SEALED_FORMATS = ("zip", "asice", "html", "json", "pdf")
 SEAL_SECONDS = 60
+BUILD_ID = re.compile(r"[0-9a-f]{32}")
+BUILDS_KEPT = 20
 
 
 class DisclosureConfirmation(BaseModel):
@@ -708,6 +712,13 @@ async def prepared_exports(request: Request, *, ctx=Depends(current_context)):
     )
 
 
+async def export_build(request: Request, build_id: str, *, ctx=Depends(current_context)):
+    record = getattr(ctx, "export_builds", {}).get(build_id)
+    if record is None or record["owner"] != request.state.principal.owner:
+        raise HTTPException(404, "This panel has no record of that export. Prepared exports lists every finished file.")
+    return {"id": build_id, **{key: value for key, value in record.items() if key != "owner"}}
+
+
 UNSAVED_MEDIA = ("media.failed", "media.skipped", "media.missing_after_restart")
 
 
@@ -1096,6 +1107,24 @@ class ExportOperations:
             principal.admin or self.chat_export_owners.get(export_id) == principal.owner
         )
 
+    def build_stages(self, request, fmt):
+        build = request.headers.get("X-TgWitness-Build", "")
+        builds = self.__dict__.setdefault("export_builds", {})
+        owner = request.state.principal.owner
+        if not BUILD_ID.fullmatch(build) or build in builds:
+            return lambda name, **facts: None
+        for old in sorted(builds, key=lambda key: builds[key]["updated_at"])[:max(0, len(builds) + 1 - BUILDS_KEPT)]:
+            builds.pop(old)
+        now = utcnow()
+        record = builds[build] = {"owner": owner, "format": fmt, "stage": "started", "started_at": now, "updated_at": now,
+                                  "stages": [], "seal": None, "export": None, "absent": None, "error": None}
+
+        def stage(name, **facts):
+            moment = utcnow()
+            record.update(facts, stage=name, updated_at=moment)
+            record["stages"].append({"stage": name, "at": moment})
+        return stage
+
     async def build_export(self, fmt, request, password=None, language=None, encryption="zip", draft=None, previous=None):
         from .. import export_history
 
@@ -1160,38 +1189,58 @@ class ExportOperations:
                 path.unlink(missing_ok=True)
                 raise
 
-        sealed = await self.seal_export() if fmt in SEALED_FORMATS else {}
-        head = self.app.state.store.stats()["head"]["seq"]
-        covers = None
-        if fmt in ("zip", "asice"):
-            with self.app.state.store.reading() as db:
-                annotations = 0 if not include_board else (
-                    sealed["annotations"] if sealed.get("through") else export_history.annotations_head(db))
-            covers = {"seq": sealed.get("through") or head, "annotations": annotations}
-        async with self.export_lock, self.app.state.storage.lock:
-            if fmt in ("zip", "asice"):
-                try:
-                    await complete_in_thread(self.app.state.storage.require_local_media)
-                except ValueError as exc:
-                    raise HTTPException(409, str(exc)) from None
-            try:
-                path = await build_file(build)
-            except (pdf_report.MissingFont, EmptyReport) as exc:
-                raise HTTPException(409, str(exc)) from None
-            except Exception as exc:
-                raise export_failure(self.app.state.store, fmt, exc) from None
+        stage = self.build_stages(request, fmt)
         try:
-            from ..webhooks import export_completed
+            if fmt in SEALED_FORMATS:
+                stage("sealing")
+            sealed = await self.seal_export() if fmt in SEALED_FORMATS else {}
+            seal = {"through": sealed.get("through"), "proofs": sealed.get("proofs") or [], "skipped": sealed.get("skipped")}
+            head = self.app.state.store.stats()["head"]["seq"]
+            covers = None
+            if fmt in ("zip", "asice"):
+                with self.app.state.store.reading() as db:
+                    annotations = 0 if not include_board else (
+                        sealed["annotations"] if sealed.get("through") else export_history.annotations_head(db))
+                covers = {"seq": sealed.get("through") or head, "annotations": annotations}
+            if self.export_lock.locked() or self.app.state.storage.lock.locked():
+                stage("queued", seal=seal)
+            async with self.export_lock, self.app.state.storage.lock:
+                if fmt in ("zip", "asice"):
+                    stage("media", seal=seal)
+                    try:
+                        await complete_in_thread(self.app.state.storage.require_local_media)
+                    except ValueError as exc:
+                        raise HTTPException(409, str(exc)) from None
+                stage("building", seal=seal)
+                try:
+                    path = await build_file(build)
+                except (pdf_report.MissingFont, EmptyReport) as exc:
+                    raise HTTPException(409, str(exc)) from None
+                except Exception as exc:
+                    raise export_failure(self.app.state.store, fmt, exc) from None
+            stage("access")
+            try:
+                from ..webhooks import export_completed
 
-            await export_completed(
-                self.app.state.store, self.app.state.vault, self.profile_id, receipt.get("id")
-            )
-            self.app.state.alert_wakeup.set()
-            await self.recheck_export_scope(request, None)
-            self.require_prepared_access(request, receipt)
-        except BaseException:
-            path.unlink(missing_ok=True)
+                await export_completed(
+                    self.app.state.store, self.app.state.vault, self.profile_id, receipt.get("id")
+                )
+                self.app.state.alert_wakeup.set()
+                await self.recheck_export_scope(request, None)
+                self.require_prepared_access(request, receipt)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+            stage("failed", error=detail.get("message"), error_id=detail.get("error_id"), status=exc.status_code)
             raise
+        except BaseException as exc:
+            stage("failed", error=None, error_id=None, status=None, kind=type(exc).__name__)
+            raise
+        stage("ready", export={"id": receipt.get("id"), "sha256": receipt.get("sha256"), "bytes": receipt.get("bytes"),
+                               "kept": not receipt.get("cache_warning")},
+              absent=absent_summary(absences) if absences else None)
         headers = export_history.headers(receipt)
         headers["X-TgWitness-Sealed-Through"] = str(sealed["through"]) if sealed.get("through") else "none"
         headers["X-TgWitness-Seal"] = ",".join(sealed["proofs"]) if sealed.get("through") else sealed.get("skipped", "none")
