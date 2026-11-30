@@ -278,7 +278,7 @@ HARNESS = """<!doctype html><html><head><meta charset="utf-8"></head><body><main
 const page=new DOMParser().parseFromString(await (await fetch('/index.html')).text(),'text/html');
 for(const link of page.querySelectorAll('link[rel=stylesheet]')){const copy=document.createElement('link');copy.rel='stylesheet';
   copy.href=link.getAttribute('href');document.head.append(copy);}
-const view=page.getElementById('view-evidence');view.hidden=false;document.getElementById('host').append(document.adoptNode(view));
+const view=(page.getElementById('view-evidence')||page.getElementById('workspace-template').content.getElementById('view-evidence'));view.hidden=false;document.getElementById('host').append(document.adoptNode(view));
 const {createExports}=await import('/views/exports.js');
 window.session='1:A';window.calls=[];
 const json=(path,body,options)=>new Promise((resolve,reject)=>window.calls.push({path,session:window.session,resolve,reject,done:false}));
@@ -2705,6 +2705,7 @@ def login_weight_and_capture(root, port=18997):
 
             page.on("response", answered)
             page.goto(base + "/", wait_until="networkidle")
+            seen["login nodes"] = page.evaluate("() => document.querySelectorAll('*').length")
             seen["login"] = {"requests": len(loaded), "script_kib": round(sum(s for kind, _, s in loaded if kind == "script") / 1024),
                              "capture": [url for _, url, _ in loaded if "cloud-capture" in url and url.endswith(".js")],
                              "views": sorted(url for _, url, _ in loaded if url.startswith("/views/") and url.endswith(".js")),
@@ -2737,6 +2738,12 @@ def login_weight_and_capture(root, port=18997):
           "capture view loads them when it opens and works",
           (seen.get("login") or {}).get("capture") == [] and seen.get("capture view") is True and not errors
           and "stopped" not in seen, {"seen": seen, "errors": errors})
+    check("the sign-in screen holds under 500 elements, under 25 requests and under 300 KiB of scripts; the workspace "
+          "markup is added only once the workspace opens",
+          (seen.get("login nodes") or 9999) < 500 and (seen.get("login") or {}).get("requests", 999) < 25
+          and (seen.get("login") or {}).get("script_kib", 9999) < 300 and seen.get("capture view") is True,
+          {"nodes": seen.get("login nodes"), "requests": (seen.get("login") or {}).get("requests"),
+           "script_kib": (seen.get("login") or {}).get("script_kib")})
     check("the sign-in screen fetches no section stylesheet; all of them are enabled once the workspace opens",
           (seen.get("login") or {}).get("section_styles") == [] and seen.get("styles left off") == 0,
           {"styles": (seen.get("login") or {}).get("section_styles"), "left off": seen.get("styles left off")})
