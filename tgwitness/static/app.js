@@ -626,6 +626,7 @@ async function ownedDialog(method,...args){
   return owner.current()?result:null;
 }
 const askConfirm=(message,options)=>ownedDialog('confirm',message,options);
+const copyText=(text,label,options)=>window.TgWitnessDialogs.copyText(text,label,options);
 const askText=(message,options)=>ownedDialog('prompt',message,options);
 const askTyped=(message,expected,options)=>ownedDialog('typed',message,expected,options);
 const MEDIA_TYPE_LABELS={photo:"Photos",video:"Videos",animation:"GIFs & animations",video_note:"Round video messages",
@@ -2626,11 +2627,11 @@ async function openDetail(e,options={}) {
     ["Link to this record",window.TgWitnessRouter?.href({view:"observations",seq:e.seq})||location.origin+"/?"+new URLSearchParams({event:e.seq,workspace:state.profile})+"#journal"]]){
     if(value===null||value===undefined)continue;
     const copy=node("button","quiet small",tr(label));copy.type="button";copy.title=String(value);
-    copy.addEventListener("click",()=>busy(copy,async()=>{await navigator.clipboard.writeText(String(value));toast(tr("Copied"));}));copies.append(copy);
+    copy.addEventListener("click",()=>busy(copy,()=>copyText(String(value),tr(label),{opener:copy})));copies.append(copy);
   }
   const reference=node("button","quiet small",tr("Evidence reference"));reference.type="button";
   reference.title=tr("A portable reference: journal, record number and hash, signing key; no message text or access key.");
-  reference.addEventListener("click",()=>busy(reference,async()=>{const found=await json("refs/record/"+e.seq);await navigator.clipboard.writeText(found.text);toast(tr("Copied"));}));
+  reference.addEventListener("click",()=>busy(reference,async()=>{const found=await json("refs/record/"+e.seq);await copyText(found.text,tr("Evidence reference"),{opener:reference});}));
   copies.append(reference);
   content.append(copies);
   const tools=node("div","detail-actions"),message=e.chat_id!==null&&e.message_id!==null;
@@ -2882,7 +2883,7 @@ async function renderHandoverChecklist(){
   step("ok",tr("Package"),node("p","",tr("Signed handover extract (ZIP) with verify.py, VERIFY.cmd and VERIFY.sh. Purpose and rules are signed into it.")),
     $("export-encrypt-on").checked?node("p","hint",tr("Encrypted: send the password through a separate channel.")):null);
   const key=facts.fingerprint||state.status?.fingerprint||"",copy=node("button","text-link",tr("Copy"));
-  copy.type="button";copy.onclick=async()=>{try{await navigator.clipboard.writeText(key);toast(tr("Copied."));}catch{toast(key);}};
+  copy.type="button";copy.onclick=()=>copyText(key,tr("Signing key fingerprint"));
   const code=node("code","fingerprint",(key.match(/.{1,4}/g)||[]).join(" "));code.dataset.noTranslate="";
   step(key?"ok":"todo",tr("Signing key"),code,copy,node("p","hint",tr("Send this fingerprint through a separate channel (phone, letter, another messenger), never inside the archive.")));
   step("ok",tr("Independent check"),node("p","",tr("The recipient extracts the ZIP and runs VERIFY.cmd (Windows) or sh VERIFY.sh with this fingerprint. Without it the result says the signer key is not confirmed; a different fingerprint fails.")),
@@ -3413,10 +3414,7 @@ function renderAccountExportJobs(){
           const note=identify(node('textarea','recipient-note'),job,'recipient-note',item);
           note.readOnly=true;note.rows=6;note.value=accountDisclosureRecipientNote(item);note.setAttribute('aria-label',tr('Recipient note'));
           const noteActions=node('div','account-export-job-actions');
-          addAction(noteActions,job,tr('Copy recipient note'),'recipient-copy',async()=>{
-            try{await navigator.clipboard.writeText(note.value);toast(tr('Recipient note copied.'));}
-            catch{note.focus();note.select();toast(tr('Could not copy. Select and copy the recipient note.'),true);}
-          },'quiet',item);
+          addAction(noteActions,job,tr('Copy recipient note'),'recipient-copy',()=>copyText(note.value,tr('Recipient note'),{done:tr('Recipient note copied.')}),'quiet',item);
           handoff.append(summary,steps,note,noteActions);row.append(handoff);
         }else row.append(node("span","hint",tr("Preparing signed derivative")));
         derivatives.append(row);
@@ -4679,7 +4677,7 @@ $("cloud-form").addEventListener("input",renderCloud);
 $("cloud-form").addEventListener("submit",e=>e.preventDefault());
 renderCloud();
 $("cloud-copy").addEventListener("click",e=>busy(e.currentTarget,async()=>{
-  await navigator.clipboard.writeText($("cloud-commands").textContent);toast(tr("Commands copied."));
+  await copyText($("cloud-commands").textContent,tr("Commands"),{done:tr("Commands copied.")});
 }));
 
 const cloudWizard={status:null,offer:null,name:"",timer:null};
@@ -4839,7 +4837,7 @@ function cloudTokenButton(name,box){
   button.addEventListener("click",()=>busy(button,async()=>{
     const token=(await (await api("cloud/deployments/"+encodeURIComponent(name)+"/panel-token.txt",undefined,{root:true})).text()).trim();
     const code=node("code","",token),copy=node("button","quiet",tr("Copy"));copy.type="button";
-    copy.addEventListener("click",()=>busy(copy,async()=>{await navigator.clipboard.writeText(token);toast(tr("Copied."));}));
+    copy.addEventListener("click",()=>busy(copy,()=>copyText(token,tr("Panel access token"))));
     const line=node("div","cloud-actions");line.append(code,copy);button.replaceWith(line);
   }));
   box.append(button);
@@ -4986,7 +4984,7 @@ $("witness-form").addEventListener("submit",e=>{e.preventDefault();busy(e.submit
   const r=await json("witness/tokens",{label:$("witness-label").value.trim()});
   $("witness-label").value="";state.witnessToken=r.token;$("witness-token").textContent=r.token;show("witness-new",true);renderWitness(r);
 });});
-$("witness-copy").addEventListener("click",e=>busy(e.currentTarget,async()=>{await navigator.clipboard.writeText($("witness-token").textContent);toast(tr("Token copied."));}));
+$("witness-copy").addEventListener("click",e=>busy(e.currentTarget,()=>copyText($("witness-token").textContent,tr("Witness token"),{done:tr("Token copied.")})));
 $("witness-refresh").addEventListener("click",e=>busy(e.currentTarget,loadWitness));
 
 function resetWitnessSetup(){
@@ -6753,7 +6751,7 @@ function messageText(value,m,className="bubble-text"){
 }
 function copyUrlButton(url){
   const button=node("button","text-url-copy");button.type="button";button.title=tr("Copy URL");button.setAttribute("aria-label",tr("Copy URL")+": "+url);button.append(icon("link"));
-  button.addEventListener("click",()=>busy(button,async()=>{await navigator.clipboard.writeText(url);toast(tr("Copied"));}));
+  button.addEventListener("click",()=>busy(button,()=>copyText(url,tr("Link"))));
   return button;
 }
 function messageRow(m,grouped,byId,{continued=false,post=false}={}){
@@ -6834,7 +6832,7 @@ function messageRow(m,grouped,byId,{continued=false,post=false}={}){
   const link=telegramLink(state.chat,m.message_id);
   const number=node(link?"button":"span","msg-number"+(link?" msg-number-copy":""),"#"+m.message_id);
   if(link){number.type="button";number.title=tr("Copy the Telegram link to this message");number.setAttribute("aria-label",tr("Copy the Telegram link to this message")+": #"+m.message_id);
-    number.addEventListener("click",()=>busy(number,async()=>{await navigator.clipboard.writeText(link);toast(tr("Copied"));}));}
+    number.addEventListener("click",()=>busy(number,()=>copyText(link,tr("Link"))));}
   else number.title=tr("Message ID");
   meta.append(number);
   stamp.dataset.sent=m.sent_at||"";stamp.dataset.saved=m.versions[0]?.observed_at||"";messageTimes(stamp);meta.append(stamp);
@@ -7094,8 +7092,8 @@ function versionsNode(m){
     record.addEventListener("click",()=>busy(record,()=>openRecord(v.seq)));item.append(record);
     if(window.TgWitnessRouter&&state.chat!==null&&Number.isInteger(m.message_id)){
       const link=node("button","text-link",tr("Copy link to this version"));link.type="button";
-      link.addEventListener("click",()=>busy(link,async()=>{await navigator.clipboard.writeText(window.TgWitnessRouter.href({view:"chats",chatId:state.chat,message:m.message_id,revision:v.seq}));
-        toast(tr("Link copied. It holds only the workspace, chat, message and record numbers."));}));
+      link.addEventListener("click",()=>busy(link,()=>copyText(window.TgWitnessRouter.href({view:"chats",chatId:state.chat,message:m.message_id,revision:v.seq}),tr("Link"),
+        {done:tr("Link copied. It holds only the workspace, chat, message and record numbers.")})));
       item.append(link);
     }
     box.append(item);});
@@ -8101,7 +8099,7 @@ $("access-form").addEventListener("submit",event=>{event.preventDefault();busy(e
   if(version===accessFormVersion&&state.accessEdit===edit){state.accessEdit=null;renderAccessForm(null);}renderAccess();
 });});
 $("access-copy").addEventListener("click",e=>busy(e.currentTarget,async()=>{
-  await navigator.clipboard.writeText($("access-token").textContent);toast(tr("Token copied."));
+  await copyText($("access-token").textContent,tr("Panel access token"),{done:tr("Token copied.")});
 }));
 $("access-admin-form").addEventListener("submit",event=>{event.preventDefault();busy(event.submitter,async()=>{
   if(!adminLimitsReady)return;
@@ -8127,7 +8125,7 @@ $("panel-key-rotate").addEventListener("click",event=>busy(event.currentTarget,a
   }finally{if(owner.current()){$("workspace").inert=inert;syncLive();}}
 }));
 $("panel-key-copy").addEventListener("click",event=>busy(event.currentTarget,async()=>{
-  await navigator.clipboard.writeText($("panel-key-new").value);toast(tr("Token copied."));
+  await copyText($("panel-key-new").value,tr("New administrator key"),{done:tr("Token copied.")});
 }));
 $("panel-key-hide").addEventListener("click",()=>{$("panel-key-new").value="";show("panel-key-result",false);});
 let notifyTick=0,pollRevision=null;

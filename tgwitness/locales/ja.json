@@ -11431,5 +11431,10 @@
   "Same number, different record": "同じ番号でも記録内容は異なる",
   "The journal record of this event is missing.": "このイベントのログ記録が見つかりません。",
   "Export verification": "検証結果のエクスポート",
-  "Only the controls the work supports are offered.": "このツールがサポートしている操作のみが表示されます。"
+  "Only the controls the work supports are offered.": "このツールがサポートしている操作のみが表示されます。",
+  "Copied: {label}": "コピーしました: {label}",
+  "Copy it manually: {keys}": "手動でコピーしてください: {keys}",
+  "Witness token": "Witnessトークン",
+  "Install command": "インストールコマンド",
+  "Passphrase": "パスフレーズ"
 }

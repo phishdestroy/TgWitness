@@ -11482,5 +11482,10 @@
   "Same number, different record": "ایک ہی نمبر، مختلف ریکارڈ",
   "The journal record of this event is missing.": "اس واقعے کا جرنل ریکارڈ موجود نہیں ہے۔",
   "Export verification": "ایکسپورٹ کی تصدیق",
-  "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔"
+  "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔",
+  "Copied: {label}": "کاپی ہو گیا: {label}",
+  "Copy it manually: {keys}": "خود کاپی کریں: {keys}",
+  "Witness token": "گواہ ٹوکن",
+  "Install command": "انسٹال کمانڈ",
+  "Passphrase": "پاس فریز"
 }

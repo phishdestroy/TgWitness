@@ -11584,5 +11584,10 @@
   "Same number, different record": "Один і той самий номер, інший запис",
   "The journal record of this event is missing.": "Запис про цю подію у журналі відсутній.",
   "Export verification": "Перевірка експорту",
-  "Only the controls the work supports are offered.": "Пропонуються лише ті елементи керування, які підтримує ця програма."
+  "Only the controls the work supports are offered.": "Пропонуються лише ті елементи керування, які підтримує ця програма.",
+  "Copied: {label}": "Скопійовано: {label}",
+  "Copy it manually: {keys}": "Скопіюйте вручну: {keys}",
+  "Witness token": "Токен Witness",
+  "Install command": "Команда встановлення",
+  "Passphrase": "Парольна фраза"
 }

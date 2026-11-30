@@ -11431,5 +11431,10 @@
   "Same number, different record": "Nombor sama, rekod berbeza",
   "The journal record of this event is missing.": "Rekod jurnal bagi peristiwa ini hilang.",
   "Export verification": "Pengesahan eksport",
-  "Only the controls the work supports are offered.": "Hanya kawalan yang disokong oleh Work ditawarkan."
+  "Only the controls the work supports are offered.": "Hanya kawalan yang disokong oleh Work ditawarkan.",
+  "Copied: {label}": "Disalin: {label}",
+  "Copy it manually: {keys}": "Salin secara manual: {keys}",
+  "Witness token": "Token saksi",
+  "Install command": "Perintah pemasangan",
+  "Passphrase": "Ungkapan kata laluan"
 }

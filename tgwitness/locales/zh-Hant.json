@@ -11431,5 +11431,10 @@
   "Same number, different record": "同一個號碼，不同的記錄",
   "The journal record of this event is missing.": "此事件的日誌記錄已遺失。",
   "Export verification": "匯出驗證",
-  "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。"
+  "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。",
+  "Copied: {label}": "已複製：{label}",
+  "Copy it manually: {keys}": "請手動複製：{keys}",
+  "Witness token": "Witness 代幣",
+  "Install command": "安裝指令",
+  "Passphrase": "密碼短語"
 }

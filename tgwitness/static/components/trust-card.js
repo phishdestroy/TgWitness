@@ -44,10 +44,7 @@ export function createTrustCard({tr, node, json, busy, toast, formatTime, openJo
     else row('none', tr('Integrity'), node('span', '', tr('Not checked yet.')));
     const copy = node('button', 'text-link', tr('Copy'));
     copy.type = 'button';
-    copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(trust.fingerprint); toast(tr('Copied.')); }
-      catch { toast(trust.fingerprint); }
-    });
+    copy.addEventListener('click', () => window.TgWitnessDialogs.copyText(trust.fingerprint, tr('Signing key fingerprint')));
     row('warn', tr('Signing key'), node('span', '', tr('Fingerprint {fingerprint}. The recipient compares it through a separate channel; without that the signature shows only which key signed.',
       {fingerprint: (trust.fingerprint || '').match(/.{1,4}/g)?.join(' ') || '—'})), copy);
     const items = (c.missing || []).map(key => (COURT_MISSING[key] || (() => key))(c)).join('; ');

@@ -127,15 +127,15 @@
     return b;
   }
 
-  const copy = value => Promise.resolve().then(() => navigator.clipboard.writeText(value)).then(() => toast(tr('Copied')));
+  const copy = (value, label) => window.TgWitnessDialogs.copyText(value, label);
 
   function copyChip(item) {
     const tag = chip(item.kind + ' · ' + item.value, 'ioc', 'search', tr('Copy'));
     tag.tabIndex = 0; tag.setAttribute('role', 'button');
     tag.setAttribute('aria-label', tr('Copy') + ': ' + item.value);
-    tag.addEventListener('click', () => copy(item.value).catch(() => {}));
+    tag.addEventListener('click', () => copy(item.value, tr('Value')));
     tag.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); copy(item.value).catch(() => {});}
+      if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); copy(item.value, tr('Value'));}
     });
     return tag;
   }
@@ -852,7 +852,7 @@
       if (secret) {
         const code = node('code', 'doc-secret', secret);
         result.replaceChildren(el('div', 'doc-callout warn', icon('alert'), node('p', '', tr('Write this passphrase down and keep it apart from the drive. It is shown only now; without it the package cannot be opened.'))),
-          el('div', 'doc-secret-row', code, button('Copy', 'secondary', () => copy(secret), 'key')));
+          el('div', 'doc-secret-row', code, button('Copy', 'secondary', () => copy(secret, tr('Passphrase')), 'key')));
       } else result.replaceChildren(el('div', 'doc-callout good', icon('check'), node('p', '', tr('Saved. Open it with any ZIP tool; 7-Zip or WinRAR also open encrypted packages.'))));
     }, 'download');
     box.append(mode, go, own, where, draft, result);
@@ -1966,7 +1966,7 @@
       const kind = (STEP_KINDS.find(k => k[0] === step.kind) || [step.kind, step.kind])[1];
       const tools = el('div', 'doc-row-actions');
       if (!step.sent && step.state !== 'skipped' && may('interact')) tools.append(button('Send', 'primary', () => sendStep(step), 'send'));
-      tools.append(button('', 'ghost doc-icon-btn', () => copy(step.text), 'copy', 'Copy'));
+      tools.append(button('', 'ghost doc-icon-btn', () => copy(step.text, tr('Text')), 'copy', 'Copy'));
       if (!step.sent) {
         tools.append(button('', 'ghost doc-icon-btn', async () => item.replaceWith(stepEditor(step)), 'edit', 'Edit'),
           button('', 'ghost doc-icon-btn', () => planCall(['steps', step.id], {...stepBody(step),
@@ -2135,7 +2135,7 @@
           await planCall(['steps'], {text: draft.text, kind: 'question', goal: assist.goal || null, draft: result.event});
           toast(tr('Added to the plan.'));
         }, 'note'),
-        button('', 'ghost doc-icon-btn', () => copy(draft.text), 'copy', 'Copy'))));
+        button('', 'ghost doc-icon-btn', () => copy(draft.text, tr('Text')), 'copy', 'Copy'))));
     return el('div', 'doc-ai-card',
       traits.length || found.slang?.length || found.emoji?.length ? el('div', 'doc-style-line',
         ...traits.map(text => node('span', 'doc-tag', text)), ...(found.slang || []).map(text => node('span', 'doc-tag l-question', text)),

@@ -1075,7 +1075,7 @@ button.pill { cursor: pointer; font-family: inherit; }
 .export-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .panel-dialog-text { margin: 0 0 10px; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
 .panel-dialog-field { display: grid; gap: 6px; margin-top: 12px; font-weight: 550; color: var(--text-2); }
-.panel-dialog-field input { width: 100%; }
+.panel-dialog-field input, .panel-dialog-field textarea { width: 100%; }
 @media (max-width: 480px) { .panel-dialog .export-dialog-actions { flex-direction: column-reverse; } .panel-dialog .export-dialog-actions button { width: 100%; } }
 .export-box { padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
 .export-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }

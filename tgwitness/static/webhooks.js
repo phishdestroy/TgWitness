@@ -44,7 +44,7 @@
     const result=await json("integrations/webhooks",{name:$("webhook-name").value,url:$("webhook-url").value,events:[...$("webhook-form").querySelectorAll('[name="hook-event"]:checked')].map(el=>el.value),chats:[...$("webhook-chats").querySelectorAll("input:checked")].map(el=>Number(el.value)),include_text:$("webhook-text").checked});
     if(expected!==revision)return;secret=result.secret;$("webhook-secret").value=secret;show("webhook-created",true);await refresh();
   });});
-  $("webhook-copy").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(secret){await navigator.clipboard.writeText(secret);toast(tr("Signing secret copied. Store it only in the receiver's protected configuration."));}}));
+  $("webhook-copy").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(secret)await window.TgWitnessDialogs.copyText(secret,tr("Copy signing secret"),{done:tr("Signing secret copied. Store it only in the receiver's protected configuration.")});}));
   $("webhook-forget").addEventListener("click",clear);$("webhook-refresh").addEventListener("click",event=>busy(event.currentTarget,refresh));
   window.TgWitnessWebhooks={clear,load:async()=>{
     $("webhook-form").querySelector('button[type="submit"]').disabled=!!state.status?.demo;

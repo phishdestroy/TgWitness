@@ -11482,5 +11482,10 @@
   "Same number, different record": "Gleiche Nummer, anderer Datensatz",
   "The journal record of this event is missing.": "Der Protokolleintrag zu diesem Ereignis fehlt.",
   "Export verification": "Überprüfung des Exports",
-  "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden."
+  "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden.",
+  "Copied: {label}": "Kopiert: {label}",
+  "Copy it manually: {keys}": "Manuell kopieren: {keys}",
+  "Witness token": "Witness-Token",
+  "Install command": "Installationsbefehl",
+  "Passphrase": "Passphrase"
 }
