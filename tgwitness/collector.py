@@ -758,7 +758,10 @@ class Collector:
         self.journal_write_failures = 0
         self.notes_lost, self.notes_lost_since = {}, None
         self.storage_outage = None
-        self.authorization_required = False
+        # A session Telegram ended before the restart stays ended: nothing may connect with it until a new sign-in.
+        self.authorization_required = bool(store.get_setting("account_loss", None))
+        if self.authorization_required:
+            self.phase = "authorization_required"
         self.authorization_generation = 0
         self.authorization_cleanup = None
         self.pending_phone = None

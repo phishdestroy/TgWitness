@@ -31,13 +31,14 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
-| [Storage, session and route faults](#storage-session-and-route-faults--29-november-2026) · 29 Nov | Failed journal writes, a Stop during them, short panel sessions across restarts and a frozen route each recover with a signed record; backup manifest checks tightened | RunPod CPU server, seven test accounts; `a0583269` and the changes listed in that section |
-| [1.0.2 after the 28 November audit](#102-after-the-28-november-audit--28-november-2026) · 28 Nov | Live end-to-end path, tamper, kill, full-disk and backup checks passed; release and nightly audit green again | RunPod CPU server, two live accounts; PRs #862–#866 |
+| [Distributed export with one, four and eight accounts](EXPORT-BENCHMARK-2026-11-29.md) · 29 Nov | 85.3, 336.2 and 679.0 messages/s for the same 231,990 messages; every archive verified; 805,465 exported messages identical to an independent traversal | Linux CPU server, eight test accounts; text and metadata through WARP |
+| [Storage, session and route faults](#storage-session-and-route-faults--29-november-2026) · 29 Nov | Failed journal writes (full disk, quota, read-only, I/O error), a Stop during them, short panel sessions across restarts, a frozen route and a vault opened with the wrong key each end with a signed record or a clear refusal; paused, cancelled and killed distributed exports finish with the same messages | Linux CPU server, eight test accounts; `a0583269` and the changes listed in that section |
+| [1.0.2 after the 28 November audit](#102-after-the-28-november-audit--28-november-2026) · 28 Nov | Live end-to-end path, tamper, kill, full-disk and backup checks passed; release and nightly audit green again | Linux CPU server, two live accounts; PRs #862–#866 |
 | Large public-group scale run · 20 Nov | 15,000 real public-group messages collected by two accounts into signed journals; three TSAs each; standalone verifier integrity confirmed | Two large public megagroups; evidence export + offline verify |
 | Court-grade live acceptance · 20 Nov | RFC 3161, checkpoint/truncation, witness channel with external time, court package against three TSAs, OTS/Bitcoin anchors, FloodWait, secret-chat self-destruct and media; where an artifact can be altered, a tampered or truncated copy was rejected | Live accounts and a real channel; public TSAs and Telegram Bot API |
-| Account security and exports · 10 Nov | Witness probe caught a second client on the same key; killed chat exports resumed; TDX quote checked offline | RunPod pod, three test accounts; revisions `6c7171228` to `196a5bcd1` |
-| Phala / Intel TDX with live account · 9 Nov | All 6 TDX checks passed; live Telegram collection; export verified | CVM `cvm_mjbvBdjM`; commit `427621d4`; session imported; self-attested tier |
-| drand checkpoint + verify · 9 Nov | drand round 33818717 in a signed checkpoint, confirmed via Cloudflare relay | RunPod collector; `--check-drand`; lower time bound for the checkpoint |
+| Account security and exports · 10 Nov | Witness probe caught a second client on the same key; killed chat exports resumed; TDX quote checked offline | Linux CPU server, three test accounts; revisions `6c7171228` to `196a5bcd1` |
+| Phala / Intel TDX with live account · 9 Nov | All 6 TDX checks passed; live Telegram collection; export verified | Phala CVM; commit `427621d4`; session imported; self-attested tier |
+| drand checkpoint + verify · 9 Nov | drand round 33818717 in a signed checkpoint, confirmed via Cloudflare relay | Collector on a Linux CPU server; `--check-drand`; lower time bound for the checkpoint |
 | session.fingerprint in journal · 9 Nov | `auth_key_id` logged at `session.fingerprint` on observation start | Verifier can match session file after revocation |
 | Release audit · 6 Nov | 1,461 core tests passed; 37 platform skips | Source `92e539af40d8`; open findings retained |
 | Fresh exports · 6 Nov | 127.713 and 141.781 records/s, complete cycle | Two accounts per server; text and metadata through WARP |
@@ -72,12 +73,13 @@ snapshots; current implementation and qualification are recorded separately.
 ## Storage, session and route faults · 29 November 2026
 
 Revision: `main` at `a0583269` (#892) and the changes to the collector, panel start-up and health, access, `cli.py`,
-`telegram_client.py`, the panel script and its translations and `tools/fault_injection.py` described below, applied over the installed 1.0.2 package on the
-RunPod CPU server of 28 November. Seven Telegram accounts dedicated to the test: two wrote, edited and deleted messages in
+`telegram_client.py`, the vault and `doctor`, Swarm export, automatic route recovery, the panel script and its
+translations, `tools/fault_injection.py` and `tools/evidence_roundtrip.py` described below, applied over the installed
+1.0.2 package on the Linux CPU server of 28 November. Seven Telegram accounts dedicated to the test: two wrote, edited and deleted messages in
 a test group and channel, five observed them in separate workspaces (goals personal, investigation and evidence among
 them). Failed journal writes were injected into one workspace with a preloaded library that returns `ENOSPC` or `EIO` for
 writes into its data directory, alone or together with near-zero free space reported by `statvfs`; the other workspaces observed
-the same chats as a control.
+the same chats as a control. Distributed and Swarm exports used eight accounts, each in its own workspace.
 
 | Check | `a0583269` | With the changes |
 | --- | --- | --- |
@@ -91,6 +93,11 @@ the same chats as a control.
 | The operator presses Start while the journal cannot be written | Not tested | HTTP 503 with the reason; observation started by itself once writing worked |
 | Chat export when the disk fills, and `kill -9` during a chat export | The export failed with `OperationalError` as its only reason; the journal kept `chat_export.started` without an end | The export names the full disk; `chat_export.interrupted` is written once writing works again, or at the next start after `kill -9` |
 | Panel restart of a workspace whose session Telegram had ended | Each restart reconnected with the ended session and wrote `authorization_required` and `resume_failed` gaps | No connection and no new record; the panel shows the account as signed out |
+| Swarm export after such a restart, 14 sources and 8 free accounts | The signed-out workspace took a chat, connected with the ended session and failed the task with a bare `ValueError`; the chat was not given to a free account | The workspace starts as signed out and gets no task; a sign-out found while connecting moves the chat to another account. The source finished with 448 messages and no new connection was made with the ended session over three restarts |
+| Journal writes fail with `EDQUOT` or `EROFS` for 60 s while messages arrive, with automatic route recovery on | The route check could not be written, was taken for a broken route, and the route change stopped observation: it stayed paused with no record of the interval until a manual Start | The route check and route changes wait while the journal cannot be written; `coverage.gap` `storage_error` with `from` and `to`; observation resumed within 5 s after writes returned |
+| `kill -9` while the journal cannot be written | Not tested | At the next start `process.started` names the last saved record and the interval; observation resumed and update recovery fetched the messages still available; no attachment job was left unfinished |
+| Data directory opened with a different master key or another directory's `vault.key` | Start failed with a bare `InvalidToken` traceback; `tgwitness --check` reported PASS | Start stops with the file name, the key source and “Nothing was changed”; the check fails and names the key; the right key passes |
+| Distributed export paused, resumed, cancelled, and the panel killed with `kill -9` during it | Not tested | Paused at 1,700 messages and resumed: done with the same 8,292 message IDs as an uninterrupted run. Cancelled: shown as cancelled, no archive offered. Killed at 3,300 messages: paused after restart with the reason, resumed to the same IDs; every archive verified |
 
 Unchanged and passing: the standalone `verify.py` and `tgwitness verify` gave the same verdict for an export of a workspace
 on the test server and 13 altered copies (changed, swapped and removed records, changed signature, malformed line, duplicate ZIP member,
@@ -99,21 +106,42 @@ limited to one chat of one workspace received no data of another chat from 44 GE
 actions; an MCP connection limited to one chat refused other chats, workspaces and records after a message instructing
 it to read them. Three observers saved 22 of 22 writer actions, every edit as its own version and no record in the wrong
 chat. No session or access token, panel token or authorization key appeared in the panel log; no data file was readable
-by other users. `tools/fault_injection.py`: 37 checks passed, including a handler failure that cannot be journaled, a Stop during a
-write failure, a record lost while observation continued and a chat export cut off by a crash; these checks fail on
-revision `a0583269`.
+by other users. `tools/fault_injection.py`: 77 checks passed, including a handler failure that cannot be journaled, a Stop during a
+write failure, a record lost while observation continued, a chat export cut off by a crash, `verify-backup` on altered
+manifests, panel sessions across restarts with a shifted clock, a model that quotes outside its preview or returns
+too much, moving the vault key out of the data directory with the process killed at six points, Swarm export with a
+signed-out workspace and a route check while the journal cannot be written; 20 of them fail on revision `a0583269`.
+`tools/evidence_roundtrip.py`: 24 checks passed; the new ones re-sign altered archives with a valid key so that only
+the journal checks can refuse them (swapped and removed records, a malformed line, an unknown format version, a
+duplicate ZIP member, a journal signed throughout by another key) and run each case through both the assembled
+`verify.py` and the verifier modules, which reached the same verdict every time. A journal cut back or rewritten and
+re-signed by its own key verifies on its own and is refused against the retained checkpoint; a journal signed by an
+unpinned key verifies with `signer_pinned: false` and `--strict` refuses it.
+
+Standalone `verify.py` on 2,878 altered copies of live artifacts (evidence ZIP, ASiC-E, PDF, JSON and HTML reports,
+handover package, chat exports of one and four accounts, Case Board): each member changed, removed, joined by an extra
+file or a duplicate manifest. All were refused without a traceback except two that do not change signed content: a
+byte inside the RSA signature of the TSA certificate in `META-INF/signature.p7s`, which the verifier lists as an
+unchecked ASiC-E member, and the final line feed of `report.json`.
 
 The panel in Chromium, light and dark theme, 1366 and 390 px wide: the health panel names the interval of a failed
 write, the journal names `storage_error` and `disk_full` gaps, a failed chat export shows its reason; no console error
-and no horizontal overflow.
+and no horizontal overflow. In a second pass over 21 views, no control lacked an accessible name in Chromium's
+accessibility tree; the System Map kept keyboard focus across 12 s of refreshes; a journal filter survived leaving the
+page and coming back; 20 Tab stops on Start each showed a focus indicator; a wrong panel token showed “Unknown access
+token” and kept the form.
 
-Not checked in this round: history of a million records, upgrade and installers, Windows.
+At 100,000 synthetic records the changes left append, full verification, ZIP export and 15 API timings within 2% of
+`a0583269` (for example 1,449 and 1,472 records/s appended, 8.46 and 8.49 s to verify, 97.2 and 96.8 s to export).
+
+Not checked in this round: history of a million records on these changes, upgrade and installers, Windows, a live
+call to a language model.
 
 ## 1.0.2 after the 28 November audit · 28 November 2026
 
 Revision: `main` after [#866](https://github.com/phishdestroy/TgWitness/pull/866), which includes the fixes from
-[#862](https://github.com/phishdestroy/TgWitness/pull/862) to #866. Live checks ran on a RunPod CPU server (`cpu3c`,
-Ubuntu, WARP route) with the installed 1.0.2 package and these fixes applied, two Telegram accounts dedicated to the
+[#862](https://github.com/phishdestroy/TgWitness/pull/862) to #866. Live checks ran on a Linux CPU server (Ubuntu,
+WARP route) with the installed 1.0.2 package and these fixes applied, two Telegram accounts dedicated to the
 test, and the panel in quick mode. Each pull request passed the repository checks, including the installer and installed
 panel on Ubuntu and Windows.
 
@@ -143,7 +171,7 @@ password-protected ZIP archive; `tgwitness verify` confirmed its integrity.
 | Setup | Recorded value |
 | --- | --- |
 | Provider | Phala Cloud · `tdx.small` · US-WEST-1 |
-| CVM | `cvm_mjbvBdjM` · app `408d07581ad77680b4285b041f5924e52464437a` |
+| CVM | app `408d07581ad77680b4285b041f5924e52464437a` |
 | Commit | `427621d4740f267e834c5cf754bc1007d6d01750` · v0.9.1 |
 | Collector fingerprint | `fcdbda2d3d69b43937a4883102e579bbd51a5915a1c85baa4ce154417ec7dd0f` |
 | Intel collateral issued | 2026-11-09T20:40:09Z |
@@ -199,7 +227,7 @@ A gap records what the collector could not observe; attribution and cause are ou
 
 ## drand checkpoint anchoring and verify · 9 November 2026
 
-A RunPod collector connected a dedicated test account.
+A collector on a Linux CPU server connected a dedicated test account.
 The checkpoint API returned a checkpoint signed with the collector key that embeds a
 live drand round from Cloudflare's relay; `--check-drand` confirmed the round against
 the network. A drand round is a lower time bound: the checkpoint was signed no earlier
@@ -208,7 +236,7 @@ tier stays as those checks set it.
 
 | Item | Value |
 | --- | --- |
-| Collector | RunPod CPU instance · session imported · key_origin `imported` |
+| Collector | Linux CPU server · session imported · key_origin `imported` |
 | Journal events | 387 |
 | drand chain | `52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971` |
 | drand rounds in checkpoints | 33818717 (not before 2026-11-09T21:25:15Z) and 33819014 (not before 21:40:06Z) |
@@ -269,7 +297,7 @@ the tested revision, workload, environment and verification results for that run
 ## Trusted Live CPU Ubuntu and WARP · 5 November 2026
 
 The retained integration run used a CPU-only Ubuntu 24.04.5 guest (4 vCPU, 8 GiB)
-under QEMU inside a RunPod CPU host. The collector used `14e642a5`; verification used
+under QEMU inside a Linux CPU host. The collector used `14e642a5`; verification used
 `02072461`. The final fixes merged in [PR #114](https://github.com/phishdestroy/TgWitness/pull/114)
 as `755f78f6`, whose tree matched the tested PR head. This was not a TEE.
 
@@ -573,7 +601,7 @@ own `verify.py`.
 
 ## Parallel session and session integrity tests · 9 November 2026
 
-Telethon clients on a RunPod Linux pod, dedicated test accounts, several clients
+Telethon clients on a Linux server, dedicated test accounts, several clients
 sharing one session.
 
 | Test | Result |
@@ -607,7 +635,7 @@ session read the code from Telegram 777000 and passed it straight to the VM.
 
 ## Account security and interrupted exports · 10 November 2026
 
-A RunPod Linux pod (8 vCPU, 16 GB) ran the panel on loopback with three workspaces and
+A Linux server (8 vCPU, 16 GB) ran the panel on loopback with three workspaces and
 dedicated test accounts: one imported as an auth key and DC line, one from an Account JSON
 and one signed in from its own workspace. Revisions `6c7171228`, `4d6206a52` and
 `196a5bcd1`; the chat exports below were read with observation paused, as the panel requires.

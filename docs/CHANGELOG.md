@@ -550,7 +550,7 @@ First full release. TgWitness 1.0.0 consolidates the 0.9.x preview line into a c
   of the error type alone.
 - The interactive report names mini application and pseudo-secret records in the report language instead of showing
   the internal record type.
-- Five fixes from the external review of 0.9.3, checked on RunPod before and after:
+- Five fixes from the external review of 0.9.3, checked on a test server before and after:
   printing a selection of records prints only the selection sheet, not the full dossier with its cover and the hashes
   of unselected records; the signed acquisition method, report title and summary follow what the journal holds — a
   journal of local service records is no longer described as Telegram observations of an account, and old records
