@@ -11,8 +11,10 @@
 .pulse-kpi .tile { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 12px; transition: transform .35s var(--ease-spring); }
 .pulse-kpi .tile .icon { width: 20px; height: 20px; }
 button.pulse-kpi { cursor: pointer; }
-button.pulse-kpi:hover { transform: translateY(-3px); border-color: var(--accent-border); box-shadow: var(--shadow-pop); }
-button.pulse-kpi:hover .tile { transform: scale(1.1) rotate(-6deg); }
+@media (hover: hover) and (pointer: fine) {
+  button.pulse-kpi:hover { transform: translateY(-3px); border-color: var(--accent-border); box-shadow: var(--shadow-pop); }
+  button.pulse-kpi:hover .tile { transform: scale(1.1) rotate(-6deg); }
+}
 button.pulse-kpi:active { transform: translateY(0) scale(.98); }
 .pulse-num { font-size: 24px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .pulse-label { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -81,11 +83,13 @@ button.pulse-row:hover { background: var(--row-hover); }
 #view-start .workflow-card > :is(form, .link-export-plan) { flex: 1 1 100%; max-width: none; }
 #view-start .workflow-link > p.hint { display: none; }
 
-#view-start .workflow-card:hover { transform: translateY(-3px); border-color: var(--accent-border); box-shadow: var(--shadow-pop); }
+@media (hover: hover) and (pointer: fine) {
+  #view-start .workflow-card:hover { transform: translateY(-3px); border-color: var(--accent-border); box-shadow: var(--shadow-pop); }
+  #view-start .workflow-card:hover > .icon { transform: scale(1.08) rotate(-6deg); }
+}
 #view-start .workflow-card > .icon { box-sizing: border-box; width: 46px; height: 46px; padding: 12px; border-radius: 14px; background: var(--grad); color: #fff; stroke-width: 2; box-shadow: 0 8px 18px -8px rgb(79 70 229 / .7), inset 0 1px 0 rgb(255 255 255 / .25); transition: transform .4s var(--ease-spring); }
 #view-start #workflow-investigation-card > .icon { background: linear-gradient(135deg, #14b8a6, #22b573); box-shadow: 0 8px 18px -8px rgb(20 184 166 / .7), inset 0 1px 0 rgb(255 255 255 / .25); }
 #view-start #workflow-link-card > .icon { background: linear-gradient(135deg, #f59e0b, #ec4899); box-shadow: 0 8px 18px -8px rgb(236 72 153 / .6), inset 0 1px 0 rgb(255 255 255 / .25); }
-#view-start .workflow-card:hover > .icon { transform: scale(1.08) rotate(-6deg); }
 #view-start .workflow-card h2 { font-size: 16px; margin: 0; }
 #view-start .workflow-card > p:not(.hint) { font-size: 13.5px; }
 #view-start .workflow-card > .hint:empty { display: none; }

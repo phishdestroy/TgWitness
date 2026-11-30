@@ -107,3 +107,7 @@
 html[data-ui-level=simple] .journal-type-filters:not(.expanded) .filter-extra:not(.active){display:none}
 html[data-ui-level=simple] .journal-type-filters:not(.expanded) .journal-more-types{display:inline-flex}
 #view-observations .journal + .journal-overview { margin: 16px 0; }
+.journal-skeleton td { padding: 10px 12px; }
+.journal-skeleton td span { display: block; height: 14px; border-radius: 6px; background: var(--border); opacity: .55; }
+@media (prefers-reduced-motion: no-preference) { .journal-skeleton td span { animation: journal-pulse 1.2s ease-in-out infinite alternate; } }
+@keyframes journal-pulse { from { opacity: .35; } to { opacity: .7; } }

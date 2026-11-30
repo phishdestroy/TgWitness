@@ -1928,6 +1928,190 @@ def gate_and_investigation(root, port=18987):
           {"quick": quick, "back": back, "errors": errors, "stopped": seen.get("stopped")})
 
 
+HIT_TEST = """(scope) => { const root = document.querySelector(scope); if (!root) return null;
+  const items = [...root.querySelectorAll('button, a[href], input:not([type=hidden]), select, summary, [role=button]')]
+    .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden], dialog:not([open])'));
+  const small = [];
+  for (const el of items) {
+    const owner = el.closest('label') || el, box = owner.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > innerHeight * 4) continue;
+    owner.scrollIntoView({block: 'center', inline: 'nearest'});
+    const r = owner.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const centre = document.elementFromPoint(x, y);
+    if (!centre || !(centre === el || owner.contains(centre) || el.contains(centre))) continue;
+    const missed = [[x - 20, y], [x + 20, y], [x, y - 20], [x, y + 20]].filter(([px, py]) => {
+      const hit = document.elementFromPoint(px, py); return !hit || !(hit === el || owner.contains(hit) || el.contains(hit)); });
+    if (missed.length) small.push([el.tagName, el.className || el.type || '', (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30),
+      Math.round(r.width), Math.round(r.height), missed.length]);
+  }
+  return {count: items.length, small}; }"""
+
+
+def tap_targets_and_states(root, port=18989):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Tap chat", "supergroup", True)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    seen, errors, held = {}, [], []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(viewport={"width": 360, "height": 780}, is_mobile=True, has_touch=True)
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            for view in ("accounts", "sources", "access"):
+                page.goto(base + "/%s?ws=default" % view)
+                page.wait_for_selector("#view-%s:not([hidden])" % view, timeout=30000)
+                page.wait_for_timeout(2500)
+                seen[view] = page.evaluate(HIT_TEST, "#view-" + view)
+            context.close()
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.route("**/api/chats", lambda route: held.append(route))
+            page.goto(base + "/chats?ws=default")
+            page.wait_for_selector("#view-chats:not([hidden])", timeout=30000)
+            for _ in range(100):
+                if held:
+                    break
+                page.wait_for_timeout(100)
+            page.wait_for_timeout(500)
+            seen["chats loading"] = page.evaluate("""() => { const v = document.getElementById('view-chats');
+              return {all: v.querySelector('[data-chat-list-view="all"] .chat-list-view-count')?.textContent,
+                empty: v.textContent.includes('No chats chosen yet.'), loading: !!v.querySelector('.chat-list-skeleton')}; }""")
+            for route in held:
+                route.continue_()
+            page.unroute("**/api/chats")
+            page.wait_for_timeout(2500)
+            seen["chats loaded"] = page.evaluate("""() => { const v = document.getElementById('view-chats');
+              return {all: v.querySelector('[data-chat-list-view="all"] .chat-list-view-count')?.textContent,
+                loading: !!v.querySelector('.chat-list-skeleton')}; }""")
+            context.close()
+            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.goto(base + "/start?ws=default")
+            page.wait_for_selector("#view-start:not([hidden])", timeout=30000)
+            page.wait_for_timeout(2000)
+            card = page.locator("button.pulse-kpi").first
+            if card.count():
+                card.hover()
+                page.wait_for_timeout(800)
+                seen["touched card"] = page.evaluate("""() => { const c = document.querySelector('button.pulse-kpi');
+                  return c ? [getComputedStyle(c).transform, getComputedStyle(c.querySelector('.tile') || c).transform] : null; }""")
+            else:
+                seen["touched card"] = "no card"
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("at 360 px every control in Accounts, Sources and Access answers a touch anywhere within 44 x 44 px of its centre",
+          all(seen.get(view) and seen[view]["count"] and not seen[view]["small"] for view in ("accounts", "sources", "access")),
+          {view: seen.get(view) for view in ("accounts", "sources", "access", "stopped")})
+    loading, loaded = seen.get("chats loading") or {}, seen.get("chats loaded") or {}
+    check("while the chat list loads only the skeleton shows and the All count is a dash, not 0 or an empty-state message",
+          loading.get("all") == "—" and loading.get("loading") and not loading.get("empty")
+          and loaded.get("all") == "1" and not loaded.get("loading"), {"loading": loading, "loaded": loaded})
+    touched = seen.get("touched card")
+    check("on a touch screen a tapped Home card keeps no hover lift or turned icon",
+          isinstance(touched, list) and all(value in ("none", "matrix(1, 0, 0, 1, 0, 0)") for value in touched)
+          and not errors and "stopped" not in seen, {"touched": touched, "errors": errors, "stopped": seen.get("stopped")})
+
+
+def journal_first_page(root, port=18993):
+    import urllib.parse
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Journal chat", "supergroup", True)
+    newest = None
+    for number in range(1, 301):
+        newest = store.append("message.new", {"text": "journal message %d " % number + "x" * 120, "source": "live_update",
+                                              "raw": {"entities": [{"offset": index, "length": 1} for index in range(40)]}},
+                               CHAT, number)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    asked, seen, errors = [], {}, []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.on("request", lambda request: asked.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request.url).query)))
+                    if urllib.parse.urlsplit(request.url).path.endswith("/api/events") else None)
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/chats?ws=default")
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            started = time.monotonic()
+            page.evaluate("() => navigate('observations')")
+            page.wait_for_selector("#events-body tr:not(.journal-skeleton)", timeout=30000)
+            seen["first rows ms"] = round((time.monotonic() - started) * 1000)
+            for _ in range(50):
+                if page.evaluate("() => /of 30[0-9] matching/.test(document.getElementById('view-observations').textContent)"):
+                    break
+                page.wait_for_timeout(200)
+            seen["page"] = page.evaluate("""() => { const v = document.getElementById('view-observations');
+              return {rows: v.querySelectorAll('#events-body tr').length, nodes: v.querySelectorAll('*').length,
+                counted: /50 of 30[0-9] matching records/.test(v.textContent), matched: state.eventMatched,
+                shown: document.getElementById('shown-count')?.textContent}; }""")
+            seen["requests"] = list(asked)
+            seen["count answer"] = page.evaluate("""() => fetch('/api/events?limit=1&include_count=true&hide_system=true',
+              {headers: {Authorization: 'Bearer ' + sessionStorage.getItem('tgwitness-token')}}).then(r => r.json()).then(j => [j.matched, j.count_exact])""")
+            page.goto(base + "/journal/event/%d?ws=default" % newest["seq"])
+            page.wait_for_selector("details.journal-json", timeout=30000)
+            before = page.evaluate("() => document.querySelectorAll('*').length")
+            page.locator("details.journal-json > summary").first.click()
+            page.wait_for_timeout(500)
+            seen["record"] = page.evaluate("""(before) => { const d = document.querySelector('details.journal-json');
+              return {open: d.open, inside: d.querySelector('pre').querySelectorAll('*').length,
+                text: (d.querySelector('pre').textContent || '').includes('journal message 300'), added: document.querySelectorAll('*').length - before}; }""", before)
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    requests = seen.get("requests") or []
+    lists = [query for query in requests if query.get("limit") != "1"]
+    counts = [query for query in requests if query.get("limit") == "1" and query.get("include_count") == "true"]
+    page = seen.get("page") or {}
+    check("the journal asks for its first 50 records without counting them and counts the matches in a separate request; "
+          "the page keeps under 2,000 elements",
+          lists and lists[0].get("limit") == "50" and lists[0].get("include_count") == "false" and counts
+          and page.get("rows", 99) <= 50 and page.get("nodes", 99999) < 2000 and page.get("counted"),
+          {"first rows ms": seen.get("first rows ms"), "page": page, "lists": lists[:2], "counts": counts[:1],
+           "stopped": seen.get("stopped")})
+    record = seen.get("record") or {}
+    check("the original signed record is drawn as one block of text only when opened",
+          record.get("open") and record.get("inside", 99) <= 1 and record.get("text") and not errors and "stopped" not in seen,
+          {"record": record, "errors": errors, "stopped": seen.get("stopped")})
+
+
 def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         print("-- analysis_panel_view", flush=True)
@@ -1952,6 +2136,10 @@ def main():
         chats_retry_target(Path(folder) / "chats_retry_target")
         print("-- gate_and_investigation", flush=True)
         gate_and_investigation(Path(folder) / "gate_and_investigation")
+        print("-- tap_targets_and_states", flush=True)
+        tap_targets_and_states(Path(folder) / "tap_targets_and_states")
+        print("-- journal_first_page", flush=True)
+        journal_first_page(Path(folder) / "journal_first_page")
         print("-- panel2_ui", flush=True)
         panel2_ui(Path(folder) / "panel2_ui", Path(os.environ.get("TGWITNESS_SHOTS") or Path(folder) / "shots") / "panel2")
     print("FAILED %d" % len(fi.failures) if fi.failures else "ALL PASSED")

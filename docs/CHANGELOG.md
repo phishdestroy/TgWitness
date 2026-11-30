@@ -57,6 +57,9 @@
 - Chats: Retry after a failed jump to a message asks again for the same message, filters and range and shows that message, also on its own when the connection returns. A failed load of pinned messages is shown with its own Retry instead of being dropped.
 - The Investigation panel closes with Esc, when another section opens and with Back, keeps an unsent draft, and returns focus to the control that opened it. On narrow screens it is a modal dialog that keeps Tab inside and stays above the page and its tooltips.
 - Sign-in: a refused token stays in the field, selected and marked as invalid, and can be shown; pasted spaces and line breaks are trimmed and the button shows that the request runs. With a saved session, a reload shows a neutral splash instead of the token form until the workspace opens.
+- Journal: the first page holds 50 records and shows placeholder rows while it loads; the number of matching records is counted in a separate request that no longer holds up the list. The original signed record of an entry is drawn as one block of text when it is opened.
+- Chats: while the chat list loads, only placeholder rows show and the All count reads “—” instead of 0 next to an empty-list message.
+- On touch screens, Accounts, Sources and Access controls answer a touch within 44 × 44 px, and Home cards no longer stay lifted and turned after a tap.
 - Checks: new sections of `tools/fault_injection.py` cover each change, and `tools/panel_checks.py` drives the panel in Chromium for the Exports, AI analysis, recognition engine, Case Board, Settings, Accounts, Pseudo-secret and People views.
 
 ## 1.1.1 · 30 November 2026
