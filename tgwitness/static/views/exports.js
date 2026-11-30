@@ -296,15 +296,18 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
   }
   find('exports-history-refresh').addEventListener('click',()=>load());
   function begin({format='zip',encrypted=false,encryption='zip',retry=null}={}) {
-    const owner=getSession(), mine=++transfer;
-    retryButton.hidden=true;retryButton.onclick=()=>{if(owner===getSession()&&mine===transfer)retry?.();};
-    select('downloads');find('exports-progress').hidden=false;
-    find('exports-next').hidden=true;
-    find('exports-progress-bar').hidden=false;
-    find('exports-progress-label').textContent=tr('Confirm');
-    find('exports-progress-bar').removeAttribute('value');find('exports-progress-bytes').textContent='';
+    const owner=getSession(), mine=++transfer;let started=false;
     return update=>{
       if(owner!==getSession()||mine!==transfer)return;
+      if(!started){
+        if(update.phase==='cancelled')return;
+        started=true;
+        retryButton.hidden=true;retryButton.onclick=()=>{if(owner===getSession()&&mine===transfer)retry?.();};
+        select('downloads');find('exports-progress').hidden=false;
+        find('exports-next').hidden=true;
+        find('exports-progress-bar').hidden=false;
+        find('exports-progress-bar').removeAttribute('value');find('exports-progress-bytes').textContent='';
+      }
       const labels={preparing:tr('Checking journal integrity and preparing the export…'),saving:tr('Saving export…'),done:tr('Export saved.'),browser:tr('Download started. Check your browser’s downloads.'),cancelled:tr('Download cancelled.'),failed:tr('Download failed. Retry the export.')};
       if(labels[update.phase])find('exports-progress-label').textContent=labels[update.phase];
       if(update.total!==undefined)find('exports-progress-bytes').textContent=update.expected
