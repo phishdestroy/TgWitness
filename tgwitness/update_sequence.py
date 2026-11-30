@@ -1,3 +1,4 @@
+import secrets
 import time
 from datetime import datetime, timezone
 
@@ -5,6 +6,8 @@ VERSION = 1
 SEGMENT_LIMIT = 2000
 DIFFERENCES_LISTED = 16
 CHANNEL_BASE = -1000000000000
+RETRY_SECONDS = 30
+UNWRITABLE_LIMIT = 4 * SEGMENT_LIMIT
 SEQUENCE_MEANING = ("Telegram numbers message-related updates with pts, one sequence for the account (private chats and "
                     "basic groups) and one per channel or supergroup. Each segment is a stretch of that sequence this "
                     "collector's Telegram client accepted without a hole: every update numbered after 'from' up to 'to' "
@@ -26,7 +29,7 @@ class SequenceLog:
     def __init__(self, clock=time.time):
         self.clock = clock
         self.open, self.done, self.notes, self.unclaimed, self.closures, self.closed = {}, {}, {}, {}, {}, []
-        self.held, self.flushed = 0, []
+        self.held, self.pending, self.failed_at = 0, None, None
 
     def finish(self, key):
         current = self.open.pop(key, None)
@@ -94,8 +97,15 @@ class SequenceLog:
             for item in segments:
                 self.unclaim(key, item["from"], item["to"], item["updates"], reason)
         self.done = {}
+        self.held = sum(map(len, self.notes.values())) + sum(map(len, self.unclaimed.values()))
 
-    def flush(self, keep):
+    def prepare(self, keep):
+        """The stretches ready to record, as one batch with its own ID, or None when there is nothing to record.
+
+        The batch leaves the live state, where updates arriving meanwhile keep collecting, but stays here until ack()
+        confirms that the journal holds it; until then it is offered again, unchanged and under the same ID."""
+        if self.pending is not None:
+            return self.pending
         for key in list(self.open):
             self.finish(key)
         keys = list(dict.fromkeys([*self.done, *self.notes, *self.unclaimed]))
@@ -118,10 +128,34 @@ class SequenceLog:
             sequences.append(entry)
         closed = [(chat_of(key), {**item, "at": stamp(item["at"])}) for key, item in self.closed if keep(key)]
         self.done, self.notes, self.unclaimed, self.closed, self.held = {}, {}, {}, [], 0
-        self.flushed = [key for key in keys if keep(key)]
-        return sequences, closed
+        if not sequences and not closed:
+            return None
+        self.pending = {"id": secrets.token_hex(16), "sequences": sequences, "closed": closed,
+                        "keys": [key for key in keys if keep(key)], "attempts": 0}
+        return self.pending
 
-    def written(self, record):
-        for key in self.flushed:
+    def ack(self, batch, record):
+        """The journal holds the batch; record is its coverage.sequence record. A break whose state was dropped is
+        documented by that record, so the break's closure refers to it."""
+        if self.pending is batch:
+            self.pending, self.failed_at = None, None
+        if record is None:
+            return
+        for key in batch["keys"]:
             if key in self.closures and self.closures[key]["gap_record"] is None:
                 self.closures[key]["gap_record"] = record
+        self.closed = [(key, {**item, "gap_record": record} if item["gap_record"] is None and key in batch["keys"]
+                        else item) for key, item in self.closed]
+
+    def failed(self, now):
+        """The batch could not be written. It is kept for the next attempt. When the journal stays unwritable while
+        updates keep arriving, the stretches collected meanwhile are kept as not claimed, with the reason, so that
+        memory stays bounded and a later record still states that this part of the sequence is not covered."""
+        if self.pending is not None:
+            self.pending["attempts"] += 1
+        self.failed_at = now
+        if self.held >= UNWRITABLE_LIMIT and self.done:
+            self.discard("journal_unwritable")
+
+    def retry_due(self, now):
+        return self.failed_at is None or now - self.failed_at >= RETRY_SECONDS

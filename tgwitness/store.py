@@ -1066,6 +1066,16 @@ class Store:
             tail = db.execute("SELECT seq,hash,observed_at FROM events ORDER BY seq DESC LIMIT 1").fetchone()
         return {"counts": counts, "total": sum(counts.values()), "head": dict(tail) if tail else None}
 
+    def sequence_batch(self, batch_id):
+        """The coverage.sequence record written for an update-sequence batch, None when the journal holds only the
+        batch's gap closures, False when it holds nothing of the batch."""
+        with self.reading() as db:
+            rows = db.execute("SELECT seq,kind FROM events WHERE kind IN ('coverage.sequence','coverage.gap_closed') "
+                              "AND json_extract(payload,'$.batch')=? ORDER BY seq", (batch_id,)).fetchall()
+        if not rows:
+            return False
+        return next((row[0] for row in rows if row[1] == "coverage.sequence"), None)
+
     def get_setting(self, key, default=None):
         if key in CHAT_SETTINGS:
             values = self.chat_settings(key)

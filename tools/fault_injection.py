@@ -1104,6 +1104,94 @@ def wal_returns(root):
           "%.1f MB during the read, %.1f MB after" % (grown / 1048576, after / 1048576))
 
 
+def sequence_flush(root):
+    """The record of which update numbers arrived survives journal write failures: nothing is dropped before the journal
+    holds it, a sequence record and the break closure it completes are written together or not at all, and a batch
+    whose write reached the journal before an error is not written twice."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    # Updates are claimed while observation starts (buffering); a write failure then marks the outage, not a stop.
+    collector.running, collector.buffering, real, failing = False, True, store.append, set()
+
+    def append(kind, *args, **kwargs):
+        if kind in failing:
+            raise sqlite3.OperationalError("disk I/O error")
+        return real(kind, *args, **kwargs)
+
+    store.append = append
+    pts = 1000
+
+    def arrive(count):
+        nonlocal pts
+        for _ in range(count):
+            pts += 1
+            collector.sequence_report("update", "account", pts, 1, "UpdateNewMessage", True, "push")
+
+    def stretches():
+        covered = []
+        with store.reading() as db:
+            for (payload,) in db.execute("SELECT payload FROM events WHERE kind='coverage.sequence' ORDER BY seq"):
+                for entry in json.loads(payload)["sequences"]:
+                    covered += [(s["from"], s["to"]) for s in entry.get("segments", [])]
+        return covered
+
+    def records(kind):
+        with store.reading() as db:
+            return [json.loads(row[0]) for row in db.execute("SELECT payload FROM events WHERE kind=?", (kind,))]
+
+    arrive(20)
+    failing.add("coverage.sequence")
+    collector.flush_sequences("state_saved")
+    failing.clear()
+    arrive(10)
+    collector.flush_sequences("state_saved")
+    covered = sorted(stretches())
+    whole = bool(covered) and covered[0][0] == 1000 and covered[-1][1] == 1030 and all(
+        a[1] == b[0] for a, b in zip(covered, covered[1:]))
+    check("update numbers recorded while the journal failed are written once it accepts them, without a hole",
+          whole and sum(t - f for f, t in covered) == 30, covered)
+
+    collector.sequence_report("dropped", "account", "difference_too_long", pts)
+    pts += 50
+    arrive(5)
+    before = len(records("coverage.sequence")), len(records("coverage.gap_closed"))
+    failing.add("coverage.gap_closed")
+    collector.flush_sequences("state_saved")
+    half = len(records("coverage.sequence")) - before[0], len(records("coverage.gap_closed")) - before[1]
+    failing.clear()
+    collector.flush_sequences("state_saved")
+    closed = records("coverage.gap_closed")
+    sequence_records = {r["seq"] for r in records_with_seq(store, "coverage.sequence")}
+    check("a sequence record and the break closure it completes are written together or not at all",
+          half == (0, 0) and len(closed) == before[1] + 1 and closed[-1].get("gap_record") in sequence_records,
+          "while failing %s, closure %s" % (half, closed[-1] if closed else None))
+
+    arrive(5)
+    write = getattr(collector, "write_sequences", None)
+    if write is None:
+        check("a batch written before an error is not written twice", False, "no separate batch write")
+    else:
+        def written_then_failed(batch):
+            write(batch)
+            collector.write_sequences = write
+            raise sqlite3.OperationalError("disk I/O error")
+
+        collector.write_sequences = written_then_failed
+        collector.flush_sequences("state_saved")
+        collector.flush_sequences("state_saved")
+        batches = [r.get("batch") for r in records("coverage.sequence")]
+        check("a batch written before an error is not written twice",
+              len(batches) == len(set(batches)) and sorted(stretches()) == sorted(set(stretches())), batches[-3:])
+    store.append = real
+    store.close()
+
+
+def records_with_seq(store, kind):
+    with store.reading() as db:
+        return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
+
+
 SERVE = r"""
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -1223,6 +1311,9 @@ def main():
         asyncio.run(busy_journal(Path(folder) / "busy"))
         wal_returns(Path(folder) / "wal")
         panel_switch_interval(Path(folder) / "serve")
+
+        print("-- 18. the update sequence when the journal fails", flush=True)
+        sequence_flush(Path(folder) / "sequence")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

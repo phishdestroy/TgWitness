@@ -3042,22 +3042,49 @@ class Collector:
         log = getattr(self, "sequence_log", None)
         if log is None:
             return
+        if trigger == "size" and not log.retry_due(time.monotonic()):
+            return
         try:
             if self.buffer_overflow and getattr(self, "sequence_overflow", None) != self.run_id:
                 self.sequence_overflow = self.run_id
                 log.discard("startup_buffer_full")
-            sequences, closed = log.flush(lambda key: key == "account" or self.selected(sequence_chat(key)))
-            if sequences:
-                event = self.store.append("coverage.sequence", {
-                    "version": SEQUENCE_VERSION, "run_id": self.run_id, "trigger": trigger,
-                    "meaning": SEQUENCE_MEANING, "sequences": sequences})
-                log.written(event["seq"])
-            for chat_id, item in closed:
+            keep = lambda key: key == "account" or self.selected(sequence_chat(key))  # noqa: E731
+            while (batch := log.prepare(keep)) is not None:
+                batch.setdefault("trigger", trigger)
+                log.ack(batch, self.write_sequences(batch))
+        except Exception as exc:
+            log.failed(time.monotonic())
+            self.journal_write_failures = getattr(self, "journal_write_failures", 0) + 1
+            if not storage_failed(exc):
+                LOG.exception("Recording the update sequence failed; it is kept for the next attempt")
+                return
+            LOG.warning("The journal cannot record the update sequence; it is kept and written when the journal can")
+            if self.running:
+                self.storage_stopped(exc)
+            else:
+                self.begin_storage_outage(exc)
+
+    def write_sequences(self, batch):
+        """Writes a prepared batch: its coverage.sequence record and the closures of breaks it completes, in one
+        transaction, so the journal holds all of them or none. A batch whose earlier attempt reached the journal before
+        it failed is found by its ID and not written again. Returns the coverage.sequence record number."""
+        if batch["attempts"]:
+            found = self.store.sequence_batch(batch["id"])
+            if found is not False:
+                return found
+        with self.store.transaction():
+            record = None
+            if batch["sequences"]:
+                record = self.store.append("coverage.sequence", {
+                    "version": SEQUENCE_VERSION, "run_id": self.run_id, "trigger": batch["trigger"],
+                    "batch": batch["id"], "meaning": SEQUENCE_MEANING, "sequences": batch["sequences"]})["seq"]
+            for chat_id, item in batch["closed"]:
+                if item["gap_record"] is None and record is not None:
+                    item = {**item, "gap_record": record}
                 self.store.append("coverage.gap_closed", {
                     "version": SEQUENCE_VERSION, "scope": "account" if chat_id is None else "channel", **item,
-                    "run_id": self.run_id, "meaning": CLOSED_MEANING}, chat_id)
-        except Exception:
-            LOG.exception("Recording the update sequence failed")
+                    "batch": batch["id"], "run_id": self.run_id, "meaning": CLOSED_MEANING}, chat_id)
+        return record
 
     def connection_changed(self, client, state):
         if client is self.client:
