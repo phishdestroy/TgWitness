@@ -262,7 +262,7 @@ function restoreScroll(saved){
   setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
 }
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=14").then(({createRouter})=>{
+  if(!routerTask)routerTask=import("./router.js?v=15").then(({createRouter})=>{
     window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
@@ -1066,6 +1066,7 @@ function analysisOff(view){
   if(view==="analysis"&&state.me&&!state.status?.demo)toast(tr("AI is off for this workspace. The main administrator can connect a model in Settings → AI."));
 }
 function navigate(view,options={}) {
+  const scroll=options.history!==false&&window.TgWitnessRouter?scrollMemory():null;
   if(!viewAllowed(view)){analysisOff(view);view="chats";}
   if(view!==state.view)window.TgWitnessJournal?.leave();
   if(view!==state.view&&$("toast").classList.contains("error")){clearTimeout(toastTimer);show("toast",false);}
@@ -1090,7 +1091,7 @@ function navigate(view,options={}) {
   show("entry-header",view==="connection");
   if(view==="connection")connectionSettings(false);
   if(state.status){renderSetup();renderWorkflowControls();}
-  if(options.history!==false)window.TgWitnessRouter?.record();
+  if(options.history!==false)window.TgWitnessRouter?.record({},{scroll});
   return entered;
 }
 $("manage-profiles").addEventListener("click",async()=>{
