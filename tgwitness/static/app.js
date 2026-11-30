@@ -139,7 +139,8 @@ let disclosurePreview;
 const disclosurePreviewReady=import('./views/disclosure-preview.js?v=2').then(({createDisclosurePreview})=>{
   disclosurePreview=createDisclosurePreview({root:$('view-evidence'),tr,formatTime:accountExportTime});
 });
-let viewHost=null;
+let viewHost=null,pageTop=0;
+addEventListener('scroll',()=>{pageTop=window.scrollY;},{passive:true});
 const viewContexts=new Map(),loadedViews=new Set();
 const viewOptions=view=>({signal:viewContexts.get(view)?.signal});
 const viewReady=Promise.all([
@@ -148,7 +149,8 @@ const viewReady=Promise.all([
 ]).then(([{createViewHost}])=>{
   viewHost=createViewHost({tr,getSession:()=>({workspace:state.profile,revision:state.workspaceRevision}),onError:error=>toast(error.message,true)});
   for(const [name,root] of panelRoots){
-    let top=0,scrolls=[];
+    let top=0,scrolls=[];const scrolled=new Map();
+    root.addEventListener('scroll',event=>{scrolled.set(event.target,event.target.scrollTop);},{capture:true,passive:true});
     viewHost.register(name,root,{
       async enter(context){
         viewContexts.set(name,context);
@@ -157,12 +159,12 @@ const viewReady=Promise.all([
         if(!context.current())return;
         loadedViews.add(name);
         for(const [element,scroll] of scrolls)if(root.contains(element))element.scrollTop=scroll;
-        if(context.params.restore!==false)window.scrollTo({top,behavior:'instant'});
+        if(context.params.restore!==false&&(top||pageTop))window.scrollTo({top,behavior:'instant'});
       },
       updateStatus:()=>renderViewStatus(name),
       leave(){
         if(name==='settings'||name==='first-run')settingsHub?.leave();
-        top=window.scrollY;scrolls=[root,...root.querySelectorAll('*')].filter(element=>element.scrollTop).map(element=>[element,element.scrollTop]);
+        top=pageTop;scrolls=[...scrolled].filter(([element,scroll])=>scroll&&root.contains(element));scrolled.clear();
         if(name==='connection'){window.TgWitnessProxies?.stop?.();connectionView?.leave();}
         if(name==='integrations'){window.TgWitnessIntegrations?.clear();window.TgWitnessWebhooks?.clear();}
         if(name==='sealed')window.TgWitnessCaptureStory?.pause?.();
