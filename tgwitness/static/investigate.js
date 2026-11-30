@@ -82,6 +82,8 @@
   const thumbnails = new Map();
   const analysisState = {chat: null, zone: null, data: null};
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
+  const blankDraft = () => ({title: '', purpose: '', chosen: false, chats: []});
+  let opener = null, openedIn = null, startDraft = blankDraft();
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
@@ -215,7 +217,7 @@
     cover = presence = watchPattern = watchlists = watchHits = null;
     clearInterval(timer); timer = null;
     Object.assign(assist, {intent: '', goal: '', preview: null, result: null}); planTab = 'work';
-    accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}; accountReport = null; openExceptions.clear();
+    accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}; accountReport = null; openExceptions.clear(); startDraft = blankDraft();
     if (avatarUrl) {URL.revokeObjectURL(avatarUrl); avatarUrl = null;}
     for (const url of thumbnails.values()) URL.revokeObjectURL(url);
     thumbnails.clear();
@@ -230,18 +232,26 @@
     toggle = el('button', 'nav doc-toggle', icon('eye'), node('span', '', tr('Investigation')), node('span', 'doc-live-dot'));
     toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false');
     drawer = node('aside', 'doc-drawer' + (wide ? ' wide' : '')); drawer.hidden = true;
-    drawer.setAttribute('aria-label', tr('Investigation'));
+    drawer.setAttribute('aria-label', tr('Investigation')); drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true'); drawer.setAttribute('aria-labelledby', 'doc-drawer-title'); drawer.tabIndex = -1;
     toggle.addEventListener('click', () => (open() ? hide() : show()));
     const anchor = document.querySelector('.sidebar nav .nav[data-view="secret-chats"]');
     if (anchor) anchor.after(toggle); else document.querySelector('.sidebar nav').append(toggle);
     document.body.append(drawer);
+    const leave = () => {if (open()) hide(false);}, workspace = document.getElementById('workspace');
+    window.addEventListener('popstate', leave);
+    window.addEventListener('tgwitness:route', event => {if (event.detail?.view !== openedIn) leave();});
+    window.addEventListener('tgwitness:lock', () => {startDraft = blankDraft();});
+    if (workspace) new MutationObserver(leave).observe(workspace, {attributeFilter: ['data-current-view']});
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && open()) {
         const composer = drawer.querySelector('.doc-mark');
         if (composer && composer.contains(document.activeElement)) {composer.remove(); editing = null; return;}
-        if (drawer.contains(document.activeElement)) hide();
+        if (!event.defaultPrevented && !document.querySelector('dialog:modal')) {event.preventDefault(); hide();}
         return;
       }
+      if (event.key === 'Tab' && open() && !event.defaultPrevented && !document.querySelector('dialog:modal')
+        && (drawer.contains(document.activeElement) || document.activeElement === document.body)) {trap(event); return;}
       if (event.ctrlKey || event.metaKey || event.altKey || !['m', 'M', 'ь', 'Ь'].includes(event.key)) return;
       if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (!current || current.fixed || !state.token) return;
@@ -252,7 +262,11 @@
 
   async function show() {
     if (owner !== key()) {owner = key(); reset();}
+    const active = document.activeElement;
+    if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : null;
+    openedIn = document.getElementById('workspace')?.dataset.currentView || null;
     drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+    if (!drawer.contains(document.activeElement)) drawer.focus({preventScroll: true});
     if (!modules) modules = await json('extensions').catch(() => ({loaded: [], goal: null}));
     if (may('sources') && !state.status?.demo) scopeInfo = await json('scope').catch(() => scopeInfo);
     clearInterval(timer);
@@ -265,8 +279,20 @@
     return !!drawer.querySelector('.doc-mark') || (drawer.contains(active) && active.matches('input, textarea, select'));
   }
 
-  function hide() {
-    drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null;
+  function trap(event) {
+    const controls = [...drawer.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')]
+      .filter(control => !control.disabled && control.tabIndex >= 0 && !control.matches('[type="radio"]:not(:checked)') && control.checkVisibility());
+    const first = controls[0], last = controls.at(-1), active = document.activeElement;
+    if (!first) {event.preventDefault(); drawer.focus(); return;}
+    if (event.shiftKey && (active === first || active === drawer || !drawer.contains(active))) {event.preventDefault(); last.focus();}
+    else if (!event.shiftKey && (active === last || !drawer.contains(active))) {event.preventDefault(); first.focus();}
+  }
+
+  function hide(restore = true) {
+    const inside = drawer.contains(document.activeElement), back = opener;
+    drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null; opener = null;
+    if (!restore && !inside) return;
+    if (back?.isConnected && !back.closest('[inert]') && back.checkVisibility()) {back.focus(); return;}
     const rail = document.querySelector('.rail-item[data-rail-view="investigation"]');
     if (matchMedia('(max-width: 767px)').matches) document.getElementById('navigation-toggle')?.focus();
     else (rail && !rail.hidden ? rail : toggle).focus();
@@ -280,7 +306,8 @@
   function topRow(back, title, extra) {
     const row = node('div', 'doc-top');
     if (back) row.append(button('', 'ghost doc-icon-btn', back, 'back', 'Back'));
-    row.append(el('div', 'doc-title', node('h2', '', title), extra || ''));
+    const heading = node('h2', '', title); heading.id = 'doc-drawer-title';
+    row.append(el('div', 'doc-title', heading, extra || ''));
     const size = button('', 'ghost doc-icon-btn doc-wide-btn', async () => setWide(!wide), wide ? 'collapse' : 'expand',
       wide ? 'Narrow panel' : 'Wide panel');
     size.dataset.key = 'wide';
@@ -384,30 +411,36 @@
     title.setAttribute('aria-label', tr('What are you documenting?'));
     const purpose = node('textarea'); purpose.maxLength = 2000; purpose.rows = 2; purpose.placeholder = tr('Purpose (optional)');
     purpose.setAttribute('aria-label', tr('Purpose (optional)'));
+    title.value = startDraft.title; purpose.value = startDraft.purpose;
     const start = el('button', 'primary', icon('play'), node('span', '', tr('Start documenting'))); start.type = 'submit';
     const picks = (state.status?.targets || []).map(target => {
-      const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id);
+      const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id); box.checked = startDraft.chats.includes(box.value);
       return el('label', 'doc-chat-pick', box, node('span', '', target.title || String(target.chat_id)));
     });
     // All chats or chosen chats is an explicit choice: an empty selection no longer stands for the widest scope.
     const choice = (value, label) => {
-      const box = node('input'); box.type = 'radio'; box.name = 'doc-scope-mode'; box.value = value; box.checked = value === 'all';
+      const box = node('input'); box.type = 'radio'; box.name = 'doc-scope-mode'; box.value = value;
+      box.checked = value === (startDraft.chosen ? 'chosen' : 'all');
       return el('label', 'doc-scope-choice', box, node('span', '', label));
     };
     const allChats = choice('all', tr('All chats')), someChats = choice('chosen', tr('Chosen chats'));
-    const pickList = el('div', 'doc-chat-picks', ...picks); pickList.hidden = true;
+    const pickList = el('div', 'doc-chat-picks', ...picks); pickList.hidden = !startDraft.chosen;
     const chosen = () => someChats.querySelector('input').checked;
     const boxes = () => picks.map(pick => pick.querySelector('input'));
     const validate = () => boxes()[0]?.setCustomValidity(chosen() && !boxes().some(box => box.checked) ? tr('Choose at least one chat.') : '');
     const scope = el('fieldset', 'doc-scope', node('legend', '', tr('Which chats?')),
       el('div', 'doc-scope-choices', allChats, someChats), pickList);
     scope.addEventListener('change', () => {pickList.hidden = !chosen(); validate();});
+    validate();
+    const keep = () => {startDraft = {title: title.value, purpose: purpose.value, chosen: chosen(),
+      chats: boxes().filter(box => box.checked).map(box => box.value)};};
+    form.addEventListener('input', keep); form.addEventListener('change', keep);
     form.append(title, purpose, ...(picks.length ? [scope] : []), start,
       node('p', 'hint', tr('A draft can be paused, restarted or deleted. Only a fixed document is signed.')));
     form.addEventListener('submit', event => {event.preventDefault(); busy(start, async () => {
       const session = await json('documentation', {title: title.value, purpose: purpose.value,
         chat_ids: chosen() ? boxes().filter(box => box.checked).map(box => Number(box.value)) : []});
-      current = session; sessionTab = 'timeline';
+      current = session; sessionTab = 'timeline'; startDraft = blankDraft();
       for (const chat of session.chat_ids || []) await snapshot(chat, true).catch(error => toast(error.message, true));
       await refresh();
     });});
