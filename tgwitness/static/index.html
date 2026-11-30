@@ -697,6 +697,9 @@
     <div class="card-heading compact"><div><h2 id="exports-history-title">Prepared exports</h2><p id="exports-last" class="hint"></p></div><button class="quiet" type="button" id="exports-history-refresh">Refresh</button></div>
     <p class="hint">Prepared files stay on this machine for repeat downloads: up to 20 files within 2 GiB, always including the latest file if it fits in 2 GiB. A larger file is not kept: save it during its first download. SHA-256 identifies the exact file.</p>
     <div id="exports-history-list"></div><p id="exports-history-status" class="hint" role="status"></p>
+    <details id="exports-catalog" class="exports-catalog"><summary>Evidence catalog</summary>
+      <p class="hint">Every evidence package made in this workspace, with its digests, what it covers, its last check and the package it repeats. A check reads the saved copy and never changes the signed package.</p>
+      <div id="exports-catalog-list"></div><div id="exports-catalog-compare"></div><p id="exports-catalog-status" class="hint" role="status"></p></details>
   </section>
   </div>
   <div class="export-goal-bar" id="export-goal-bar" role="region" aria-labelledby="export-goal-bar-label" hidden><span id="export-goal-bar-label"></span><button class="primary" id="export-goal-bar-action" type="button" data-ux07="bar-action"></button></div>

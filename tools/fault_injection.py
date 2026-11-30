@@ -2251,6 +2251,57 @@ def observation_comparison(root):
         app.state.store.close()
 
 
+def export_catalog_check(root):
+    """Every evidence package gets a lasting catalog row with its digests and record list; two packages compare
+    without unpacking; a check reads the saved copy, records its result and leaves the package unchanged; a changed
+    saved copy is reported; a new package of the same scope names the one it repeats."""
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(CHAT, "Catalog chat", "supergroup", True)
+        for number in range(1, 6):
+            store.append("message.new", {"text": "catalog %d" % number, "source": "live_update"}, CHAT, number)
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        first = http.post("/api/export/zip", headers=admin, json={})
+        for number in range(6, 9):
+            store.append("message.new", {"text": "catalog %d" % number, "source": "live_update"}, CHAT, number)
+        second = http.post("/api/export/zip", headers=admin, json={})
+        listed = http.get("/api/exports/catalog", headers=admin).json().get("exports", [])
+        newest, oldest = (listed + [{}, {}])[:2]
+        compared = http.get("/api/exports/catalog/%s/compare/%s" % (oldest.get("id"), newest.get("id")), headers=admin).json()
+        counts = compared.get("counts", {})
+        check("each evidence package has a catalog row and two packages compare without unpacking",
+              first.status_code == 200 and second.status_code == 200 and len(listed) == 2
+              and oldest.get("records") and newest["records"] > oldest["records"] and oldest.get("manifest_sha256")
+              and oldest.get("storage") == "saved on this server" and counts.get("added", 0) >= 3
+              and counts.get("missing") == 0 and counts.get("different") == 0
+              and counts.get("same") == oldest["records"],
+              {"rows": len(listed), "records": [oldest.get("records"), newest.get("records")], "counts": counts})
+        saved = store.root / "prepared-exports" / oldest["id"]
+        before = hashlib.sha256(saved.read_bytes()).hexdigest()
+        checked = http.post("/api/exports/catalog/%s/verify" % oldest["id"], headers=admin, json={}).json()
+        after = hashlib.sha256(saved.read_bytes()).hexdigest()
+        changed_copy = store.root / "prepared-exports" / newest["id"]
+        data = bytearray(changed_copy.read_bytes())
+        data[len(data) // 2] ^= 1
+        changed_copy.write_bytes(bytes(data))
+        broken = http.post("/api/exports/catalog/%s/verify" % newest["id"], headers=admin, json={}).json()
+        relisted = {item["id"]: item for item in http.get("/api/exports/catalog", headers=admin).json()["exports"]}
+        check("a check reads the saved copy, records its result and leaves the package unchanged; a changed copy is reported",
+              checked.get("status") == "verified" and before == after == oldest["artifact_sha256"]
+              and broken.get("status") == "unavailable"
+              and relisted[oldest["id"]]["verification"]["status"] == "verified",
+              {"checked": checked.get("status"), "broken": broken, "unchanged": before == after})
+        repeated = http.post("/api/exports/catalog/%s/repeat" % oldest["id"], headers=admin, json={}).json()
+        again = {item["id"]: item for item in http.get("/api/exports/catalog", headers=admin).json()["exports"]}
+        made = again.get(repeated.get("id"), {})
+        check("a new package of the same scope names the package it repeats and is a new file",
+              made.get("previous") == oldest["id"] and made.get("artifact_sha256") != oldest["artifact_sha256"]
+              and made.get("records", 0) >= oldest["records"], {"repeated": repeated, "previous": made.get("previous")})
+
+
 def canonical_json(value):
     from tgwitness.store import canonical
     return canonical(value)
@@ -2416,6 +2467,9 @@ def main():
 
         print("-- 29. one message as several accounts observed it", flush=True)
         observation_comparison(Path(folder) / "comparison")
+
+        print("-- 30. catalog of evidence packages", flush=True)
+        export_catalog_check(Path(folder) / "catalog")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

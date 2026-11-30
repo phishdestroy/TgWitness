@@ -517,6 +517,17 @@ Progress survives a restart; attachments follow your media settings. See
   **Signed archive** (complete journal and its record count), **Report**, **Journal records** or **Handover
   extract**, the case title and ID, and the report selection it was built with (chats, chosen messages, dates).
   **Show** narrows the list to one kind when it holds more than one.
+- **Evidence catalog** keeps a row for every package this workspace made, beyond the 20 saved
+  copies: its time, workspace, case, scope, the SHA-256 of the file and of its signed manifest, its
+  format, the number of journal records inside, where the file is, its last check and the package
+  it repeats. **Check again** runs the standalone verifier on the saved copy and records the result in
+  the catalog; the signed package is not changed, and a saved copy that changed or was removed is
+  reported as such. **Compare with…** lists the records only in the earlier package, only in the
+  later one and any record with the same number but another hash, from the record lists kept for
+  unencrypted ZIP and ASiC-E packages, without unpacking either. **Make a new package of the same
+  scope** builds a new package with the saved options and names the earlier one; it is a new file,
+  so its SHA-256 differs even when it holds the same records. Encrypted packages keep their
+  digests but no record list, and are made again from Exports with a password.
 - When the browser refuses its save dialog, the panel falls back to an ordinary download.
 - **Your signing identity** shows the key fingerprint. **Save checkpoint** and
   **Download signed run receipt** give you records to keep outside the collector.

@@ -67,3 +67,51 @@ async def compare_observations(request: Request, chat_id: int, message_id: int, 
     document = await complete_in_thread(observation_compare.signed, ctx.app.state.vault, result)
     return Response(canonical(document), media_type="application/json", headers={
         "Content-Disposition": 'attachment; filename="tgwitness-observation-comparison.json"'})
+
+
+async def export_catalog_list(request: Request, *, ctx=Depends(current_context)):
+    from .. import export_catalog
+    principal = request.state.principal
+    items = await complete_in_thread(export_catalog.listing, ctx.app.state.store, principal, ctx.profile_id)
+    return {"exports": items, "note": export_catalog.NOT_IDENTICAL}
+
+
+async def export_catalog_compare(request: Request, first: str, second: str, *, ctx=Depends(current_context)):
+    from fastapi import HTTPException
+
+    from .. import export_catalog
+    try:
+        return await complete_in_thread(export_catalog.compare, ctx.app.state.store, first, second,
+                                        request.state.principal, ctx.profile_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+async def export_catalog_verify(request: Request, export_id: str, *, ctx=Depends(current_context)):
+    from fastapi import HTTPException
+
+    from .. import export_catalog, operations as running_work
+    try:
+        with running_work.running(ctx.app.state, "verification", ctx.profile_id, "Export verification"):
+            return await complete_in_thread(export_catalog.verify, ctx.app.state.store, export_id,
+                                            request.state.principal, ctx.profile_id, ctx.app.state.vault.public_key)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+async def export_catalog_repeat(request: Request, export_id: str, *, ctx=Depends(current_context)):
+    """Makes a new package of the same logical scope; the catalog names the earlier one as its predecessor."""
+    from fastapi import HTTPException
+
+    from .. import export_catalog
+    from ..report import ReportOptions
+    try:
+        asked = await complete_in_thread(export_catalog.request_of, ctx.app.state.store, export_id,
+                                         request.state.principal, ctx.profile_id)
+        draft = ReportOptions.model_validate(asked["options"]) if asked.get("options") else None
+        path, headers = await ctx.build_export(asked["format"], request, None, asked.get("language"), "zip", draft,
+                                               previous=export_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    path.unlink(missing_ok=True)
+    return {"id": headers.get("X-TgWitness-Export-ID"), "previous": export_id, "note": export_catalog.NOT_IDENTICAL}

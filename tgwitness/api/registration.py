@@ -801,6 +801,18 @@ def register(app, ctx):
     router.get("/api/exports/history", dependencies=[Depends(authenticate)])(
         routes_export.prepared_exports
     )
+    router.get("/api/exports/catalog", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_list
+    )
+    router.get("/api/exports/catalog/{first}/compare/{second}", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_compare
+    )
+    router.post("/api/exports/catalog/{export_id}/verify", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_verify
+    )
+    router.post("/api/exports/catalog/{export_id}/repeat", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_repeat
+    )
     router.get("/api/exports/handover", dependencies=[Depends(authenticate)])(
         routes_export.handover_checklist
     )

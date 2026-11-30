@@ -86,7 +86,7 @@ def about(kind, options=None, selection=None, records=None):
 
 
 def prepared(store, path, fmt, encrypted, *, owner=None, workspace=None, required_permissions=None, chat_ids=None,
-             encryption="zip", covers=None, described=None):
+             encryption="zip", covers=None, described=None, request=None):
     if encryption not in ("zip", "tgwpw"):
         raise ValueError("Unknown password-encryption format")
     with path.open("rb") as source:
@@ -143,6 +143,8 @@ def prepared(store, path, fmt, encrypted, *, owner=None, workspace=None, require
         store.set_setting(CLEANUP_KEY, sorted(remove))
         store.set_setting(KEY, keep)
     sweep(store, folder, remove.difference(retry))
+    from . import export_catalog
+    export_catalog.record(store, entry, path, request)
     return entry
 
 
