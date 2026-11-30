@@ -320,7 +320,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "the image bytes and records are signed; what the pages show was not checked",
       "Verdict": "Verdict",
       "ASiC-E archive time stamp": "ASiC-E archive time stamp",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · covers {n} entries · RFC 3161 imprint and signature valid"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · covers {n} entries · RFC 3161 imprint and signature valid",
+      "Not reached": "Not reached"
     },
     "reader": {
       "launch": "Extract the whole ZIP. Double-click VERIFY.cmd, or drag the original ZIP onto it. On macOS/Linux run sh VERIFY.sh.",
@@ -691,7 +692,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "байти зображень та записи підписані; вміст сторінок не перевірявся",
       "Verdict": "Висновок",
       "ASiC-E archive time stamp": "Мітка часу архіву ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · містить {n} записів · відбиток та підпис згідно з RFC 3161 є дійсними"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · містить {n} записів · відбиток та підпис згідно з RFC 3161 є дійсними",
+      "Not reached": "Не досягнуто"
     },
     "reader": {
       "launch": "Розпакуйте весь ZIP. Двічі натисніть VERIFY.cmd або перетягніть на нього вихідний ZIP. У macOS/Linux виконайте sh VERIFY.sh.",
@@ -1062,7 +1064,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Los bytes de imagen y los registros están firmados; no se ha comprobado el contenido de las páginas.",
       "Verdict": "Veredicto",
       "ASiC-E archive time stamp": "Marca de tiempo del archivo ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · incluye {n} entradas · huella y firma RFC 3161 válidas"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · incluye {n} entradas · huella y firma RFC 3161 válidas",
+      "Not reached": "No se ha alcanzado"
     },
     "reader": {
       "launch": "Extraiga todo el ZIP. Haga doble clic en VERIFY.cmd o arrastre el ZIP original sobre él. En macOS/Linux ejecute sh VERIFY.sh.",
@@ -1433,7 +1436,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Os bytes da imagem e os registros são assinados; o conteúdo exibido nas páginas não foi verificado",
       "Verdict": "Veredicto",
       "ASiC-E archive time stamp": "Carimbo de data e hora do arquivo ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · abrange {n} entradas · impressão e assinatura RFC 3161 válidas"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · abrange {n} entradas · impressão e assinatura RFC 3161 válidas",
+      "Not reached": "Não acessado"
     },
     "reader": {
       "launch": "Extraia todo o ZIP. Dê um duplo clique em VERIFY.cmd ou arraste o ZIP original sobre ele. No macOS/Linux, execute sh VERIFY.sh.",
@@ -1804,7 +1808,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Görüntü baytları ve kayıtlar imzalanmıştır; sayfalarda gösterilenlerin doğruluğu kontrol edilmemiştir",
       "Verdict": "Sonuç",
       "ASiC-E archive time stamp": "ASiC-E arşiv zaman damgası",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} girişi içerir · RFC 3161 baskı bilgisi ve imzası geçerlidir"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} girişi içerir · RFC 3161 baskı bilgisi ve imzası geçerlidir",
+      "Not reached": "Ulaşılamadı"
     },
     "reader": {
       "launch": "ZIP dosyasının tamamını çıkarın. VERIFY.cmd dosyasına çift tıklayın veya özgün ZIP dosyasını üzerine sürükleyin. macOS/Linux üzerinde sh VERIFY.sh çalıştırın.",
@@ -2175,7 +2180,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "يتم توقيع بايتات الصور والسجلات؛ ولم يتم التحقق من محتوى الصفحات المعروضة",
       "Verdict": "الحكم",
       "ASiC-E archive time stamp": "الطابع الزمني لأرشيف ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · تغطي {n} إدخالًا · بصمة RFC 3161 والتوقيع صالحان"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · تغطي {n} إدخالًا · بصمة RFC 3161 والتوقيع صالحان",
+      "Not reached": "لم يتم الوصول إليها"
     },
     "reader": {
       "launch": "استخرج محتويات ZIP بالكامل. انقر مرتين على VERIFY.cmd أو اسحب ملف ZIP الأصلي إليه. على macOS/Linux شغّل sh VERIFY.sh.",
@@ -2546,7 +2552,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "بایت‌های تصویر و رکوردها امضا شده‌اند؛ آنچه صفحات نشان می‌دهند بررسی نشده است.",
       "Verdict": "حکم",
       "ASiC-E archive time stamp": "برچسب زمانی آرشیو ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · شامل {n} مورد · اثر انگشت و امضای RFC 3161 معتبر"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · شامل {n} مورد · اثر انگشت و امضای RFC 3161 معتبر",
+      "Not reached": "دسترسی صورت نگرفت"
     },
     "reader": {
       "launch": "تمام محتوای ZIP را استخراج کنید. روی VERIFY.cmd دوبار کلیک کنید یا ZIP اصلی را روی آن بکشید. در macOS/Linux دستور sh VERIFY.sh را اجرا کنید.",
@@ -2917,7 +2924,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "تصویری بائٹس اور ریکارڈز پر دستخط کیے گئے ہیں؛ صفحات میں دکھائی گئی معلومات کی تصدیق نہیں کی گئی۔",
       "Verdict": "نتیجہ",
       "ASiC-E archive time stamp": "ASiC-E آرکائیو ٹائم اسٹیمپ",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} اندراجات کا احاطہ کرتا ہے · RFC 3161 امپرینٹ اور دستخط درست"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} اندراجات کا احاطہ کرتا ہے · RFC 3161 امپرینٹ اور دستخط درست",
+      "Not reached": "پہنچا نہیں گیا"
     },
     "reader": {
       "launch": "پورا ZIP نکالیں۔ VERIFY.cmd پر دو بار کلک کریں یا اصل ZIP کو اس پر کھینچ کر چھوڑیں۔ macOS/Linux پر sh VERIFY.sh چلائیں۔",
@@ -3288,7 +3296,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "छवि बाइट्स और रिकॉर्ड्स पर हस्ताक्षर किए गए हैं; पृष्ठों में जो दिखाया गया है उसकी जांच नहीं की गई।",
       "Verdict": "निर्णय",
       "ASiC-E archive time stamp": "ASiC-E आर्काइव टाइमस्टैम्प",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} प्रविष्टियाँ कवर करता है · RFC 3161 इम्प्रिंट और हस्ताक्षर मान्य"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} प्रविष्टियाँ कवर करता है · RFC 3161 इम्प्रिंट और हस्ताक्षर मान्य",
+      "Not reached": "पहुँचा नहीं"
     },
     "reader": {
       "launch": "पूरा ZIP निकालें। VERIFY.cmd पर डबल-क्लिक करें या मूल ZIP को उस पर खींचकर छोड़ें। macOS/Linux पर sh VERIFY.sh चलाएँ।",
@@ -3659,7 +3668,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "byte gambar dan catatan telah ditandatangani; isi halaman-halaman tersebut belum diverifikasi",
       "Verdict": "Kesimpulan",
       "ASiC-E archive time stamp": "Cap waktu arsip ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · mencakup {n} entri · cap dan tanda tangan RFC 3161 valid"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · mencakup {n} entri · cap dan tanda tangan RFC 3161 valid",
+      "Not reached": "Belum tercapai"
     },
     "reader": {
       "launch": "Ekstrak seluruh ZIP. Klik dua kali VERIFY.cmd atau seret ZIP asli ke atasnya. Pada macOS/Linux, jalankan sh VERIFY.sh.",
@@ -4030,7 +4040,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "các byte hình ảnh và bản ghi đã được ký; nội dung hiển thị trên các trang chưa được kiểm tra",
       "Verdict": "Kết luận",
       "ASiC-E archive time stamp": "Dấu thời gian của tệp lưu trữ ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · bao gồm {n} mục · dấu ấn và chữ ký theo RFC 3161 hợp lệ"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · bao gồm {n} mục · dấu ấn và chữ ký theo RFC 3161 hợp lệ",
+      "Not reached": "Chưa truy cập được"
     },
     "reader": {
       "launch": "Giải nén toàn bộ ZIP. Nhấp đúp VERIFY.cmd hoặc kéo ZIP gốc vào đó. Trên macOS/Linux, chạy sh VERIFY.sh.",
@@ -4401,7 +4412,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "图像字节和记录均已签名；页面显示的内容未经过核查",
       "Verdict": "结论",
       "ASiC-E archive time stamp": "ASiC-E 归档时间戳",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · 包含 {n} 条记录 · RFC 3161 时间戳和签名有效"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · 包含 {n} 条记录 · RFC 3161 时间戳和签名有效",
+      "Not reached": "未到达"
     },
     "reader": {
       "launch": "请完整解压 ZIP。双击 VERIFY.cmd，或将原始 ZIP 拖到它上面。在 macOS/Linux 中运行 sh VERIFY.sh。",
@@ -4772,7 +4784,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Les octets et les enregistrements de l'image sont signés ; le contenu des pages n'a pas été vérifié.",
       "Verdict": "Verdict",
       "ASiC-E archive time stamp": "Horodatage de l'archive ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · contient {n} entrées · empreinte et signature conformes à la norme RFC 3161"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · contient {n} entrées · empreinte et signature conformes à la norme RFC 3161",
+      "Not reached": "Non accessible"
     },
     "reader": {
       "launch": "Extrayez tout le ZIP. Double-cliquez sur VERIFY.cmd ou déposez le ZIP original dessus. Sous macOS/Linux, exécutez sh VERIFY.sh.",
@@ -5143,7 +5156,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Die Bildbytes und Datensätze sind signiert; der Inhalt der Seiten wurde nicht überprüft.",
       "Verdict": "Fazit",
       "ASiC-E archive time stamp": "Zeitstempel des ASiC-E-Archivs",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · umfasst {n} Einträge · RFC 3161-Impressum und Signatur gültig"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · umfasst {n} Einträge · RFC 3161-Impressum und Signatur gültig",
+      "Not reached": "Nicht erreicht"
     },
     "reader": {
       "launch": "Entpacken Sie die gesamte ZIP-Datei. Doppelklicken Sie auf VERIFY.cmd oder ziehen Sie die ursprüngliche ZIP-Datei darauf. Unter macOS/Linux führen Sie sh VERIFY.sh aus.",
@@ -5514,7 +5528,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "I byte delle immagini e i record sono firmati; il contenuto delle pagine non è stato verificato",
       "Verdict": "Verdetto",
       "ASiC-E archive time stamp": "Timestamp dell’archivio ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · comprende {n} voci · impronta e firma RFC 3161 valide"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · comprende {n} voci · impronta e firma RFC 3161 valide",
+      "Not reached": "Non raggiunto"
     },
     "reader": {
       "launch": "Estrai l'intero ZIP. Fai doppio clic su VERIFY.cmd oppure trascinaci sopra lo ZIP originale. Su macOS/Linux esegui sh VERIFY.sh.",
@@ -5885,7 +5900,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Rasm baytlari va yozuvlar imzolangan; sahifalarda ko'rsatilgan narsa tekshirilmagan.",
       "Verdict": "Hukm",
       "ASiC-E archive time stamp": "ASiC-E arxiv vaqt shtampi",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} ta kirishni qamrab oladi · RFC 3161 bosma va imzosi haqiqiy"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} ta kirishni qamrab oladi · RFC 3161 bosma va imzosi haqiqiy",
+      "Not reached": "Yetib bormadi"
     },
     "reader": {
       "launch": "ZIP arxivini to‘liq oching. VERIFY.cmd faylini ikki marta bosing yoki asl ZIP faylini uning ustiga olib boring. macOS/Linux tizimida sh VERIFY.sh buyrug‘ini bajaring.",
@@ -6256,7 +6272,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "이미지 바이트와 레코드는 서명되어 있습니다. 페이지에 표시된 내용은 확인되지 않았습니다.",
       "Verdict": "결론",
       "ASiC-E archive time stamp": "ASiC-E 아카이브 타임스탬프",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}개 항목 포함 · RFC 3161 임프린트 및 서명 유효"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}개 항목 포함 · RFC 3161 임프린트 및 서명 유효",
+      "Not reached": "접근 불가"
     },
     "reader": {
       "launch": "ZIP 전체를 압축 해제하세요. VERIFY.cmd를 두 번 클릭하거나 원본 ZIP을 그 위로 끌어 놓으세요. macOS/Linux에서는 sh VERIFY.sh를 실행하세요.",
@@ -6627,7 +6644,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "圖片位元組和記錄皆已簽名；頁面所顯示的內容未經核對",
       "Verdict": "結論",
       "ASiC-E archive time stamp": "ASiC-E 檔案時間戳記",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · 涵蓋 {n} 筆記錄 · RFC 3161 標記與簽名均有效"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · 涵蓋 {n} 筆記錄 · RFC 3161 標記與簽名均有效",
+      "Not reached": "尚未達成"
     },
     "reader": {
       "launch": "請完整解壓縮 ZIP。按兩下 VERIFY.cmd，或將原始 ZIP 拖曳到它上面。在 macOS/Linux 中執行 sh VERIFY.sh。",
@@ -6998,7 +7016,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "Byte imej dan rekod ditandatangani; apa yang dipaparkan pada halaman tidak disemak",
       "Verdict": "Keputusan",
       "ASiC-E archive time stamp": "Cap masa arkib ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · merangkumi {n} entri · cap dan tandatangan RFC 3161 sah"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · merangkumi {n} entri · cap dan tandatangan RFC 3161 sah",
+      "Not reached": "Tidak sampai"
     },
     "reader": {
       "launch": "Ekstrak keseluruhan ZIP. Klik dua kali VERIFY.cmd atau seret ZIP asal ke atasnya. Pada macOS/Linux, jalankan sh VERIFY.sh.",
@@ -7369,7 +7388,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "bajty obrazu i rekordy są podpisane; treść wyświetlana na stronach nie została sprawdzona",
       "Verdict": "Werdykt",
       "ASiC-E archive time stamp": "Sygnatura czasowa archiwum ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · obejmuje {n} wpisów · informacja o wydawcy i podpis zgodne z RFC 3161"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · obejmuje {n} wpisów · informacja o wydawcy i podpis zgodne z RFC 3161",
+      "Not reached": "Nie osiągnięto"
     },
     "reader": {
       "launch": "Rozpakuj cały ZIP. Kliknij dwukrotnie VERIFY.cmd lub przeciągnij na niego oryginalny ZIP. W macOS/Linux uruchom sh VERIFY.sh.",
@@ -7740,7 +7760,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "画像のバイトデータとレコードには署名が付与されていますが、ページに表示されている内容については確認されていません",
       "Verdict": "結論",
       "ASiC-E archive time stamp": "ASiC-Eアーカイブのタイムスタンプ",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}件を収録 · RFC 3161のインプリントおよび署名が有効"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}件を収録 · RFC 3161のインプリントおよび署名が有効",
+      "Not reached": "未到達"
     },
     "reader": {
       "launch": "ZIP全体を展開してください。VERIFY.cmdをダブルクリックするか、元のZIPをその上にドラッグしてください。macOS/Linuxでは sh VERIFY.sh を実行します。",
@@ -8111,7 +8132,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "ไบต์ของภาพและบันทึกได้รับการลงนามแล้ว; แต่เนื้อหาที่แสดงบนหน้ายังไม่ได้รับการตรวจสอบ",
       "Verdict": "คำตัดสิน",
       "ASiC-E archive time stamp": "ASiC-E archive time stamp",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · ครอบคลุม {n} รายการ · รหัสประทับและลายเซ็นตาม RFC 3161 เป็นที่ถูกต้อง"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · ครอบคลุม {n} รายการ · รหัสประทับและลายเซ็นตาม RFC 3161 เป็นที่ถูกต้อง",
+      "Not reached": "ยังไม่ได้เข้าถึง"
     },
     "reader": {
       "launch": "แตกไฟล์ ZIP ทั้งหมด ดับเบิลคลิก VERIFY.cmd หรือลาก ZIP ต้นฉบับไปวางบนไฟล์นั้น สำหรับ macOS/Linux ให้เรียกใช้ sh VERIFY.sh",
@@ -8482,7 +8504,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "בתים של התמונה והרשומות חתומים; תוכן הדפים לא נבדק",
       "Verdict": "פסק הדין",
       "ASiC-E archive time stamp": "חותמת זמן של ארכיון ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · מכיל {n} רשומות · חותמת RFC 3161 וחתימה תקפות"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · מכיל {n} רשומות · חותמת RFC 3161 וחתימה תקפות",
+      "Not reached": "לא הושג"
     },
     "reader": {
       "launch": "חלצו את כל תוכן ה-ZIP. לחצו פעמיים על VERIFY.cmd או גררו אליו את קובץ ה-ZIP המקורי. ב-macOS/Linux הריצו sh VERIFY.sh.",
@@ -8853,7 +8876,8 @@
       "Verdict": "রায়",
       "{records} records name how the collector received them: {sources}": "{records} রেকর্ডগুলো বর্ণনা করে যে সংগ্রাহক কীভাবে সেগুলো পেয়েছেন: {sources}",
       "ASiC-E archive time stamp": "ASiC-E আর্কাইভের টাইমস্ট্যাম্প",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}টি এন্ট্রি কভার করে · RFC 3161 ইমপ্রিন্ট এবং স্বাক্ষর বৈধ"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}টি এন্ট্রি কভার করে · RFC 3161 ইমপ্রিন্ট এবং স্বাক্ষর বৈধ",
+      "Not reached": "পৌঁছানো হয়নি"
     },
     "reader": {
       "launch": "পুরো ZIP খুলে নিন। VERIFY.cmd-তে দুবার ক্লিক করুন অথবা মূল ZIP-টি তার ওপর টেনে ছেড়ে দিন। macOS/Linux-এ sh VERIFY.sh চালান।",
@@ -9224,7 +9248,8 @@
       "the image bytes and records are signed; what the pages show was not checked": "байты изображений и записи подписаны; содержимое страниц не проверялось",
       "Verdict": "Вердикт",
       "ASiC-E archive time stamp": "Метка времени архива ASiC-E",
-      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · содержит {n} записей · отметка и подпись в соответствии с RFC 3161 действительны"
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · содержит {n} записей · отметка и подпись в соответствии с RFC 3161 действительны",
+      "Not reached": "Не достигнуто"
     },
     "reader": {
       "launch": "Распакуйте весь ZIP. Дважды нажмите VERIFY.cmd или перетащите на него исходный ZIP. В macOS/Linux выполните sh VERIFY.sh.",

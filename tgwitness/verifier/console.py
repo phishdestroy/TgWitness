@@ -460,9 +460,13 @@ class Console:
         self.field("Account", str(result["account_id"]))
         self.field("Messages", self.number(result["counts"]["messages"]))
         self.field("Scope", str(coverage["tasks_done"]) + "/" + str(coverage["tasks_total"]))
-        for field in ("failed_pages", "failed_attachments"):
-            if coverage[field]:
-                self.check("warn", "Failed", field + ": " + str(coverage[field]))
+        steps, files = coverage.get("steps_not_reached", 0), coverage.get("files_not_reached", 0)
+        for field, count in (("failed_pages", coverage["failed_pages"] - steps),
+                             ("failed_attachments", coverage["failed_attachments"] - files)):
+            if count:
+                self.check("warn", "Failed", field + ": " + str(count))
+        if steps or files:
+            self.check("warn", "Not reached", "steps_not_reached: " + str(steps) + " · files_not_reached: " + str(files))
         for gap in coverage["gaps"]:
             self.check("warn", "Gap", str(gap))
 

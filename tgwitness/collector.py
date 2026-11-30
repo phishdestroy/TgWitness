@@ -4050,9 +4050,18 @@ class Collector:
         if self.handle_authorization_error(exc, context, client=client):
             return
         self.last_error = type(exc).__name__
+        # A journal that cannot be written stops observation as a storage outage for every operation, not only for a
+        # full disk: the interval is then signed as a gap and observation resumes on its own once writes succeed.
+        storage = storage_failed(exc) and (fatal or self.running)
+        if storage:
+            fatal = True
+            self.begin_storage_outage(exc)
+            if details:
+                self.storage_outage["lost"].append({"operation": context, "error_type": type(exc).__name__,
+                                                    **details})
         if fatal:
             self.dispatch_closing = True
-            self.running, self.phase = False, "collector_error"
+            self.running, self.phase = False, "storage_error" if storage else "collector_error"
         try:
             self.store.append("collector.error", {"operation": context, "error_type": type(exc).__name__,
                                                  "observation_stopped": fatal, "run_id": self.run_id,
@@ -4074,8 +4083,6 @@ class Collector:
                 except Exception as write_error:
                     self.phase = "storage_error"
                     self.begin_storage_outage(write_error)
-            if disk_full(exc):
-                self.begin_storage_outage(exc)
             if self.storage_outage:
                 self.watch_storage()
             if self.client and not (self.export_busy() or self.export_claim):

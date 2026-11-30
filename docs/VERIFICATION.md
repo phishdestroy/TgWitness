@@ -31,6 +31,7 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [Journal write errors and account export periods](#journal-write-errors-and-account-export-periods--30-november-2026) · 30 Nov | One failed journal write stopped observation as a storage error, signed the gap and resumed on its own; a 6-hour account export finished in 190 s instead of reading the whole history; work not reached after an operator's stop is no longer reported as failed | Linux CPU server, live workspace; `tools/fault_injection.py` 144 checks |
 | [1.1.0 features on live workspaces](#110-features-on-live-workspaces--30-november-2026) · 30 Nov | Evidence 23 of 23, investigation and operations 10 of 10, panel 7 of 7 checks on three live workspaces; renewed PDF and ASiC-E files accepted by the standalone verifier; Case Board feed 9–26 ms per page at 10,000 cards | Linux CPU server, 1.0.2 installation with the changes of #897; `tools/fault_injection.py` 136 checks |
 | [External timestamps against the key holder](#external-timestamps-against-the-key-holder--30-november-2026) · 30 Nov | 95 altered and re-signed copies of RFC 3161, OpenTimestamps and checkpoint members, 6 of a handover package: a stored request for another hash is now refused; no altered signed content accepted | Linux CPU server, synthetic workspace, three RFC 3161 authorities and four OpenTimestamps calendars |
 | [Chat search, panel state and the OS keyring](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026) · 30 Nov | Search inside a chat of a million-record journal 3,430 → 10 ms per page with the same results; a chat search and a message filter survive a jump and a reload; keyring mode without a backend stops cleanly | Linux CPU server, synthetic journals of 100,000 and 1,000,200 records; Chromium at 1366 and 390 px |
@@ -52,6 +53,7 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [Journal write errors and account export periods · 30 November 2026](#journal-write-errors-and-account-export-periods--30-november-2026)
 - [1.1.0 features on live workspaces · 30 November 2026](#110-features-on-live-workspaces--30-november-2026)
 - [External timestamps against the key holder · 30 November 2026](#external-timestamps-against-the-key-holder--30-november-2026)
 - [Chat search on a million records, panel state and the OS keyring · 30 November 2026](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026)
@@ -75,6 +77,28 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## Journal write errors and account export periods · 30 November 2026
+
+Revision: `main` at `7a27ea7d` (1.1.0) and the changes of this section, installed on the Linux CPU server over the
+live 1.1.0 code; the default workspace kept observing its six chats with the test account.
+
+During the 1.1.0 checks the server disk filled. Journal writes of new messages failed with `sqlite3.OperationalError`
+while small records still fitted, and the connection monitor's error stopped observation as a collector error: no
+gap was signed and observation did not resume until the panel was restarted. The ten messages whose writes had failed
+reached the journal after the restart, because the update sequence had not been advanced past them.
+
+A preloaded library then made exactly one write to the journal files fail with `EIO` while live messages arrived.
+
+| Check | 1.1.0 | With the change |
+| --- | --- | --- |
+| One journal write of a live message fails | `collector.error` with `observation_stopped: false`; observation went on and the message was not in the journal afterwards | Observation stopped as `storage_error`; 30 s later a signed `coverage.gap` `storage_error` with `from` and `to` was written and observation resumed on its own; the message was journaled afterwards (2 rounds) |
+| Account export of the last 6 hours of two busy groups | Earlier window of 6 hours: 73,700 messages read in 6 minutes for 549 kept, about 2 million still to read | Finished in 190 s: 11,000 read for 10,652 kept, complete within the selected scope, verified |
+| The account export the operator stopped on 30 November, checked again | “Failed pages: 2; failed attachments: 190” | “Not reached before collection stopped: 2 export step(s), 190 file(s)”; verified |
+
+`tools/fault_injection.py` passed 144 checks. Six of the eight new checks in sections 5f (journal errors other than a
+full disk while small records still fit) and 33 (account export periods and work not reached) fail with the 1.1.0
+modules; the other two confirm that imported history and exports without a period are still read in full.
 
 ## 1.1.0 features on live workspaces · 30 November 2026
 

@@ -379,6 +379,46 @@ async def scenarios(root, vault, store):
     check("the chat export whose end was lost is closed",
           len(closed) == 1 and closed[0].get("reason") == "journal_not_writable"
           and closed[0].get("started_event") == started["seq"], closed)
+    print("-- 5f. journal errors other than a full disk while small records still fit", flush=True)
+    # On 30 November a server disk filled while the panel observed: message writes failed, small records still fit,
+    # and the connection monitor's sqlite3.OperationalError stopped observation as collector_error, with no gap and
+    # no resume until the panel was restarted.
+    collector_module.DISK_RESUME_SECONDS = 0.01
+    try:
+        before = head(store)
+        restarted.clear()
+        collector.running, collector.phase, collector.client = True, "observing", Client()
+        await collector.failure(sqlite3.OperationalError("disk I/O error"), "connection monitor", fatal=True)
+        stopped = (collector.phase, collector.running, collector.disk_watch is not None)
+        if collector.disk_watch:
+            await asyncio.wait_for(collector.disk_watch, 10)
+        gaps = [event for event in records(store, before) if event["kind"] == "coverage.gap"]
+        check("a background task stopped by an I/O error of the journal stops observation as a storage error",
+              stopped == ("storage_error", False, True), stopped)
+        check("once the journal can be written, a signed storage_error gap is written and observation restarts",
+              [gap["payload"].get("reason") for gap in gaps] == ["storage_error"] and restarted == [True],
+              ([gap["payload"] for gap in gaps], restarted))
+
+        before = head(store)
+        restarted.clear()
+        collector.running, collector.phase, collector.client = True, "observing", Client()
+        missed = types.UpdateNewChannelMessage(message=types.Message(id=79, peer_id=PEER, date=None, message="unsaved"),
+                                               pts=3, pts_count=1)
+        await collector.live_failure(sqlite3.OperationalError("disk I/O error"), "message.new", collector.client,
+                                     [CHAT], missed)
+        stopped = (collector.phase, collector.running, collector.disk_watch is not None)
+        if collector.disk_watch:
+            await asyncio.wait_for(collector.disk_watch, 10)
+        gaps = [event for event in records(store, before) if event["kind"] == "coverage.gap"]
+        named = [item.get("message_ids") for item in (gaps[0]["payload"].get("updates_not_recorded") or [])] if gaps else []
+        check("a message that could not be journaled stops observation instead of being passed over",
+              stopped == ("storage_error", False, True), stopped)
+        check("the signed gap names the message and observation restarts to fetch it again",
+              len(gaps) == 1 and named == [[79]] and restarted == [True], (named, restarted))
+    finally:
+        collector_module.DISK_RESUME_SECONDS = seconds
+        collector.running, collector.phase, collector.client = False, "stopped", None
+
     collector.client = None
     return collector
 
@@ -2366,6 +2406,57 @@ def evidence_references(root):
                "bad": bad[1].get("reason") or bad[1]})
 
 
+def period_history():
+    """An account export of a period read the whole history of each chat (6 hours: 549 messages kept, 73,700 read).
+    History is read from the newest message down, so it ends at the first page whose messages sent in the chat are
+    all older than the period; imported history keeps its original dates under new IDs and does not end it."""
+    from tgwitness import account_export_transport as transport_module
+
+    def day(number):
+        return datetime(2026, 11, number, 12, tzinfo=timezone.utc)
+
+    def page_of(first, when, imported=False):
+        return [types.Message(id=number, peer_id=PEER, date=when, message="m%d" % number,
+                              fwd_from=types.MessageFwdHeader(date=when, imported=True) if imported else None)
+                for number in range(first, first - 10, -1)]
+    pages = {0: page_of(300, day(28)), 291: page_of(290, day(20), imported=True), 281: page_of(280, day(25)),
+             271: page_of(270, day(10)), 261: page_of(260, day(5)), 251: []}
+
+    def read_all(start):
+        network = transport_module.Transport.__new__(transport_module.Transport)
+        network.options, network.account_id, network.peers = {"from_utc": start, "include_avatars": False}, ACCOUNT, {}
+        read = []
+
+        async def history(task, cursor, limit=100):
+            read.append(cursor)
+            return types_module.SimpleNamespace(messages=pages[cursor], users=[], chats=[])
+        network.history = history
+        task = {"id": "chat", "category": "messages", "chat_id": CHAT, "newest_message_id": 300, "own_only": False}
+        cursor, terminal, kept = 0, False, []
+        while not terminal and len(read) < 10:
+            rows, cursor, terminal = asyncio.run(network.page(task, cursor))
+            kept += [row["id"] for row, _ in rows]
+        return read, kept
+    read, _ = read_all(day(24).isoformat())
+    check("an export of a period stops at the first history page wholly before the period",
+          read == [0, 291, 281, 271], read)
+    check("imported messages with older dates do not end the reading before older messages of the period",
+          281 in read, read)
+    read, kept = read_all(None)
+    check("an export without a period still reads the whole history",
+          read == [0, 291, 281, 271, 261, 251] and len(kept) == 50, (read, len(kept)))
+
+    from tgwitness.verifier.account import account_export_lines
+    result = {"account_id": ACCOUNT, "counts": {"messages": 549}, "receipt_count": 12, "complete_within_scope": False,
+              "meaning": "", "html_index_signed_by_manifest": False, "message_gaps": None,
+              "coverage": {"tasks_done": 3, "tasks_total": 5, "failed_pages": 3, "failed_attachments": 190,
+                           "steps_not_reached": 2, "files_not_reached": 190, "gaps": []}}
+    lines = account_export_lines(result)
+    check("work the operator's stop left undone is reported as not reached, not as failed",
+          "Failed pages: 1; failed attachments: 0." in lines
+          and "Not reached before collection stopped: 2 export step(s), 190 file(s)." in lines, lines)
+
+
 def investigation_timeline(root):
     """The timeline gives one row per kind of time of each record and never substitutes one kind for another: a
     record without a Telegram time has no such row; independent time stamps and analyst notes are rows of their own;
@@ -2602,6 +2693,9 @@ def main():
 
         print("-- 32. investigation timeline for DFIR tools", flush=True)
         investigation_timeline(Path(folder) / "timeline")
+
+        print("-- 33. account exports: a period, and work not reached", flush=True)
+        period_history()
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
