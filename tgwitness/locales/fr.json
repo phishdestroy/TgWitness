@@ -11532,5 +11532,11 @@
   "Timestamp authority unreachable": "Autorité d’horodatage injoignable",
   "Show token": "Afficher le jeton",
   "Opening workspace…": "Ouverture de l'espace de travail…",
-  "chat count unknown": "nombre de discussions inconnu"
+  "chat count unknown": "nombre de discussions inconnu",
+  "Nothing found for \"{query}\"": "Aucun résultat pour \"{query}\"",
+  "You can select several": "Vous pouvez en sélectionner plusieurs",
+  "Found in: {field}": "Trouvé dans : {field}",
+  "Found in the record data": "Trouvé dans les données de l’enregistrement",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Recherche ce texte exact n’importe où dans un enregistrement, y compris les champs techniques, sans tenir compte de la casse. Les guillemets, OR et le signe moins sont recherchés tels quels. Pour \"expression\", -mot, OR, #tag, @username, from:, chat:, since:, until:, choisissez Meilleure correspondance dans les options de recherche.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Meilleure correspondance prend en charge \"expression\", -mot pour exclure, OR, #tag, @username, from:, chat:, since:, until:."
 }

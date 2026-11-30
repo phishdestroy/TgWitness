@@ -11609,5 +11609,11 @@
   "Timestamp authority unreachable": "Служба меток времени недоступна",
   "Show token": "Показать токен",
   "Opening workspace…": "Открываем рабочую область…",
-  "chat count unknown": "число чатов неизвестно"
+  "chat count unknown": "число чатов неизвестно",
+  "Nothing found for \"{query}\"": "Ничего не найдено по запросу \"{query}\"",
+  "You can select several": "Можно выбрать несколько",
+  "Found in: {field}": "Найдено в: {field}",
+  "Found in the record data": "Найдено в данных записи",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Ищет точно этот текст в любом месте записи, включая технические поля; регистр букв не учитывается. Кавычки, OR и минус ищутся как обычный текст. Для \"фраза\", -слово, OR, #tag, @username, from:, chat:, since:, until: выберите «Лучшее совпадение» в параметрах поиска.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«Лучшее совпадение» поддерживает \"фраза\", -слово для исключения, OR, #tag, @username, from:, chat:, since:, until:."
 }

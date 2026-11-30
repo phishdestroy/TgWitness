@@ -11471,5 +11471,11 @@
   "Timestamp authority unreachable": "无法连接时间戳机构",
   "Show token": "显示令牌",
   "Opening workspace…": "正在打开工作区…",
-  "chat count unknown": "聊天数量未知"
+  "chat count unknown": "聊天数量未知",
+  "Nothing found for \"{query}\"": "未找到“{query}”的结果",
+  "You can select several": "可以选择多个",
+  "Found in: {field}": "位于：{field}",
+  "Found in the record data": "位于记录数据中",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "在记录的任何位置（包括技术字段）搜索完全相同的文本，不区分大小写。引号、OR 和减号会按原样搜索。要使用 \"短语\", -词, OR, #tag, @username, from:, chat:, since:, until:，请在搜索选项中选择“最佳匹配”。",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "“最佳匹配”支持 \"短语\", -词（排除）, OR, #tag, @username, from:, chat:, since:, until:。"
 }

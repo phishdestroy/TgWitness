@@ -403,8 +403,12 @@ Every record the workspace has signed, newest first.
 
 - **Overview** counts observed messages, recorded edits, deletion notices and
   selected sources.
-- **Event timeline** filters by event type (all, edits, deletions, reactions,
-  membership, coverage), by text and by source. **Load earlier events** pages back.
+- **Event timeline** filters by event type (all, messages, edits, deletions, reactions,
+  membership and more; several types can be selected together, and each type shows its
+  record count while no search or period is set), by text and by source. The search finds
+  the exact text anywhere in a record, ignoring letter case, and each result shows the
+  matched text and the field it was found in. The newest 50 records load first and more
+  load as you scroll; **Older records** and **Newer records** page through the journal.
 - Open a record to see its details, hash and payload. **Link to this record** is an
   address that opens the same record. Possible secrets are masked in this preview;
   exports keep the original.

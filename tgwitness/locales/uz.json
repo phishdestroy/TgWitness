@@ -11522,5 +11522,11 @@
   "Timestamp authority unreachable": "Vaqt tamg'asi xizmati bilan aloqa yo'q",
   "Show token": "Tokenni ko‘rsatish",
   "Opening workspace…": "Ish maydoni ochilmoqda…",
-  "chat count unknown": "chatlar soni noma’lum"
+  "chat count unknown": "chatlar soni noma’lum",
+  "Nothing found for \"{query}\"": "\"{query}\" bo‘yicha hech narsa topilmadi",
+  "You can select several": "Bir nechtasini tanlash mumkin",
+  "Found in: {field}": "Topilgan joy: {field}",
+  "Found in the record data": "Yozuv ma’lumotlarida topildi",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Ushbu matnning aynan o‘zini yozuvning istalgan joyidan, jumladan texnik maydonlardan qidiradi; harflar registri hisobga olinmaydi. Qo‘shtirnoq, OR va minus belgisi yozilganidek qidiriladi. \"ibora\", -so‘z, OR, #tag, @username, from:, chat:, since:, until: uchun qidiruv sozlamalarida Eng yaxshi moslikni tanlang.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Eng yaxshi moslik quyidagilarni qo‘llaydi: \"ibora\", -so‘z (chiqarib tashlash uchun), OR, #tag, @username, from:, chat:, since:, until:."
 }

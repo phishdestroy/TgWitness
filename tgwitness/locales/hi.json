@@ -11522,5 +11522,11 @@
   "Timestamp authority unreachable": "टाइमस्टैम्प प्राधिकरण तक पहुँच नहीं",
   "Show token": "टोकन दिखाएँ",
   "Opening workspace…": "कार्यक्षेत्र खुल रहा है…",
-  "chat count unknown": "चैट की संख्या अज्ञात"
+  "chat count unknown": "चैट की संख्या अज्ञात",
+  "Nothing found for \"{query}\"": "\"{query}\" के लिए कुछ नहीं मिला",
+  "You can select several": "आप कई चुन सकते हैं",
+  "Found in: {field}": "यहाँ मिला: {field}",
+  "Found in the record data": "रिकॉर्ड के डेटा में मिला",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "रिकॉर्ड में कहीं भी, तकनीकी फ़ील्ड सहित, यही सटीक टेक्स्ट खोजता है; बड़े-छोटे अक्षरों का अंतर नहीं देखा जाता। उद्धरण चिह्न, OR और ऋण चिह्न जैसे लिखे हैं वैसे ही खोजे जाते हैं। \"वाक्यांश\", -शब्द, OR, #tag, @username, from:, chat:, since:, until: के लिए खोज विकल्पों में Best match चुनें।",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match इनका समर्थन करता है: \"वाक्यांश\", -शब्द (बाहर करने के लिए), OR, #tag, @username, from:, chat:, since:, until:।"
 }

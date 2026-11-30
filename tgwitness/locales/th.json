@@ -11471,5 +11471,11 @@
   "Timestamp authority unreachable": "ติดต่อหน่วยงานประทับเวลาไม่ได้",
   "Show token": "แสดงโทเค็น",
   "Opening workspace…": "กำลังเปิดพื้นที่ทำงาน…",
-  "chat count unknown": "ไม่ทราบจำนวนแชต"
+  "chat count unknown": "ไม่ทราบจำนวนแชต",
+  "Nothing found for \"{query}\"": "ไม่พบผลลัพธ์สำหรับ \"{query}\"",
+  "You can select several": "เลือกได้หลายรายการ",
+  "Found in: {field}": "พบใน: {field}",
+  "Found in the record data": "พบในข้อมูลของบันทึก",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "ค้นหาข้อความนี้ตรงตัวในทุกส่วนของบันทึก รวมถึงฟิลด์ทางเทคนิค โดยไม่สนตัวพิมพ์เล็กใหญ่ เครื่องหมายคำพูด OR และเครื่องหมายลบจะถูกค้นหาตามที่พิมพ์ หากต้องการใช้ \"วลี\", -คำ, OR, #tag, @username, from:, chat:, since:, until: ให้เลือก Best match ในตัวเลือกการค้นหา",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match รองรับ \"วลี\", -คำ เพื่อยกเว้น, OR, #tag, @username, from:, chat:, since:, until:"
 }

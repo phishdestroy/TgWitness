@@ -3772,5 +3772,11 @@
   "Timestamp authority unreachable",
   "Show token",
   "Opening workspace…",
-  "chat count unknown"
+  "chat count unknown",
+  "Nothing found for \"{query}\"",
+  "You can select several",
+  "Found in: {field}",
+  "Found in the record data",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:."
 ]

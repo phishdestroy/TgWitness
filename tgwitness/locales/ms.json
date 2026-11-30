@@ -11471,5 +11471,11 @@
   "Timestamp authority unreachable": "Pihak berkuasa cap masa tidak dapat dihubungi",
   "Show token": "Tunjukkan token",
   "Opening workspace…": "Membuka ruang kerja…",
-  "chat count unknown": "bilangan sembang tidak diketahui"
+  "chat count unknown": "bilangan sembang tidak diketahui",
+  "Nothing found for \"{query}\"": "Tiada apa-apa ditemui untuk \"{query}\"",
+  "You can select several": "Anda boleh memilih beberapa",
+  "Found in: {field}": "Ditemui dalam: {field}",
+  "Found in the record data": "Ditemui dalam data rekod",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Mencari teks tepat ini di mana-mana bahagian rekod, termasuk medan teknikal; huruf besar dan kecil diabaikan. Tanda petikan, OR dan tanda tolak dicari seperti yang ditaip. Untuk \"frasa\", -perkataan, OR, #tag, @username, from:, chat:, since:, until:, pilih Padanan terbaik dalam Pilihan carian.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Padanan terbaik menyokong \"frasa\", -perkataan untuk mengecualikan, OR, #tag, @username, from:, chat:, since:, until:."
 }

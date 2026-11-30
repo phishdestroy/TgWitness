@@ -11471,5 +11471,11 @@
   "Timestamp authority unreachable": "타임스탬프 기관에 연결할 수 없음",
   "Show token": "토큰 표시",
   "Opening workspace…": "작업 공간을 여는 중…",
-  "chat count unknown": "채팅 수 알 수 없음"
+  "chat count unknown": "채팅 수 알 수 없음",
+  "Nothing found for \"{query}\"": "\"{query}\"에 대한 결과가 없습니다",
+  "You can select several": "여러 개를 선택할 수 있습니다",
+  "Found in: {field}": "발견 위치: {field}",
+  "Found in the record data": "기록 데이터에서 발견됨",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "기술 필드를 포함해 기록의 어느 곳에서든 이 텍스트를 그대로 찾으며 대소문자는 구분하지 않습니다. 따옴표, OR, 빼기 기호는 입력한 그대로 검색됩니다. \"구문\", -단어, OR, #tag, @username, from:, chat:, since:, until:를 사용하려면 검색 옵션에서 최적 일치를 선택하세요.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "최적 일치는 \"구문\", -단어(제외), OR, #tag, @username, from:, chat:, since:, until:를 지원합니다."
 }

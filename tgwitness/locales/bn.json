@@ -11522,5 +11522,11 @@
   "Timestamp authority unreachable": "টাইমস্ট্যাম্প কর্তৃপক্ষে পৌঁছানো যাচ্ছে না",
   "Show token": "টোকেন দেখান",
   "Opening workspace…": "কর্মক্ষেত্র খোলা হচ্ছে…",
-  "chat count unknown": "চ্যাটের সংখ্যা অজানা"
+  "chat count unknown": "চ্যাটের সংখ্যা অজানা",
+  "Nothing found for \"{query}\"": "\"{query}\"-এর জন্য কিছু পাওয়া যায়নি",
+  "You can select several": "আপনি একাধিক বেছে নিতে পারেন",
+  "Found in: {field}": "পাওয়া গেছে: {field}",
+  "Found in the record data": "রেকর্ডের ডেটায় পাওয়া গেছে",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "রেকর্ডের যেকোনো জায়গায়, প্রযুক্তিগত ফিল্ডসহ, হুবহু এই লেখা খোঁজে; বড়-ছোট হাতের অক্ষর উপেক্ষা করা হয়। উদ্ধৃতিচিহ্ন, OR ও বিয়োগচিহ্ন যেমন লেখা তেমনই খোঁজা হয়। \"বাক্যাংশ\", -শব্দ, OR, #tag, @username, from:, chat:, since:, until: ব্যবহার করতে সার্চ অপশনে Best match বেছে নিন।",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match সমর্থন করে: \"বাক্যাংশ\", -শব্দ (বাদ দিতে), OR, #tag, @username, from:, chat:, since:, until:।"
 }

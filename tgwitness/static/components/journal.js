@@ -21,23 +21,14 @@ export function groupEvents(events){
 }
 
 export function signedRecordPreview(value,{node,tr}){
-  const details=node("details","detail-block journal-json"),pre=node("pre"),code=node("code");
-  details.append(node("summary","",tr("Original signed record")),pre);pre.append(code);
+  const details=node("details","detail-block journal-json");
+  details.append(node("summary","",tr("Original signed record")));
   let rendered=false;
   details.addEventListener("toggle",()=>{
     if(!details.open||rendered)return;rendered=true;
-    const raw=window.TgWitnessPrivacy?.recordPreview(value)??JSON.stringify(value,null,2),limit=120000,text=raw.slice(0,limit);
+    const raw=window.TgWitnessPrivacy?.recordPreview(value)??JSON.stringify(value,null,2),limit=120000;
     if(window.TgWitnessPrivacy?.enabled)details.append(node("p","hint",tr("Possible secrets are masked in this preview. Export preserves the original signed record.")));
-    const pattern=/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b/g;
-    let offset=0,tokens=0;
-    for(const match of text.matchAll(pattern)){
-      if(++tokens>3000)break;
-      code.append(document.createTextNode(text.slice(offset,match.index)));
-      const kind=match[0][0]==='"'?(text[match.index+match[0].length]===":"?"key":"string"):
-        /^(true|false|null)$/.test(match[0])?"literal":"number";
-      code.append(node("span","json-"+kind,match[0]));offset=match.index+match[0].length;
-    }
-    code.append(document.createTextNode(text.slice(offset)));
+    details.append(node("pre","",raw.slice(0,limit)));
     if(raw.length>limit)details.append(node("p","hint",tr("Preview limited to {n} characters. Export the signed ZIP for the complete record.",{n:limit.toLocaleString()})));
   });
   return details;
@@ -45,7 +36,7 @@ export function signedRecordPreview(value,{node,tr}){
 
 export function createJournal(context){
   const {get: $,state,node,icon,tr}=context,root=$("journal-filters"),search=$("event-search"),nativeSource=$("source-filter");
-  let searchTimer=null,sourceQuery="",sourceFocus=0,selectedSeq=null,pageBusy=false,pageTicket=0,indexLoading=false;
+  let searchTimer=null,searchPending=false,listBusy=false,sourceQuery="",sourceFocus=0,selectedSeq=null,pageBusy=false,pageTicket=0,indexLoading=false;
   const expanded=new Set();
   const selected=()=>new Set((state.filter||"").split(",").filter(Boolean));
   const button=(label,cls="quiet")=>{const b=node("button",cls,tr(label));b.type="button";return b;};
@@ -66,8 +57,8 @@ export function createJournal(context){
     const bar=node("nav","journal-record-nav");bar.setAttribute("aria-label",tr("Record navigation"));
     const index=state.events.findIndex(item=>item.seq===event.seq);
     for(const [label,offset,id] of [["Previous record",-1,"journal-previous-record"],["Next record",1,"journal-next-record"]]){
-      const b=button(label,"quiet small"),next=index>=0?state.events[index+offset]:null;b.id=id;b.disabled=!next;
-      b.addEventListener("click",()=>context.openDetail(next));bar.append(b);
+      const b=button(label,"quiet small"),next=index>=0?state.events[index+offset]:null;b.id=id;b.disabled=!next&&!(index>=0&&offset>0&&state.cursor!==null);
+      b.addEventListener("click",()=>next?context.openDetail(next):context.step(offset));bar.append(b);
     }
     if(event.chat_id!==null&&event.chat_id!==undefined||event.kind.startsWith('secret_chat.')&&event.payload?.secret_chat_id!=null){
       const open=button("Open in chat","secondary small");open.id="journal-open-chat";
@@ -87,10 +78,11 @@ export function createJournal(context){
   }
   wide.addEventListener("change",positionInspector);
   const types=node("div","journal-type-filters");types.role="group";types.setAttribute("aria-label",tr("Event types"));
-  const all=button("All events","filter");all.dataset.filter="";types.append(all);
+  const marked=b=>{const check=icon("check");check.classList.add("filter-check");const count=node("span","filter-count");count.hidden=true;b.prepend(check);b.append(count);return b;};
+  const all=marked(button("All events","filter"));all.dataset.filter="";types.append(all);
   all.addEventListener("click",()=>{state.filter="";change();});
   for(const [value,label] of TYPES){
-    const b=button(label,"filter"+(["messages","message.edited","message.deleted"].includes(value)?"":" filter-extra"));b.dataset.filter=value;
+    const b=marked(button(label,"filter"+(["messages","message.edited","message.deleted"].includes(value)?"":" filter-extra")));b.dataset.filter=value;
     b.addEventListener("click",()=>{const values=selected();values.has(value)?values.delete(value):values.add(value);state.filter=[...values].join(",");change();});
     types.append(b);
   }
@@ -173,8 +165,8 @@ export function createJournal(context){
   moreTitle.append(icon("settings"),node('span','',tr('Filters')),moreCount);
   const searchOptions=node('details','journal-search-options');searchOptions.append(node('summary','',tr('Search options')),ranking,indexBox);
   more.append(moreTitle,dates,custom,systemLine,searchOptions);
-  const filterRow=node('div','journal-filter-row');filterRow.append(types,more);
-  root.replaceChildren(controls,filterRow,error,chips);
+  const filterRow=node('div','journal-filter-row'),several=node('small','journal-type-hint',tr("You can select several"));filterRow.append(types,more);
+  root.replaceChildren(controls,several,filterRow,error,chips);
   const older=$("load-more"),footer=older.closest(".table-footer"),shown=$("shown-count"),range=node("span","journal-window-range");
   const pager=node("div","journal-pager"),newer=button("Newer records","quiet"),latest=button("Latest","quiet");
   newer.id="journal-newer";latest.id="journal-latest";older.textContent=tr("Older records");older.hidden=false;
@@ -254,12 +246,13 @@ export function createJournal(context){
   document.addEventListener("pointerdown",event=>{if(picker.open&&!picker.contains(event.target)&&!source.contains(event.target))closeSource();});
   window.addEventListener("resize",()=>closeSource());
   search.addEventListener("input",()=>{
-    state.search=search.value;change(300);
+    state.search=search.value;searchPending=true;change(300);
   });
+  search.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.isComposing&&searchPending){event.preventDefault();state.search=search.value;change();}});
   nativeSource.addEventListener("change",()=>{state.source=nativeSource.value;change();});
   function change(delay=0){
-    clearTimeout(searchTimer);error.hidden=true;pageTicket++;pageBusy=false;windowStatus.textContent="";context.invalidate();context.prepare();sync();syncPage();
-    const reload=()=>context.changed().catch(error=>{if(error.name!=="AbortError"&&error.name!=="StaleView")context.error(error.message);});
+    clearTimeout(searchTimer);searchPending=!!delay;error.hidden=true;pageTicket++;pageBusy=false;windowStatus.textContent="";context.invalidate();context.prepare();sync();syncPage();
+    const reload=()=>{searchPending=false;return context.changed().catch(error=>{if(error.name!=="AbortError"&&error.name!=="StaleView")context.error(error.message);});};
     if(delay)searchTimer=setTimeout(reload,delay);else void reload();
   }
   function chip(text,remove){const b=button("","journal-filter-chip");b.append(node("span","",text),icon("x"));b.title=tr("Remove filter");b.addEventListener("click",()=>{remove();change();});chips.append(b);}
@@ -274,7 +267,8 @@ export function createJournal(context){
     }
     syncIndex();
     const values=selected();
-    for(const b of types.children){const on=b.dataset.filter?values.has(b.dataset.filter):!values.size;b.classList.toggle("active",on);b.setAttribute("aria-pressed",String(on));}
+    for(const b of types.querySelectorAll("[data-filter]")){const on=b.dataset.filter?values.has(b.dataset.filter):!values.size;b.classList.toggle("active",on);b.setAttribute("aria-pressed",String(on));}
+    syncCounts();
     const shown=[...types.children].find(b=>b.dataset.filter&&b.classList.contains("active"));
     if(shown&&types.scrollWidth>types.clientWidth){const r=shown.getBoundingClientRect(),box=types.getBoundingClientRect();if(r.left<box.left||r.right>box.right)types.scrollBy({left:r.left<box.left?r.left-box.left-8:r.right-box.right+8});}
     if(document.activeElement!==search)search.value=state.search;
@@ -319,7 +313,7 @@ export function createJournal(context){
     const focused=body.contains(document.activeElement)?document.activeElement:null,wanted=[],used=new Set();
     const shared="|"+(window.TgWitnessPrivacy?.enabled?1:0)+"|"+document.documentElement.lang+"|"+JSON.stringify(state.status?.targets?.map(t=>[t.chat_id,t.title])||[]);
     for(const group of groups){
-      const key=JSON.stringify([group.event,group.related])+shared;
+      const key=JSON.stringify([group.event,group.related,state.eventMatches?.[group.event.seq]??null])+shared;
       let entry=rowCache.get(group.event.seq);
       if(!entry||entry.key!==key){entry=buildGroup(group,makeRow,key);rowCache.set(group.event.seq,entry);}
       used.add(group.event.seq);wanted.push(...entry.rows);entry.sync();
@@ -331,7 +325,12 @@ export function createJournal(context){
     restoreSelection();
   }
   const RANKED_REACH=1000;
+  function syncCounts(){
+    for(const b of types.querySelectorAll("[data-filter]")){const count=state.kindCounts?.[b.dataset.filter||"*"],label=b.querySelector(".filter-count");
+      label.textContent=Number.isFinite(count)?count.toLocaleString():"";label.hidden=!Number.isFinite(count);}
+  }
   function syncPage(){
+    syncCounts();
     shown.textContent=Number.isFinite(state.eventMatched)?tr("{shown} of {total} matching records",{shown:state.events.length,total:state.eventMatched.toLocaleString()}):
       tr("{shown} records in this window",{shown:state.events.length});
     const ranked=state.search&&state.searchMode==="relevance"&&!state.boardSlice&&state.events.length&&(state.eventBefore!==null||state.cursor!==null);
@@ -341,10 +340,17 @@ export function createJournal(context){
     shown.hidden=!state.events.length&&!Number.isFinite(state.eventMatched);
     older.disabled=pageBusy||state.cursor===null;newer.disabled=pageBusy||state.eventAfter===null;
     latest.disabled=pageBusy;latest.hidden=state.eventBefore===null;
-    $("events-body").closest(".table-wrap").setAttribute("aria-busy",String(pageBusy));
+    $("events-body").closest(".table-wrap").setAttribute("aria-busy",String(pageBusy||listBusy));loading.hidden=!listBusy;
   }
+  const loading=node("p","journal-loading",tr("Loading records…"));loading.id="journal-loading";loading.role="status";loading.hidden=true;
+  const sentinel=node("div","journal-more-sentinel");$("events-body").closest(".table-wrap").before(loading);$("events-body").closest(".table-wrap").append(sentinel);
+  const watcher=new IntersectionObserver(entries=>{
+    if(!entries.some(entry=>entry.isIntersecting)||state.view!=="observations"||state.cursor===null||listBusy||pageBusy)return;
+    context.more().then(added=>{if(added){watcher.unobserve(sentinel);watcher.observe(sentinel);}}).catch(error=>{if(!["AbortError","StaleView"].includes(error.name))context.error(error.message);});
+  },{rootMargin:"400px"});watcher.observe(sentinel);
+  function setBusy(on){listBusy=on;syncPage();}
   window.addEventListener("tgwitness:lock",leave);
-  sync();syncPage();return {sync,leave,renderRows,syncPage,openDetail:openInspector,closeDetail:closeInspector,
+  sync();syncPage();return {sync,leave,renderRows,syncPage,setBusy,countKeys:()=>TYPES.map(([key])=>key).join(","),openDetail:openInspector,closeDetail:closeInspector,
     signedRecord:value=>signedRecordPreview(value,{node,tr}),
     canRefresh:()=>!root.contains(document.activeElement)&&!picker.contains(document.activeElement),
     reset(){leave();expanded.clear();rowCache.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=null;}};

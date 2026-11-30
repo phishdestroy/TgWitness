@@ -11471,5 +11471,11 @@
   "Timestamp authority unreachable": "Không kết nối được cơ quan cấp dấu thời gian",
   "Show token": "Hiện mã thông báo",
   "Opening workspace…": "Đang mở không gian làm việc…",
-  "chat count unknown": "chưa rõ số cuộc trò chuyện"
+  "chat count unknown": "chưa rõ số cuộc trò chuyện",
+  "Nothing found for \"{query}\"": "Không tìm thấy gì cho \"{query}\"",
+  "You can select several": "Bạn có thể chọn nhiều mục",
+  "Found in: {field}": "Tìm thấy trong: {field}",
+  "Found in the record data": "Tìm thấy trong dữ liệu bản ghi",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Tìm chính xác văn bản này ở bất kỳ đâu trong bản ghi, kể cả các trường kỹ thuật; không phân biệt chữ hoa chữ thường. Dấu ngoặc kép, OR và dấu trừ được tìm đúng như đã gõ. Để dùng \"cụm từ\", -từ, OR, #tag, @username, from:, chat:, since:, until:, hãy chọn Khớp nhất trong Tùy chọn tìm kiếm.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Khớp nhất hỗ trợ \"cụm từ\", -từ để loại trừ, OR, #tag, @username, from:, chat:, since:, until:."
 }

@@ -19,7 +19,7 @@ function panelQueries(selector){
 const state = {token: sessionStorage.getItem("tgwitness-token") || "",
   view:({account:"connection",sources:"sources",exports:"evidence",journal:"observations",sealed:"sealed"}[location.hash.slice(1)]||"connection"), status: null,
   events: [], dialogs: [], filter: "", source: "", search: "", eventSince:"",eventUntil:"",eventSystem:false,
-  eventBefore:null,eventAfter:null,eventMatched:null,cursor: null, request: 0, drawerSeq: null,
+  eventBefore:null,eventAfter:null,eventMatched:null,kindCounts:null,eventMatches:null,cursor: null, request: 0, drawerSeq: null,
   profile: sessionStorage.getItem("tgwitness-profile") || "default", profiles: [], demoToken: "", monitoringDirty: false,
   captureDirty: false, workspaceRevision: 0, verification: null, opened:false, connectionSettings:false,
   chat: null, chats: [], chatsLoading: false, chatsError: false, chatMessages: [], chatNextBefore: null, chatNextAfter: null, chatInfo: null, chatFilter: "all", chatSearch: "", chatView: "messages", chatAuthor: null, chatPanel: null,
@@ -1041,14 +1041,14 @@ function syncLive(){
       if(!owner.current()||!['observations','chats'].includes(state.view))return false;
       if(state.drawerSeq!==null||window.getSelection()?.toString()||document.hidden)return false;
       if(state.view==="chats"){const feed=$("chat-feed");return state.chatNextAfter===null&&feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;}
-      return state.eventBefore===null&&state.events.length<=200&&window.scrollY<120&&window.TgWitnessJournal?.canRefresh()!==false;
+      return state.eventBefore===null&&window.scrollY<120&&window.TgWitnessJournal?.canRefresh()!==false;
     },
     refresh:async({force=false}={})=>{if(!owner.current())throw new StaleView();await refreshStatus();if(!owner.current())throw new StaleView();if(state.view==="chats"){
       const result=force&&state.chatView==='messages'&&state.chat!==null?await loadChatMessages('latest'):await refreshChats(true);
       if(result===false)throw new Error('Chat refresh failed');
       const listed=new Set(state.chats.map(chat=>chat.chat_id));
       if(owner.current()&&state.view==="chats"&&(state.status?.targets||[]).some(target=>!listed.has(target.chat_id)))await refreshChats(true);
-    }else if(state.view==="observations")await refreshEvents();}
+    }else if(state.view==="observations")await refreshEvents("live");}
   });
 }
 function analysisOff(view){
@@ -2200,7 +2200,7 @@ async function switchProfile(id,options={}){
   state.status=state.statusAt=null;$("profile-select").value=id;
   if(options.history!==false)window.TgWitnessRouter?.record({workspace:id,chatId:null,seq:null});
   state.events=[];state.dialogs=[];state.cursor=null;state.filter="";state.source="";state.search="";state.eventSince="";state.eventUntil="";state.eventSystem=false;
-  state.eventBefore=state.eventAfter=state.eventMatched=null;
+  state.eventBefore=state.eventAfter=state.eventMatched=state.kindCounts=state.eventMatches=null;
   clearTimeout(chatSearchTimer);$("chat-message-search").value="";
   state.chat=null;state.chats=[];state.chatsLoading=false;state.chatsError=false;state.chatMessages=[];state.chatNextBefore=null;state.chatNextAfter=null;state.chatInfo=null;state.chatFilter="all";state.chatSearch="";state.chatView="messages";state.chatAuthor=null;
   state.scope=null;state.scopeDirty=false;state.dossier=null;state.notifications=[];resetWitnessSetup();
@@ -2472,6 +2472,12 @@ function eventRow(e) {
       const found=node("div","event-match",tr(e.match.source==="transcription"?"Matched in the transcript (machine recognition):":"Matched in recognized image text (machine recognition):"));
       found.append(node("q","",window.TgWitnessPrivacy.preview(e.match.excerpt||"")));text.append(found);
     }
+    const hit=state.eventMatches?.[e.seq];
+    if(hit){
+      const found=node("div","journal-hit"),preview=window.TgWitnessPrivacy.preview;
+      if(hit.match){const quote=node("q");quote.append(preview(hit.before||""),node("mark","",preview(hit.match)),preview(hit.after||""));found.append(quote);}
+      found.append(node("small","journal-hit-field",hit.field?tr("Found in: {field}",{field:hit.field}):tr("Found in the record data")));text.append(found);
+    }
     const mark=node("span","event-icon "+label[2]); mark.append(icon(label[1]));
     summary.append(mark,text); cell.append(summary);
     const source=node("td"); source.append(node("span","source-title",sourceName),node("span","source-id",sourceId));
@@ -2490,29 +2496,31 @@ function renderEvents() {
   try{window.TgWitnessJournal.renderRows(state.events,eventRow);}
   finally{window.TgWitnessJournal.syncPage();}
   show("empty-events",state.events.length===0);
-  const filtered=state.filter||state.source||state.search||state.eventSince||state.eventUntil,c=state.status.collector;
+  const filtered=state.filter||state.source||state.search||state.eventSince||state.eventUntil,c=state.status.collector,searched=!!state.search&&!state.events.length;
+  $("empty-events").querySelector("h3").textContent=searched?tr('Nothing found for "{query}"',{query:state.search}):tr("No observations here yet");
+  let hint=$("journal-empty-hint");if(!hint){hint=node("p","hint");hint.id="journal-empty-hint";$("empty-action").before(hint);}
+  hint.textContent=searched?(state.searchMode==="relevance"?tr('Best match supports "phrases", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.'):
+    tr('Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For "phrases", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.')):"";hint.hidden=!searched;
   const total=state.status.stats?.total||0,system=!filtered&&!state.eventSystem&&total>0&&state.eventBefore===null;
   $("empty-copy").textContent=system?tr("No messages or changes here yet. Records in the journal: {n}. System records such as sign-ins and connection checks are hidden.",{n:total.toLocaleString(LANG)}):
     tr(filtered ? "No events match these filters. Try another source, event type, or search." :
     !c.has_session?"Connect an account to start your journal.":!hasSources(state.status)?
     "Your account is connected. Choose which groups and channels to observe.":c.running?
     "Observation is on. New activity will appear here when Telegram delivers it.":"Your sources are ready. Start observation to save new activity.");
-  $("empty-action").textContent=tr(filtered?"Clear filters":system?"Show system records":!c.has_session?"Connect account →":
+  $("empty-action").textContent=tr(searched?"Reset filters":filtered?"Clear filters":system?"Show system records":!c.has_session?"Connect account →":
     !hasSources(state.status)?"Choose sources →":"Start observation");
   $("empty-action").dataset.mode=system?"system":"";
   show("empty-action",!!filtered||system||(!state.status.demo&&!c.running));
   window.TgWitnessJournal.syncPage();
 }
-async function refreshEvents(direction=false) {
-  if(state.view!=='observations')return;
-  await journalReady;
-  window.TgWitnessJournal.sync();
-  if(state.search&&state.searchMode==="relevance"&&!state.boardSlice){await refreshRanked(++state.request,direction);return;}
-  const paging=[true,"older","newer"].includes(direction);
-  const request=++state.request,params=new URLSearchParams({limit:"200",include_count:String(!paging)});
-  const after=direction==="newer"?state.eventAfter:null;
-  const before=direction==="latest"?null:direction===true||direction==="older"?state.cursor:state.eventBefore;
-  if(direction==="newer"&&after===null||[true,"older"].includes(direction)&&before===null)return;
+const JOURNAL_PAGE=50;let journalList=null,journalPending=null;
+function journalRequest(path,params){
+  journalList?.abort();const controller=new AbortController(),view=viewOptions('observations').signal;journalList=controller;
+  journalPending=json(path+"?"+params,undefined,{signal:view?AbortSignal.any([view,controller.signal]):controller.signal}).finally(()=>{if(journalList===controller)journalList=null;});
+  return journalPending;
+}
+function journalParams(){
+  const params=new URLSearchParams({limit:String(JOURNAL_PAGE)});
   if(state.filter)params.set("kind",state.filter);
   if(state.source)params.set("chat_id",state.source);
   if(state.search)params.set("search",state.search);
@@ -2520,39 +2528,96 @@ async function refreshEvents(direction=false) {
   if(state.eventUntil)params.set("until",state.eventUntil);
   if(!state.eventSystem)params.set("hide_system","true");
   if(state.boardSlice){params.set('slice_id',state.boardSlice);params.set('added_since',String(!!state.boardAdded));}
-  if(after!==null)params.set("after",after);else if(before!==null)params.set("before",before);
-  const result=await json("events?"+params,undefined,viewOptions('observations'));
-  if(request!==state.request)return;
-  state.events=result.events.slice(0,200);state.cursor=result.next_before??null;state.eventAfter=result.next_after??null;
-  if(!paging)state.eventMatched=result.count_exact?result.matched:null;
-  state.eventBefore=after!==null?(state.eventAfter!==null&&result.events.length?result.events[0].seq+1:null):before;
-  renderEvents();
-  if(direction)window.TgWitnessRouter?.record({seq:null,before:state.eventBefore});
+  return params;
 }
-async function refreshRanked(request,direction=false) {
-  const offset=direction===true||direction==="older"?state.cursor:direction==="newer"?state.eventAfter:direction==="latest"?0:state.eventBefore||0;
-  if(offset===null)return;
-  const params=new URLSearchParams({q:state.search,limit:"200",offset:String(offset),source:state.searchSource||"messages"});
+function rankedParams(offset){
+  const params=new URLSearchParams({q:state.search,limit:String(JOURNAL_PAGE),offset:String(offset),source:state.searchSource||"messages"});
   if(state.searchSimilar)params.set("similar","true");
   if(state.filter)params.set('kind',state.filter);
   if(state.source)params.set("chat_id",state.source);
   if(state.eventSince)params.set("since",state.eventSince);
   if(state.eventUntil)params.set("until",state.eventUntil);
-  const result=await json("search?"+params,undefined,viewOptions('observations'));
+  return params;
+}
+async function refreshEvents(direction=false) {
+  if(state.view!=='observations')return;
+  await journalReady;
+  const ranked=!!state.search&&state.searchMode==="relevance"&&!state.boardSlice,live=direction==="live";
+  while(live&&journalList)await journalPending.catch(()=>{});
+  if(state.view!=='observations')return;
+  if(live&&(state.eventBefore!==null||!state.events.length||ranked||state.boardSlice))return refreshEvents();
+  window.TgWitnessJournal.sync();
+  if(ranked){await refreshRanked(++state.request,direction);return;}
+  const paging=[true,"older","newer"].includes(direction);
+  const request=++state.request,params=journalParams();
+  const after=direction==="newer"?state.eventAfter:live?state.events[0].seq:null;
+  const before=direction==="latest"||live?null:direction===true||direction==="older"?state.cursor:state.eventBefore;
+  if(direction==="newer"&&after===null||[true,"older"].includes(direction)&&before===null)return;
+  if(!paging&&!live)params.set("include_count","true");
+  if(!paging)params.set("kind_counts",window.TgWitnessJournal.countKeys());
+  if(after!==null)params.set("after",after);else if(before!==null)params.set("before",before);
+  if(!live)window.TgWitnessJournal.setBusy(true);
+  let result;
+  try{result=await journalRequest("events",params);}
+  finally{if(request===state.request&&!live)window.TgWitnessJournal.setBusy(false);}
+  if(request!==state.request)return;
+  if(!paging)state.kindCounts=result.kind_counts??null;
+  if(live){
+    if(result.next_after!==null&&result.next_after!==undefined){await refreshEvents();return;}
+    if(Number.isFinite(state.eventMatched))state.eventMatched+=result.events.length;
+    state.events=[...result.events,...state.events];if(result.matches)state.eventMatches={...state.eventMatches,...result.matches};
+    renderEvents();return;
+  }
+  state.events=result.events;state.cursor=result.next_before??null;state.eventAfter=result.next_after??null;state.eventMatches=result.matches||null;
+  if(!paging)state.eventMatched=result.count_exact?result.matched:null;
+  state.eventBefore=after!==null?(state.eventAfter!==null&&result.events.length?result.events[0].seq+1:null):before;
+  renderEvents();
+  if(direction)window.TgWitnessRouter?.record({seq:null,before:state.eventBefore});
+}
+async function loadMoreEvents(){
+  if(state.view!=='observations'||state.cursor===null||journalList)return false;
+  await journalReady;
+  const ranked=!!state.search&&state.searchMode==="relevance"&&!state.boardSlice,request=state.request,params=ranked?rankedParams(state.cursor):journalParams();
+  if(!ranked)params.set("before",state.cursor);
+  const result=await journalRequest(ranked?"search":"events",params);
+  if(request!==state.request||state.view!=='observations')return false;
+  const seen=new Set(state.events.map(item=>item.seq)),added=result.events.filter(item=>!seen.has(item.seq));
+  state.events=[...state.events,...added];
+  state.cursor=ranked?(Number.isInteger(result.next_offset)?result.next_offset:null):result.next_before??null;
+  if(result.matches)state.eventMatches={...state.eventMatches,...result.matches};
+  renderEvents();return added.length>0;
+}
+async function stepRecord(step){
+  const seq=state.drawerSeq;
+  if(step>0&&state.events.at(-1)?.seq===seq&&state.cursor!==null){
+    try{await loadMoreEvents();}catch(error){if(!["AbortError","StaleView"].includes(error.name))toast(error.message,true);return;}
+  }
+  if(state.drawerSeq!==seq)return;
+  const index=state.events.findIndex(item=>item.seq===seq),next=index>=0?state.events[index+step]:null;
+  if(next)await openDetail(next);
+}
+async function refreshRanked(request,direction=false) {
+  const offset=direction===true||direction==="older"?state.cursor:direction==="newer"?state.eventAfter:direction==="latest"?0:state.eventBefore||0;
+  if(offset===null)return;
+  window.TgWitnessJournal.setBusy(true);
+  let result;
+  try{result=await journalRequest("search",rankedParams(offset));}
+  finally{if(request===state.request)window.TgWitnessJournal.setBusy(false);}
   if(request!==state.request)return;
   const counts=Object.values(result.matched||{});
   state.events=result.events;state.cursor=Number.isInteger(result.next_offset)?result.next_offset:null;
-  state.eventAfter=offset>0?Math.max(0,offset-200):null;state.eventBefore=offset>0?offset:null;
+  state.eventAfter=offset>0?Math.max(0,offset-JOURNAL_PAGE):null;state.eventBefore=offset>0?offset:null;
   state.eventMatched=counts.length&&counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null;
+  state.eventMatches=null;state.kindCounts=null;
   state.searchIndex=result.index;
   renderEvents();
 }
-const journalReady=import('./components/journal.js?v=layout9').then(({createJournal})=>{
+const journalReady=import('./components/journal.js?v=layout10').then(({createJournal})=>{
   window.TgWitnessJournal=createJournal({get:$,state,node,icon,tr,invalidate:()=>{state.request++;},error:message=>toast(message,true),
     request:(path,body)=>json(path,body),admin:()=>!!state.me?.admin,
     prepare:()=>{state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},
     changed:async()=>{window.TgWitnessRouter?.record({seq:null});await refreshEvents();},
-    page:direction=>{closeDetail({history:false});return refreshEvents(direction);},openDetail,showBackdrop:visible=>show("drawer-backdrop",visible),
+    page:direction=>{closeDetail({history:false});return refreshEvents(direction);},more:loadMoreEvents,step:stepRecord,openDetail,showBackdrop:visible=>show("drawer-backdrop",visible),
     openChat:async event=>{
       const revision=state.workspaceRevision;closeDetail({history:false});
       if(event.kind.startsWith('secret_chat.')&&event.payload?.secret_chat_id!=null){
@@ -2719,7 +2784,7 @@ document.addEventListener("keydown",e=>{
   if(!e.defaultPrevented&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.isComposing&&!e.target.closest("input,textarea,select,[contenteditable='true'],audio,video")
     &&!window.getSelection()?.toString()&&["ArrowUp","ArrowDown","j","k"].includes(e.key)){
     const index=state.events.findIndex(item=>item.seq===state.drawerSeq),step=["ArrowDown","j"].includes(e.key)?1:-1;
-    if(index>=0&&state.events[index+step]){e.preventDefault();openDetail(state.events[index+step]);}
+    if(index>=0&&(state.events[index+step]||step>0&&state.cursor!==null)){e.preventDefault();void stepRecord(step);}
   }
   if(e.key==="Tab"&&$("detail-drawer").getAttribute("aria-modal")==="true"){
     const nodes=[...$("detail-drawer").querySelectorAll("button,summary,a,audio,video,[tabindex='0']")].filter(n=>!n.disabled&&n.getClientRects().length);
@@ -8234,8 +8299,8 @@ async function pollWorkspace(){
   try{
     const head=state.status?.stats.head?.seq;
     await refreshStatus();
-    if(!window.TgWitnessLive?.active()&&state.view==="observations" && state.drawerSeq===null && state.eventBefore===null && state.events.length<=200&&window.TgWitnessJournal?.canRefresh()!==false
-        && state.status.stats.head?.seq!==head) await refreshEvents();
+    if(!window.TgWitnessLive?.active()&&state.view==="observations" && state.drawerSeq===null && state.eventBefore===null&&window.TgWitnessJournal?.canRefresh()!==false
+        && state.status.stats.head?.seq!==head) await refreshEvents("live");
     if(!window.TgWitnessLive?.active()&&state.view==="chats" && state.status.stats.head?.seq!==head) await refreshChats(true);
     if(state.view==="accounts"||state.view==="group") await loadProfiles();
     if(state.view==="start") await loadProfiles().catch(()=>{});
