@@ -101,7 +101,7 @@ export function createRouter(context){
     const route={...context.snapshot(),...patch},url=routeURL(route,{staticDemo});
     const method=options.replace||url.href===location.href?"replaceState":"pushState";
     // The page being left keeps its reading position, so Back returns to the same place.
-    if(method==="pushState"&&history.state?.tgwitness)history.replaceState({tgwitness:{...history.state.tgwitness,scroll:context.scroll?.()}},"",location.href);
+    if(method==="pushState"&&history.state?.tgwitness)history.replaceState({tgwitness:{...history.state.tgwitness,scroll:options.scroll||context.scroll?.()}},"",location.href);
     history[method]({tgwitness:{route}},"",url);
     lastReplay=location.href;
     emit(route,options.replace?"replace":"navigate");

@@ -139,7 +139,8 @@ let disclosurePreview;
 const disclosurePreviewReady=import('./views/disclosure-preview.js?v=2').then(({createDisclosurePreview})=>{
   disclosurePreview=createDisclosurePreview({root:$('view-evidence'),tr,formatTime:accountExportTime});
 });
-let viewHost=null;
+let viewHost=null,pageTop=0;
+addEventListener('scroll',()=>{pageTop=window.scrollY;},{passive:true});
 const viewContexts=new Map(),loadedViews=new Set();
 const viewOptions=view=>({signal:viewContexts.get(view)?.signal});
 const viewReady=Promise.all([
@@ -148,7 +149,8 @@ const viewReady=Promise.all([
 ]).then(([{createViewHost}])=>{
   viewHost=createViewHost({tr,getSession:()=>({workspace:state.profile,revision:state.workspaceRevision}),onError:error=>toast(error.message,true)});
   for(const [name,root] of panelRoots){
-    let top=0,scrolls=[];
+    let top=0,scrolls=[];const scrolled=new Map();
+    root.addEventListener('scroll',event=>{scrolled.set(event.target,event.target.scrollTop);},{capture:true,passive:true});
     viewHost.register(name,root,{
       async enter(context){
         viewContexts.set(name,context);
@@ -157,12 +159,12 @@ const viewReady=Promise.all([
         if(!context.current())return;
         loadedViews.add(name);
         for(const [element,scroll] of scrolls)if(root.contains(element))element.scrollTop=scroll;
-        if(context.params.restore!==false)window.scrollTo({top,behavior:'instant'});
+        if(context.params.restore!==false&&(top||pageTop))window.scrollTo({top,behavior:'instant'});
       },
       updateStatus:()=>renderViewStatus(name),
       leave(){
         if(name==='settings'||name==='first-run')settingsHub?.leave();
-        top=window.scrollY;scrolls=[root,...root.querySelectorAll('*')].filter(element=>element.scrollTop).map(element=>[element,element.scrollTop]);
+        top=pageTop;scrolls=[...scrolled].filter(([element,scroll])=>scroll&&root.contains(element));scrolled.clear();
         if(name==='connection'){window.TgWitnessProxies?.stop?.();connectionView?.leave();}
         if(name==='integrations'){window.TgWitnessIntegrations?.clear();window.TgWitnessWebhooks?.clear();}
         if(name==='sealed')window.TgWitnessCaptureStory?.pause?.();
@@ -655,7 +657,7 @@ const timeReady=import("./core/time.js?v=2").then(({createTimeFormatter})=>{
     updateTimes();window.dispatchEvent(new CustomEvent("tgwitness:time-zone",{detail:{zone:panelTime.zone}}));
   });
 });
-const shellReady=import("./components/shell.js?v=rail3").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
+const shellReady=import("./components/shell.js?v=rail4").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
 let connectionNotice=null;
 const connectionReady=import('./components/connection-notice.js').then(({createConnectionNotice})=>{
   connectionNotice=createConnectionNotice({host:document.querySelector('.topbar').parentElement,tr,retry:()=>refreshStatus(),
@@ -1063,6 +1065,7 @@ function analysisOff(view){
   if(view==="analysis"&&state.me&&!state.status?.demo)toast(tr("AI is off for this workspace. The main administrator can connect a model in Settings → AI."));
 }
 function navigate(view,options={}) {
+  const scroll=options.history!==false&&window.TgWitnessRouter?scrollMemory():null;
   if(!viewAllowed(view)){analysisOff(view);view="chats";}
   if(view!==state.view)window.TgWitnessJournal?.leave();
   if(view!==state.view&&$("toast").classList.contains("error")){clearTimeout(toastTimer);show("toast",false);}
@@ -1087,7 +1090,7 @@ function navigate(view,options={}) {
   show("entry-header",view==="connection");
   if(view==="connection")connectionSettings(false);
   if(state.status){renderSetup();renderWorkflowControls();}
-  if(options.history!==false)window.TgWitnessRouter?.record();
+  if(options.history!==false)window.TgWitnessRouter?.record({},{scroll});
   return entered;
 }
 $("manage-profiles").addEventListener("click",async()=>{
