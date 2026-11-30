@@ -668,10 +668,13 @@ class Console:
     def verdict_checks(self, result_verdict):
         if not result_verdict:
             return
-        from .verdict import VERDICT_LABELS
+        from .verdict import VERDICT_LABELS, overall_line
         self.heading("Verdict")
         marks = {"met": "ok", "partial": "warn", "unchecked": "warn", "missing": "warn", "failed": "fail",
                  "not_applicable": "dot"}
+        if result_verdict.get("overall"):
+            self.say("  " + self.paint(overall_line(result_verdict, self.t),
+                                       "ok" if result_verdict["overall"] == "verified" else "warn"))
         for item in result_verdict["checks"]:
             mark = marks[item["status"]]
             self.say("  " + self.paint(self.glyph[mark], "dim" if mark == "dot" else mark) + " " + self.t(item["title"])

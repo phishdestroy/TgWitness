@@ -10,6 +10,7 @@ from .verify import fingerprint
 
 FORMAT = "tgwitness-image-attestation-v1"
 FORMAT_V2 = "tgwitness-image-attestation-v2"
+FORMAT_V3 = "tgwitness-image-attestation-v3"
 LEVELS = ("client_rendered", "server_rendered")
 CLIENT_MEANING = ("The panel drew each listed PNG page in the operator's browser. TgWitness confirmed that the listed "
                   "records belong to the chat, bound every page's SHA-256 to them and signed this statement with the "

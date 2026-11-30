@@ -255,12 +255,25 @@ the chat-level summary. A named source without a peer ID is a text grouping, not
 an identified person. Imported-chat headers remain marked as imported.
 
 Non-compact evidence ZIPs include `media-repeats.json`, `forward-sources.json` and
-`observed-sources.gexf`, protected by the archive manifest. The GEXF 1.3 graph has
-typed `forwarded_from` and `recommended` edges. Arrows run from the observed chat
-to the referenced peer. Recommendation weights count retained recommendation
-observations; forward weights count distinct messages. Hidden names and imported
-headers do not create identity edges. No graph operation resolves profiles or
-calls Telegram. Edge metadata includes source sequences and hashes.
+`observed-sources.gexf`, protected by the archive manifest. The GEXF 1.3 graph, the
+relationships in `indicators.stix.json` and the objects in `indicators.misp.json` list
+the same edges from one graph model. Each edge has a kind and its basis:
+`forwarded_from` (observed: a forward header Telegram delivered), `recommended`
+(observed: Telegram's similar-channel suggestion), `file_match` (computed: the same
+Telegram document ID or saved SHA-256), `visual_similarity` (computed: equal image
+dHashes, a visual lead) and `hypothesis` (analyst: a Case Board link recorded as a
+hypothesis, with its confidence and note). Arrows run from the observed chat to the
+referenced peer, file or image group. Recommendation weights count retained
+recommendation observations; forward weights count distinct messages; file and image
+weights count the listed messages of that chat. Hidden names and imported headers do
+not create identity edges. No graph operation resolves profiles or calls Telegram.
+Every edge carries its grounds, source sequences and hashes and, in exports, portable
+`tgwitness-ref:1;…` references; message records name their chat and message. The same
+kinds, grounds and record references are in `forward-sources.json` and
+`media-repeats.json`, which the HTML and PDF reports render. A sample statement in the
+GEXF description, a STIX `note`, a MISP `comment` attribute and both JSON files gives
+the listed and omitted edges, the references per edge and the occurrences not
+compared; counts are lower bounds when a limit was reached.
 
 The summaries follow the report's selection; the evidence ZIP still contains the
 complete signed journal. A selection containing only message events compares

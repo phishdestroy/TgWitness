@@ -21,6 +21,16 @@ BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 BASE58_CHAINS = {0x00: "Bitcoin", 0x05: "Bitcoin", 0x30: "Litecoin", 0x32: "Litecoin", 0x1E: "Dogecoin",
                  0x41: "TRON"}
 BECH32_CHAINS = {"bc": "Bitcoin", "ltc": "Litecoin"}
+EVM_TEXT = "EVM (Ethereum, BNB Chain, Polygon…)"
+CHAIN_IDS = {"Bitcoin": "bitcoin", "Litecoin": "litecoin", "Dogecoin": "dogecoin", "TRON": "tron", "Solana": "solana",
+             "TON": "ton", "XRP Ledger": "xrp", "XRP": "xrp", "EVM": "evm", EVM_TEXT: "evm",
+             **{chain: "evm:" + number for number, chain in crypto_ids.EVM_CHAIN_IDS.items()}}
+CHAIN_BASIS = {"bech32": "bech32 prefix and checksum", "base58": "Base58Check version byte and checksum",
+               "solana": "address shape only: a 32-byte Base58 key", "evm": "address shape only: the EVM network is not stated",
+               "ton": "TON address checksum", "ton_raw": "raw TON address form", "xrp": "XRP Ledger address checksum",
+               "uri": "payment link scheme", "uri_chain": "chain ID in the payment link",
+               "stated": "chain recorded with the indicator", "unknown": "not determined"}
+CHAINED = ("wallet", "transaction", "payment-uri")
 TELEGRAM_HOSTS = ("t.me", "telegram.me", "telegram.dog")
 TELEGRAM_PATHS = ("joinchat", "addstickers", "addemoji", "share", "proxy", "socks", "setlanguage", "login",
                   "iv", "s", "c", "contact", "boost", "giftcode", "addlist", "m", "bg", "addtheme")
@@ -151,19 +161,36 @@ def defang(kind, value):
     return value
 
 
+def chain_id(chain):
+    if not chain:
+        return "unknown"
+    return CHAIN_IDS.get(chain) or "other:" + (re.sub(r"[^a-z0-9]+", "-", str(chain).lower()).strip("-") or "unnamed")
+
+
+def identity(kind, value, extra):
+    if kind == "wallet":
+        return "wallet:" + chain_id(extra.get("chain")) + ":" + crypto_ids.normalise(value, extra.get("chain"))
+    if kind == "transaction":
+        return "transaction:" + chain_id(extra.get("chain")) + ":" + value.lower()
+    return kind + ":" + (value.lower() if kind in ("domain", "email", "telegram") else value)
+
+
 class Indicators:
     def __init__(self):
         self.found, self.dropped = {}, 0
 
     def note(self, kind, value, source, ref, at, **extra):
-        key = (kind, value.lower() if kind in ("domain", "email", "telegram") else value)
+        if kind in CHAINED:
+            extra["chain_id"] = chain_id(extra.get("chain"))
+            extra.setdefault("chain_basis", CHAIN_BASIS["stated" if extra.get("chain") else "unknown"])
+        key = identity(kind, value, extra)
         item = self.found.get(key)
         if item is None:
             if len(self.found) >= MAX_INDICATORS:
                 self.dropped += 1
                 return
-            item = self.found[key] = {"kind": kind, "value": value, **extra, "count": 0, "first_seen": at,
-                                      "last_seen": at, "sources": [], "refs": []}
+            item = self.found[key] = {"kind": kind, "value": value, **extra, "identity": key, "count": 0,
+                                      "first_seen": at, "last_seen": at, "sources": [], "refs": []}
         item["count"] += 1
         if at and (not item["first_seen"] or at < item["first_seen"]):
             item["first_seen"] = at
@@ -244,45 +271,49 @@ class Indicators:
             if bech32_valid(match.group(0)):
                 address = match.group(0).lower()
                 self.note("wallet", address, source, ref, at, chain=BECH32_CHAINS[address.split("1", 1)[0]],
-                          checksum="valid")
+                          checksum="valid", chain_basis=CHAIN_BASIS["bech32"])
         for match in BASE58_WORD.finditer(text):
             word = match.group(0)
             chain = base58check_chain(word) if len(word) <= 35 else None
             if chain:
-                self.note("wallet", word, source, ref, at, chain=chain, checksum="valid")
+                self.note("wallet", word, source, ref, at, chain=chain, checksum="valid", chain_basis=CHAIN_BASIS["base58"])
             elif len(word) >= 32 and not word.startswith("T") and len(b58decode(word)) == 32 \
                     and re.search(r"\d", word) and re.search(r"[a-z]", word) and re.search(r"[A-Z]", word):
-                self.note("wallet", word, source, ref, at, chain="Solana", checksum="none")
+                self.note("wallet", word, source, ref, at, chain="Solana", checksum="none",
+                          chain_basis=CHAIN_BASIS["solana"])
         for match in EVM.finditer(text):
             address = match.group(0)
             checksum = crypto_ids.evm_checksum(address)
             if checksum == "failed":
                 continue
-            self.note("wallet", address, source, ref, at, chain="EVM (Ethereum, BNB Chain, Polygon…)",
-                      checksum=checksum, normalized=address.lower(),
+            self.note("wallet", address, source, ref, at, chain=EVM_TEXT,
+                      checksum=checksum, normalized=address.lower(), chain_basis=CHAIN_BASIS["evm"],
                       chain_note="The same address exists on every EVM network; the chain follows from the context.")
         for match in TON.finditer(text):
             if ton_valid(match.group(0)):
                 self.note("wallet", match.group(0), source, ref, at, chain="TON", checksum="valid",
-                          normalized=crypto_ids.normalise(match.group(0), "TON"),
+                          normalized=crypto_ids.normalise(match.group(0), "TON"), chain_basis=CHAIN_BASIS["ton"],
                           chain_note="One TON account has several spellings; the raw form identifies it.")
         for match in TON_RAW.finditer(text):
             self.note("wallet", match.group(0).lower(), source, ref, at, chain="TON", checksum="none",
-                      normalized=crypto_ids.normalise(match.group(0), "TON"))
+                      normalized=crypto_ids.normalise(match.group(0), "TON"), chain_basis=CHAIN_BASIS["ton_raw"])
         for match in crypto_ids.XRP_WORD.finditer(text):
             if crypto_ids.xrp_valid(match.group(0)):
                 self.note("wallet", match.group(0), source, ref, at, chain="XRP Ledger", checksum="valid",
+                          chain_basis=CHAIN_BASIS["xrp"],
                           chain_note="Exchange deposits on the XRP Ledger also need the destination tag.")
         for item in crypto_ids.transactions(text):
             self.note("transaction", item["value"], source, ref, at,
+                      chain_basis=CHAIN_BASIS["evm" if item.get("chain") else "unknown"],
                       **{key: item[key] for key in ("chain", "form", "explorer", "note") if item.get(key)})
         for item in crypto_ids.payment_uris(text):
-            self.note("payment-uri", item["uri"], source, ref, at,
+            basis = CHAIN_BASIS["uri_chain" if item.get("chain") in crypto_ids.EVM_CHAIN_IDS.values() else "uri"]
+            self.note("payment-uri", item["uri"], source, ref, at, chain_basis=basis,
                       **{key: item[key] for key in ("chain", "address", "amount", "token", "token_contract", "label")
                          if item.get(key)})
             if item.get("address") and len(item["address"]) >= 20:
                 self.note("wallet", item["address"], source, ref, at, chain=item.get("chain"), checksum="from payment link",
-                          chain_note="Taken from a payment link in the message.")
+                          chain_basis=basis, chain_note="Taken from a payment link in the message.")
 
     def image(self, sha256, path, ref, at):
         try:
@@ -322,21 +353,56 @@ class Indicators:
             self.link(preview, "link preview", ref, at)
 
     def result(self):
-        items = sorted(self.found.values(), key=lambda i: (KINDS.index(i["kind"]), i["first_seen"] or "", i["value"]))
+        items = sorted(self.found.values(), key=lambda i: (KINDS.index(i["kind"]), i["first_seen"] or "", i["value"],
+                                                           i["identity"]))
         return {"items": items, "total": len(items), "not_listed": self.dropped}
 
 
-def csv_bytes(items):
+CSV_COLUMNS = ("kind", "value", "defanged", "chain", "checksum", "dhash", "count", "first_seen", "last_seen", "sources",
+               "messages", "chain_id", "chain_basis", "identity", "evidence_refs")
+
+
+def item_identity(item):
+    return item.get("identity") or identity(item["kind"], item["value"], item)
+
+
+def portable_refs(item, context):
+    journal, signer = (context or {}).get("journal_identity"), (context or {}).get("fingerprint")
+    if not journal or not signer:
+        return []
+    from .verify import evidence_ref, ref_text as reference_text
+    found = []
+    for ref in item.get("refs") or []:
+        if type(ref.get("seq")) is not int or not isinstance(ref.get("hash"), str):
+            continue
+        event = {"seq": ref["seq"], "hash": ref["hash"], "chat_id": ref["chat"] if type(ref.get("chat")) is int else None,
+                 "message_id": ref.get("message"), "kind": ref.get("record_kind") or ""}
+        found.append(reference_text(evidence_ref(journal, signer, event)))
+    return found
+
+
+def provenance(item, context=None):
+    return {"identity": item_identity(item), "kind": item["kind"], "chain_id": item.get("chain_id"),
+            "chain_basis": item.get("chain_basis"), "count": int(item.get("count") or 0),
+            "first_seen": stix_time(item.get("first_seen")), "last_seen": stix_time(item.get("last_seen")),
+            "sources": list(item.get("sources") or []), "records": [ref_text(r) for r in item.get("refs") or []],
+            "evidence_refs": portable_refs(item, context), "references_listed": len(item.get("refs") or []),
+            "reference_limit": MAX_REFS}
+
+
+def csv_bytes(items, context=None):
     from .evidence import safe_cell
     out = io.StringIO(newline="")
     writer = csv.writer(out)
-    columns = ("kind", "value", "defanged", "chain", "checksum", "dhash", "count", "first_seen", "last_seen", "sources",
-               "messages")
-    writer.writerow(columns)
+    writer.writerow(CSV_COLUMNS)
     for item in items:
-        row = {**item, "defanged": defang(item["kind"], item["value"]), "sources": "; ".join(item["sources"]),
-               "messages": " ".join(ref_text(r) for r in item["refs"])}
-        writer.writerow([safe_cell(row.get(c)) for c in columns])
+        found = provenance(item, context)
+        row = {**item, "defanged": defang(item["kind"], item["value"]), "sources": "; ".join(found["sources"]),
+               "messages": " ".join(found["records"]), "identity": found["identity"],
+               "evidence_refs": " ".join(found["evidence_refs"]),
+               "first_seen": found["first_seen"] or item.get("first_seen"),
+               "last_seen": found["last_seen"] or item.get("last_seen")}
+        writer.writerow([safe_cell(row.get(c)) for c in CSV_COLUMNS])
     return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")
 
 
@@ -365,17 +431,32 @@ def stix_pattern(item):
         return "[x-phone-number:value = '" + value + "']"
     if item["kind"] == "image":
         return "[file:hashes.'SHA-256' = '" + value + "']"
+    chain = stix_value(item.get("chain_id") or chain_id(item.get("chain")))
     if item["kind"] == "transaction":
         return "[x-cryptocurrency-transaction:hash = '" + value + "' AND x-cryptocurrency-transaction:chain = '" \
-            + stix_value(item.get("chain") or "") + "']"
+            + chain + "']"
     if item["kind"] == "payment-uri":
         return "[url:value = '" + value + "']"
-    return "[x-cryptocurrency-wallet:address = '" + value + "' AND x-cryptocurrency-wallet:chain = '" \
-        + stix_value(item.get("chain") or "") + "']"
+    address = stix_value(crypto_ids.normalise(item["value"], item.get("chain")))
+    return "[x-cryptocurrency-wallet:address = '" + address + "' AND x-cryptocurrency-wallet:chain = '" + chain + "']"
 
 
 def item_id(item):
+    if item["kind"] in ("wallet", "transaction"):
+        return str(uuid.uuid5(NAMESPACE, item_identity(item)))
     return str(uuid.uuid5(NAMESPACE, item["kind"] + ":" + item["value"]))
+
+
+def chain_text(item):
+    if item["kind"] not in CHAINED:
+        return ""
+    return ((item.get("chain") or "Unknown chain") + " [" + (item.get("chain_id") or chain_id(item.get("chain"))) + "; "
+            + (item.get("chain_basis") or CHAIN_BASIS["unknown"]) + "]")
+
+
+def sample_text(listed, not_listed):
+    return ("Indicators listed: " + str(listed) + ". Not listed because of the limit of " + str(MAX_INDICATORS) + ": "
+            + str(not_listed) + ". Each indicator lists up to " + str(MAX_REFS) + " record references.")
 
 
 def stix_time(value):
@@ -392,31 +473,53 @@ def stix_bundle(items, context):
     who = case.get("organization") or "TgWitness workspace " + context["fingerprint"][:16]
     identity = {"type": "identity", "spec_version": "2.1", "id": "identity--" + str(uuid.uuid5(NAMESPACE, who)),
                 "created": created, "modified": created, "name": who, "identity_class": "organization"}
-    indicators = [{"type": "indicator", "spec_version": "2.1", "id": "indicator--" + item_id(item), "created": created,
-                   "modified": created, "created_by_ref": identity["id"],
-                   "name": (item.get("chain") + " address " if item["kind"] == "wallet" else item["kind"] + " ") + item["value"],
-                   "description": "Seen " + str(item["count"]) + " time(s) in Telegram messages recorded by TgWitness ("
-                                  + ", ".join(item["sources"]) + "); first " + str(item["first_seen"]) + ", last "
-                                  + str(item["last_seen"]) + "."
-                                  + (" Perceptual hash (dHash, 64 bits): " + item["dhash"] + "." if item.get("dhash") else "")
-                                  + " Not assessed: analyst review needed.",
-                   "indicator_types": ["unknown"], "pattern": stix_pattern(item), "pattern_type": "stix",
-                   "valid_from": stix_time(item["first_seen"]) or created} for item in items]
-    objects = [identity] + indicators
-    if indicators:
+    indicators = []
+    for item in items:
+        found = provenance(item, context)
+        indicator = {"type": "indicator", "spec_version": "2.1", "id": "indicator--" + item_id(item), "created": created,
+                     "modified": created, "created_by_ref": identity["id"],
+                     "name": ((item.get("chain") or "Unknown chain") + " address " if item["kind"] == "wallet"
+                              else item["kind"] + " ") + item["value"],
+                     "description": "Seen " + str(found["count"]) + " time(s) in Telegram messages recorded by TgWitness ("
+                                    + ", ".join(found["sources"]) + "); first " + str(found["first_seen"] or item["first_seen"])
+                                    + ", last " + str(found["last_seen"] or item["last_seen"]) + "."
+                                    + (" Chain: " + chain_text(item) + "." if item["kind"] in CHAINED else "")
+                                    + (" Perceptual hash (dHash, 64 bits): " + item["dhash"] + "." if item.get("dhash") else "")
+                                    + " Not assessed: analyst review needed.",
+                     "indicator_types": ["unknown"], "pattern": stix_pattern(item), "pattern_type": "stix",
+                     "valid_from": found["first_seen"] or created,
+                     **{"x_tgwitness_" + key: found[key] for key in ("identity", "kind", "count", "first_seen", "last_seen",
+                                                                      "sources", "records", "references_listed",
+                                                                      "reference_limit")}}
+        if item["kind"] in CHAINED:
+            indicator.update(x_tgwitness_chain_id=found["chain_id"], x_tgwitness_chain_basis=found["chain_basis"])
+        references = [{"source_name": "tgwitness", "external_id": ref} for ref in found["evidence_refs"]] \
+            or [{"source_name": "tgwitness", "description": text} for text in found["records"] if text]
+        if references:
+            indicator["external_references"] = references
+        indicators.append({key: value for key, value in indicator.items() if value not in (None, [], "")})
+    from . import evidence_graph
+    graph = evidence_graph.stix_objects(context.get("graph"), identity["id"], created)
+    objects = [identity] + indicators + graph
+    if indicators or graph:
         report = {"type": "report", "spec_version": "2.1", "id": "report--" + context["report_id"], "created": created,
                   "modified": created, "created_by_ref": identity["id"],
                   "name": case.get("title") or "TgWitness indicators", "published": created,
-                  "report_types": ["observed-data"], "object_refs": [i["id"] for i in indicators],
+                  "report_types": ["observed-data"], "object_refs": [i["id"] for i in indicators + graph],
                   "description": "Indicators found in Telegram messages of a signed TgWitness export (report "
-                                 + context["report_id"] + ", key " + context["fingerprint"] + ")."}
+                                 + context["report_id"] + ", key " + context["fingerprint"] + "). "
+                                 + sample_text(len(items), context.get("indicators_not_listed", 0))
+                                 + (" " + context["graph"]["sample"]["statement"] if graph else ""),
+                  "x_tgwitness_indicator_sample": {"listed": len(items),
+                                                   "not_listed": context.get("indicators_not_listed", 0),
+                                                   "limit": MAX_INDICATORS, "references_per_indicator": MAX_REFS}}
         if case.get("id"):
             report["external_references"] = [{"source_name": "case", "external_id": case["id"]}]
         objects.append(report)
     return {"type": "bundle", "id": "bundle--" + context["report_id"], "objects": objects}
 
 
-MISP_TYPES = {"url": ("url", "Network activity"), "telegram-invite": ("url", "Social network"),
+MISP_TYPES = {"url": ("url", "Network activity"), "telegram-invite": ("url", "Network activity"),
               "domain": ("domain", "Network activity"), "email": ("email", "Social network"),
               "phone": ("phone-number", "Person"), "telegram": ("text", "Social network"),
               "image": ("sha256", "External analysis"), "transaction": ("text", "Financial fraud"),
@@ -427,29 +530,51 @@ def misp_event(items, context):
     case = context.get("case") or {}
     attributes = []
     for item in items:
+        found = provenance(item, context)
         if item["kind"] == "wallet":
-            kind, category = ("btc" if item.get("chain") == "Bitcoin" else "text"), "Financial fraud"
+            kind, category = ("btc" if found["chain_id"] == "bitcoin" else "text"), "Financial fraud"
         else:
             kind, category = MISP_TYPES[item["kind"]]
         value = item.get("punycode") or item["value"] if item["kind"] == "domain" else item["value"]
-        attributes.append({"uuid": item_id(item), "type": kind, "category": category, "value": value, "to_ids": False,
-                           "comment": ((item.get("chain") + " address; " if item["kind"] == "wallet" else "")
-                                       + ((item.get("chain") or "crypto") + " transaction hash; " if item["kind"] == "transaction" else "")
-                                       + ("payment link; " if item["kind"] == "payment-uri" else "")
-                                       + ("Telegram username; " if item["kind"] == "telegram" else "")
-                                       + ("image, dHash " + item["dhash"] + "; " if item.get("dhash") else "")
-                                       + "seen " + str(item["count"]) + " time(s): " + ", ".join(item["sources"])),
-                           "first_seen": item["first_seen"], "last_seen": item["last_seen"]})
+        tags = [{"name": "tgwitness:identity=\"" + found["identity"] + "\""}, {"name": "tgwitness:kind=\"" + item["kind"] + "\""}]
+        if item["kind"] in CHAINED:
+            tags.append({"name": "tgwitness:chain-id=\"" + found["chain_id"] + "\""})
+        attribute = {"uuid": item_id(item), "type": kind, "category": category, "value": value, "to_ids": False,
+                     "comment": ((chain_text(item) + " address; " if item["kind"] == "wallet" else "")
+                                 + (chain_text(item) + " transaction hash; " if item["kind"] == "transaction" else "")
+                                 + ("payment link, " + chain_text(item) + "; " if item["kind"] == "payment-uri" else "")
+                                 + ("Telegram username; " if item["kind"] == "telegram" else "")
+                                 + ("image, dHash " + item["dhash"] + "; " if item.get("dhash") else "")
+                                 + "seen " + str(found["count"]) + " time(s): " + ", ".join(found["sources"])
+                                 + "; identity " + found["identity"]
+                                 + ("; records: " + " ".join(found["records"]) if found["records"] else "")
+                                 + ("; references: " + " ".join(found["evidence_refs"]) if found["evidence_refs"] else "")),
+                     "Tag": tags}
+        for key in ("first_seen", "last_seen"):
+            if found[key]:
+                attribute[key] = found[key]
+        attributes.append(attribute)
+    from . import evidence_graph
+    graph = evidence_graph.misp_objects(context.get("graph"))
+    sample = sample_text(len(items), context.get("indicators_not_listed", 0)) \
+        + (" " + context["graph"]["sample"]["statement"] if graph else "")
+    attributes.append({"uuid": str(uuid.uuid5(NAMESPACE, context["report_id"] + ":sample")), "type": "comment",
+                       "category": "Other", "value": sample, "to_ids": False, "comment": "Sample limits of this export"})
     info = (case.get("title") or "TgWitness indicators") + (" (" + case["id"] + ")" if case.get("id") else "")
-    return {"Event": {"uuid": context["report_id"], "info": info, "date": context["created_at"][:10],
-                      "threat_level_id": "4", "analysis": "0", "distribution": "0", "published": False,
-                      "Attribute": attributes}}
+    event = {"uuid": context["report_id"], "info": info, "date": context["created_at"][:10],
+             "threat_level_id": "4", "analysis": "0", "distribution": "0", "published": False, "Attribute": attributes}
+    if graph:
+        event["Object"] = graph
+    return {"Event": event}
 
 
 def files(result, context):
     items = result["items"]
-    if not items:
+    edges = (context.get("graph") or {}).get("edges")
+    if not items and not edges:
         return []
+    context = {**context, "indicators_not_listed": result.get("not_listed", 0)}
     dump = lambda value: (json.dumps(value, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
-    return [("indicators.csv", csv_bytes(items)), ("indicators.stix.json", dump(stix_bundle(items, context))),
-            ("indicators.misp.json", dump(misp_event(items, context)))]
+    listed = [("indicators.csv", csv_bytes(items, context))] if items else []
+    return listed + [("indicators.stix.json", dump(stix_bundle(items, context))),
+                     ("indicators.misp.json", dump(misp_event(items, context)))]

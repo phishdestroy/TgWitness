@@ -8,8 +8,9 @@ import gzip
 import hashlib
 import json
 import logging
+import re
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import export_history
 
@@ -17,6 +18,9 @@ LOG = logging.getLogger(__name__)
 TABLE = ("CREATE TABLE IF NOT EXISTS export_catalog(id TEXT PRIMARY KEY, created_at TEXT NOT NULL, entry TEXT NOT NULL, "
          "request TEXT, previous TEXT, manifest_sha256 TEXT, records INTEGER, verification TEXT)")
 SAMPLE = 100
+PAGE = 50
+PAGE_LIMIT = 200
+FORMAT = re.compile(r"[a-z0-9]{1,16}")
 NOT_IDENTICAL = ("A new package of the same scope is a new file: its creation time, signatures and packing differ, "
                  "so its SHA-256 differs even when it holds the same records.")
 
@@ -87,13 +91,76 @@ def row(item, store):
             "composition": item["records"] is not None}
 
 
-def listing(store, principal, profile_id, limit=200):
+def digest_prefix(value):
+    text = (value or "").strip().lower()
+    if not text:
+        return None
+    if not 8 <= len(text) <= 64 or any(c not in "0123456789abcdef" for c in text):
+        raise ValueError("Enter at least 8 hexadecimal characters of a SHA-256.")
+    return text
+
+
+def day(value, after=False):
+    if not value:
+        return None
+    try:
+        found = datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise ValueError("Enter a date such as 2026-10-01.") from None
+    return (found + timedelta(days=1) if after else found).isoformat(timespec="seconds")
+
+
+def filters(fmt=None, sha256=None, since=None, until=None):
+    clauses, values = [], []
+    if fmt:
+        if not FORMAT.fullmatch(fmt):
+            raise ValueError("Choose one of the listed formats.")
+        clauses.append("json_extract(entry,'$.format')=?")
+        values.append(fmt)
+    prefix = digest_prefix(sha256)
+    if prefix:
+        clauses.append("(substr(json_extract(entry,'$.sha256'),1,?)=? OR substr(manifest_sha256,1,?)=?)")
+        values += [len(prefix), prefix, len(prefix), prefix]
+    for bound, operator, after in ((since, ">=", False), (until, "<", True)):
+        if day(bound, after):
+            clauses.append("created_at" + operator + "?")
+            values.append(day(bound, after))
+    return clauses, values, prefix
+
+
+def listing(store, principal, profile_id, limit=PAGE, before=None, fmt=None, sha256=None, since=None, until=None):
     prepare(store)
+    if type(limit) is not int or not 1 <= limit <= PAGE_LIMIT:
+        raise ValueError("Choose a page size from 1 to %d." % PAGE_LIMIT)
+    clauses, values, prefix = filters(fmt, sha256, since, until)
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    paged = clauses + (["rowid<?"] if before is not None else [])
+    page, more, total, formats = [], False, 0, set()
     with store.reading() as db:
-        items = [dict(item) for item in db.execute("SELECT * FROM export_catalog ORDER BY rowid DESC LIMIT ?",
-                                                   (limit,))]
-    return [row(item, store) for item in items
-            if export_history.permitted(json.loads(item["entry"]), principal, profile_id)]
+        for item in db.execute("SELECT rowid AS position, * FROM export_catalog"
+                               + (" WHERE " + " AND ".join(paged) if paged else "") + " ORDER BY rowid DESC",
+                               values + ([before] if before is not None else [])):
+            if not export_history.permitted(json.loads(item["entry"]), principal, profile_id):
+                continue
+            if len(page) == limit:
+                more = True
+                break
+            page.append(dict(item))
+        for item in db.execute("SELECT entry FROM export_catalog" + where, values):
+            entry = json.loads(item["entry"])
+            if export_history.permitted(entry, principal, profile_id):
+                total += 1
+                formats.add(entry.get("format"))
+    items = []
+    for item in page:
+        shown = row(item, store)
+        if prefix:
+            shown["matched"] = [name for name, value in (("package", shown["artifact_sha256"]),
+                                                         ("manifest", shown["manifest_sha256"]))
+                                if isinstance(value, str) and value.startswith(prefix)]
+        items.append(shown)
+    return {"exports": items, "total": total, "next": page[-1]["position"] if more else None,
+            "formats": sorted(f for f in formats if isinstance(f, str)), "limit": limit}
 
 
 def entry_of(store, ident, principal, profile_id):
@@ -145,9 +212,12 @@ def compare(store, first, second, principal, profile_id):
             else:
                 note("different", y)
             x, y = next(left, None), next(right, None)
+    known = bool(a["manifest_sha256"]) and bool(b["manifest_sha256"])
+    same = a["manifest_sha256"] == b["manifest_sha256"] if known else None
     return {"format": "tgwitness-export-comparison-v1", "first": row(a, store), "second": row(b, store),
             "counts": counts, "samples": found, "by_chat": chats, "sample_limit": SAMPLE,
-            "same_manifest": a["manifest_sha256"] == b["manifest_sha256"], "note": NOT_IDENTICAL}
+            "same_manifest": same, "manifest_match": "missing" if not known else "same" if same else "different",
+            "note": NOT_IDENTICAL}
 
 
 def verify(store, ident, principal, profile_id, public_key):

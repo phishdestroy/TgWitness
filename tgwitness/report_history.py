@@ -1,5 +1,38 @@
 VERSION_KINDS = frozenset(("message.new", "message.snapshot", "message.recovered", "message.edited"))
 GONE_KINDS = frozenset(("message.deleted", "message.missing_on_recheck"))
+GONE_BASIS = {"message.deleted": ("observed", "Telegram delivered a deletion notice for this message."),
+              "message.missing_on_recheck": ("absence", "Telegram did not return this message at a later check. "
+                                                        "A message missing at a later check is recorded as missing, not as deleted.")}
+TIME_BASIS = {"observed_at": "Collector clock when the record was written, UTC",
+              "sent_at": "Telegram message date as delivered, UTC", "edited_at": "Telegram edit date as delivered, UTC"}
+
+
+def revision_numbers(rows):
+    numbers, count, last = [], 0, None
+    for kind, text in rows:
+        if kind == "message.edited" or not count or text != last:
+            count, last = count + 1, text
+        numbers.append(count)
+    return numbers, count
+
+
+def annotate(found, context=None):
+    from .report_provenance import citer
+    cite = citer(context)
+    for (chat, message), item in found.items():
+        numbers, count = revision_numbers([(version["kind"], version["text"]) for version in item["versions"]])
+        for version, number in zip(item["versions"], numbers):
+            version.update(revision=number, revisions=count)
+            ref = cite(version["seq"], version.get("hash"), chat, message, version["kind"])
+            if ref:
+                version["ref"] = ref
+        for gone in item["gone"]:
+            basis, meaning = GONE_BASIS[gone["kind"]]
+            gone.update(basis=basis, meaning=meaning, **({"proves_deletion": False} if basis == "absence" else {}))
+            ref = cite(gone["seq"], gone.get("hash"), chat, message, gone["kind"])
+            if ref:
+                gone["ref"] = ref
+    return found
 
 
 def collect(events, changed, limit=1000, *, predicate=None):
@@ -25,7 +58,7 @@ def collect(events, changed, limit=1000, *, predicate=None):
         payload = payload if isinstance(payload, dict) else {}
         if kind in VERSION_KINDS:
             times = message_times(payload)
-            version = {"seq": event["seq"], "kind": kind, "observed_at": event["observed_at"],
+            version = {"seq": event["seq"], "hash": event.get("hash"), "kind": kind, "observed_at": event["observed_at"],
                        "text": payload.get("text") if isinstance(payload.get("text"), str) else "",
                        **times, "telegram_at": times["edited_at"] or times["sent_at"],
                        "sender": payload.get("sender_observation") if isinstance(payload.get("sender_observation"), dict) else {},
@@ -40,8 +73,8 @@ def collect(events, changed, limit=1000, *, predicate=None):
             item["versions"].append(version)
         else:
             previous = item["versions"][-1] if item["versions"] else None
-            item["gone"].append({"seq": event["seq"], "kind": kind, "observed_at": event["observed_at"],
-                                 "previous_version_seq": previous["seq"] if previous else None,
+            item["gone"].append({"seq": event["seq"], "hash": event.get("hash"), "kind": kind,
+                                 "observed_at": event["observed_at"], "previous_version_seq": previous["seq"] if previous else None,
                                  **({"auto_delete": True} if timer_expected(payload) else {}), **flags})
     return found
 

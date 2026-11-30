@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .account_report import chat_note, reason_text, service_line, state_note
+from .account_report import chat_note, forward_line, reason_text, service_line, state_note
 from .avatar_initials import initials as initials_of
 from .report import Words
-from .telegram_export import DELETED_ACCOUNT, MEDIA_PATH, dates, entity_spans, message, name
+from .telegram_export import ACTIONS, DELETED_ACCOUNT, MEDIA_PATH, dates, entity_spans, message, name
 
 CSS = (Path(__file__).parent / 'static' / 'telegram-export.css').read_text(encoding='utf-8')
 GROUP_SECONDS = 300
@@ -47,6 +47,8 @@ def formatted(text, entities, emoji=None):
             pictures[start] = (end, '<img class="custom-emoji" src="' + e(emoji[value['document_id']]) + '" alt="'
                                + e(text[start:end]) + '" title="' + e(text[start:end]) + '">')
         tag, attributes = TAGS.get(kind, ('', ''))
+        if kind == 'pre' and isinstance(value.get('language'), str) and value['language']:
+            attributes += ' data-language="' + e(value['language']) + '"'
         url = value.get('href') if kind == 'text_link' else text[start:end] if kind == 'link' else None
         if kind == 'email':
             url = 'mailto:' + text[start:end]
@@ -79,6 +81,44 @@ def formatted(text, entities, emoji=None):
         parts.append(e(text[start:end]))
         parts.extend('</' + tag + '>' for tag in reversed(tags))
     return ''.join(parts)
+
+
+def service_details(value):
+    kind = (value.get('tgwitness_action') or {}).get('_')
+    fields = [target for target in ACTIONS.get(kind, ('', {}))[1].values() if target != 'title' and target in value]
+    shown = []
+    for field in fields:
+        found = value[field]
+        found = ', '.join('—' if item is None else str(item) for item in found) if isinstance(found, list) else found
+        shown.append('<code>' + e(field) + '</code> <bdi>' + e('—' if found is None else found) + '</bdi>')
+    return '<p class="service-params">' + ' · '.join(shown) + '</p>' if shown else ''
+
+
+def poll_card(row, found, say):
+    raw = ((row.get('media') or {}).get('poll') or {})
+    question, answers = raw.get('question'), raw.get('answers') or []
+
+    def shown(source, fallback):
+        if isinstance(source, dict) and isinstance(source.get('text'), str):
+            return formatted(source['text'], source.get('entities'))
+        return e(fallback)
+
+    out = ('<div class="attachment poll"><strong>' + e(say('Poll')) + '</strong><span dir="auto">'
+           + shown(question, found.get('question') or '') + '</span><ol>')
+    for index, answer in enumerate(found.get('answers') or []):
+        source = answers[index].get('text') if index < len(answers) and isinstance(answers[index], dict) else None
+        out += '<li dir="auto">' + shown(source, answer.get('text') or '')
+        if type(answer.get('voters')) is int:
+            out += ' · ' + e(say('Votes: {n}', n=answer['voters']))
+        if answer.get('chosen'):
+            out += ' · ' + e(say('Chosen by this account'))
+        if answer.get('tgwitness_correct'):
+            out += ' · ' + e(say('Correct answer'))
+        out += '</li>'
+    out += '</ol>'
+    if type(found.get('total_voters')) is int:
+        out += '<small>' + e(say('Votes: {n}', n=found['total_voters'])) + '</small>'
+    return out + '</div>'
 
 
 def avatar(label, src=None):
@@ -268,7 +308,7 @@ class View:
         return (author, bool(row.get('outgoing')), stamp[:10], moment) if author else None
 
     def card(self, row, chat, continued=False, grouped=False):
-        say, value = self.say, message(row)
+        say, value = self.say, message(row, chat.get('id'), getattr(self.export, 'titles', None))
         sender = self.person(row) or (chat.get('title') if chat.get('kind') == 'channel' and row.get('post') else None)
         sender = sender or (str(row['from_id']) if row.get('from_id') else say('Sender not available'))
         at = value.get('date', '')
@@ -280,23 +320,28 @@ class View:
         anonymous = service and not row.get('from_id') and not self.person(row)
         parts = ['<article class="' + classes + '" id="message' + identifier + '">', avatar(sender, self.photo(author, '../../')),
                  '<div class="bubble">' + ('' if anonymous else '<div class="sender" dir="auto">' + e(sender) + '</div>')]
-        forward = value.get('forwarded_from')
+        forward = value.get('tgwitness_forward')
         if forward:
-            parts.append('<p class="forward">' + e(say('Forwarded from')) + ': <bdi>' + e(forward) + '</bdi></p>')
+            line = forward_line({'fwd_from': {**forward, 'from_name': value.get('forwarded_from')}}, say)
+            parts.append('<p class="forward" data-source="' + e(value.get('tgwitness_forwarded_from_id') or '') + '">'
+                         + e(line) + '</p>')
         parts.append(self.reply(row, chat))
         if service:
             line = service_line(row, say, chat.get('kind') in ('group', 'supergroup')) or say('Service message')
             title = value.get('title')
             parts.append('<p class="service-label">' + e(line)
                          + (' · <bdi>' + e(title) + '</bdi>' if title and str(title) not in line else '') + '</p>')
+            parts.append(service_details(value))
         parts.append(self.attachments(row, value))
         if row.get('text'):
             parts.append('<div class="message-text" dir="auto">' + formatted(row['text'], row.get('entities'), self.emoji_pictures(row)) + '</div>')
         parts.append(self.emoji_files(row))
-        for field, label in (('poll', 'Poll'), ('contact_information', 'Contact'), ('location_information', 'Location')):
+        if value.get('poll'):
+            parts.append(poll_card(row, value['poll'], say))
+        for field, label in (('contact_information', 'Contact'), ('location_information', 'Location')):
             detail = value.get(field)
             if detail:
-                shown = str(detail.get('question') or '') if field == 'poll' else ' · '.join(str(v) for v in detail.values() if v is not None and v != '')
+                shown = ' · '.join(str(v) for v in detail.values() if v is not None and v != '')
                 parts.append('<div class="attachment"><strong>' + e(say(label)) + '</strong><span dir="auto">' + e(shown) + '</span></div>')
         if not row.get('text') and not row.get('attachments') and not service and not row.get('media'):
             parts.append('<p class="muted">' + e(say('(no text)')) + '</p>')

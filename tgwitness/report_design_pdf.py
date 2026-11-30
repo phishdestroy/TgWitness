@@ -266,7 +266,7 @@ def section(lay, title, lead):
         from .report_composition_pdf import section as independent_section
         return independent_section(lay, title, lead)
     lay.number += 1
-    if pdf.get_y() > pdf.h - 65 or (style.name == "quire" and lay.number > 1 and pdf.get_y() > 35):
+    if pdf.get_y() > pdf.h - 80 or (style.name == "quire" and lay.number > 1 and pdf.get_y() > 35):
         pdf.add_page()
     else:
         lay.gap(4)

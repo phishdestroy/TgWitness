@@ -31,7 +31,14 @@ LIMITS = [
     "Avatar history cites saved photos in this source; first and last times are observation times. "
     "Similar photos are investigation leads.",
     "Reply links count replies to saved messages only.",
+    "A message Telegram did not return at a later check is counted as missing, not as deleted.",
+    "First and last message times use the Telegram date when one was saved, otherwise the collector clock; each names "
+    "its clock. Hours are counted from those times in UTC.",
 ]
+TIME_BASIS = {"zone": "UTC", "telegram_date": "Telegram message date as delivered",
+              "telegram_source_time": "Telegram time recorded with the update",
+              "collector_clock": "collector clock when the record was written",
+              "built_at": "server clock when the profile was built"}
 
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 B58 = "[1-9A-HJ-NP-Za-km-z]"
@@ -418,7 +425,9 @@ def build(store, chat_id, title=None, *, allowed_chats=None):
         if message_id not in person["messages"]:
             person["messages"].add(message_id)
             when = payload.get("sent_at") or event["source_at"] or event["observed_at"]
-            stamp = {"at": when, "record": event["seq"], "message_id": message_id}
+            clock = ("telegram_date" if payload.get("sent_at") else "telegram_source_time" if event["source_at"]
+                     else "collector_clock")
+            stamp = {"at": when, "clock": clock, "record": event["seq"], "message_id": message_id}
             if person["first"] is None or when < person["first"]["at"]:
                 person["first"] = stamp
             if person["last"] is None or when > person["last"]["at"]:
@@ -526,6 +535,8 @@ def build(store, chat_id, title=None, *, allowed_chats=None):
                 "edited_share": round(len(person["edited"]) / total, 3) if total else 0,
                 "deleted_share": round(len(deleted_ids) / total, 3) if total else 0,
                 "deleted_records": [deleted[m][0]["seq"] for m in sorted(deleted_ids)][:refs],
+                "missing_records": [missing[m][0]["seq"] for m in sorted(missing_ids)][:refs],
+                "missing_meaning": "Not returned at a later check; recorded as missing, not as deleted.",
                 "hours_utc": person["hours"]},
             "relations": {
                 "forwarded_from": person_sources.get(person["id"]),
@@ -556,6 +567,7 @@ def build(store, chat_id, title=None, *, allowed_chats=None):
         for match in profile["avatar"]["history_similar"]:
             referenced.update(match["records"] + match["other_records"])
         referenced.update(profile["activity"]["deleted_records"])
+        referenced.update(profile["activity"]["missing_records"])
         referenced.update(f["since_record"] for f in profile["flags"].values())
         for stamp in (person["first"], person["last"]):
             if stamp:
@@ -569,7 +581,7 @@ def build(store, chat_id, title=None, *, allowed_chats=None):
             if head and seq <= head["seq"]:
                 hashes[str(seq)] = snapshot.hash_at(seq)
     return {"format": FORMAT, "chat": {"id": chat_id, "title": title or titles.get(chat_id)},
-            "built_at": utcnow(), "journal": {"event_count": head["seq"] if head else 0,
+            "built_at": utcnow(), "time_basis": TIME_BASIS, "journal": {"event_count": head["seq"] if head else 0,
                                               "head_hash": head["hash"] if head else None},
             "people": result, "forward_sources": source_summary,
             "paid_reactions": {"messages": paid_rows, "not_listed": len(paid) - len(paid_rows),
@@ -583,6 +595,14 @@ def signed(store, vault, chat_id, title=None, producer=None, *, allowed_chats=No
     enabled = store.get_setting("dossiers", {}).get(str(chat_id))
     statement = build(store, chat_id, title, allowed_chats=allowed_chats)
     statement.update(public_key=vault.public_key, producer=producer)
+    from .evidence_refs import journal_identity
+    from .verify import EVIDENCE_REF, REF_PREFIX, evidence_ref, ref_text
+    journal, signer = journal_identity(store), fingerprint(vault.public_key)
+    if journal:
+        statement["references"] = {"format": EVIDENCE_REF, "journal": journal, "signer": signer,
+                                   "text_form": REF_PREFIX + ";journal=" + journal + ";seq=SEQ;hash=HASH;signer=" + signer}
+        statement["record_refs"] = {seq: ref_text(evidence_ref(journal, signer, {"seq": int(seq), "hash": digest}))
+                                    for seq, digest in statement["record_hashes"].items()}
     value = {"statement": statement, "signature": vault.sign(canonical(statement)),
              "fingerprint": fingerprint(vault.public_key)}
     with store.lock:

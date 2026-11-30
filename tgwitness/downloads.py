@@ -1,4 +1,6 @@
+import asyncio
 import time
+import weakref
 from pathlib import Path
 
 from starlette.responses import FileResponse
@@ -8,6 +10,8 @@ from .workers import complete_in_thread
 DELIVERY_HEADER = "X-TgWitness-Delivery"
 HOLD_SECONDS = 6 * 3600
 HOLD_LIMIT = 200
+HEAVY_BUILDS = 2
+HEAVY_SLOTS = weakref.WeakKeyDictionary()
 
 
 def delivery(app, request, export_id, mark):
@@ -38,6 +42,14 @@ def confirm_delivery(app, export_id):
     return True
 
 
+def heavy_slots():
+    loop = asyncio.get_running_loop()
+    slots = HEAVY_SLOTS.get(loop)
+    if slots is None:
+        slots = HEAVY_SLOTS[loop] = asyncio.Semaphore(HEAVY_BUILDS)
+    return slots
+
+
 async def build_file(function):
     path = None
 
@@ -46,12 +58,13 @@ async def build_file(function):
         path = function()
         return path
 
-    try:
-        return await complete_in_thread(build)
-    except BaseException:
-        if path is not None:
-            Path(path).unlink(missing_ok=True)
-        raise
+    async with heavy_slots():
+        try:
+            return await complete_in_thread(build)
+        except BaseException:
+            if path is not None:
+                Path(path).unlink(missing_ok=True)
+            raise
 
 
 class TemporaryDownload(FileResponse):

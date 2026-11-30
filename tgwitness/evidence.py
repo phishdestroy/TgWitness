@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import __version__
 from . import asic
+from . import evidence_graph
 from . import evidence_refs
 from . import indicators
 from . import pdf_report
@@ -29,6 +30,7 @@ from .store import ZERO, canonical, utcnow
 from .verify import Coverage, fingerprint, verify_events, verify_checkpoint
 from .verifier.journal import EventChain
 from .verifier.parallel import JournalChecks, PARALLEL_EVENTS_AFTER
+from .verifier.reports import ABSENCES_FORMAT, AttachmentAbsence
 from .security import private_write
 
 CHECKPOINT_LOCKS, CHECKPOINT_GUARD = {}, threading.Lock()
@@ -47,6 +49,10 @@ LIMITS = [
 ]
 SET_ASIDE = re.compile(r"-?[0-9]+\.set-aside-([0-9]{8}T[0-9]{12})")
 SET_ASIDE_DAYS = 7
+COMPACT_OMITTED = ("events.csv", "report.html", "report.json", "report.pdf", "media-repeats.json", "forward-sources.json",
+                   "observed-sources.gexf", "viewer/")
+ABSENCE_NAMES = {"excluded": "excluded on purpose", "dependency_unavailable": "a dependency was unavailable",
+                 "generation_error": "generation failed"}
 
 
 def verify_export_events(events, public_key, count):
@@ -246,7 +252,8 @@ class EmptyReport(ValueError):
 
 
 def export_file(store, vault, fmt, options=None, *, include_board=True, compact=False, output_stream=None,
-                max_uncompressed_bytes=None, require_records=False, container=None, through=None, chosen_at=None):
+                max_uncompressed_bytes=None, require_records=False, container=None, through=None, chosen_at=None,
+                absences=None):
     if fmt not in ("jsonl", "csv", "html", "json", "pdf", "zip"):
         raise ValueError("Unsupported export format")
     if container is not None and (fmt != "zip" or output_stream is not None):
@@ -274,7 +281,8 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
         retained = json.loads(sealed.read_bytes()) if sealed else store.retained_checkpoint()
         if sealed and retained["statement"]["event_count"] != through:
             raise ValueError("Sealed checkpoint " + sealed.name + " names another record")
-        with store.snapshot(through=through) as snapshot:
+        from .export_source import fixed
+        with fixed(store, through=through) as snapshot:
             snapshot_at = utcnow()
             from . import board
             noted = None
@@ -391,6 +399,10 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                 if type(max_uncompressed_bytes) is not int or not 8 * 1024**2 <= max_uncompressed_bytes <= 1024 * 1024**3:
                     raise ValueError("Invalid uncompressed archive limit")
                 limit = max_uncompressed_bytes
+            absent = ([{"file": name, "status": "excluded", "reason": "compact_packaging"} for name in COMPACT_OMITTED]
+                      if compact else [] if options.get("timeline")
+                      else [{"file": "viewer/", "status": "excluded", "reason": "not_requested"}])
+            unsaved = AttachmentAbsence()
             with zipfile.ZipFile(output_stream if output_stream is not None else path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 if container is not None:
                     asic.write_mimetype(archive)
@@ -426,15 +438,19 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                 write_member("verify.py", [Path(__file__).with_name("verify.py").read_bytes()])
                 verification_kit.write(write_member, options.get("language", "en"))
                 if not compact:
-                    write_indicators(write_member, (context.get("report_digest") or summary).get("indicators"), context)
                     analysis = context.get("report_digest") or summary
+                    graph = evidence_graph.build(analysis, context["journal_identity"], context["fingerprint"],
+                                                 board_export["statement"]["state"]["items"] if board_export else (),
+                                                 lambda value: board.event_by_hash(snapshot.connection, value, snapshot.through))
+                    write_indicators(write_member, analysis.get("indicators"), {**context, "graph": graph})
                     source = {"journal_head": context["head_hash"], "selection": selection.model_dump()}
                     write_member("media-repeats.json", [canonical({**analysis["repeated_media"], "source": source})])
                     write_member("forward-sources.json", [canonical({**analysis["forward_sources"], "source": source})])
-                    write_member("observed-sources.gexf", [report.report_forwards.gexf(analysis["forward_sources"], analysis["titles"])])
+                    write_member("observed-sources.gexf", [evidence_graph.gexf(graph)])
                 sealed_facts = {}
                 for event in snapshot.events():
                     sealed_index.collect(sealed_facts, event)
+                    unsaved.add(event)
                     if event["kind"] == "sealed.chat_export" and event["payload"].get("file") is not None:
                         item = event["payload"]
                         if not re.fullmatch(r"chat-export-[0-9]{3}\.zip", item["file"]) or item["file"] in hashes:
@@ -524,20 +540,23 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                                      lambda english: pdf_report.report_pdf(
                                          report.report_data(report_events, coverage, english), english, vault,
                                          report_events()),
-                                     lambda english: html_chunks(report_events(), coverage, english))
+                                     lambda english: html_chunks(report_events(), coverage, english), absent)
                     context["files"] = dict(hashes)
                     data = report.report_data(report_events, coverage, context)
                     write_member("report.json", [report.sealed_json(data, context)])
                     write_pdf(write_member, "report.pdf", lambda: pdf_report.report_pdf(
-                        data, context, vault, report_events()))
+                        data, context, vault, report_events()), absent)
                     context["files"] = dict(hashes)
                     write_member("report.html", chunks("html"))
+                absence_list = {"format": ABSENCES_FORMAT, "files": sorted(absent, key=lambda entry: entry["file"]),
+                                "attachments": unsaved.result()}
                 listed = {**hashes, **dict.fromkeys(("README.txt", "SHA256SUMS", "manifest.json", "manifest.sig"), "")}
                 readme = (("TgWitness compact evidence archive\n\n" + packaging["meaning"] + "\n\n"
                            + "Open index.html. Verify " + context["archive_name"] + " using verify.py from an independently trusted checkout.\n"
-                           + "\n".join(LIMITS) + README).encode() if compact else
+                           + "\n".join(LIMITS) + README + absence_text(absence_list)).encode() if compact else
                           report.readme(context, listed, "\n".join(LIMITS) + README.replace(
-                              "python verify.py evidence.zip", "python verify.py ../" + context["archive_name"])))
+                              "python verify.py evidence.zip", "python verify.py ../" + context["archive_name"])
+                              + absence_text(absence_list)))
                 write_member("README.txt", [verification_kit.quickstart(options.get("language", "en")), b"\n", readme]
                              if compact else [readme])
                 write_member("SHA256SUMS", [report.sha256sums(hashes)])
@@ -548,7 +567,9 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                             "scope": "Complete stable journal prefix from sequence 1, including operational events",
                             "producer": producer(), "limitations": LIMITS, "case": report.case_of(options),
                             "report": {} if compact else report_entry(context, options), "files": hashes,
-                            "case_assessment": data.get("case_assessment", {})}
+                            "case_assessment": data.get("case_assessment", {}), "absences": absence_list}
+                if absences is not None:
+                    absences.update(absence_list)
                 if compact:
                     manifest["packaging"] = packaging
                 if snapshot.through is None:
@@ -613,24 +634,45 @@ def write_viewer(write_member, kind, items, people, found, options=None):
     return writer.descriptor(people, found)
 
 
-def write_pdf(write_member, name, render):
+def absence_text(absent):
+    lines = ["- " + entry["file"] + ": " + ABSENCE_NAMES[entry["status"]] + " (" + entry["reason"] + ")"
+             + (", " + entry["detail"] if entry.get("detail") else "") for entry in absent["files"]]
+    lines += ["- " + str(entry["count"]) + " attachment(s): " + ABSENCE_NAMES[entry["status"]] + " ("
+              + (entry.get("reason") or entry["record_kind"]) + ")" for entry in absent["attachments"]]
+    return ("\nFiles not in this package\nThe signed manifest (absences) states why each is absent.\n"
+            + "\n".join(lines) + "\n") if lines else ""
+
+
+def write_pdf(write_member, name, render, absent=None):
     if not pdf_report.available():
+        if absent is not None:
+            absent.append({"file": name, "status": "dependency_unavailable", "reason": "pdf_renderer_unavailable",
+                           "detail": "fpdf2 is not installed on the server"})
         return False
     try:
         data = render()
-    except pdf_report.MissingFont:
+    except pdf_report.MissingFont as exc:
+        if absent is not None:
+            absent.append({"file": name, "status": "dependency_unavailable", "reason": "font_unavailable",
+                           "detail": str(exc)[:300]})
+        return False
+    except Exception as exc:
+        if absent is None:
+            raise
+        absent.append({"file": name, "status": "generation_error", "reason": "render_failed",
+                       "detail": type(exc).__name__})
         return False
     write_member(name, [data])
     return True
 
 
-def english_original(context, write_member, hashes, prefix, render_pdf, render_html):
+def english_original(context, write_member, hashes, prefix, render_pdf, render_html, absent=None):
     if report.Words(context["options"].get("language", "en")).language == "en":
         return None
     english = {**context, "options": {**context["options"], "language": "en"}, "report_file": prefix + ".en.html",
                "files": dict(hashes)}
     original = {"language": "en"}
-    if write_pdf(write_member, prefix + ".en.pdf", lambda: render_pdf(english)):
+    if write_pdf(write_member, prefix + ".en.pdf", lambda: render_pdf(english), absent):
         original["pdf"] = prefix + ".en.pdf"
     english["files"] = dict(hashes)
     write_member(prefix + ".en.html", render_html(english))

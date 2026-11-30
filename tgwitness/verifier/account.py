@@ -461,8 +461,6 @@ class AccountExportCheck:
             raise ValueError("Account export seen-message summary mismatch")
         if "media_hashed" in declared_counts:
             self.counts["media_hashed"] = self.media_hashed
-        # Work left when the operator stopped the export is signed as failed with the stop reason and counted apart in
-        # the signed manifest; those counts cannot exceed the failed outcomes the receipts carry.
         steps_not_reached, files_not_reached = (declared_counts.get(name, 0) for name in ("steps_not_reached", "media_not_reached"))
         if (any(type(value) is not int or value < 0 for value in (steps_not_reached, files_not_reached))
                 or steps_not_reached > self.failed_pages or files_not_reached > self.failed_attachments):

@@ -183,10 +183,35 @@
     const meta=result.generation,usage=[];if(meta.tokens.input_tokens!==undefined)usage.push(tr("Input tokens: {n}",{n:meta.tokens.input_tokens}));if(meta.tokens.output_tokens!==undefined)usage.push(tr("Output tokens: {n}",{n:meta.tokens.output_tokens}));if(meta.cost)usage.push(meta.cost.amount.toFixed(4)+" "+meta.cost.currency);
     $("ask-usage").textContent=meta.provider+" · "+meta.model+" · "+usage.join(" · ");
   }).finally(sourceActions));
-  async function reports(){if(!capabilities().enabled)return;const turn=generation,data=await call(scoped("reports"));if(!current(turn))return;const box=$("ask-reports");box.replaceChildren();for(const row of data.reports){const button=node("button","text-link",row.title+" · "+fmtFull(row.created_at));button.type="button";button.addEventListener("click",()=>busy(button,async()=>{const turn=generation,data=await call(scoped("reports/"+row.id));if(current(turn))renderReport(data);}));box.append(button);}if(!data.reports.length)box.append(viewState("empty",tr("No analytical reports"),tr("Save a reviewed answer to create a separate report.")));}
+  function integrityReason(detail){const text=String(detail||""),found=/^This report failed its integrity check: (.+?)\.?$/.exec(text);return found?tr(found[1]):tr(text);}
+  function integrityFailed(error){return error?.status===403&&/integrity check/.test(error.detail||"");}
+  function failedReport(detail){
+    report=null;show("ask-report",true);$("ask-report-form").hidden=true;$("report-reanalyze").closest(".route-actions").hidden=true;$("report-comparison").replaceChildren();
+    const failure=viewState("error",tr("This report failed its integrity check"),integrityReason(detail));failure.dataset.integrity="failed";$("ask-report-content").replaceChildren(failure);
+  }
+  async function verification(data,target,summary){
+    const turn=generation;let result;
+    try{result=await call(scoped("reports/"+data.id+"/verification"));}
+    catch(error){if(!current(turn)||report!==data)return;if(integrityFailed(error)){failedReport(error.detail);return;}
+      target.dataset.integrity="error";target.replaceChildren(node("h3","",tr("Integrity check")),viewState("error",tr("Could not load data"),error.message));return;}
+    if(!current(turn)||report!==data)return;
+    const revisions=result.revisions,lines=[
+      result.context==="signed"?tr("Context manifest: signed, and the saved sources match it"):result.context==="absent"?tr("Context manifest: none, the report was saved before context manifests"):tr("Context manifest: not signed"),
+      result.answer==="signed"?tr("Model answer: sealed with the workspace key"):tr("Model answer: not signed, the report was saved before analysis seals"),
+      !revisions.entries?tr("Analyst revisions: none"):revisions.unsealed_before===null?tr("Analyst revisions: {n}, not signed",{n:revisions.entries}):tr("Analyst revisions: {sealed} sealed, {earlier} written before revision seals",{sealed:revisions.sealed,earlier:revisions.unsealed_before}),
+      result.request==="recomputed from the saved context"?tr("Request sent to the model: recomputed from the saved context"):tr("Request sent to the model: not recomputed")];
+    if(result.reanalysis)lines.push(result.reanalysis.checked?tr("Version {n}, a re-analysis of report {id}: repeats its saved context",{n:data.version||1,id:result.reanalysis.previous.slice(0,12)}):tr("Version {n}, a re-analysis of report {id}: the earlier report could not be checked",{n:data.version||1,id:result.reanalysis.previous.slice(0,12)}));
+    const list=node("ul");for(const line of lines)list.append(node("li","",line));
+    target.dataset.integrity=result.answer==="signed"?"sealed":"unsealed";target.replaceChildren(node("h3","",tr("Integrity check")),list,node("p","hint",tr(result.meaning)));
+    const findings=summary.querySelectorAll("article");
+    result.claims.forEach((claim,index)=>{if(!findings[index])return;const note=node("p","hint",tr("Quotations: each found in the saved record it cites")+" · "+tr("Conclusion: {kind}, not verified",{kind:category(claim.category)}));note.dataset.integrity="finding";findings[index].append(note);});
+  }
+  async function reports(){if(!capabilities().enabled)return;const turn=generation,data=await call(scoped("reports"));if(!current(turn))return;const box=$("ask-reports");box.replaceChildren();for(const row of data.reports){const button=node("button","text-link",row.title+" · "+fmtFull(row.created_at));button.type="button";button.addEventListener("click",()=>busy(button,async()=>{const turn=generation;let data;try{data=await call(scoped("reports/"+row.id));}catch(error){if(integrityFailed(error)&&current(turn)){failedReport(error.detail);return;}throw error;}if(current(turn))renderReport(data);}));box.append(button);if(row.integrity==="failed"){const mark=node("p","notice error",tr("Integrity check failed")+": "+integrityReason(row.error));mark.dataset.integrity="failed";box.append(mark);}}if(!data.reports.length)box.append(viewState("empty",tr("No analytical reports"),tr("Save a reviewed answer to create a separate report.")));}
   function renderReport(data){
-    report=data;show("ask-report",true);const box=$("ask-report-content");box.replaceChildren();
-    const summary=node("div");claims(data.model_summary,summary);box.append(node("h3","",tr("Model inference")),summary);
+    report=data;show("ask-report",true);const box=$("ask-report-content");box.replaceChildren();$("ask-report-form").hidden=false;$("report-reanalyze").closest(".route-actions").hidden=false;
+    const summary=node("div");claims(data.model_summary,summary);
+    const integrity=node("section","analysis-integrity");integrity.dataset.integrity="loading";integrity.append(node("h3","",tr("Integrity check")),viewState("loading",tr("Loading…")));
+    box.append(integrity,node("h3","",tr("Model inference")),summary);verification(data,integrity,summary);
     const history=node("details");history.append(node("summary","",tr("Observed facts · chronology")));for(const event of data.chronology){const row=node("div");row.append(privateText(fmtFull(event.observed_at)+" · "+event.kind+" · "+event.quote,[event.source]),citation(event.source));history.append(row);}box.append(history);
     const entities=node("details");entities.append(node("summary","",tr("Observed links and entities")));for(const entry of data.entities){const row=node("div");row.append(privateText(entry.value,[entry.source]),citation(entry.source));entities.append(row);}box.append(entities);
     const gaps=node("div");coverage(data.coverage,gaps);box.append(gaps);

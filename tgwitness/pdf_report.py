@@ -78,11 +78,110 @@ def cjk_font():
     return next(cjk_candidates(), None)
 
 
+def visual_order(fragments):
+    from fpdf.bidi import BidiParagraph
+    from fpdf.enums import TextDirection
+    text = "".join(fragment.string for fragment in fragments)
+    paragraph = BidiParagraph(text=text, base_direction=fragments[0].paragraph_direction or TextDirection.LTR,
+                              preserve_bn_chars=True)
+    paragraph.reorder_resolved_levels()
+    found = [character.embedding_level for character in paragraph.characters]
+    if len(found) != len(text):
+        return None
+    from fpdf.line_break import Fragment
+    runs, start = [], 0
+    for fragment in fragments:
+        end = start + len(fragment.string)
+        marks = found[start:end] or [0]
+        if type(fragment) is Fragment and len(set(marks)) > 1:
+            cut = 0
+            for index in range(1, len(marks) + 1):
+                if index == len(marks) or marks[index] != marks[cut]:
+                    runs.append((Fragment(fragment.characters[cut:index], fragment.graphics_state, fragment.k,
+                                          fragment.link), marks[cut]))
+                    cut = index
+        else:
+            runs.append((fragment, marks[0]))
+        start = end
+    levels = [level for _, level in runs]
+    odd = [level for level in levels if level % 2]
+    if not odd:
+        return [fragment for fragment, _ in runs]
+    for level in range(max(levels), min(odd) - 1, -1):
+        index = 0
+        while index < len(runs):
+            if runs[index][1] < level:
+                index += 1
+                continue
+            end = index
+            while end < len(runs) and runs[end][1] >= level:
+                end += 1
+            runs[index:end] = runs[index:end][::-1]
+            index = end
+    return [fragment for fragment, _ in runs]
+
+
 def document(say, footer, design="classic"):
     from fpdf import FPDF
-    from fpdf.enums import XPos, YPos
+    from fpdf.enums import TextDirection, XPos, YPos
+    from fpdf.line_break import TextLine
+
+    class VisualLine(TextLine):
+        __slots__ = ()
+
+        def get_ordered_fragments(self):
+            return list(self.fragments)
 
     class Document(FPDF):
+        def _render_styled_text_line(self, text_line, *args, **kwargs):
+            fragments = list(text_line.fragments or [])
+            if fragments and any(fragment.text_shaping_parameters and TextDirection.RTL in (
+                    fragment.fragment_direction, fragment.paragraph_direction) for fragment in fragments):
+                ordered = visual_order(fragments)
+                if ordered is not None:
+                    text_line = VisualLine(*text_line._replace(fragments=ordered))
+            return super()._render_styled_text_line(text_line, *args, **kwargs)
+
+        def start_section(self, name, level=0, strict=True):
+            if level <= 1:
+                self.running = str(name) if level else ""
+            return super().start_section(name, level, strict)
+
+        def breakable(self, text, w, options):
+            from .image_render import BREAKS, clusters
+            text = str(text if text is not None else "")
+            if not text or str(options.get("wrapmode") or "").upper().endswith("CHAR") or not self.font_family:
+                return text
+            padding = options.get("padding")
+            room = (w or (self.w - self.r_margin - self.x)) - 2 * self.c_margin \
+                - (2 * padding if isinstance(padding, (int, float)) else
+                   getattr(padding, "left", 0) + getattr(padding, "right", 0))
+            room *= .96
+            longest = max((len(part) for part in re.findall(r"\S+", text)), default=0)
+            if room <= 0 or longest * self.font_size * .2 <= room:
+                return text
+            out = []
+            for part in re.split(r"(\s+)", text):
+                if not part or part.isspace() or self.get_string_width(part) <= room:
+                    out.append(part)
+                    continue
+                if out and "".join(out).strip() and not out[-1].endswith("\n"):
+                    out.append("\n")
+                items = clusters(part)
+                widths = [self.get_string_width(item) for item in items]
+                start = 0
+                while start < len(items):
+                    used, end = 0, start
+                    while end < len(items) and (end == start or used + widths[end] <= room):
+                        used += widths[end]
+                        end += 1
+                    if end < len(items):
+                        end = next((cut for cut in range(end, start + max(1, (end - start) // 2), -1)
+                                    if items[cut - 1] in BREAKS), end)
+                    out.append("".join(items[start:end]) + ("\n" if end < len(items) else ""))
+                    start = end
+            return "".join(out)
+
         def header(self):
             if self.report_style.name != "classic":
                 return report_design_pdf.header(self, footer)
@@ -118,7 +217,7 @@ def document(say, footer, design="classic"):
         def multi_cell(self, w, h=None, text="", *args, **kwargs):
             self.font_on_page()
             self.shape_for(text)
-            return super().multi_cell(w, h, text, *args, **kwargs)
+            return super().multi_cell(w, h, self.breakable(text, w, kwargs), *args, **kwargs)
 
         def write(self, h=None, text="", *args, **kwargs):
             self.font_on_page()
@@ -126,14 +225,15 @@ def document(say, footer, design="classic"):
             return super().write(h, text, *args, **kwargs)
 
         def footer(self):
+            shown = footer + ("    ·    " + self.running if getattr(self, "running", "") else "")
             if self.report_style.name != "classic":
-                return report_design_pdf.footer(self, footer)
+                return report_design_pdf.footer(self, shown)
             self.set_draw_color(*LINE)
             self.line(self.l_margin, self.h - 16, self.l_margin + self.epw, self.h - 16)
             self.set_y(-12)
             self.set_font("Sans", size=7.5)
             self.set_text_color(*MUTED)
-            self.multi_cell(self.epw * 0.8, 3.5, footer, align="L", new_x=XPos.RIGHT, new_y=YPos.TOP)
+            self.multi_cell(self.epw * 0.8, 3.5, shown, align="L", new_x=XPos.RIGHT, new_y=YPos.TOP)
             self.cell(self.epw * 0.2, 5, "%d / {nb}" % self.page_no(), align="R")
 
         def line_text(self, text, size=9.5, style="", color=INK, height=None, align=None, family="Sans"):
@@ -299,7 +399,7 @@ class Layout:
             return report_design_pdf.section(self, title, lead)
         pdf = self.pdf
         self.number += 1
-        if pdf.get_y() > pdf.h - 60:
+        if pdf.get_y() > pdf.h - 80:
             pdf.add_page()
         else:
             self.gap(3)
@@ -318,7 +418,7 @@ class Layout:
     def heading(self, title):
         if title in (self.say("Recorded activity over time"), self.say("Observation times by weekday and hour")):
             self.need(110)
-        if self.pdf.get_y() > self.pdf.h - 45:
+        if self.pdf.get_y() > self.pdf.h - 55:
             self.pdf.add_page()
         self.gap(2)
         self.text(title, size=10.5, style="B")
@@ -330,6 +430,7 @@ class Layout:
             return
         if self.design.name != "classic":
             self.pdf.set_draw_color(*self.design.line)
+        notes = []
         with self.pdf.table(col_widths=self.mirror((30, 70)), first_row_as_headings=False, line_height=4.6,
                             borders_layout=self.design.table_border, cell_fill_color=self.design.tint,
                             text_align=self.align, align=self.align, padding=1.6 if self.design.name == "classic" else self.design.table_padding,
@@ -338,24 +439,40 @@ class Layout:
                 row = table.row()
                 mono = isinstance(value, Mono)
                 for text, style in self.mirror([(str(key), self.face(bold=True)),
-                                                (self.fit(value, 1500), self.face(mono, 8 if mono else 8.8))]):
+                                                (self.noted(value, 1500, notes), self.face(mono, 8 if mono else 8.8))]):
                     row.cell(text, style=style)
         self.gap(2)
+        self.full_values(notes)
 
     @staticmethod
     def fit(value, limit=600):
         text = str(value)
         return text if len(text) <= limit else text[:limit - 1] + "…"
 
+    def noted(self, value, limit, notes):
+        text = str(value)
+        if len(text) <= limit or not isinstance(value, Mono):
+            return self.fit(value, limit)
+        notes.append(text)
+        return text[:limit - 12] + "… [" + str(len(notes)) + "]"
+
+    def full_values(self, notes):
+        for number, text in enumerate(notes, 1):
+            self.text("[" + str(number) + "] " + self.say("Full value") + ":", size=7.4, color=MUTED)
+            self.text(text, size=7.2, family="Mono")
+            self.gap(1)
+
     def grid(self, columns, rows, widths=None):
         if not rows:
             return
         if self.design.name != "classic":
             self.pdf.set_draw_color(*self.design.line)
+        notes = []
+        self.pdf.set_font("Sans", "", 8.2)
         with self.pdf.table(col_widths=self.mirror(widths) if widths else None, line_height=4.4,
                             borders_layout=self.design.table_border,
                             text_align=self.align, align=self.align, padding=self.design.table_padding,
-                            headings_style=self.FontFace(emphasis="BOLD", size_pt=8, fill_color=self.design.tint,
+                            headings_style=self.FontFace(family="Sans", emphasis="BOLD", size_pt=8, fill_color=self.design.tint,
                                                          color=self.design.ink if self.design.name != "classic" else None)) as table:
             head = table.row()
             for column in self.mirror(columns):
@@ -364,8 +481,9 @@ class Layout:
                 row = table.row()
                 for value in self.mirror(values):
                     mono = isinstance(value, Mono)
-                    row.cell(self.fit(value), style=self.face(mono, 7.4 if mono else 8.2))
+                    row.cell(self.noted(value, 600, notes), style=self.face(mono, 7.4 if mono else 8.2))
         self.gap(2)
+        self.full_values(notes)
 
     def bullets(self, items, size=8.8):
         for item in items:
@@ -410,7 +528,7 @@ class Layout:
         say, assessment = self.say, report.case_assessment
         self.heading(say(assessment.OVERVIEW))
         self.grid([say("Reference"), say("Evidence"), say("Status")],
-                  [(f"{number:02d}", say(item["title"]), say(assessment.STATUSES[item["status"]]))
+                  [(str(self.number) + "." + str(number), say(item["title"]), say(assessment.STATUSES[item["status"]]))
                    for number, item in enumerate(data["checks"], 1)], widths=(14, 44, 42))
 
     def coverage_figure(self, coverage):
@@ -438,12 +556,12 @@ class Layout:
         pdf, say, assessment = self.pdf, self.say, report.case_assessment
         if pdf.get_y() > 145:
             pdf.add_page()
-        pdf.start_section(f"{number:02d}" + " · " + say(item["title"]), level=2)
+        pdf.start_section(str(self.number) + "." + str(number) + " · " + say(item["title"]), level=2)
         self.gap(3)
         with pdf.local_context(draw_color=GOLD, line_width=0.6):
             pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + 14, pdf.get_y())
         self.gap(3)
-        self.text(f"{number:02d}" + "   /   " + say(item["title"]), size=13, style="B", height=6)
+        self.text(str(self.number) + "." + str(number) + "   /   " + say(item["title"]), size=13, style="B", height=6)
         self.text(say(assessment.STATUSES[item["status"]]), size=8, color=OK if item["status"] == "checked_locally" else MUTED)
         self.gap(3)
         conclusion = item["result"]
@@ -635,7 +753,9 @@ def changes(lay, say, changed, titles):
                 else say("Edit {n}", n=number) if version["kind"] == "message.edited" else say("Saved version {n}", n=number + 1)
             times = message_time_line(say, version, version.get("telegram_at"))
             lay.text(label + " · " + say("observed") + " " + report.utc_text(version["observed_at"])
-                     + (" · " + times if times else "") + " · #" + str(version["seq"]), size=7.8, color=MUTED)
+                     + (" · " + times if times else "") + " · #" + str(version["seq"])
+                     + (" · " + say("Revision {n} / {m}", n=version["revision"], m=version["revisions"])
+                        if version.get("revisions", 0) > 1 else ""), size=7.8, color=MUTED)
             if version.get("context_only"):
                 lay.text(say("Context outside the report filters"), size=8, color=MUTED)
             if version.get("withheld"):
@@ -653,11 +773,14 @@ def changes(lay, say, changed, titles):
                     lay.text(say("After"), size=8, style="B")
                     lay.text(version["text"] or say("(no text)"), size=9)
                 if not report_composition_pdf.active(lay) or lay.design.name == "ledger_margin":
+                    lay.need(14)
                     lay.text(say("Changes"), size=8, style="B")
                     lay.diff(previous["text"], version["text"])
             if previous is None or previous.get("details") != version.get("details"):
                 for line in details_lines(say, version.get("details") or {}):
                     lay.text(line, size=8, color=MUTED)
+            if version.get("ref"):
+                lay.text(version["ref"], size=6.4, family="Mono", color=MUTED)
             lay.gap(1.2)
             previous = version
         for step in gone:
@@ -673,11 +796,14 @@ def changes(lay, say, changed, titles):
             lay.text(report.timer_text(say, step["kind"]) if step.get("auto_delete") else
                      say("This is when the deletion notice was observed; the chat's admin log names the acting "
                          "administrator where the account can read it.") if deleted
-                     else say("Telegram no longer returned this message at a later check."),
+                     else say("Telegram no longer returned this message at a later check.") + " "
+                     + say("A message missing at a later check is recorded as missing, not as deleted."),
                      size=8.5, color=BAD)
             if deleted and "attribution" in step and not step.get("auto_delete"):
                 from .deletions import attribution_text
                 lay.text(attribution_text(say, step["attribution"], item.get("link")), size=8.5, color=BAD)
+            if step.get("ref"):
+                lay.text(step["ref"], size=6.4, family="Mono", color=MUTED)
         lay.gap(2)
     if changed["messages_changed"] > changed["listed"]:
         lay.text(say("… and {n} more changed messages, listed under Records.",
@@ -1078,10 +1204,14 @@ class EvidencePDF:
         if self.options.get("show_indicators", True) and (self.data.get("repeated") or {}).get("rows"):
             report.report_repeats.pdf(self.lay, say, self.data["repeated"], self.titles)
         if self.options.get("show_indicators", True):
-            for key, module in (("repeated_media", report.report_media), ("forward_sources", report.report_forwards)):
+            from . import report_provenance
+            cite = report_provenance.citer(self.context)
+            for key, render in (("repeated_media", report_provenance.media_pdf),
+                                ("forward_sources", report_provenance.sources_pdf)):
                 data = self.data.get(key) or {}
                 if data.get("rows") or data.get("dropped"):
-                    module.pdf(self.lay, say, data, self.titles)
+                    render(self.lay, say, data, self.titles, cite)
+            report_provenance.graph_pdf(self.lay, say, self.context.get("graph"))
 
     def render_actions(self):
         say = self.say
@@ -1289,8 +1419,9 @@ class EvidencePDF:
 
     def render_case_board(self):
         if self.data.get("case_board"):
-            from . import board_report
-            board_report.pdf(self.lay, self.data["case_board"], getattr(self, "titles", None))
+            from . import board_report, report_provenance
+            board_report.pdf(self.lay, self.data["case_board"], getattr(self, "titles", None),
+                             report_provenance.citer(self.context))
 
     def render_analytics(self):
         report.report_charts.pdf(self.lay, self.data.get("analytics"))

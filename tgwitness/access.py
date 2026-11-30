@@ -124,6 +124,8 @@ POLICY = {
     "GET /api/board/slice/{identifier}/export": ("board.read", "body"),
     "GET /api/board/export": ("board.read", "body"),
     "POST /api/board/slice-preview": ("board.read", "body"),
+    "POST /api/board/selection": ("board.read", "body"),
+    "GET /api/board/selection/{identifier}": ("board.read", "body"),
     "POST /api/board/projection/rebuild": ("board.manage", "body"),
     "GET /api/board/graph": ("board.read", "body"),
     "POST /api/board/{action}": ("board.write", "body"),
@@ -148,6 +150,7 @@ POLICY = {
     "GET /api/analysis/provider": ("view", "root"),
     "GET /api/analysis/media": ("view", "root"),
     "POST /api/analysis/media": ("export", "root"),
+    "POST /api/analysis/media/cleanup": None,
     "GET /api/analysis/media/{job_id}": ("view", "root"),
     "POST /api/analysis/media/{job_id}/{action}": ("export", "root"),
     "POST /api/analysis/preview": ("view", "root"),
@@ -407,6 +410,7 @@ class Principal:
     grant: dict | None = None
     session_id: str | None = None
     group_of: Callable | None = None
+    credential: str | None = None
 
     @property
     def owner(self):
@@ -644,9 +648,24 @@ class AccessControl:
 
     def principal(self, session):
         if session["owner"] == "admin":
-            return Principal(True, "Main administrator", None, session["id"])
+            return Principal(True, "Main administrator", None, session["id"], credential=digest(self.vault.token))
         grant = self.grant(session["owner"])
         return Principal(False, grant["label"], grant, session["id"], self.group_of)
+
+    def refresh(self, principal):
+        now = time.time()
+        with self.lock:
+            if principal.admin:
+                if principal.credential is not None and not secrets.compare_digest(principal.credential,
+                                                                                   digest(self.vault.token)):
+                    raise Refused("The panel token that started this work was replaced.")
+                return principal
+            grant = self.grant((principal.grant or {}).get("id"))
+            if grant is None:
+                raise Refused("This access has been revoked.")
+            if grant["expires_at"] is not None and now >= grant["expires_at"]:
+                raise Refused("This access has expired.")
+            return Principal(False, grant["label"], grant, principal.session_id, self.group_of, principal.credential)
 
     def recognizes(self, credential):
         """True for the panel token or an unexpired session; no side effects, for pre-routing limits."""
@@ -660,7 +679,7 @@ class AccessControl:
 
     def resolve(self, credential, address):
         if secrets.compare_digest(digest(credential), digest(self.vault.token)):
-            return Principal(True, "Main administrator (panel token)")
+            return Principal(True, "Main administrator (panel token)", credential=digest(self.vault.token))
         now = time.time()
         with self.lock:
             session = self.sessions.get(digest(credential))
@@ -693,7 +712,7 @@ class AccessControl:
         now = time.time()
         with self.lock:
             if secrets.compare_digest(wanted, digest(self.vault.token)):
-                return Principal(True, "Main administrator (panel token)")
+                return Principal(True, "Main administrator (panel token)", credential=wanted)
             session = self.sessions.get(wanted)
             if session is None or session["expires"] <= now:
                 return None

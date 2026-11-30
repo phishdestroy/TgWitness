@@ -124,8 +124,10 @@ python verify.py page-*.png pages.sig.json --fingerprint TRUSTED_SHA256 --eviden
 
 The verifier checks the signature, matches every PNG to a signed page and reports the
 key fingerprint. `--fingerprint` compares the signer with a fingerprint obtained from the
-sender independently. `--evidence` reads a signed evidence ZIP of the same workspace and
-requires every record of the images to be present with the same hash. A changed pixel,
+sender independently. `--evidence` verifies a signed evidence ZIP of the same workspace in
+full (manifest, files, record signatures and hash chain) and requires every record of the
+images to be present with the same hash. Without `--evidence`, or with only some of the
+signed pages, the result is `verified_in_part` (see [the verdict](#the-verdict-and-its-scope)). A changed pixel,
 a changed statement or another key fails the check. The images show saved records in
 TgWitness's own layout; they do not show what Telegram displayed to anyone.
 
@@ -178,6 +180,33 @@ message, provenance, the limitation of its kind of time and the record's
 [evidence reference](#evidence-references), which resolves in the signed archive. Only the chats
 of the chosen scope, within this workspace and open to the access, are included; message text is
 left out unless asked for (at most 200 characters per row).
+
+Packages in format `tgwitness-timeline-v2` add two columns and a few rules:
+
+- `time_basis` is `registered` for a time as its source stated it and the journal or Case Board
+  kept it, and `verified` only for an RFC 3161 time stamp the export checked itself: the authority's
+  signature chains to a trusted root, the token covers a checkpoint signed by the workspace key, the
+  checkpoint's head is the journal record it names and the token states the recorded time. The
+  token, its request and the checkpoint are added under `anchors/` and listed in the manifest. A
+  time stamp recorded in the journal whose token is missing or does not check stays `registered`.
+- `scope` says why a row is there: `case_board` (a record a card of the case points to, or an
+  annotation of the case), `linked_chat` (another record of a chat the case links), `chosen_chat` or
+  `journal` (an independent time stamp over the whole journal). The request field `case_scope`
+  chooses `linked_chats` (default: every record of the linked chats) or `case_board` (only the
+  records the case's cards point to, and its annotations).
+- Records are selected first, by scope and by whether any time they carry lies in the period; the
+  kinds of time shown are a view of that selection. Showing only independent time stamps therefore
+  gives the same stamps as showing every kind. A row is kept only when its own time lies within the
+  period, both ends included and compared exactly; a history record with an old Telegram time and a
+  recent journal time appears in a period around either, each time on its own row.
+
+`verify.py timeline tgwitness-timeline.zip --fingerprint FINGERPRINT` checks a package offline (a
+timeline ZIP given without `timeline` is recognised too): the manifest signature, the hash of every
+file, that the package holds no other file, the order and fields of each row, the period, each
+row's evidence reference against the signer, and for each `verified` row its token against the
+signed checkpoint in the package. With `--tsa-ca ROOT.pem` it also checks the authority's
+signature; without it the signature is reported as not checked. Packages in the earlier
+`tgwitness-timeline-v1` format verify as before; their independent rows are times as recorded.
 
 ## Comparing chat exports
 
@@ -461,6 +490,18 @@ values as they were. Every indicator is marked unknown and not for automatic det
 listed says that a message contained it, not that it is malicious. A link whose text shows a
 different address than it opens is marked in the report.
 
+A wallet or transaction is identified by its chain and its normalised address or hash
+(`identity`, for example `wallet:evm:56:0x…`), so the same address string seen on two chains is
+listed twice. `chain_id` names the chain (`bitcoin`, `tron`, `ton`, `evm` when the EVM network is
+not stated, `evm:56` when a payment link names chain ID 56, `unknown`) and `chain_basis` says how
+it was determined: checksum or version byte, address shape only, or the payment link. The CSV
+(columns appended after `messages`: `chain_id`, `chain_basis`, `identity`, `evidence_refs`), the
+STIX indicators (`x_tgwitness_*` properties and `external_references`) and the MISP attributes
+(`Tag` and `comment`) carry the same provenance: sources, record numbers, UTC first and last
+times and portable `tgwitness-ref:1;…` references to the signed records. The STIX report and a
+MISP `comment` attribute state the sample limits: at most 20,000 indicators and 50 record
+references per indicator. CSV cells that start with `=`, `+`, `-` or `@` are prefixed with `'`.
+
 The PDF reports end with an examiner's declaration to sign by hand, a checklist for a notary or
 court expert, and a QR code (also on the first page) with the report ID, the key fingerprint and
 the SHA-256 of the authoritative data, so that a printout leads back to its archive.
@@ -737,6 +778,33 @@ Run verification from your installed TgWitness version or a reviewed checkout.
 The copy included in an archive supports portable use; check that copy against your
 trusted installation before executing it.
 
+### Files not in a package
+
+The signed manifest of an evidence ZIP or ASiC-E container lists what the package does
+not hold under `absences` (`tgwitness-absences-v1`). `files` names each absent file or
+folder with a `status`, a `reason` and sometimes a `detail`; `attachments` counts the
+attachments the journal records as not saved, grouped by status, record kind and reason.
+
+| Status | Meaning | Examples |
+| --- | --- | --- |
+| `excluded` | Left out on purpose | compact packaging (`compact_packaging`), viewer not requested (`not_requested`), downloads turned off or above a size limit, hashes only |
+| `dependency_unavailable` | Something it needs was missing | no PDF renderer (`pdf_renderer_unavailable`), no font for the language (`font_unavailable`), download failed, attachment no longer available |
+| `generation_error` | Making it failed | a PDF that could not be rendered (`render_failed`); the rest of the package is still exported |
+
+`README.txt` repeats the list. `verify.py` shows it under **Package composition**, which
+is `partial` when a requested file is absent for a reason other than `excluded`; the panel
+shows it on the export card and the download names it in `X-TgWitness-Absent-Files`.
+
+The verifier refuses a package whose list uses an unknown status, declares absent a file
+the package contains, neither contains nor explains `events.csv`, `report.html`,
+`report.json` or `report.pdf`, or counts attachments differently from the signed journal.
+The list is the collector's own statement: a re-signed manifest can still state a false
+reason for a derived file, but not hide a file or contradict the journal.
+
+Archives made before this list still verify. **Package composition** is then `met` when the
+standard files are present (or left out by compact packaging) and `unchecked`, naming
+the file, when one of them is missing without an explanation.
+
 A checkpoint signs a statement containing the public key, journal length, head
 hash, and creation time. It also carries the newest drand round the workspace has
 fetched (`drand_anchor`): the collector asks a drand relay through the workspace's
@@ -775,6 +843,36 @@ third party covering the last record.
 Read `signer_pinned`, `requirements_met` and the assurance results, not the exit
 code alone. [Sealed acquisition](TRUST.md#sealed-evidence) instead uses its
 attestation verifier and approved policy to authenticate the acquisition digest.
+
+### The verdict and its scope
+
+Every answer carries a structured verdict (`tgwitness-evidence-verdict-v1`, under
+`result.verdict` in `--json`; signed images give it at the top level). Each check has an
+`id`, a `status` (`met`, `partial`, `missing`, `unchecked`, `failed`, `not_applicable`), a
+reason, the method that completes it, and a `dimension`:
+
+| Dimension | Checks |
+| --- | --- |
+| `integrity` | `archive_integrity` (manifest and every file), `journal_integrity` (record signatures and hash chain), `document_integrity` (a single signed document, or each PNG against its signature file) |
+| `completeness` | `image_set_completeness` (every signed page supplied), `package_composition` (every requested file present or its absence stated, see [Files not in a package](#files-not-in-a-package)), `collection_completeness` (what the collector observed) |
+| `authenticity` | `signer_binding` |
+| `provenance` | `source_provenance`, `rendering_attestation` |
+| `independent_confirmation` | `independent_timestamp`, `independent_witness`, `environment_attestation`, `certificate_trust`, `certificate_revocation` |
+
+`overall` says how much of the input was checked, not how strong the evidence is:
+
+- `verified`: every integrity check and the image-set check are met or do not apply. The
+  whole input and the source it names were checked.
+- `verified_in_part`: what was supplied verifies, but part was not checked. `overall_open`
+  lists the checks, for example a report or PNG given without `--evidence` (archive and
+  journal `unchecked`), only some pages of a signed image set, or an unsigned selection.
+- `failed`: an integrity check failed. Failures normally stop the check with an error.
+
+The readable answer starts the verdict with `Overall: …` and ends with
+`Integrity verified.` or, for a partial check, `Integrity verified in part; not checked or
+incomplete: …`. Signer pinning, timestamps and witnesses are reported in their own checks
+and in the `EVIDENCE:` line; `overall` does not include them. An absent file explained in
+the manifest does not lower `overall`: the package was checked as signed.
 
 ## Verification scope
 

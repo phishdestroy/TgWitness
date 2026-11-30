@@ -183,7 +183,7 @@ def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None,
     from .journal import media_reference, verify_checkpoint, verify_event_lines
     from .outside import OutsideRecords, confirm_drand
     from .parallel import MemberHashes
-    from .reports import archive_seal, check_sums, report_companions
+    from .reports import AttachmentAbsence, archive_seal, check_absences, check_sums, report_companions
     from .timestamps import verify_anchors, verify_tdx_starts
     from .witness import assurance
     with open_archive(path, max_gib=max_gib) as archive:
@@ -229,6 +229,7 @@ def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None,
             observed, outside = Coverage(gap_settings), OutsideRecords()
             sequence_events = []
             hash_files, account_exports, starts, chat_exports = set(), [], [], []
+            unsaved = AttachmentAbsence()
 
             def take(event):
                 if event["kind"] == "process.started":
@@ -266,11 +267,13 @@ def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None,
                         raise ValueError("Preserved media size differs from the signed journal: " + digest)
                 observed.add(event)
                 outside.add(event)
+                unsaved.add(event)
                 if event["kind"] in COMPLETENESS_KINDS:
                     sequence_events.append(event)
             known = anchored_counts(archive, checkpoint)
             with archive.open("events.jsonl") as stream:
                 result = verify_event_lines(bounded_lines(io.BufferedReader(stream, 1024 * 1024)), public, take, known)
+            absences = check_absences(manifest, unsaved.result())
             if {name for name in manifest["files"] if name.startswith("hashes/")} != hash_files:
                 raise ValueError("Unreferenced journal file-hash manifest")
             if ("account-export.zip" in manifest["files"]) != bool(account_exports):
@@ -324,7 +327,7 @@ def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None,
                                    **verify_container(archive, names, container, manifest["files"])}
         result.update(format=manifest["format"], files_checked=len(manifest["files"]), sha256sums=sums,
                       report_seal=seal, report_json=companions["json"], report_parts=companions["parts"],
-                      report_pdf=companions["pdf"], case=manifest.get("case") or {})
+                      report_pdf=companions["pdf"], case=manifest.get("case") or {}, absences=absences)
 
         def hash_at(seq):
             if seq == 0:

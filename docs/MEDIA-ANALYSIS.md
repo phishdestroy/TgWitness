@@ -71,7 +71,29 @@ enforce these limits; this remains a container boundary, not a hardware enclave.
 
 Files are limited to 50 MiB, images to 20 million pixels, audio to 30 minutes with
 a known duration, and processing to five minutes. One worker runs at a time,
-with at most 20 queued/running jobs and 100 retained jobs per workspace.
-Cancel stops the container; retry creates a new job linked to the prior attempt.
-Interrupted jobs are marked after restart. Processing can fail when a model
-cannot fit the configured limits; it does not silently run without isolation.
+with at most 20 queued/running jobs. Stored results have their own limit of 500
+per workspace; when it is reached, new jobs are refused until results are
+deleted. Failed, cancelled and interrupted attempts are kept as history, the
+oldest dropped beyond 200. Cancel stops the container; retry creates a new job
+linked to the prior attempt, and the job shows its attempt history. A job can be
+retried once; retry its newest attempt after that. Interrupted jobs are marked
+after restart. Processing can fail when a model cannot fit the configured
+limits; it does not silently run without isolation.
+
+Delete removes a finished job and its recognized text, and takes it out of the
+derived-text search. The attachment and its journal record stay unchanged. The
+administrator's cleanup removes stored results that no job refers to, and takes
+jobs whose result cannot be read out of the search.
+
+The panel lists OCR and transcription separately and shows an engine as
+available only when it can run here: the image is set and present in local
+Docker, the Docker socket exists, and transcription has a model folder with
+`model.bin` (or a local Whisper model in the Hugging Face cache, or downloads
+allowed over a direct route). Otherwise it shows the reasons.
+
+A job runs on behalf of the access that started it. Its permissions are checked
+again when the worker becomes free, every few seconds while it runs, and before
+its result is stored. When that access is revoked or expires, loses the export
+permission, or no longer opens the chat or workspace, or the main panel token
+that started it is replaced, a queued job is cancelled without processing and a
+running job is stopped and its result discarded.

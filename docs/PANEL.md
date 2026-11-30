@@ -522,9 +522,15 @@ Progress survives a restart; attachments follow your media settings. See
   format, the number of journal records inside, where the file is, its last check and the package
   it repeats. **Check again** runs the standalone verifier on the saved copy and records the result in
   the catalog; the signed package is not changed, and a saved copy that changed or was removed is
-  reported as such. **Compare with…** lists the records only in the earlier package, only in the
-  later one and any record with the same number but another hash, from the record lists kept for
-  unencrypted ZIP and ASiC-E packages, without unpacking either. **Make a new package of the same
+  reported as such. The catalog shows 50 packages per page, newest first; **Older packages** and
+  **Newer packages** move through the whole history, and only packages the access may see are counted
+  and paged. Search by the first 8 or more hexadecimal characters of a package or manifest SHA-256, or
+  narrow by format and date. **Choose for comparison** marks one package; find the other on any page
+  or by its SHA-256 and choose **Compare with the chosen package**. The comparison lists the records
+  only in the earlier package, only in the later one and any record with the same number but another
+  hash, from the record lists kept for unencrypted ZIP and ASiC-E packages, without unpacking either.
+  It states whether both manifest digests are equal, differ, or are not recorded for one of the
+  packages; a missing digest is never shown as a match. **Make a new package of the same
   scope** builds a new package with the saved options and names the earlier one; it is a new file,
   so its SHA-256 differs even when it holds the same records. Encrypted packages keep their
   digests but no record list, and are made again from Exports with a password.

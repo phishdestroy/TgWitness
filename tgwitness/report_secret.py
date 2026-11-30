@@ -12,6 +12,11 @@ SEVERAL = "Pseudo-secret chats"
 OTHER_SIDE = "Other side"
 KEY = "Encryption key"
 LIMITED = "Only the first {n} messages of this chat are shown here; the journal and the records section hold all of them."
+TIMES = ("Times: collector clock when TgWitness recorded each item, in UTC. Read and typing notices give the time "
+         "Telegram reported where it sent one. Each item cites its signed record.")
+TIME_BASIS = {"at": "collector clock when the record was written, UTC",
+              "read_by_peer": "time Telegram reported for the read notice, or the collector clock when it gave none",
+              "deleted": "collector clock when the deletion notice from the other side was recorded"}
 MESSAGE_LIMIT = 5000
 PREVIEW_BYTES = 2 * 1024 * 1024
 PREVIEW_TOTAL = 48 * 1024 * 1024
@@ -24,7 +29,7 @@ ENDINGS = {"the peer deleted the chat": "The other side deleted the chat; the jo
 
 
 def text_keys():
-    return [TITLE, LEAD, CHAT_WITH, SEVERAL, OTHER_SIDE, KEY, LIMITED, *MEDIA.values(), *ENDINGS.values(),
+    return [TITLE, LEAD, CHAT_WITH, SEVERAL, OTHER_SIDE, KEY, LIMITED, TIMES, *MEDIA.values(), *ENDINGS.values(),
             "Voice message", "File", "Attachment", "Received", "Sent", "Files", "Deleted", "Screenshots", "Read",
             "Started", "Status", "Active", "Ended", "Established", "Request from the other side",
             "Requested by this account", "Accepted automatically", "Accepted here", "deleted by the other side; kept here",
@@ -37,7 +42,7 @@ def text_keys():
             "read by the other side · {time}", "opened by the other side · {time}", "The other side was typing",
             "shown as read to the other side · {time}", "opened for the other side · {time}",
             "This account sent a read receipt up to {time}", "This account opened self-destructing content for the other side",
-            "This account showed typing", "A notice to the other side was not confirmed"]
+            "This account showed typing", "A notice to the other side was not confirmed", "Recorded: {time} (collector clock)"]
 
 
 def media_of(media):
@@ -101,7 +106,7 @@ def collect(connection, through=None, chats=None, titles=None, limit=MESSAGE_LIM
             if isinstance(payload.get(field), str) and payload[field]:
                 chat["peer"][target] = payload[field]
         name = kind[len("secret_chat."):]
-        event = lambda text, **extra: shown and chat["items"].append({"type": "event", "seq": seq, "at": at, "text": text,
+        event = lambda text, **extra: shown and chat["items"].append({"type": "event", "seq": seq, "hash": digest, "at": at, "text": text,
                                                                       **({"context": True} if context else {}), **extra})
         if name == "requested":
             chat["started"] = {"at": at, "seq": seq, "direction": payload.get("direction")}
@@ -238,9 +243,21 @@ def peer_badges(say, item, when):
     return found
 
 
+def annotate(conversations, context=None):
+    from .report_provenance import citer
+    cite = citer(context)
+    for chat in conversations or []:
+        chat["time_basis"] = TIME_BASIS
+        for item in chat.get("items") or []:
+            ref = cite(item.get("seq"), item.get("hash"))
+            if ref:
+                item["ref"] = ref
+    return conversations
+
+
 def bubble_meta(say, chat, item, when):
     parts = [say("Sent") if item["direction"] == "out" else say("Received")]
-    parts += [when(item["at"]), say("Record #{n}", n=item["seq"])]
+    parts += [say("Recorded: {time} (collector clock)", time=when(item["at"])), say("Record #{n}", n=item["seq"])]
     if isinstance(item.get("hash"), str) and item["hash"]:
         parts.append("SHA-256 " + item["hash"][:12])
     return " · ".join(part for part in parts if part)
@@ -356,7 +373,7 @@ def html(conversations, say, number, when, size_text, media_root=None, archive=F
     budget = PREVIEW_TOTAL
     parts = ['<section class="card long" id="secret-conversation"><h2><span class="sec-icon tone-violet">' + lock
              + '</span><span class="num">' + str(number) + '</span><span class="section-title">' + e(say(TITLE))
-             + '</span></h2><p class="lead">' + e(say(LEAD)) + "</p>"]
+             + '</span></h2><p class="lead">' + e(say(LEAD)) + '</p><p class="hint">' + e(say(TIMES)) + "</p>"]
     for chat in conversations:
         parts.append('<article class="secret-chat" id="secret-chat-' + e(chat["id"]) + '"><header class="secret-chat-head">'
                      '<span class="lock">' + lock + '</span><div><h3>'
@@ -401,7 +418,9 @@ def html(conversations, say, number, when, size_text, media_root=None, archive=F
             if media:
                 parts.append('<div class="file">' + e(media_line(say, media, size_text))
                              + (" · SHA-256 " + e(item["file"]["sha256"]) if item["file"] else "") + "</div>")
-            parts.append('<span class="meta">' + e(bubble_meta(say, chat, item, when)) + "</span></div>")
+            parts.append('<span class="meta">' + e(bubble_meta(say, chat, item, when)) + "</span>"
+                         + ('<code class="ident evidence-ref" dir="ltr">' + e(item["ref"]) + "</code>" if item.get("ref") else "")
+                         + "</div>")
         parts.append("</div></article>")
     parts.append("</section>")
     return "".join(parts)
@@ -414,6 +433,7 @@ def pdf(lay, conversations, say, when, size_text, colors, media_root=None):
     seen = (37, 99, 235)
     page = lay.pdf
     lay.section(say(TITLE), say(LEAD))
+    lay.text(say(TIMES), size=7.6, color=muted)
     for chat in conversations:
         lay.need(40)
         lay.text(say(CHAT_WITH, name=peer_label(say, chat["peer"])), size=12.5, style="B", color=ink)
@@ -462,12 +482,14 @@ def pdf(lay, conversations, say, when, size_text, colors, media_root=None):
             if media:
                 blocks.append(("small", media_line(say, media, size_text) + (" · SHA-256 " + item["file"]["sha256"] if item["file"] else ""), muted))
             blocks.append(("meta", bubble_meta(say, chat, item, when), muted))
+            if item.get("ref"):
+                blocks.append(("ref", item["ref"], muted))
             heights = []
             for kind, value, extra in blocks:
                 if kind == "image":
                     heights.append(extra[1] + 1)
                     continue
-                page.set_font("Sans", "B" if kind == "badge" else "", 9 if kind == "text" else 7.2)
+                page.set_font("Mono" if kind == "ref" else "Sans", "B" if kind == "badge" else "", 9 if kind == "text" else 6.2 if kind == "ref" else 7.2)
                 heights.append(page.multi_cell(inner, 4.2 if kind == "text" else 3.4, value, dry_run=True, output="HEIGHT"))
             total = sum(heights) + len(blocks) + 5
             if total + 2 > page.h - page.t_margin - page.b_margin:
@@ -477,7 +499,7 @@ def pdf(lay, conversations, say, when, size_text, colors, media_root=None):
                         draw_image(page, value, page.l_margin + 4, page.get_y(), extra)
                         page.set_y(page.get_y() + extra[1] + 1)
                         continue
-                    page.set_font("Sans", "B" if kind == "badge" else "", 9 if kind == "text" else 7.2)
+                    page.set_font("Mono" if kind == "ref" else "Sans", "B" if kind == "badge" else "", 9 if kind == "text" else 6.2 if kind == "ref" else 7.2)
                     page.set_text_color(*extra)
                     page.multi_cell(width, 4.2 if kind == "text" else 3.4, value, align="R" if kind == "meta" else "L",
                                     new_x=lay.XPos.LMARGIN, new_y=lay.YPos.NEXT)
@@ -496,7 +518,7 @@ def pdf(lay, conversations, say, when, size_text, colors, media_root=None):
                     draw_image(page, value, left + 4, y, extra)
                 else:
                     page.set_xy(left + 4, y)
-                    page.set_font("Sans", "B" if kind == "badge" else "", 9 if kind == "text" else 7.2)
+                    page.set_font("Mono" if kind == "ref" else "Sans", "B" if kind == "badge" else "", 9 if kind == "text" else 6.2 if kind == "ref" else 7.2)
                     page.set_text_color(*extra)
                     page.multi_cell(inner, 4.2 if kind == "text" else 3.4, value, align="R" if kind == "meta" else "L")
                 y += height + 1

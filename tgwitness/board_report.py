@@ -5,23 +5,22 @@ import json
 from . import board
 
 MEANING = "Team notes and bookmarks"
+ANALYTIC = ("Card titles, team notes and comments are the team's assessments. Only the quoted journal text and the record "
+            "it cites are observations.")
+STATES = {"open": "Open", "review": "In review", "confirmed": "Confirmed", "dismissed": "Dismissed"}
 
 
 def version(connection, target, through=None):
     from .report import VERSION_KINDS
+    from .report_history import revision_numbers
     if target is None or target["chat_id"] is None or target["message_id"] is None:
         return None
-    number = count = 0
-    last = None
-    rows = connection.execute("SELECT seq,kind,payload FROM events WHERE chat_id=? AND message_id=? AND kind IN (?,?,?,?)"
-                              + ("" if through is None else " AND seq<=?") + " ORDER BY seq",
-                              (target["chat_id"], target["message_id"], *VERSION_KINDS, *(() if through is None else (through,))))
-    for seq, kind, payload in rows:
-        text = json.loads(payload).get("text")
-        if kind == "message.edited" or not count or text != last:
-            count, last = count + 1, text
-        if seq <= target["seq"]:
-            number = count
+    rows = list(connection.execute("SELECT seq,kind,payload FROM events WHERE chat_id=? AND message_id=? AND kind IN (?,?,?,?)"
+                                   + ("" if through is None else " AND seq<=?") + " ORDER BY seq",
+                                   (target["chat_id"], target["message_id"], *VERSION_KINDS,
+                                    *(() if through is None else (through,)))))
+    numbers, count = revision_numbers([(kind, json.loads(payload).get("text") or "") for _, kind, payload in rows])
+    number = max((found for (seq, _, _), found in zip(rows, numbers) if seq <= target["seq"]), default=0)
     return {"number": number, "count": count} if number else None
 
 
@@ -36,6 +35,7 @@ def journal_quote(card):
 
 
 def provenance(card, say, titles=None):
+    from .report import kind_label
     target, titles = card["target"], titles or {}
     chat = target.get("chat_id")
     title = titles.get(chat) or titles.get(str(chat))
@@ -43,8 +43,40 @@ def provenance(card, say, titles=None):
     if target.get("message_id") is not None:
         parts.append(say("Message ID") + ": " + str(target["message_id"]))
     if card.get("version"):
-        parts.append(say("Version") + ": " + say("{a} of {b}", a=card["version"]["number"], b=card["version"]["count"]))
-    return " · ".join([*parts, say("Record #{n}", n=target["seq"]), target["kind"]])
+        parts.append(say("Revision {n} / {m}", n=card["version"]["number"], m=card["version"]["count"]))
+    return " · ".join([*parts, say("Record #{n}", n=target["seq"]), kind_label(say, target["kind"])])
+
+
+def times(card, say):
+    from .report import utc_text
+    observation = card.get("observation") or {}
+    payload = observation.get("payload") if isinstance(observation.get("payload"), dict) else {}
+    parts = [say("Observed: {time} (collector clock)", time=utc_text(observation["observed_at"]))
+             ] if observation.get("observed_at") else []
+    if isinstance(payload.get("sent_at"), str) and payload["sent_at"]:
+        parts.append(say("Sent: {time} (Telegram date)", time=utc_text(payload["sent_at"])))
+    if isinstance(payload.get("edited_at"), str) and payload["edited_at"]:
+        parts.append(say("Edited: {time} (Telegram edit date)", time=utc_text(payload["edited_at"])))
+    return " · ".join(parts)
+
+
+def utc(value):
+    from .report import utc_text
+    return utc_text(value) if value else "—"
+
+
+def noted(card, say):
+    state = card.get("state")
+    return " · ".join(str(part) for part in (card.get("access_label"), say("Noted: {time}", time=utc(card.get("at"))),
+                                             say(STATES[state]) if state in STATES else state) if part)
+
+
+def reference(card, cite):
+    target = card.get("target") or {}
+    if cite is None or card.get("dangling"):
+        return None
+    return cite(target.get("seq"), target.get("event_hash"), target.get("chat_id"), target.get("message_id"),
+                target.get("kind") or "")
 
 
 def quote_of(card):
@@ -101,20 +133,31 @@ def groups(data):
             yield collection, cards
 
 
-def html(data, say, titles=None):
+def html(data, say, titles=None, number=None, cite=None):
     if not data or not data["cards"]:
         return ""
     e = lambda value: escaping.escape(str(value if value is not None else ""))
-    out = '<section id="case-board" class="section board-report"><div class="section-heading"><span class="eyebrow">CASE BOARD</span><h2>' + e(say("Case Board")) + '</h2></div><p class="lead">' + e(say(MEANING)) + '</p>'
+    if number is None:
+        out = '<section id="case-board" class="section board-report"><div class="section-heading"><span class="eyebrow">CASE BOARD</span><h2>' + e(say("Case Board")) + '</h2></div><p class="lead">' + e(say(MEANING)) + '</p>'
+    else:
+        from .report import section
+        out = section(number, "case-board", say("Case Board"), say(MEANING))
+    out += '<p class="hint">' + e(say(ANALYTIC)) + '</p>'
     for collection, cards in groups(data):
         out += '<h3>' + e(collection["title"]) + '</h3><p>' + e(collection["description"]) + '</p>'
         for card in cards:
-            out += '<article class="board-report-card"><div class="board-report-meta">' + e(card["access_label"]) + ' · ' + e(card["at"]) + ' · ' + e(card["state"]) + '</div><h4>' + e(card.get("title") or card["kind"]) + '</h4>'
+            out += '<article class="board-report-card"><div class="board-report-meta">' + e(noted(card, say)) + '</div><h4><bdi dir="auto">' + e(card.get("title") or card["kind"]) + '</bdi></h4>'
             if target := card.get("target"):
-                out += '<p class="board-report-provenance">' + e(provenance(card, say, titles)) + '</p><code class="board-report-hash">' + e(target["event_hash"]) + '</code>'
+                out += '<p class="board-report-provenance">' + e(provenance(card, say, titles)) + '</p>'
+                if times(card, say):
+                    out += '<p class="board-report-meta">' + e(times(card, say)) + '</p>'
+                out += '<code class="board-report-hash ident" dir="ltr">SHA-256 ' + e(target["event_hash"]) + '</code>'
+                ref = reference(card, cite)
+                if ref:
+                    out += '<p class="board-report-label"><b>' + e(say("Evidence reference")) + '</b></p><code class="board-report-hash ident" dir="ltr">' + e(ref) + '</code>'
                 quote = quote_of(card)
                 if quote:
-                    out += '<p class="board-report-label"><b>' + e(say("Journal text")) + '</b></p><blockquote class="board-report-quote">' + e(quote) + '</blockquote>'
+                    out += '<p class="board-report-label"><b>' + e(say("Journal text")) + '</b></p><blockquote class="board-report-quote" dir="auto">' + e(quote) + '</blockquote>'
                 if card["kind"] == "board.highlight":
                     out += '<p class="lead">' + e(say("Highlight is tied to this saved version.")) + '</p>'
                 if card.get("dangling"):
@@ -129,20 +172,23 @@ def html(data, say, titles=None):
                 else:
                     out += '<p><code>board/slices/' + e(card["id"]) + '.json</code></p>'
             if card.get("note"):
-                out += '<div class="board-report-note"><b>' + e(say("Team note")) + '</b><p>' + e(card["note"]) + '</p></div>'
+                out += '<div class="board-report-note"><b>' + e(say("Team note")) + '</b><p dir="auto">' + e(card["note"]) + '</p></div>'
             if card["comments"]:
                 out += '<p class="board-report-label"><b>' + e(say("Team comments")) + '</b></p>'
             for comment in card["comments"]:
-                out += '<div class="board-report-comment"><small>' + e(comment["access_label"]) + ' · ' + e(comment["at"]) + '</small><p>' + e(comment["text"]) + '</p></div>'
+                out += '<div class="board-report-comment"><small>' + e(comment["access_label"]) + ' · ' + e(say("Noted: {time}", time=utc(comment.get("at")))) + '</small><p dir="auto">' + e(comment["text"]) + '</p></div>'
             out += '</article>'
     return out + '</section>'
 
 
-def pdf(lay, data, titles=None):
+def pdf(lay, data, titles=None, cite=None):
     if not data or not data["cards"]:
         return
+    from .pdf_report import MUTED
     say = lay.say
+    lay.need(60)
     lay.section(say("Case Board"), say(MEANING))
+    lay.text(say(ANALYTIC), size=8, color=MUTED)
     for collection, cards in groups(data):
         lay.heading(collection["title"])
         if collection["description"]:
@@ -152,15 +198,18 @@ def pdf(lay, data, titles=None):
             lay.need(32)
             lay.text(card.get("title") or card["kind"], size=12, style="B")
             lay.gap(2)
-            lay.text(card["access_label"] + " · " + card["at"] + " · " + card["state"], size=8)
+            lay.text(noted(card, say), size=8, color=MUTED)
             if card.get("target"):
                 lay.text(provenance(card, say, titles), size=9)
+                if times(card, say):
+                    lay.text(times(card, say), size=8, color=MUTED)
                 quote = quote_of(card)
                 if quote:
                     lay.gap(2)
-                    lay.text(say("Journal text"), size=8, style="B")
                     if len(quote) <= 800:
                         lay.need(45)
+                    lay.text(say("Journal text"), size=8, style="B")
+                    if len(quote) <= 800:
                         lay.callout(quote, color=(175,146,90))
                     else:
                         lay.text(quote, size=10)
@@ -168,6 +217,11 @@ def pdf(lay, data, titles=None):
                     lay.text(say("Highlight is tied to this saved version."), size=8)
                 if card.get("dangling"):
                     lay.callout(say("Dangling reference: the source observation is missing."))
+                lay.text("SHA-256 " + card["target"]["event_hash"], size=6.8, family="Mono", color=MUTED)
+                ref = reference(card, cite)
+                if ref:
+                    lay.text(say("Evidence reference"), size=7.4, style="B", color=MUTED)
+                    lay.text(ref, size=6.6, family="Mono", color=MUTED)
             else:
                 lay.text(say("Slice recomputed: +{added} / −{removed} records since bookmark.", **card["diff"]), size=9)
                 lay.grid([say("Kind"), say("Records")], [[kind, str(count)] for kind, count in card["current"]["counts"].items()], (75, 25))
@@ -180,5 +234,5 @@ def pdf(lay, data, titles=None):
                 lay.text(say("Team comments"), size=8, style="B")
             for comment in card["comments"]:
                 lay.gap(2)
-                lay.text(comment["access_label"] + " · " + comment["at"], size=8)
+                lay.text(comment["access_label"] + " · " + say("Noted: {time}", time=utc(comment.get("at"))), size=8)
                 lay.text(comment["text"], size=9)

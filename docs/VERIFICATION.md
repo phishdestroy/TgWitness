@@ -31,6 +31,7 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [Verification scope, timelines, reports and exports](#verification-scope-timelines-reports-and-exports--30-november-2026) · 30 Nov | 130 new checks: with 1.1.1, 109 fail and 10 are not reached; one page of a signed image set is now verified in part, a recognition job stops when its access is revoked, every export catalog row can be paged, and a large export holds the journal read snapshot for 0.23 s instead of 9.8 s | Linux CPU server, synthetic workspaces; `tools/fault_injection.py` 275 checks, `tools/panel_checks.py` 24 checks |
 | [Journal write errors and account export periods](#journal-write-errors-and-account-export-periods--30-november-2026) · 30 Nov | One failed journal write stopped observation as a storage error, signed the gap and resumed on its own; a 6-hour account export finished in 190 s instead of reading the whole history; work not reached after an operator's stop is no longer reported as failed | Linux CPU server, live workspace; `tools/fault_injection.py` 144 checks |
 | [1.1.0 features on live workspaces](#110-features-on-live-workspaces--30-november-2026) · 30 Nov | Evidence 23 of 23, investigation and operations 10 of 10, panel 7 of 7 checks on three live workspaces; renewed PDF and ASiC-E files accepted by the standalone verifier; Case Board feed 9–26 ms per page at 10,000 cards | Linux CPU server, 1.0.2 installation with the changes of #897; `tools/fault_injection.py` 136 checks |
 | [External timestamps against the key holder](#external-timestamps-against-the-key-holder--30-november-2026) · 30 Nov | 95 altered and re-signed copies of RFC 3161, OpenTimestamps and checkpoint members, 6 of a handover package: a stored request for another hash is now refused; no altered signed content accepted | Linux CPU server, synthetic workspace, three RFC 3161 authorities and four OpenTimestamps calendars |
@@ -53,6 +54,7 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [Verification scope, timelines, reports and exports · 30 November 2026](#verification-scope-timelines-reports-and-exports--30-november-2026)
 - [Journal write errors and account export periods · 30 November 2026](#journal-write-errors-and-account-export-periods--30-november-2026)
 - [1.1.0 features on live workspaces · 30 November 2026](#110-features-on-live-workspaces--30-november-2026)
 - [External timestamps against the key holder · 30 November 2026](#external-timestamps-against-the-key-holder--30-november-2026)
@@ -77,6 +79,44 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## Verification scope, timelines, reports and exports · 30 November 2026
+
+Revision: `main` at `6ee613de` (1.1.1) and the changes of this section, in a separate environment on the Linux CPU
+server; the live installation on the same server was not changed. All workspaces were synthetic.
+
+`tools/fault_injection.py` passed 275 checks, 130 of them new in sections 35 to 43. The new `tools/panel_checks.py`
+holds the checks that drive the panel in Chromium or need Linux; it passed 24 checks, including a 390-pixel screen,
+keyboard-only use, a connection loss and a workspace switch while a request runs. `tools/evidence_roundtrip.py` passed.
+
+The same test files were then run with the 1.1.1 modules. Of the 130 new checks in `tools/fault_injection.py`, 109 fail
+and 10 are not reached because the module or route they check is missing from 1.1.1. The 11 that pass are controls: an
+unchanged archive, images signed by the earlier renderer, a backup made before restore checks, left-to-right PDF lines
+and CSV formula neutralisation are read as before. In `tools/panel_checks.py`, 19 of the 22 panel checks fail with
+1.1.1 and 3 are not reached; the other 2 open a timeline package and an AI analysis written by 1.1.1, and both verify
+with the change.
+
+| Check | 1.1.1 | With the change |
+| --- | --- | --- |
+| One page of a three-page signed image set, checked without its source journal | No overall verdict; the readable answer listed “1 of 3 pages” | `verified_in_part`: image set completeness `partial`, journal `unchecked`, and the missing pages and journal are named |
+| Evidence image of a message sent at `08:00+03:00` | “2026-11-30 08:00:00 UTC” | “Sent: 2026-11-30 05:00:00 UTC (Telegram date)”; the record time is labelled as collector clock |
+| A queued recognition job whose access is revoked, or loses the export permission | Processed | Not processed; a running job delivers no result |
+| A new recognition job after 150 finished jobs | Refused with 422 | Accepted; stored results have their own limit and a full store says which results to delete |
+| Export catalog of 300 packages | 200 rows; an access whose 40 packages were all older than the newest 200 saw none | All 300 rows in 6 pages of 50; that access sees its 40 rows; search by package or manifest SHA-256 |
+| HTML export of 40,000 records while records keep arriving | Read snapshot held for 9.8 s; write-ahead log grew to 300–766 MB | Snapshot held for 0.23 s; write-ahead log at most 29.4 MiB; 276 records appended during the export stay outside it |
+| Backup copy whose journal changes sit only in a write-ahead log | `verify-backup` reported no problem | Copy intact but unfit for a restore, naming the write-ahead log |
+| Telegram Desktop JSON with nested and overlapping formatting | `text_link`, `bold` and `strikethrough` lost | No entity lost; UTF-16 offsets, custom emoji, service parameters, polls and forward headers kept |
+| One wallet address seen on Polygon and BNB Chain | One `EVM` indicator without a chain | Separate `evm:137` and `evm:56` indicators in STIX, MISP and CSV, each citing a `tgwitness-ref` |
+
+The 1.1.1 numbers of the HTML export row were measured with the 1.1.1 export code on the same server while this change
+was developed; the export module of this change is missing from 1.1.1, so that check stops there. A Case Board report
+selection of 3,000 cards was fixed on the server and read in 200 pages in 0.11 s without repeats or gaps; 1.1.1 has no
+such route. Research context packaging peaked at 0.4 MiB instead of 109 MiB for the same selection.
+
+Not covered by these checks: MISP objects were checked for structure, not imported into a MISP instance; the exports
+view was checked on a test page with the panel's markup and stubbed answers; chat exports and handover packages still
+hold the read snapshot while they are built; right-to-left paragraphs in PDF reports are laid out in visual order but
+remain left-aligned.
 
 ## Journal write errors and account export periods · 30 November 2026
 
