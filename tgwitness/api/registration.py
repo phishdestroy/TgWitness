@@ -612,6 +612,9 @@ def register(app, ctx):
     router.post("/api/chats/{chat_id}/image-attestation", dependencies=[Depends(authenticate)])(
         routes_chats.image_attestation
     )
+    router.post("/api/chats/{chat_id}/image-render", dependencies=[Depends(authenticate)])(
+        routes_chats.image_render
+    )
     router.post("/api/image-qr", dependencies=[Depends(authenticate)])(routes_chats.image_qr)
     router.get("/api/chats/{chat_id}/authors", dependencies=[Depends(authenticate)])(
         routes_chats.chat_authors

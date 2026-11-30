@@ -1187,6 +1187,82 @@ def sequence_flush(root):
     store.close()
 
 
+def verify_images(paths, signature, pin):
+    run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), *map(str, paths), str(signature),
+                          "--fingerprint", pin, "--json"], capture_output=True, text=True, timeout=120)
+    try:
+        return json.loads(run.stdout)
+    except ValueError:
+        return {"verified": None, "output": (run.stdout + run.stderr)[-300:]}
+
+
+def server_images(root):
+    """Chat images drawn on the server from the journal: the signature names the renderer and the version of every
+    shown message, the verifier tells this apart from images drawn in the browser, and a changed page is refused."""
+    from tgwitness import image_attestation
+    from tgwitness.store import canonical
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Images chat", "supergroup", True)
+    sender = {"id": 71001, "display_name": "Sender Тест"}
+    store.append("message.new", {"text": "first version", "sender_id": 71001, "sender_observation": sender,
+                                 "sent_at": "2026-11-30T05:00:00+00:00"}, CHAT, 1)
+    store.append("message.edited", {"text": "second version — правка مرحبا 🙂", "sender_id": 71001,
+                                    "sender_observation": sender, "sent_at": "2026-11-30T05:00:00+00:00"}, CHAT, 1)
+    store.append("message.new", {"text": "removed later", "sender_id": 71002, "reply_to_message_id": 1,
+                                 "sent_at": "2026-11-30T05:01:00+00:00"}, CHAT, 2)
+    store.append("message.deleted", {"deleted_by": None}, CHAT, 2)
+    pin = fingerprint(vault.public_key)
+    try:
+        from tgwitness import image_render
+    except ImportError as exc:
+        check("chat images can be drawn and signed on the server", False, type(exc).__name__)
+        store.close()
+        return
+    pages, statement = image_render.render(store, vault, CHAT, [1, 2], "light", "en", ACCOUNT)
+    attested = image_attestation.sign_statement(store, vault, statement, CHAT)
+    bundle = image_render.package(store, pages, attested)
+    folder = root / "images"
+    with zipfile.ZipFile(bundle) as archive:
+        archive.extractall(folder)
+    files = sorted(folder.glob("page-*.png"))
+    signature = folder / "pages.sig.json"
+    shown = {r["seq"]: r for page in statement["pages"] for r in page["records"]}
+    kinds = sorted(r["kind"] + ("@%d/%d" % (r["revision"], r["revisions_saved"]) if "revision" in r else "")
+                   for r in shown.values())
+    result = verify_images(files, signature, pin)
+    check("chat images drawn on the server verify as drawn by the signer, naming renderer and message versions",
+          result.get("verified") is True and result.get("attestation_level") == "server_rendered"
+          and result.get("content_rendered_by_signer") is True and (result.get("renderer") or {}).get("name")
+          and kinds == ["message.deleted", "message.edited@2/2", "message.new@1/1"],
+          {"result": {k: result.get(k) for k in ("verified", "attestation_level", "error", "output")}, "kinds": kinds})
+    data = bytearray(files[0].read_bytes())
+    data[len(data) // 2] ^= 1
+    files[0].write_bytes(bytes(data))
+    changed = verify_images(files, signature, pin)
+    check("a changed page of a server-drawn image is refused", changed.get("verified") is False, changed.get("error"))
+
+    client = image_attestation.attest(store, vault, CHAT, [{"sha256": "a" * 64, "records": sorted(shown)}], "dark", ACCOUNT)
+    (folder / "client.sig.json").write_text(json.dumps(client))
+    probe = folder / "client.png"
+    probe.write_bytes(b"client page")
+    client["statement"]["pages"][0]["png_sha256"] = hashlib.sha256(b"client page").hexdigest()
+    client["signature"] = vault.sign(canonical(client["statement"]))
+    (folder / "client.sig.json").write_text(json.dumps(client))
+    browser = verify_images([probe], folder / "client.sig.json", pin)
+    legacy = {**client["statement"], "format": image_attestation.FORMAT}
+    legacy.pop("attestation_level")
+    (folder / "legacy.sig.json").write_text(json.dumps({**client, "statement": legacy,
+                                                        "signature": vault.sign(canonical(legacy))}))
+    old = verify_images([probe], folder / "legacy.sig.json", pin)
+    check("images drawn in the browser verify as signed bytes whose content the signer did not check, also version 1",
+          browser.get("attestation_level") == "client_rendered" and browser.get("content_rendered_by_signer") is False
+          and old.get("verified") is True and old.get("content_rendered_by_signer") is False
+          and "version-1" in " ".join(old.get("limitations") or []),
+          {"browser": browser.get("attestation_level"), "v1": old.get("limitations"), "error": old.get("error")})
+    store.close()
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1314,6 +1390,9 @@ def main():
 
         print("-- 18. the update sequence when the journal fails", flush=True)
         sequence_flush(Path(folder) / "sequence")
+
+        print("-- 19. chat images drawn on the server", flush=True)
+        server_images(Path(folder) / "images")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

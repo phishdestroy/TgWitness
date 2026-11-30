@@ -34,6 +34,8 @@ def refusal(content, status_code, headers=None):
 def request_limit(path, default=16384):
     if "/api/account-export" in path or path.endswith("/image-attestation"):
         return 512 * 1024
+    if path.endswith("/image-render"):
+        return 65536
     if "/api/analysis/reports/" in path:
         return 65536
     if path.endswith("/api/swarm/exports"):

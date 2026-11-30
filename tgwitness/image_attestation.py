@@ -9,9 +9,16 @@ from .store import canonical, utcnow
 from .verify import fingerprint
 
 FORMAT = "tgwitness-image-attestation-v1"
-MEANING = ("TgWitness rendered each listed PNG page from the listed signed journal records and signed this "
-           "statement with the workspace key. It binds every page's SHA-256 to the records the page shows. "
-           "It does not show what Telegram displayed to anyone and does not replace the evidence archive.")
+FORMAT_V2 = "tgwitness-image-attestation-v2"
+LEVELS = ("client_rendered", "server_rendered")
+CLIENT_MEANING = ("The panel drew each listed PNG page in the operator's browser. TgWitness confirmed that the listed "
+                  "records belong to the chat, bound every page's SHA-256 to them and signed this statement with the "
+                  "workspace key. It did not check what the pages show. It does not show what Telegram displayed to "
+                  "anyone and does not replace the evidence archive.")
+SERVER_MEANING = ("TgWitness drew each listed PNG page on the server from the listed signed journal records, the "
+                  "version of each message recorded there, computed every page's SHA-256 itself and signed this "
+                  "statement with the workspace key, naming the renderer, template, language and style. It does not "
+                  "show what Telegram displayed to anyone and does not replace the evidence archive.")
 THEMES = ("light", "dark", "classic")
 MAX_PAGES = 200
 MAX_RECORDS = 20000
@@ -63,14 +70,28 @@ def attest(store, vault, chat_id, pages, theme, account_id=None):
     if len(found) != len(wanted):
         raise ValueError("Some records do not belong to this chat. Refresh the chat and create the image again.")
     title = next((t["title"] for t in store.targets() if t["chat_id"] == chat_id), None)
-    statement = {"format": FORMAT, "meaning": MEANING, "created_at": utcnow(),
-                 "chat": {"id": chat_id, "title": title}, "account_id": account_id, "style": theme,
-                 "journal_head": {"seq": head[0], "hash": head[1]} if head else None,
+    statement = {"format": FORMAT_V2, "attestation_level": "client_rendered", "meaning": CLIENT_MEANING,
+                 "created_at": utcnow(), "chat": {"id": chat_id, "title": title}, "account_id": account_id,
+                 "style": theme, "journal_head": {"seq": head[0], "hash": head[1]} if head else None,
                  "pages": [{"page": index, "png_sha256": page["sha256"],
                             "records": [found[seq] for seq in sorted(set(page["records"]))]}
                            for index, page in enumerate(pages, 1)]}
+    return sign_statement(store, vault, statement, chat_id)
+
+
+def journal_head(store):
+    with store.reading() as db:
+        head = db.execute("SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+    return {"seq": head[0], "hash": head[1]} if head else None
+
+
+def sign_statement(store, vault, statement, chat_id):
     digest = hashlib.sha256(canonical(statement)).hexdigest()
-    event = store.append("export.image_attested", {"statement_sha256": digest, "pages": len(pages),
-                                                    "records": len(wanted), "style": theme}, chat_id=chat_id)
+    records = {record["seq"] for page in statement["pages"] for record in page["records"]}
+    event = store.append("export.image_attested", {
+        "statement_sha256": digest, "pages": len(statement["pages"]), "records": len(records),
+        "style": statement["style"], "attestation_level": statement["attestation_level"],
+        **({"renderer": statement["renderer"]["name"], "renderer_version": statement["renderer"]["version"]}
+           if "renderer" in statement else {})}, chat_id=chat_id)
     return {"statement": statement, "signature": vault.sign(canonical(statement)), "public_key": vault.public_key,
             "fingerprint": fingerprint(vault.public_key), "recorded_as": {"seq": event["seq"], "hash": event["hash"]}}

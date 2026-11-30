@@ -7100,12 +7100,13 @@ function imageMessage(message) {
     text: message.captured ? message.text || '' : tr(message.deleted ? 'Deleted before TgWitness could save it — only the deletion notice was recorded.' : 'Content was not saved.')};
 }
 async function openMessageImage(value, chat, owner, generation) {
-  const {createMessageImage} = await import('./views/message-image.js?v=2');
+  const {createMessageImage} = await import('./views/message-image.js?v=3');
   const current = () => owner.current() && chat === state.chat && generation === chatGeneration;
   if (!current()) return;
   messageImage ||= createMessageImage({tr, mask: value => window.TgWitnessPrivacy.preview(value),
     sign: (id, body) => json('chats/' + encodeURIComponent(id) + '/image-attestation', body),
-    qr: text => json('image-qr', {text})});
+    qr: text => json('image-qr', {text}),
+    render: (id, body, name) => download('chats/' + encodeURIComponent(id) + '/image-render', name, false, false, body)});
   await messageImage.open({...value, chatId: chat, fingerprint: state.status?.fingerprint || ''}, current);
 }
 async function imageForSelection() {
