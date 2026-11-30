@@ -82,6 +82,7 @@
   const thumbnails = new Map();
   const analysisState = {chat: null, zone: null, data: null};
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
+  let opener = null;
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
@@ -230,7 +231,8 @@
     toggle = el('button', 'nav doc-toggle', icon('eye'), node('span', '', tr('Investigation')), node('span', 'doc-live-dot'));
     toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false');
     drawer = node('aside', 'doc-drawer' + (wide ? ' wide' : '')); drawer.hidden = true;
-    drawer.setAttribute('aria-label', tr('Investigation'));
+    drawer.setAttribute('aria-label', tr('Investigation')); drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true'); drawer.setAttribute('aria-labelledby', 'doc-drawer-title'); drawer.tabIndex = -1;
     toggle.addEventListener('click', () => (open() ? hide() : show()));
     const anchor = document.querySelector('.sidebar nav .nav[data-view="secret-chats"]');
     if (anchor) anchor.after(toggle); else document.querySelector('.sidebar nav').append(toggle);
@@ -239,9 +241,11 @@
       if (event.key === 'Escape' && open()) {
         const composer = drawer.querySelector('.doc-mark');
         if (composer && composer.contains(document.activeElement)) {composer.remove(); editing = null; return;}
-        if (drawer.contains(document.activeElement)) hide();
+        if (!event.defaultPrevented && !document.querySelector('dialog:modal')) {event.preventDefault(); hide();}
         return;
       }
+      if (event.key === 'Tab' && open() && !event.defaultPrevented && !document.querySelector('dialog:modal')
+        && (drawer.contains(document.activeElement) || document.activeElement === document.body)) {trap(event); return;}
       if (event.ctrlKey || event.metaKey || event.altKey || !['m', 'M', 'ь', 'Ь'].includes(event.key)) return;
       if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (!current || current.fixed || !state.token) return;
@@ -252,7 +256,10 @@
 
   async function show() {
     if (owner !== key()) {owner = key(); reset();}
+    const active = document.activeElement;
+    if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : null;
     drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+    if (!drawer.contains(document.activeElement)) drawer.focus({preventScroll: true});
     if (!modules) modules = await json('extensions').catch(() => ({loaded: [], goal: null}));
     if (may('sources') && !state.status?.demo) scopeInfo = await json('scope').catch(() => scopeInfo);
     clearInterval(timer);
@@ -265,8 +272,19 @@
     return !!drawer.querySelector('.doc-mark') || (drawer.contains(active) && active.matches('input, textarea, select'));
   }
 
+  function trap(event) {
+    const controls = [...drawer.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')]
+      .filter(control => !control.disabled && control.tabIndex >= 0 && !control.matches('[type="radio"]:not(:checked)') && control.checkVisibility());
+    const first = controls[0], last = controls.at(-1), active = document.activeElement;
+    if (!first) {event.preventDefault(); drawer.focus(); return;}
+    if (event.shiftKey && (active === first || active === drawer || !drawer.contains(active))) {event.preventDefault(); last.focus();}
+    else if (!event.shiftKey && (active === last || !drawer.contains(active))) {event.preventDefault(); first.focus();}
+  }
+
   function hide() {
-    drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null;
+    const back = opener;
+    drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null; opener = null;
+    if (back?.isConnected && !back.closest('[inert]') && back.checkVisibility()) {back.focus(); return;}
     const rail = document.querySelector('.rail-item[data-rail-view="investigation"]');
     if (matchMedia('(max-width: 767px)').matches) document.getElementById('navigation-toggle')?.focus();
     else (rail && !rail.hidden ? rail : toggle).focus();
@@ -280,7 +298,8 @@
   function topRow(back, title, extra) {
     const row = node('div', 'doc-top');
     if (back) row.append(button('', 'ghost doc-icon-btn', back, 'back', 'Back'));
-    row.append(el('div', 'doc-title', node('h2', '', title), extra || ''));
+    const heading = node('h2', '', title); heading.id = 'doc-drawer-title';
+    row.append(el('div', 'doc-title', heading, extra || ''));
     const size = button('', 'ghost doc-icon-btn doc-wide-btn', async () => setWide(!wide), wide ? 'collapse' : 'expand',
       wide ? 'Narrow panel' : 'Wide panel');
     size.dataset.key = 'wide';
