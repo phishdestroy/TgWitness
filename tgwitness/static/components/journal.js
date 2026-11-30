@@ -28,16 +28,7 @@ export function signedRecordPreview(value,{node,tr}){
     if(!details.open||rendered)return;rendered=true;
     const raw=window.TgWitnessPrivacy?.recordPreview(value)??JSON.stringify(value,null,2),limit=120000,text=raw.slice(0,limit);
     if(window.TgWitnessPrivacy?.enabled)details.append(node("p","hint",tr("Possible secrets are masked in this preview. Export preserves the original signed record.")));
-    const pattern=/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b/g;
-    let offset=0,tokens=0;
-    for(const match of text.matchAll(pattern)){
-      if(++tokens>3000)break;
-      code.append(document.createTextNode(text.slice(offset,match.index)));
-      const kind=match[0][0]==='"'?(text[match.index+match[0].length]===":"?"key":"string"):
-        /^(true|false|null)$/.test(match[0])?"literal":"number";
-      code.append(node("span","json-"+kind,match[0]));offset=match.index+match[0].length;
-    }
-    code.append(document.createTextNode(text.slice(offset)));
+    code.textContent=text;
     if(raw.length>limit)details.append(node("p","hint",tr("Preview limited to {n} characters. Export the signed ZIP for the complete record.",{n:limit.toLocaleString()})));
   });
   return details;
@@ -311,6 +302,14 @@ export function createJournal(context){
     toggle.addEventListener("click",event=>{event.stopPropagation();expanded.has(group.event.seq)?expanded.delete(group.event.seq):expanded.add(group.event.seq);sync();restoreSelection();});
     return {key,rows:[row,...children],sync};
   }
+  function skeleton(){
+    const body=$("events-body");if(body.children.length)return;
+    const columns=body.closest("table")?.querySelectorAll("thead th").length||5;
+    for(let index=0;index<6;index++){
+      const row=node("tr","journal-skeleton"),cell=node("td");cell.colSpan=columns;cell.append(node("span"));
+      row.setAttribute("aria-hidden","true");row.append(cell);body.append(row);
+    }
+  }
   function renderRows(events,makeRow){
     // Rows of records already shown stay in place: a refresh adds new rows and removes those that left the window,
     // so focus, an open attachment group and the reading position survive an automatic update.
@@ -344,7 +343,7 @@ export function createJournal(context){
     $("events-body").closest(".table-wrap").setAttribute("aria-busy",String(pageBusy));
   }
   window.addEventListener("tgwitness:lock",leave);
-  sync();syncPage();return {sync,leave,renderRows,syncPage,openDetail:openInspector,closeDetail:closeInspector,
+  sync();syncPage();return {sync,leave,renderRows,skeleton,syncPage,openDetail:openInspector,closeDetail:closeInspector,
     signedRecord:value=>signedRecordPreview(value,{node,tr}),
     canRefresh:()=>!root.contains(document.activeElement)&&!picker.contains(document.activeElement),
     reset(){leave();expanded.clear();rowCache.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=null;}};

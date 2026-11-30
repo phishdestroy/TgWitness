@@ -22,7 +22,7 @@ const state = {token: sessionStorage.getItem("tgwitness-token") || "",
   eventBefore:null,eventAfter:null,eventMatched:null,cursor: null, request: 0, drawerSeq: null,
   profile: sessionStorage.getItem("tgwitness-profile") || "default", profiles: [], demoToken: "", monitoringDirty: false,
   captureDirty: false, workspaceRevision: 0, verification: null, opened:false, connectionSettings:false,
-  chat: null, chats: [], chatsLoading: false, chatsError: false, chatMessages: [], chatNextBefore: null, chatNextAfter: null, chatInfo: null, chatFilter: "all", chatSearch: "", chatView: "messages", chatAuthor: null, chatPanel: null,
+  chat: null, chats: [], chatsLoading: false, chatsLoaded: false, chatsError: false, chatMessages: [], chatNextBefore: null, chatNextAfter: null, chatInfo: null, chatFilter: "all", chatSearch: "", chatView: "messages", chatAuthor: null, chatPanel: null,
   scope: null, scopeDirty: false, dossier: null, notifications: [], witnessToken: null, parameters: null, parametersDirty: false,
   me: null, access: null, accessEdit: null, accessChats: {}, consoleAfter: 0,
   accountExportJobs: [], accountExportDefaults: null, accountExportCapabilities: null,
@@ -838,7 +838,7 @@ function lock() {
   state.workflow=null;state.exportTask='journal';
   window.TgWitnessRouter?.invalidate();
   viewHost?.resetSession();formControls?.reset();connectionNotice?.clear();state.permissionsStamp=null;
-  state.events=[];state.chats=[];state.chatsLoading=false;state.chatsError=false;state.chatMessages=[];state.chatInfo=null;state.chat=null;state.parameters=null;
+  state.events=[];state.chats=[];state.chatsLoading=false;state.chatsLoaded=false;state.chatsError=false;state.chatMessages=[];state.chatInfo=null;state.chat=null;state.parameters=null;
   sourcesView?.resetSession();
   parametersView?.resetSession();
   resetChatExportTools();
@@ -2202,7 +2202,7 @@ async function switchProfile(id,options={}){
   state.events=[];state.dialogs=[];state.cursor=null;state.filter="";state.source="";state.search="";state.eventSince="";state.eventUntil="";state.eventSystem=false;
   state.eventBefore=state.eventAfter=state.eventMatched=null;
   clearTimeout(chatSearchTimer);$("chat-message-search").value="";
-  state.chat=null;state.chats=[];state.chatsLoading=false;state.chatsError=false;state.chatMessages=[];state.chatNextBefore=null;state.chatNextAfter=null;state.chatInfo=null;state.chatFilter="all";state.chatSearch="";state.chatView="messages";state.chatAuthor=null;
+  state.chat=null;state.chats=[];state.chatsLoading=false;state.chatsLoaded=false;state.chatsError=false;state.chatMessages=[];state.chatNextBefore=null;state.chatNextAfter=null;state.chatInfo=null;state.chatFilter="all";state.chatSearch="";state.chatView="messages";state.chatAuthor=null;
   state.scope=null;state.scopeDirty=false;state.dossier=null;state.notifications=[];resetWitnessSetup();
   closeNotifications();renderNotifications();renderExportState(null);
   state.evidenceDirty=false;state.replicaDirty=false;state.alertsDirty=false;
@@ -2502,13 +2502,14 @@ function renderEvents() {
   show("empty-action",!!filtered||system||(!state.status.demo&&!c.running));
   window.TgWitnessJournal.syncPage();
 }
+const JOURNAL_PAGE=50;
 async function refreshEvents(direction=false) {
   if(state.view!=='observations')return;
   await journalReady;
   window.TgWitnessJournal.sync();
   if(state.search&&state.searchMode==="relevance"&&!state.boardSlice){await refreshRanked(++state.request,direction);return;}
   const paging=[true,"older","newer"].includes(direction);
-  const request=++state.request,params=new URLSearchParams({limit:"200",include_count:String(!paging)});
+  const request=++state.request,params=new URLSearchParams({limit:String(JOURNAL_PAGE),include_count:"false"});
   const after=direction==="newer"?state.eventAfter:null;
   const before=direction==="latest"?null:direction===true||direction==="older"?state.cursor:state.eventBefore;
   if(direction==="newer"&&after===null||[true,"older"].includes(direction)&&before===null)return;
@@ -2520,10 +2521,16 @@ async function refreshEvents(direction=false) {
   if(!state.eventSystem)params.set("hide_system","true");
   if(state.boardSlice){params.set('slice_id',state.boardSlice);params.set('added_since',String(!!state.boardAdded));}
   if(after!==null)params.set("after",after);else if(before!==null)params.set("before",before);
+  if(!paging){
+    state.eventMatched=null;const counting=new URLSearchParams(params);counting.set("limit","1");counting.set("include_count","true");
+    json("events?"+counting,undefined,viewOptions('observations')).then(found=>{
+      if(request!==state.request)return;state.eventMatched=found.count_exact?found.matched:null;window.TgWitnessJournal.syncPage();
+    }).catch(()=>{});
+  }
+  if(!state.events.length)window.TgWitnessJournal.skeleton?.();
   const result=await json("events?"+params,undefined,viewOptions('observations'));
   if(request!==state.request)return;
-  state.events=result.events.slice(0,200);state.cursor=result.next_before??null;state.eventAfter=result.next_after??null;
-  if(!paging)state.eventMatched=result.count_exact?result.matched:null;
+  state.events=result.events.slice(0,JOURNAL_PAGE);state.cursor=result.next_before??null;state.eventAfter=result.next_after??null;
   state.eventBefore=after!==null?(state.eventAfter!==null&&result.events.length?result.events[0].seq+1:null):before;
   renderEvents();
   if(direction)window.TgWitnessRouter?.record({seq:null,before:state.eventBefore});
@@ -2546,7 +2553,7 @@ async function refreshRanked(request,direction=false) {
   state.searchIndex=result.index;
   renderEvents();
 }
-const journalReady=import('./components/journal.js?v=layout9').then(({createJournal})=>{
+const journalReady=import('./components/journal.js?v=layout10').then(({createJournal})=>{
   window.TgWitnessJournal=createJournal({get:$,state,node,icon,tr,invalidate:()=>{state.request++;},error:message=>toast(message,true),
     request:(path,body)=>json(path,body),admin:()=>!!state.me?.admin,
     prepare:()=>{state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},
@@ -6012,7 +6019,7 @@ async function refreshChats(refresh=false,wanted=null,messages=true){
     throw error;
   }
   if(!current())return;
-  state.chats=result.chats;state.chatsLoading=false;state.chatsError=false;
+  state.chats=result.chats;state.chatsLoading=false;state.chatsLoaded=true;state.chatsError=false;
   if(wanted!==null&&state.chat!==wanted&&state.chats.some(c=>c.chat_id===wanted)){beginChat(wanted);refresh=false;}
   if(state.chat!==null&&!state.chats.some(c=>c.chat_id===state.chat))beginChat(null);
   if(state.chat===null&&state.chats.length){beginChat((state.chats.find(c=>c.enabled)||state.chats[0]).chat_id);refresh=false;
@@ -6029,7 +6036,7 @@ async function openSecretChat(id,start=false){
   if(revision!==state.workspaceRevision||state.view!=='secret-chats')return;
   if(start)secretChatsView?.startNew();else await secretChatsView?.selectChat(id);
 }
-const chatListReady=import('./views/chat-list.js?v=telegram7').then(({createChatList})=>{
+const chatListReady=import('./views/chat-list.js?v=telegram8').then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
     adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),
@@ -6346,7 +6353,7 @@ function renderChatEmpty(){
   show("chat-main",false);show("chat-empty",true);box.replaceChildren();
   if(!s)return;
   if(state.chat!==null&&!state.chats.some(c=>c.chat_id===state.chat)&&(state.chatsLoading||!state.chats.length)){box.append(viewState('loading',tr('Loading…')));return;}
-  if(!state.chats.length&&state.chatsLoading){box.append(viewState('loading',tr('Loading…')));return;}
+  if(!state.chats.length&&!state.chatsError&&(state.chatsLoading||!state.chatsLoaded)){box.append(viewState('loading',tr('Loading…')));return;}
   if(!state.chats.length&&state.chatsError){box.append(viewState('error',tr('Could not load data'),'',tr('Retry'),()=>refreshChats()));return;}
   const add=(title,text,label,view)=>{box.append(node("h2","",title),node("p","",text));
     if(label){const b=node("button","primary",label);b.type="button";b.addEventListener("click",()=>navigate(view));box.append(b);}};
