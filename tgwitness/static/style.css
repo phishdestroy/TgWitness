@@ -339,6 +339,11 @@ kbd { font: 11px/1.4 var(--mono); }
 .gate-token-help .hint { margin-top: 8px; }
 #login-error { margin-top: 14px; color: var(--danger); font-size: 13.5px; }
 #login-error:empty { display: none; }
+.token-field { display: flex; gap: 8px; align-items: stretch; }
+.token-field input { flex: 1; min-width: 0; }
+.token-field button { flex-shrink: 0; white-space: nowrap; }
+.boot-splash { display: grid; place-content: center; justify-items: center; gap: 14px; min-height: 100vh; padding: 24px; text-align: center; color: var(--muted); background: var(--bg); }
+#boot-error { display: grid; justify-items: center; gap: 12px; max-width: 420px; color: var(--danger); }
 .workspace { display: flex; min-height: 100vh; }
 .sidebar {
   --focus: #9dbcff;
@@ -896,6 +901,7 @@ form > .health-detail { margin-top: 14px; }
 .account-card.current { border-color: var(--accent-border); box-shadow: 0 0 0 1px var(--accent-border); }
 .account-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .account-head h2 { font-size: 17px; margin: 0; }
+.account-card .account-workspace { margin: 2px 0 0; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
 .account-card .account-id { margin: 4px 0 0; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .account-badge { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text-2); }
 .account-badge.on { background: var(--success-soft); border-color: var(--success-border); color: var(--success); }

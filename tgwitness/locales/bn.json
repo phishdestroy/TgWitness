@@ -11519,5 +11519,8 @@
   "next in ~{n} min": "পরবর্তীটি ~{n} মিনিটে",
   "Timestamp authority {service} did not answer: {error}": "টাইমস্ট্যাম্প কর্তৃপক্ষ {service} সাড়া দেয়নি: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} ঘণ্টা ধরে কোনো টাইমস্ট্যাম্প কর্তৃপক্ষ সাড়া দেয়নি। সর্বশেষ টাইমস্ট্যাম্পের পরের রেকর্ডগুলোর এখনও স্বাধীন সময় নেই।",
-  "Timestamp authority unreachable": "টাইমস্ট্যাম্প কর্তৃপক্ষে পৌঁছানো যাচ্ছে না"
+  "Timestamp authority unreachable": "টাইমস্ট্যাম্প কর্তৃপক্ষে পৌঁছানো যাচ্ছে না",
+  "Show token": "টোকেন দেখান",
+  "Opening workspace…": "কর্মক্ষেত্র খোলা হচ্ছে…",
+  "chat count unknown": "চ্যাটের সংখ্যা অজানা"
 }

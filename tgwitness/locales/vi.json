@@ -11468,5 +11468,8 @@
   "next in ~{n} min": "lần tiếp theo sau ~{n} phút",
   "Timestamp authority {service} did not answer: {error}": "Cơ quan cấp dấu thời gian {service} không phản hồi: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Không có cơ quan cấp dấu thời gian nào phản hồi trong {n} giờ. Các bản ghi sau dấu thời gian gần nhất chưa có thời gian độc lập.",
-  "Timestamp authority unreachable": "Không kết nối được cơ quan cấp dấu thời gian"
+  "Timestamp authority unreachable": "Không kết nối được cơ quan cấp dấu thời gian",
+  "Show token": "Hiện mã thông báo",
+  "Opening workspace…": "Đang mở không gian làm việc…",
+  "chat count unknown": "chưa rõ số cuộc trò chuyện"
 }

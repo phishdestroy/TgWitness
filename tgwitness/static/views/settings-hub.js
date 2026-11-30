@@ -462,11 +462,14 @@ export function createSettingsHub(ctx) {
   }
   function summaryRows(){
     const inheritance=data.inheritance,connected=fresh(data.connection);
-    const scope=state.status?.scope?.mode||data.wizard.scope||'account',chats=(state.status?.targets||[]).filter(t=>t.enabled).length,collecting=accountState(state.status||{}).kind;
+    const scope=state.status?.scope?.mode||data.wizard.scope||'account',targets=state.status?.targets||[],rule=state.status?.scope,collecting=accountState(state.status||{}).kind;
+    const kinds={channel:'channels',supergroup:'groups',group:'groups',private:'private',bot:'bots'};
+    const chats=scope==='selected'||targets.some(t=>t.origin==='scope')?targets.filter(t=>t.enabled).length
+      :scope==='account'&&rule&&dialogs&&!dialogs.may_be_truncated?dialogs.dialogs.filter(d=>!rule.exclude.includes(d.chat_id)&&!!d.kind&&rule.types[kinds[d.kind]]).length:null;
     const rows=[['telegram','Telegram account',tr(accountState(state.status||{}).needsSignIn?'Sign in again':state.status?.collector?.connected?'Connected':signedIn()?'Session found':'Not connected'),state.status?.collector?.connected?'ok':'warn','account:blue'],
-      ['chats','Which chats?',label(scope)+' · '+ctx.trn('{n} chat','{n} chats',chats)+(chats?' · '+tr({collecting:'Observing',reconnecting:'Reconnecting',paused:'Paused',sign_in:'Sign-in required',
+      ['chats','Which chats?',label(scope)+' · '+(chats===null?tr('chat count unknown'):ctx.trn('{n} chat','{n} chats',chats))+(chats?' · '+tr({collecting:'Observing',reconnecting:'Reconnecting',paused:'Paused',sign_in:'Sign-in required',
         failed:'Needs attention',unavailable:'Unavailable',empty:'Offline'}[collecting]):''),
-        chats?collecting==='collecting'?'ok':['paused','empty','unavailable'].includes(collecting)?'off':'warn':scope==='selected'?'warn':'off','message:green'],
+        chats===null?'none':chats?collecting==='collecting'?'ok':['paused','empty','unavailable'].includes(collecting)?'off':'warn':scope==='selected'?'warn':'off','message:green'],
       ['connection','Connection',routeSummary(data.connection)+(connected?' · '+tr('Working · {n} ms',{n:number(data.connection.check.latency_ms)}):''),connected?'ok':'warn','shield:teal'],
       ['appearance','Language, time and appearance',ctx.languages[prefs.language]+' · '+prefs.timezone+' · '+label(prefs.level),'none','sun:orange'],
       ['goal','Goal',data.goal?label(data.goal):tr('Not chosen'),'none','star:pink'],

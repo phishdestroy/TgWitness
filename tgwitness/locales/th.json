@@ -11468,5 +11468,8 @@
   "next in ~{n} min": "ครั้งถัดไปในอีก ~{n} นาที",
   "Timestamp authority {service} did not answer: {error}": "หน่วยงานประทับเวลา {service} ไม่ตอบกลับ: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "ไม่มีหน่วยงานประทับเวลาใดตอบกลับมา {n} ชม. แล้ว บันทึกหลังการประทับเวลาครั้งล่าสุดยังไม่มีเวลาที่เป็นอิสระ",
-  "Timestamp authority unreachable": "ติดต่อหน่วยงานประทับเวลาไม่ได้"
+  "Timestamp authority unreachable": "ติดต่อหน่วยงานประทับเวลาไม่ได้",
+  "Show token": "แสดงโทเค็น",
+  "Opening workspace…": "กำลังเปิดพื้นที่ทำงาน…",
+  "chat count unknown": "ไม่ทราบจำนวนแชต"
 }

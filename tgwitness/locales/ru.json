@@ -11606,5 +11606,8 @@
   "next in ~{n} min": "следующая через ~{n} мин",
   "Timestamp authority {service} did not answer: {error}": "Служба меток времени {service} не ответила: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Ни одна служба меток времени не отвечает уже {n} ч. У записей после последней метки пока нет независимого времени.",
-  "Timestamp authority unreachable": "Служба меток времени недоступна"
+  "Timestamp authority unreachable": "Служба меток времени недоступна",
+  "Show token": "Показать токен",
+  "Opening workspace…": "Открываем рабочую область…",
+  "chat count unknown": "число чатов неизвестно"
 }

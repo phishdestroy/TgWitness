@@ -11468,5 +11468,8 @@
   "next in ~{n} min": "berikutnya dalam ~{n} menit",
   "Timestamp authority {service} did not answer: {error}": "Otoritas cap waktu {service} tidak menjawab: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Tidak ada otoritas cap waktu yang menjawab selama {n} jam. Catatan setelah cap waktu terakhir belum memiliki waktu independen.",
-  "Timestamp authority unreachable": "Otoritas cap waktu tidak terjangkau"
+  "Timestamp authority unreachable": "Otoritas cap waktu tidak terjangkau",
+  "Show token": "Tampilkan token",
+  "Opening workspace…": "Membuka ruang kerja…",
+  "chat count unknown": "jumlah chat tidak diketahui"
 }

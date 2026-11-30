@@ -122,7 +122,8 @@
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 
-<section class="gate" id="gate">
+<section aria-busy="true" class="boot-splash" id="boot-splash"><img alt="" height="40" src="/mark.svg" width="40"><p id="boot-splash-text" role="status">Opening workspace…</p><div hidden id="boot-error" role="alert"><p id="boot-error-text"></p><button class="secondary" id="boot-retry" type="button">Retry</button></div></section>
+<section class="gate" hidden id="gate">
 <div class="gate-story">
   <p class="gate-eyebrow">YOUR TELEGRAM OBSERVATION WORKSPACE</p>
   <h1><span id="gate-story-title">Messages change.</span><span class="gate-accent" id="gate-story-promise">Keep what you saw.</span></h1>
@@ -140,7 +141,7 @@
   <p id="gate-description">Paste your panel access token to continue.</p>
   <form id="unlock-form">
     <label for="panel-token">Panel access token</label>
-    <input autocomplete="off" spellcheck="false" id="panel-token" placeholder="Paste your access token" required type="password">
+    <div class="token-field"><input autocomplete="off" spellcheck="false" id="panel-token" placeholder="Paste your access token" required type="password"><button aria-controls="panel-token" aria-pressed="false" class="quiet" id="panel-token-show" type="button">Show token</button></div>
     <button class="primary full" type="submit">Open workspace</button>
   </form>
   <button class="primary full" hidden id="open-demo" type="button">Explore demo</button>

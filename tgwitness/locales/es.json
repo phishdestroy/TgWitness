@@ -11529,5 +11529,8 @@
   "next in ~{n} min": "el siguiente en ~{n} min",
   "Timestamp authority {service} did not answer: {error}": "La autoridad de sellado de tiempo {service} no respondió: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Ninguna autoridad de sellado de tiempo ha respondido en {n} h. Los registros posteriores a la última marca de tiempo aún no tienen hora independiente.",
-  "Timestamp authority unreachable": "Autoridad de sellado de tiempo inaccesible"
+  "Timestamp authority unreachable": "Autoridad de sellado de tiempo inaccesible",
+  "Show token": "Mostrar token",
+  "Opening workspace…": "Abriendo el espacio de trabajo…",
+  "chat count unknown": "número de chats desconocido"
 }

@@ -11468,5 +11468,8 @@
   "next in ~{n} min": "下一次約 {n} 分鐘後",
   "Timestamp authority {service} did not answer: {error}": "時間戳記機構 {service} 未回應：{error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "已有 {n} 小時沒有任何時間戳記機構回應。最後一個時間戳記之後的記錄尚無獨立時間。",
-  "Timestamp authority unreachable": "無法連線時間戳記機構"
+  "Timestamp authority unreachable": "無法連線時間戳記機構",
+  "Show token": "顯示憑證",
+  "Opening workspace…": "正在開啟工作區…",
+  "chat count unknown": "聊天數量未知"
 }

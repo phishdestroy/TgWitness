@@ -11519,5 +11519,8 @@
   "next in ~{n} min": "nächster in ~{n} min",
   "Timestamp authority {service} did not answer: {error}": "Zeitstempeldienst {service} hat nicht geantwortet: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Seit {n} h hat kein Zeitstempeldienst geantwortet. Datensätze nach dem letzten Zeitstempel haben noch keine unabhängige Zeit.",
-  "Timestamp authority unreachable": "Zeitstempeldienst nicht erreichbar"
+  "Timestamp authority unreachable": "Zeitstempeldienst nicht erreichbar",
+  "Show token": "Token anzeigen",
+  "Opening workspace…": "Arbeitsbereich wird geöffnet…",
+  "chat count unknown": "Anzahl der Chats unbekannt"
 }

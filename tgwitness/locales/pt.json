@@ -11529,5 +11529,8 @@
   "next in ~{n} min": "o próximo em ~{n} min",
   "Timestamp authority {service} did not answer: {error}": "A autoridade de carimbo de tempo {service} não respondeu: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Nenhuma autoridade de carimbo de tempo respondeu há {n} h. Os registros após o último carimbo ainda não têm hora independente.",
-  "Timestamp authority unreachable": "Autoridade de carimbo de tempo inacessível"
+  "Timestamp authority unreachable": "Autoridade de carimbo de tempo inacessível",
+  "Show token": "Mostrar token",
+  "Opening workspace…": "Abrindo a área de trabalho…",
+  "chat count unknown": "número de chats desconhecido"
 }

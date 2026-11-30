@@ -11519,5 +11519,8 @@
   "next in ~{n} min": "اگلا ~{n} منٹ میں",
   "Timestamp authority {service} did not answer: {error}": "ٹائم اسٹیمپ اتھارٹی {service} نے جواب نہیں دیا: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} گھنٹے سے کسی ٹائم اسٹیمپ اتھارٹی نے جواب نہیں دیا۔ آخری ٹائم اسٹیمپ کے بعد کے ریکارڈز کا ابھی کوئی آزاد وقت نہیں ہے۔",
-  "Timestamp authority unreachable": "ٹائم اسٹیمپ اتھارٹی تک رسائی نہیں"
+  "Timestamp authority unreachable": "ٹائم اسٹیمپ اتھارٹی تک رسائی نہیں",
+  "Show token": "ٹوکن دکھائیں",
+  "Opening workspace…": "کام کی جگہ کھولی جا رہی ہے…",
+  "chat count unknown": "چیٹس کی تعداد نامعلوم"
 }

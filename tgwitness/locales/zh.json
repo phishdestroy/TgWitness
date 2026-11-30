@@ -11468,5 +11468,8 @@
   "next in ~{n} min": "下一次约 {n} 分钟后",
   "Timestamp authority {service} did not answer: {error}": "时间戳机构 {service} 未响应：{error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "已有 {n} 小时没有任何时间戳机构响应。最后一个时间戳之后的记录尚无独立时间。",
-  "Timestamp authority unreachable": "无法连接时间戳机构"
+  "Timestamp authority unreachable": "无法连接时间戳机构",
+  "Show token": "显示令牌",
+  "Opening workspace…": "正在打开工作区…",
+  "chat count unknown": "聊天数量未知"
 }

@@ -3769,5 +3769,8 @@
   "next in ~{n} min",
   "Timestamp authority {service} did not answer: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.",
-  "Timestamp authority unreachable"
+  "Timestamp authority unreachable",
+  "Show token",
+  "Opening workspace…",
+  "chat count unknown"
 ]

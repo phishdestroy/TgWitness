@@ -11570,5 +11570,8 @@
   "next in ~{n} min": "הבאה בעוד ~{n} דק׳",
   "Timestamp authority {service} did not answer: {error}": "רשות חותמות הזמן {service} לא הגיבה: {error}",
   "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "אף רשות חותמות זמן לא הגיבה כבר {n} שע׳. לרשומות שאחרי חותמת הזמן האחרונה עדיין אין זמן בלתי תלוי.",
-  "Timestamp authority unreachable": "רשות חותמות הזמן אינה זמינה"
+  "Timestamp authority unreachable": "רשות חותמות הזמן אינה זמינה",
+  "Show token": "הצג אסימון",
+  "Opening workspace…": "פותח את סביבת העבודה…",
+  "chat count unknown": "מספר הצ'אטים לא ידוע"
 }
