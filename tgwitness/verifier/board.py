@@ -86,74 +86,98 @@ def annotation_hash(record):
         **{key: record[key] for key in ANNOTATION_FIELDS}})).hexdigest()
 
 
-def board_replay(records, public_key=None):
-    key = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True)) if public_key else None
-    items, history, previous, count, action_ids = {}, [], "0" * 64, 0, set()
-    for count, record in enumerate(records, 1):
-        if set(record) != set(ANNOTATION_FIELDS) | {"hash", "signature"}:
-            raise ValueError("Unexpected annotation fields")
-        if type(record["seq"]) is not int or record["seq"] != count or record["previous_hash"] != previous or record["hash"] != annotation_hash(record):
-            raise ValueError("Broken annotations chain at " + str(count))
-        if (not re.fullmatch(r"admin|[a-f0-9]{16}", record["access_id"]) or
-            not isinstance(record["access_label"], str) or not 1 <= len(record["access_label"]) <= 240 or
-            datetime.fromisoformat(record["at"]).tzinfo is None):
-            raise ValueError("Invalid annotation author or timestamp")
-        if key:
-            key.verify(base64.b64decode(record["signature"], validate=True), bytes.fromhex(record["hash"]))
-        kind, payload = record["kind"], record["payload"]
-        if kind not in BOARD_KINDS or not isinstance(payload, dict) or not re.fullmatch(r"[a-f0-9]{32}", payload.get("id", "")):
-            raise ValueError("Invalid board annotation")
-        previous = record["hash"]
-        identifier = payload["id"]
-        metadata = {"annotation_seq": count, "annotation_hash": previous, "at": record["at"],
-                    "access_id": record["access_id"], "access_label": record["access_label"], "kind": kind}
-        if kind in {"board.status", "board.move", "board.remove"}:
-            if identifier in action_ids or identifier in items:
-                raise ValueError("Duplicate board action identifier")
-            action_ids.add(identifier)
-            card = items.get(payload.get("card_id"))
-            if not card or card.get("removed"):
-                raise ValueError("Board action refers to a missing card")
-            if kind == "board.status":
-                if payload.get("state") not in {"open", "review", "confirmed", "dismissed"}:
-                    raise ValueError("Invalid board status")
-                card["state"] = payload["state"]
-                history.append({**payload, **metadata})
-            elif kind == "board.move":
-                collection = items.get(payload.get("collection_id"))
-                if payload.get("collection_id") and (not collection or collection["kind"] != "board.collection" or collection.get("removed")):
-                    raise ValueError("Board move refers to a missing collection")
-                card["collection_id"] = payload.get("collection_id")
-            else:
-                card["removed"] = True
-                if card["kind"] == "board.collection":
-                    for member in items.values():
-                        if member.get("collection_id") == card["id"]:
-                            member["collection_id"] = None
-            continue
-        if identifier in action_ids:
+def board_key(public_key):
+    return Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True)) if public_key else None
+
+
+def board_start():
+    return {"items": {}, "status_history": [], "action_ids": set(), "previous": "0" * 64, "count": 0}
+
+
+def board_apply(board, record, key=None):
+    """Applies the next signed annotation record to a replayed board (items, status history, action identifiers and the
+    chain head of board_start) and returns the identifiers of the items it changed. Raises ValueError for a record that
+    breaks the chain or the board rules. Only the items the record names are read, and for a removed collection the
+    items filed in it, so a caller may pass a board that holds just those."""
+    items, history, action_ids = board["items"], board["status_history"], board["action_ids"]
+    count = board["count"] + 1
+    if set(record) != set(ANNOTATION_FIELDS) | {"hash", "signature"}:
+        raise ValueError("Unexpected annotation fields")
+    if type(record["seq"]) is not int or record["seq"] != count or record["previous_hash"] != board["previous"] \
+            or record["hash"] != annotation_hash(record):
+        raise ValueError("Broken annotations chain at " + str(count))
+    if (not re.fullmatch(r"admin|[a-f0-9]{16}", record["access_id"]) or
+        not isinstance(record["access_label"], str) or not 1 <= len(record["access_label"]) <= 240 or
+        datetime.fromisoformat(record["at"]).tzinfo is None):
+        raise ValueError("Invalid annotation author or timestamp")
+    if key:
+        key.verify(base64.b64decode(record["signature"], validate=True), bytes.fromhex(record["hash"]))
+    kind, payload = record["kind"], record["payload"]
+    if kind not in BOARD_KINDS or not isinstance(payload, dict) or not re.fullmatch(r"[a-f0-9]{32}", payload.get("id", "")):
+        raise ValueError("Invalid board annotation")
+    board["previous"], board["count"] = record["hash"], count
+    identifier = payload["id"]
+    metadata = {"annotation_seq": count, "annotation_hash": record["hash"], "at": record["at"],
+                "access_id": record["access_id"], "access_label": record["access_label"], "kind": kind}
+    if kind in {"board.status", "board.move", "board.remove"}:
+        if identifier in action_ids or identifier in items:
             raise ValueError("Duplicate board action identifier")
-        old = items.get(identifier)
-        if old:
-            if old.get("removed") or payload.get("supersedes") != old["annotation_hash"] or old["kind"] != kind:
-                raise ValueError("Invalid board revision")
-        elif payload.get("supersedes"):
-            raise ValueError("Board revision has no predecessor")
-        if kind == "board.comment" and payload.get("parent_id") not in items:
-            raise ValueError("Board comment has no parent")
-        item = {**payload, **metadata, "state": old.get("state", "open") if old else "open",
-                "collection_id": old.get("collection_id") if old else None, "removed": False,
-                "created_access_id": old["created_access_id"] if old else record["access_id"],
-                "created_access_label": old["created_access_label"] if old else record["access_label"],
-                "created_at": old["created_at"] if old else record["at"]}
-        items[identifier] = item
-        if kind == "board.collection":
-            for card_id in payload.get("card_ids", []):
-                card = items.get(card_id)
-                if not card or card["kind"] not in {"board.bookmark", "board.highlight", "board.slice"} or card.get("removed"):
-                    raise ValueError("Collection refers to a missing card")
-                card["collection_id"] = identifier
-    return {"annotations_head": {"seq": count, "hash": previous}, "items": list(items.values()), "status_history": history}
+        action_ids.add(identifier)
+        card = items.get(payload.get("card_id"))
+        if not card or card.get("removed"):
+            raise ValueError("Board action refers to a missing card")
+        changed = [card["id"]]
+        if kind == "board.status":
+            if payload.get("state") not in {"open", "review", "confirmed", "dismissed"}:
+                raise ValueError("Invalid board status")
+            card["state"] = payload["state"]
+            history.append({**payload, **metadata})
+        elif kind == "board.move":
+            collection = items.get(payload.get("collection_id"))
+            if payload.get("collection_id") and (not collection or collection["kind"] != "board.collection" or collection.get("removed")):
+                raise ValueError("Board move refers to a missing collection")
+            card["collection_id"] = payload.get("collection_id")
+        else:
+            card["removed"] = True
+            if card["kind"] == "board.collection":
+                for member in items.values():
+                    if member.get("collection_id") == card["id"]:
+                        member["collection_id"] = None
+                        changed.append(member["id"])
+        return changed
+    if identifier in action_ids:
+        raise ValueError("Duplicate board action identifier")
+    old = items.get(identifier)
+    if old:
+        if old.get("removed") or payload.get("supersedes") != old["annotation_hash"] or old["kind"] != kind:
+            raise ValueError("Invalid board revision")
+    elif payload.get("supersedes"):
+        raise ValueError("Board revision has no predecessor")
+    if kind == "board.comment" and payload.get("parent_id") not in items:
+        raise ValueError("Board comment has no parent")
+    item = {**payload, **metadata, "state": old.get("state", "open") if old else "open",
+            "collection_id": old.get("collection_id") if old else None, "removed": False,
+            "created_access_id": old["created_access_id"] if old else record["access_id"],
+            "created_access_label": old["created_access_label"] if old else record["access_label"],
+            "created_at": old["created_at"] if old else record["at"]}
+    items[identifier] = item
+    changed = [identifier]
+    if kind == "board.collection":
+        for card_id in payload.get("card_ids", []):
+            card = items.get(card_id)
+            if not card or card["kind"] not in {"board.bookmark", "board.highlight", "board.slice"} or card.get("removed"):
+                raise ValueError("Collection refers to a missing card")
+            card["collection_id"] = identifier
+            changed.append(card_id)
+    return changed
+
+
+def board_replay(records, public_key=None):
+    key, board = board_key(public_key), board_start()
+    for record in records:
+        board_apply(board, record, key)
+    return {"annotations_head": {"seq": board["count"], "hash": board["previous"]}, "items": list(board["items"].values()),
+            "status_history": board["status_history"]}
 
 
 def board_scope(item, lookup, trail=None):

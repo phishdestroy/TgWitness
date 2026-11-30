@@ -1,8 +1,8 @@
 import copy
 import json
 import uuid
-from collections import Counter
 
+from . import board_projection as projection
 from .access import Refused
 from .board_models import MODELS
 from .store import ZERO, canonical, utcnow
@@ -21,6 +21,7 @@ def initialize(db):
           BEGIN SELECT RAISE(ABORT, 'Annotations are append-only'); END;
         CREATE INDEX IF NOT EXISTS event_hash_lookup ON events(hash);
     """)
+    projection.initialize(db)
 
 
 def records(connection, through=None):
@@ -120,6 +121,17 @@ class Board:
         require_scope(principal, self.workspace, set())
         return visible(self.state(connection), principal, self.workspace)
 
+    def feed(self, connection, principal, **filters):
+        require_scope(principal, self.workspace, set())
+        return projection.feed(connection, principal.chats(self.workspace), **filters)
+
+    def card(self, connection, principal, identifier):
+        require_scope(principal, self.workspace, set())
+        card = projection.visible_card(connection, principal.chats(self.workspace), identifier)
+        if card is None:
+            raise KeyError(identifier)
+        return card
+
     def append(self, action, body, principal, authorize=None):
         if not principal.may("board.write"):
             raise Refused("This access cannot write to the Case Board.")
@@ -132,8 +144,9 @@ class Board:
                 if not principal.may("board.write"):
                     raise Refused("This access cannot write to the Case Board.")
             db = self.store.db
-            state = self.state(db)
-            lookup = {item["id"]: item for item in state["items"]}
+            if not projection.current(db):
+                projection.rebuild(db, records(db), self.store.signer.public_key)
+            lookup = projection.Lookup(db)
             old = lookup.get(payload["id"])
             if old:
                 require_scope(principal, self.workspace, board_scope(old, lookup))
@@ -213,47 +226,27 @@ class Board:
             require_scope(principal, self.workspace, board_scope(item, lookup))
             if old and board_scope(item, lookup) != board_scope(old, lookup):
                 raise ValueError("A revision cannot change a card's chat scope.")
-            tail = state["annotations_head"]
+            tail = projection.state(db)
             record = dict(seq=tail["seq"]+1, at=utcnow(), access_id=principal.owner,
                 access_label="Main administrator" if principal.admin else principal.label,
                 kind="board." + action, payload=payload, previous_hash=tail["hash"])
             assert tuple(record) == ANNOTATION_FIELDS
             record["hash"] = annotation_hash(record)
             record["signature"] = self.store.signer.sign(bytes.fromhex(record["hash"]))
-            board_replay([*records(db), record])
+            projection.apply(db, record)
             db.execute("INSERT INTO annotations VALUES(?,?,?)", (record["seq"], record["hash"], canonical(record).decode()))
             return record
 
     def detail(self, connection, principal, identifier):
-        state = self.read(connection, principal)
-        lookup = {item["id"]: item for item in state["items"]}
-        card = lookup.get(identifier)
-        if card is None:
-            raise KeyError(identifier)
+        card = self.card(connection, principal, identifier)
+        allowed = principal.chats(self.workspace)
         target = event_by_hash(connection, card["target"]["event_hash"]) if card.get("target") else None
         target = visible_target(target, principal)
-        thread_ids, thread = {identifier}, []
-        for item in state["items"]:
-            if item["kind"] == "board.comment" and item["parent_id"] in thread_ids:
-                thread.append(item)
-                thread_ids.add(item["id"])
-        related = []
-        if target:
-            peer = target.get("actor_id") or target["payload"].get("sender_id")
-            media = target["payload"].get("media_sha256")
-            for item in state["items"]:
-                if item["id"] == identifier or item.get("removed") or not item.get("target"):
-                    continue
-                other = event_by_hash(connection, item["target"]["event_hash"])
-                if other and (other["hash"] == target["hash"] or
-                    peer is not None and peer in (other.get("actor_id"), other["payload"].get("sender_id")) or
-                    media and media == other["payload"].get("media_sha256")):
-                    related.append(item["id"])
-                    if len(related) == 30:
-                        break
         return {"card": card, "target": target, "dangling": bool(card.get("target") and target is None),
-                "thread": thread, "status_history": [item for item in state["status_history"] if item["card_id"] == identifier],
-                "related": related, "fingerprint": fingerprint(self.store.signer.public_key)}
+                "thread": projection.thread(connection, card),
+                "status_history": projection.status_history(connection, identifier),
+                "related": projection.related(connection, allowed, card, target),
+                "fingerprint": fingerprint(self.store.signer.public_key)}
 
     def slice(self, connection, principal, identifier, offset=0, limit=5000):
         card = self.detail(connection, principal, identifier)["card"]
@@ -331,9 +324,8 @@ def export_slices(connection, state, through=None):
             "removed_seq": []}
 
 
-def soft_limits(store, state):
+def soft_limits(store, counts):
     from . import tuning
-    counts = Counter("comments" if item["kind"] == "board.comment" else "cards" for item in state["items"] if not item["removed"])
     return {key: {"count": counts[key], "limit": tuning.value(store, "board_max_" + key),
                   "exceeded": counts[key] > tuning.value(store, "board_max_" + key)} for key in ("cards", "comments")}
 
@@ -341,12 +333,12 @@ def soft_limits(store, state):
 def notifications(store, after, principal, workspace):
     if not principal or not principal.may("board.read"):
         return [], after
+    projection.ensure(store)
     with store.snapshot() as snapshot:
         db = snapshot.connection
         if head(db)["seq"] <= after:
             return [], after
-        state = Board(store, workspace).state(db)
-        lookup = {item["id"]: item for item in state["items"]}
+        lookup = projection.Lookup(db)
         result, cursor = [], after
         for row in db.execute("SELECT record FROM annotations WHERE seq>? ORDER BY seq LIMIT 100", (after,)):
             record = json.loads(row[0])

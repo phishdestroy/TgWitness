@@ -1,7 +1,7 @@
 export function createCaseBoard(ctx){
   const {root,state,json,tr,trn,node,toast,may,openEvidence,openSlice,download,report:buildReport,canReport}=ctx;
   const n=(tag,cls='',text='')=>node(tag,cls,text), t=value=>tr(value);
-  let data=null,selected=null,revision=0,request=0,liveCursor=0,unread=0,offset=0,anchor=null,dialog=null,timer=null;
+  let data=null,selected=null,revision=0,request=0,liveCursor=0,unread=0,after=null,anchor=null,dialog=null,timer=null;
   const drafts=new Map(),picked=new Map();let threadTicket=0;
   const key=()=>state.workspaceRevision+':'+state.profile;
   const valid=(stamp,rev)=>stamp===key()&&rev===revision&&!!state.me;
@@ -58,17 +58,17 @@ export function createCaseBoard(ctx){
   search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>load().catch(error=>toast(error.message,true)),350);});
   order.addEventListener('change',()=>render());
 
-  function reset(){revision++;request++;threadTicket++;drafts.clear();picked.clear();data=null;selected=null;liveCursor=0;unread=0;anchor=null;collection='';offset=0;feed.replaceChildren();right.replaceChildren();right.hidden=true;collections.replaceChildren();closeDialog();badge();}
+  function reset(){revision++;request++;threadTicket++;drafts.clear();picked.clear();data=null;selected=null;liveCursor=0;unread=0;anchor=null;collection='';after=null;feed.replaceChildren();right.replaceChildren();right.hidden=true;collections.replaceChildren();closeDialog();badge();}
   function badge(){const el=document.getElementById('board-unread');if(el){el.hidden=!unread;el.textContent=String(unread);}}
   async function load(append=false){
     if(!may('board.read')){reset();return;}
     const stamp=key(),rev=revision,ticket=++request;
-    const params=new URLSearchParams({limit:'50',offset:String(append?offset:0),order:'newest'});
+    const params=new URLSearchParams({limit:'50',order:'newest'});if(append&&after!==null)params.set('after',String(after));
     for(const [key,value] of Object.entries(narrowing()))if(value)params.set(key,value);
     live.textContent=t('Loading…');let result;
     try{result=await json('board?'+params);}catch(error){if(valid(stamp,rev)&&ticket===request)live.textContent=t('Could not load data');throw error;}
     if(!valid(stamp,rev)||ticket!==request)return;
-    if(append&&data)result.cards=[...data.cards,...result.cards];data=result;offset=result.next_offset;
+    if(append&&data)result.cards=[...data.cards,...result.cards];data=result;after=result.next_cursor;
     liveCursor=Math.max(liveCursor,result.cursor);unread=0;badge();render();
     if(selected){const id=selected.card.id;await choose(id,true);}
   }
@@ -77,8 +77,8 @@ export function createCaseBoard(ctx){
   function marked(){pickedCount.textContent=picked.size?tr('{n} selected',{n:picked.size}):'';}
   async function reportFromCards(){
     const stamp=key(),rev=revision,cards=[...picked.values()];
-    if(!cards.length){let next=0;do{const params=new URLSearchParams({limit:'200',offset:String(next),order:'oldest'});for(const [key,value] of Object.entries(narrowing()))if(value)params.set(key,value);
-      const result=await json('board?'+params);if(!valid(stamp,rev))return;cards.push(...result.cards);next=result.next_offset;}while(next!==null);}
+    if(!cards.length){let next=null;do{const params=new URLSearchParams({limit:'200',order:'oldest'});if(next!==null)params.set('after',String(next));for(const [key,value] of Object.entries(narrowing()))if(value)params.set(key,value);
+      const result=await json('board?'+params);if(!valid(stamp,rev))return;cards.push(...result.cards);next=result.next_cursor;}while(next!==null);}
     const refs=[...new Map(cards.filter(card=>card.target?.chat_id!=null&&card.target.message_id!=null).map(card=>[card.target.chat_id+':'+card.target.message_id,{chat:card.target.chat_id,message:card.target.message_id}])).values()];
     if(!refs.length)throw new Error(t('Choose cards that point to messages.'));
     if(refs.length>1000)throw new Error(t('Choose at most 1,000 messages.'));
@@ -107,7 +107,7 @@ export function createCaseBoard(ctx){
       glyph.classList.add('icon');glyph.setAttribute('aria-hidden','true');use.setAttribute('href','#i-layers');glyph.append(use);symbol.dataset.tone='teal';symbol.append(glyph);
       empty.append(symbol,n('h2','',t('Build a trail of reasoning')),
       n('p','',t('Bookmark a record, highlight a passage or save every action in a time range. Your team can discuss each card here.')));feed.append(empty);}
-    more.hidden=offset===null;
+    more.hidden=after===null;
   }
   function cardNode(card,presentation=false){
     const article=n('article','board-card board-'+card.kind.split('.')[1]);article.dataset.cardId=card.id;
@@ -245,11 +245,11 @@ export function createCaseBoard(ctx){
           if(item.reaction_delta.recent_actor_observations.length)cell.append(n('pre','board-source-json',JSON.stringify(item.reaction_delta.recent_actor_observations,null,2)));line.append(cell);tbody.append(line);}
       }}await page();}
   async function present(){if(!data?.cards.length)return;const body=modal('Presentation'),own=dialog,stamp=key(),rev=revision,profile=state.profile,token=state.token;dialog.classList.add('board-presentation');
-    const stage=n('div'),tabs=n('div','board-actions'),controls=n('div','board-presentation-controls');let index=0,mode='card',drawTicket=0,items=[],nextOffset=0;
+    const stage=n('div'),tabs=n('div','board-actions'),controls=n('div','board-presentation-controls');let index=0,mode='card',drawTicket=0,items=[],nextOffset=null;
     const counter=n('span'),previous=btn('Previous',async()=>{index=Math.max(0,index-1);await draw();}),next=btn('Next',async()=>{index=Math.min(items.length-1,index+1);await draw();});
     for(const [value,label] of [['card','Card'],['context','Source context'],['comments','Team comments']])tabs.append(btn(label,async()=>{mode=value;await draw();},'secondary small'));
     controls.append(previous,counter,next);body.append(tabs,stage,controls);stage.append(n('p','',t('Loading…')));
-    do{const result=await json('board?'+new URLSearchParams({collection,limit:'200',offset:String(nextOffset),order:'oldest'}));if(!valid(stamp,rev)||dialog!==own)return;items.push(...result.cards);nextOffset=result.next_offset;}while(nextOffset!==null);
+    do{const params=new URLSearchParams({collection,limit:'200',order:'oldest'});if(nextOffset!==null)params.set('after',String(nextOffset));const result=await json('board?'+params);if(!valid(stamp,rev)||dialog!==own)return;items.push(...result.cards);nextOffset=result.next_cursor;}while(nextOffset!==null);
     async function draw(){const ticket=++drawTicket;if(!items.length)return;const card=items[index];counter.textContent=(index+1)+' / '+items.length;previous.disabled=index===0;next.disabled=index===items.length-1;
       const detail=await json('board/card/'+card.id);if(!valid(stamp,rev)||dialog!==own||ticket!==drawTicket)return;
       if(mode==='card')stage.replaceChildren(cardNode({...card,preview:detail.target},true));

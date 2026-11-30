@@ -1691,6 +1691,167 @@ def renewed_files(root, authority, roots, tsa):
     store.close()
 
 
+BOARD_CARDS = 10000
+
+
+def replayed_feed(service, store, who, **chosen):
+    """The feed as it was computed before the projection: a full replay, then filters in Python."""
+    from tgwitness.verify import board_scope
+    with store.snapshot() as snapshot:
+        result = service.read(snapshot.connection, who)
+    lookup = {item["id"]: item for item in result["items"]}
+    counts = {}
+    for item in result["items"]:
+        if item["kind"] != "board.comment" or item["removed"]:
+            continue
+        parent = lookup.get(item["parent_id"])
+        while parent and parent["kind"] == "board.comment":
+            parent = lookup.get(parent["parent_id"])
+        if parent:
+            counts[parent["id"]] = counts.get(parent["id"], 0) + 1
+    found = []
+    for item in result["items"]:
+        if item["kind"] not in {"board.bookmark", "board.highlight", "board.slice"} or item["removed"]:
+            continue
+        if chosen.get("collection") and item.get("collection_id") != (None if chosen["collection"] == "inbox"
+                                                                       else chosen["collection"]):
+            continue
+        if chosen.get("chat") is not None and chosen["chat"] not in (board_scope(item, lookup) or set()):
+            continue
+        if chosen.get("author") and item["access_id"] != chosen["author"] \
+                or chosen.get("label") and chosen["label"] not in item.get("labels", []) \
+                or chosen.get("state") and item["state"] != chosen["state"]:
+            continue
+        text = " ".join([item.get("title", ""), item.get("note", ""), item.get("range", {}).get("quote", "")])
+        if chosen.get("q") and chosen["q"].casefold() not in text.casefold():
+            continue
+        if chosen.get("comments") and not counts.get(item["id"]):
+            continue
+        found.append((item["annotation_seq"], item["id"], counts.get(item["id"], 0)))
+    return [(identifier, count) for _, identifier, count in sorted(found, reverse=True)]
+
+
+def paged_feed(service, store, who, limit=97, **chosen):
+    pages, after, total = [], None, None
+    while True:
+        with store.snapshot() as snapshot:
+            page = service.feed(snapshot.connection, who, after=after, limit=limit, **chosen)
+        total = page["total"] if total is None else total
+        pages += [(card["id"], card["comment_count"]) for card in page["cards"]]
+        after = page["next_cursor"]
+        if after is None:
+            return pages, total
+
+
+def board_feed_projection(root):
+    """The Case Board feed reads an indexed projection kept in step with the signed annotations: the same cards as a
+    full replay for every filter and for an access limited to one chat, keyset pages without gaps or repeats while
+    cards are added, a rebuild from the chain when rows are lost or annotations were written without the projection,
+    and pages that stay fast with ten thousand cards."""
+    root.mkdir()
+    from tgwitness import board as board_module, board_projection
+    from tgwitness.access import Principal
+    vault, store = open_workspace(root)
+    chats = [CHAT, CHAT - 1, CHAT - 2]
+    for chat in chats:
+        store.set_target(chat, "Board chat", "supergroup", True)
+    targets = []
+    for number in range(1, 301):
+        event = store.append("message.new", {"text": "board %d" % number, "sender_id": 72000 + number % 7,
+                                             "source": "live_update"}, chats[number % 3], number)
+        targets.append((event["hash"], chats[number % 3]))
+    admin = Principal(True, "Main administrator")
+    analyst = Principal(False, "Analyst", {"id": "0123456789abcdef", "label": "Analyst", "all_workspaces": False,
+                                           "workspaces": {"default": [chats[0]]}, "expires_at": None,
+                                           "permissions": ["view", "board.read", "board.write"]})
+    service = board_module.Board(store, "default")
+    cards, started = [], time.monotonic()
+    for index in range(BOARD_CARDS):
+        event_hash, chat = targets[index % len(targets)]
+        who = analyst if chat == chats[0] and index % 5 == 0 else admin
+        record = service.append("bookmark", {"target": {"event_hash": event_hash}, "title": "card %d" % index,
+                                             "labels": ["lead"] if index % 4 == 0 else [],
+                                             "note": "Needle" if index % 9 == 0 else ""}, who)
+        cards.append(record["payload"]["id"])
+    writes = time.monotonic() - started
+    first = service.append("comment", {"parent_id": cards[0], "text": "first"}, admin)
+    service.append("comment", {"parent_id": first["payload"]["id"], "text": "reply"}, admin)
+    service.append("comment", {"parent_id": cards[3], "text": "other"}, admin)
+    service.append("status", {"card_id": cards[1], "state": "review"}, admin)
+    collection = service.append("collection", {"title": "Case A", "card_ids": cards[:5]}, admin)["payload"]["id"]
+    service.append("move", {"card_id": cards[6], "collection_id": collection}, admin)
+    service.append("remove", {"card_id": cards[2]}, admin)
+    with store.snapshot() as snapshot:
+        seventh = service.card(snapshot.connection, admin, cards[7])
+    service.append("bookmark", {"id": cards[7], "supersedes": seventh["annotation_hash"],
+                                "target": {"event_hash": seventh["target"]["event_hash"]}, "title": "card 7 revised",
+                                "labels": ["lead"]}, admin)
+    combinations = [{}, {"chat": chats[1]}, {"author": "admin"}, {"label": "lead"}, {"state": "review"}, {"q": "NEEDLE"},
+                    {"comments": True}, {"collection": collection}, {"collection": "inbox"}, {"chat": chats[0], "label": "lead"}]
+    mismatched = []
+    for who in (admin, analyst):
+        for chosen in combinations:
+            expected = replayed_feed(service, store, who, **chosen)
+            pages, total = paged_feed(service, store, who, **chosen)
+            if pages != expected or total != len(expected):
+                mismatched.append({"who": who.label, "filters": chosen, "expected": len(expected), "paged": len(pages),
+                                   "total": total})
+    check("the projected feed returns the same cards, order and comment counts as a full replay for every filter",
+          not mismatched, mismatched[:4] or {"combinations": len(combinations) * 2})
+
+    with store.snapshot() as snapshot:
+        page = service.feed(snapshot.connection, admin, limit=50)
+    added = service.append("bookmark", {"target": {"event_hash": targets[0][0]}, "title": "added between pages"}, admin)
+    rest, after = [], page["next_cursor"]
+    while after is not None:
+        with store.snapshot() as snapshot:
+            following = service.feed(snapshot.connection, admin, after=after, limit=500)
+        rest += [card["id"] for card in following["cards"]]
+        after = following["next_cursor"]
+    seen = [card["id"] for card in page["cards"]] + rest
+    expected = [identifier for identifier, _ in replayed_feed(service, store, admin)]
+    check("keyset pages neither repeat nor skip a card when another card is added between two pages",
+          len(seen) == len(set(seen)) and seen == [i for i in expected if i != added["payload"]["id"]],
+          {"seen": len(seen), "unique": len(set(seen)), "expected": len(expected) - 1})
+
+    with store.transaction():
+        store.db.execute("DELETE FROM board_items WHERE rowid IN (SELECT rowid FROM board_items LIMIT 25)")
+    lost = board_projection.current(store.db)
+    rebuilt = board_projection.ensure(store)
+    saved = board_projection.apply
+    board_projection.apply = lambda connection, record: None
+    try:
+        behind = service.append("bookmark", {"target": {"event_hash": targets[1][0]}, "title": "written without index"},
+                                admin)
+    finally:
+        board_projection.apply = saved
+    stale = board_projection.current(store.db)
+    caught_up = board_projection.ensure(store)
+    pages, _ = paged_feed(service, store, admin)
+    check("a projection that lost rows or missed annotations is rebuilt from the signed chain",
+          lost is False and rebuilt and stale is False and caught_up
+          and pages == replayed_feed(service, store, admin) and pages[0][0] == behind["payload"]["id"],
+          {"lost": lost, "rebuilt": rebuilt, "stale": stale, "caught_up": caught_up})
+
+    timings = {}
+    for name, who, chosen in (("newest", admin, {}), ("chat and label", admin, {"chat": chats[0], "label": "lead"}),
+                              ("search", admin, {"q": "needle"}), ("limited access", analyst, {})):
+        started = time.monotonic()
+        with store.snapshot() as snapshot:
+            service.feed(snapshot.connection, who, limit=50)
+            page = service.feed(snapshot.connection, who, limit=50, **chosen)
+            service.feed(snapshot.connection, who, after=page["next_cursor"], limit=50, **chosen)
+        timings[name] = round((time.monotonic() - started) / 3, 4)
+    started = time.monotonic()
+    replayed_feed(service, store, admin)
+    timings["full replay"] = round(time.monotonic() - started, 3)
+    timings["append each"] = round(writes / BOARD_CARDS, 4)
+    check("with ten thousand cards a feed page takes a small part of the time a full replay took",
+          max(value for key, value in timings.items() if key not in ("full replay", "append each")) < 0.25
+          and timings["append each"] < 0.05, timings)
+    store.close()
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1833,6 +1994,9 @@ def main():
 
         print("-- 23. renewing the evidential value of signed documents", flush=True)
         evidence_renewal(Path(folder) / "renewal")
+
+        print("-- 24. Case Board feed from its indexed projection", flush=True)
+        board_feed_projection(Path(folder) / "board")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

@@ -3,6 +3,7 @@ import copy
 import io
 import json
 import secrets
+import sqlite3
 import time
 from datetime import datetime, timezone
 
@@ -10,7 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import ValidationError
 
-from . import board, tuning
+from . import board, board_projection, tuning
 from .access import Principal, Refused
 from .board_models import MODELS, SliceQuery
 from .store import canonical, utcnow
@@ -39,14 +40,21 @@ def register(app, authenticate, workspace):
                     raise ValueError("Unlock the workspace first.")
                 if write:
                     return function(app.state.store.db, current(request))
-                with app.state.store.snapshot() as snapshot:
-                    who = current(request)
-                    authorization = copy.deepcopy((who.public(), who.chats(workspace)))
-                    result = function(snapshot.connection, who)
-                    latest = current(request)
-                    if authorization != (latest.public(), latest.chats(workspace)):
-                        raise Refused("Access changed during this read. Reload the board.")
-                    return result
+                board_projection.ensure(app.state.store)
+                for attempt in (1, 2):
+                    try:
+                        with app.state.store.snapshot() as snapshot:
+                            who = current(request)
+                            authorization = copy.deepcopy((who.public(), who.chats(workspace)))
+                            result = function(snapshot.connection, who)
+                            latest = current(request)
+                            if authorization != (latest.public(), latest.chats(workspace)):
+                                raise Refused("Access changed during this read. Reload the board.")
+                            return result
+                    except (json.JSONDecodeError, sqlite3.DatabaseError):
+                        if attempt == 2:
+                            raise
+                        board_projection.ensure(app.state.store, force=True)
             except Refused as exc:
                 raise HTTPException(403, str(exc)) from None
             except KeyError:
@@ -59,8 +67,9 @@ def register(app, authenticate, workspace):
     async def feed(request: Request, collection: str | None = None, chat: int | None = None,
                    author: str | None = None, label: str | None = None, state: str | None = None,
                    q: str = "", kind: str | None = None, comments: bool = False,
-                   offset: int = 0, limit: int = 50, order: str = "newest"):
-        if not 0 <= offset <= 1000000 or not 1 <= limit <= 200 or len(q) > 200 or order not in {"newest", "oldest"}:
+                   offset: int = 0, limit: int = 50, order: str = "newest", after: int | None = None):
+        if not 0 <= offset <= 1000000 or not 1 <= limit <= 200 or len(q) > 200 or order not in {"newest", "oldest"} \
+                or after is not None and not 0 <= after <= 2**53:
             raise HTTPException(422, "Invalid feed window.")
         bounds = {}
         for key in ("from", "to"):
@@ -75,60 +84,25 @@ def register(app, authenticate, workspace):
         if "from" in bounds and "to" in bounds and bounds["from"] > bounds["to"]:
             raise HTTPException(422, "Feed start must precede its end.")
         def read(db, who):
-            result = service().read(db, who)
-            lookup = {item["id"]: item for item in result["items"]}
-            counts = {}
-            for item in result["items"]:
-                if item["kind"] != "board.comment" or item["removed"]:
-                    continue
-                parent = lookup.get(item["parent_id"])
-                while parent and parent["kind"] == "board.comment":
-                    parent = lookup.get(parent["parent_id"])
-                if parent:
-                    counts[parent["id"]] = counts.get(parent["id"], 0) + 1
-            cards = []
-            for item in result["items"]:
-                if item["kind"] not in {"board.bookmark", "board.highlight", "board.slice"} or item["removed"]:
-                    continue
-                if collection and item.get("collection_id") != (None if collection == "inbox" else collection):
-                    continue
-                if chat is not None and chat not in (board_scope(item, lookup) or set()):
-                    continue
-                if author and item["access_id"] != author or label and label not in item.get("labels", []):
-                    continue
-                if state and item["state"] != state or kind and item["kind"] != "board." + kind:
-                    continue
-                if q and q.casefold() not in " ".join([item.get("title", ""), item.get("note", ""), item.get("range", {}).get("quote", "")]).casefold():
-                    continue
-                at = datetime.fromisoformat(item["at"].replace("Z", "+00:00"))
-                if "from" in bounds and at < bounds["from"]:
-                    continue
-                if "to" in bounds and at > bounds["to"]:
-                    continue
-                item["comment_count"] = counts.get(item["id"], 0)
-                if comments and not item["comment_count"]:
-                    continue
-                cards.append(item)
-            cards.sort(key=lambda item: item["annotation_seq"], reverse=order == "newest")
-            page = cards[offset:offset+limit]
-            for item in page:
+            result = service().feed(db, who, collection=collection, chat=chat, author=author, label=label, state=state,
+                                    q=q, kind=kind, comments=comments, bounds=bounds, after=after, offset=offset,
+                                    limit=limit, order=order)
+            thumbnails = tuning.value(app.state.store, "board_thumbnails")
+            for item in result["cards"]:
                 if item.get("target"):
                     target = board.visible_target(board.event_by_hash(db, item["target"]["event_hash"]), who)
                     item["preview"] = target
                     item["dangling"] = target is None
-                    if target and target["chat_id"] is not None and target["message_id"] is not None and tuning.value(app.state.store, "board_thumbnails"):
+                    if target and target["chat_id"] is not None and target["message_id"] is not None and thumbnails:
                         media = []
                         for row in db.execute("SELECT payload FROM events WHERE chat_id=? AND message_id=? AND kind='media.saved' ORDER BY seq DESC LIMIT 4", (target["chat_id"], target["message_id"])):
                             payload = json.loads(row[0])
                             if payload.get("media_sha256"):
                                 media.append({"sha256": payload["media_sha256"], "mime_type": payload.get("mime_type"), "size": payload.get("size"), "name": payload.get("name")})
                         item["preview_media"] = media
-            return {"cards": page, "total": len(cards), "next_offset": offset+len(page) if offset+len(page) < len(cards) else None,
-                    "collections": sorted([item for item in result["items"] if item["kind"] == "board.collection" and not item["removed"]], key=lambda item: (item.get("order", 0), item["title"])),
-                    "authors": list({item["access_id"]: {"id": item["access_id"], "label": item["access_label"]} for item in result["items"]}.values()),
-                    "cursor": max([item["annotation_seq"] for item in result["items"]] + [0]),
-                    "thumbnails": tuning.value(app.state.store, "board_thumbnails"),
-                    "limits": board.soft_limits(app.state.store, result)}
+            result["thumbnails"] = thumbnails
+            result["limits"] = board.soft_limits(app.state.store, result.pop("counts"))
+            return result
         return await run(request, read)
 
     @app.get("/api/board/card/{identifier}", dependencies=[Depends(authenticate)])
@@ -136,11 +110,8 @@ def register(app, authenticate, workspace):
         return await run(request, lambda db, who: service().detail(db, who, identifier))
 
     def participants(db, who, identifier):
-        state = service().read(db, who)
-        lookup = {item["id"]: item for item in state["items"]}
-        if identifier not in lookup:
-            raise KeyError(identifier)
-        scope = board_scope(lookup[identifier], lookup)
+        card = service().card(db, who, identifier)
+        scope = board_scope(card, board_projection.Lookup(db))
         result = [{"id": "admin", "label": "Main administrator"}]
         with app.state.access.lock:
             grants = copy.deepcopy(app.state.access.grants)
@@ -223,6 +194,16 @@ def register(app, authenticate, workspace):
         value = await run(request, read)
         return Response(canonical(value), media_type="application/json",
                         headers={"Content-Disposition": 'attachment; filename="case-board.json"'})
+
+    @app.post("/api/board/projection/rebuild", dependencies=[Depends(authenticate)])
+    async def rebuild_projection(request: Request):
+        def rebuild(db, who):
+            if not who.may("board.manage"):
+                raise Refused("Rebuilding the Case Board index requires board.manage.")
+            board_projection.ensure(app.state.store, force=True)
+            with app.state.store.reading() as connection:
+                return {"rebuilt": True, **board_projection.state(connection)}
+        return await run(request, rebuild, write=True)
 
     @app.post("/api/board/{action}", dependencies=[Depends(authenticate)])
     async def create(request: Request, action: str, body: dict):
