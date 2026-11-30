@@ -7,10 +7,15 @@
   --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", monospace;
 
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
-  --control-height: 40px; --control-padding: 14px; --control-icon: 18px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --control-height: 40px; --control-height-small: 32px; --control-height-large: 44px; --control-padding: 14px; --control-icon: 18px;
+  --row-height: 56px; --icon-box: 32px;
   --type-page: 600 24px/32px var(--font);
   --type-section: 600 18px/26px var(--font);
+  --type-subsection: 600 15px/22px var(--font);
+  --type-label: 500 14px/20px var(--font);
+  --type-caption: 650 12px/16px var(--font);
+  --type-code: 400 13px/18px var(--mono);
   --type-body: 400 14px/20px var(--font);
   --type-message: 400 15px/22px var(--font);
   --type-support: 400 13px/18px var(--font);
@@ -1277,6 +1282,7 @@ button.pill { cursor: pointer; font-family: inherit; }
 
 #api-details { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
 #api-details > summary { min-height: 34px; color: var(--text-2); font-size: 13.5px; font-weight: 600; }
+:is(#api-id, #api-hash, #connect-secret, #network-host, #network-port, #network-secret, #outside-host, #outside-port, #witness-proxy) { font: var(--type-code); font-size: 13.5px; }
 #api-state {
   margin-left: auto; padding: 1px 9px; border-radius: 999px; background: var(--surface-3);
   color: var(--muted); font-size: 13px; font-weight: 550;
@@ -2344,7 +2350,8 @@ button.primary[aria-busy=true]::after { color: #fff; }
   .account-export-fields { grid-template-columns: minmax(0, 1fr); }
 }
 .route-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
-.seen-by { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+#view-connection .connect-current { margin: var(--space-4) 0; padding: var(--space-3) 0; border: 0; border-block: 1px solid var(--border); border-radius: 0; background: transparent; }
+.seen-by { margin-top: var(--space-5); padding: var(--space-4) 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
 .seen-by h3 { margin: 0 0 8px; font-size: 14px; }
 .seen-by dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
 .seen-by dt { color: var(--muted); }
