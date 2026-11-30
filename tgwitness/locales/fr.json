@@ -11688,7 +11688,6 @@
   "Not working: the latest pass failed.": "Ça ne fonctionne pas : la dernière tentative a échoué.",
   "No recent pass, so the current state is unknown.": "Aucun accès récent n'ayant été effectué, l'état actuel est inconnu.",
   "The state is unknown.": "L'état est inconnu.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Le dernier point de contrôle traité couvre les n premiers enregistrements {n} du journal, à l'{time}.",
   "Last confirmed: {time}.": "Dernière confirmation : {time}.",
   "No record is covered by an independent timestamp yet.": "Aucun enregistrement n'est encore assorti d'un horodatage indépendant.",
   "More settings: {names}": "Autres paramètres : {names}",
@@ -11777,5 +11776,10 @@
   "This bulk operation is no longer kept.": "Cette opération groupée n'est plus prise en charge.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Une autre opération en masse est toujours en cours. Attendez qu'elle se termine ou annulez-la.",
   "This operation is still running.": "Cette opération est toujours en cours.",
-  "No failed or unfinished actions are left to retry.": "Aucune action ayant échoué ou n'ayant pas été menée à terme ne reste à réessayer."
+  "No failed or unfinished actions are left to retry.": "Aucune action ayant échoué ou n'ayant pas été menée à terme ne reste à réessayer.",
+  "The pinned messages could not be loaded.": "Les messages épinglés n'ont pas pu être chargés.",
+  "Hide token": "Masquer le jeton",
+  "Show token": "Afficher le jeton",
+  "Opening your workspace…": "Ouverture de votre espace de travail…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Enregistrements couverts par le dernier point de contrôle validé : {n} (depuis le début du journal). Heure : {time}."
 }

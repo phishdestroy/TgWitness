@@ -11882,7 +11882,6 @@
   "Not working: the latest pass failed.": "لا تعمل: فشل الاختبار الأخير.",
   "No recent pass, so the current state is unknown.": "لا توجد معلومات حديثة، لذا فإن الوضع الحالي غير معروف.",
   "The state is unknown.": "الحالة غير معروفة.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "تغطي أحدث نقطة تفتيش تمت الإجابة عليها أول {n} سجلات من السجل، {time}.",
   "Last confirmed: {time}.": "آخر تأكيد: {time}.",
   "No record is covered by an independent timestamp yet.": "لم يتم تضمين أي سجل في طابع زمني مستقل حتى الآن.",
   "More settings: {names}": "مزيد من الإعدادات: {names}",
@@ -11971,5 +11970,10 @@
   "This bulk operation is no longer kept.": "لم تعد هذه العملية الجماعية متوفرة.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "لا تزال هناك عملية جماعية أخرى قيد التنفيذ. انتظر حتى تنتهي أو قم بإلغائها.",
   "This operation is still running.": "لا تزال هذه العملية جارية.",
-  "No failed or unfinished actions are left to retry.": "لا تُترك أي إجراءات فاشلة أو غير مكتملة لإعادة المحاولة."
+  "No failed or unfinished actions are left to retry.": "لا تُترك أي إجراءات فاشلة أو غير مكتملة لإعادة المحاولة.",
+  "The pinned messages could not be loaded.": "تعذر تحميل الرسائل المثبتة.",
+  "Hide token": "إخفاء الرمز المميز",
+  "Show token": "إظهار الرمز المميز",
+  "Opening your workspace…": "جاري فتح مساحة العمل الخاصة بك...",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "السجلات التي يغطيها أحدث نقطة تفتيش تمت الإجابة عليها: {n} (من بداية السجل). الوقت: {time}."
 }

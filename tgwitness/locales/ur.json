@@ -11678,7 +11678,6 @@
   "Not working: the latest pass failed.": "کام نہیں کر رہا: تازہ ترین پاس ناکام ہو گیا۔",
   "No recent pass, so the current state is unknown.": "حال ہی میں کوئی پاس نہیں ہوا، لہٰذا موجودہ حالت نامعلوم ہے۔",
   "The state is unknown.": "ریاست نامعلوم ہے۔",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": " تازہ ترین جواب دیے گئے چیک پوائنٹ جرنل کے پہلے {n} ریکارڈز، {time}، کا احاطہ کرتا ہے۔",
   "Last confirmed: {time}.": "آخری تصدیق: {time}",
   "No record is covered by an independent timestamp yet.": "ابھی تک کسی بھی ریکارڈ پر آزاد ٹائم اسٹیمپ نہیں لگا۔",
   "More settings: {names}": "مزید ترتیبات: {names}",
@@ -11767,5 +11766,10 @@
   "This bulk operation is no longer kept.": "یہ بیچ آپریشن اب برقرار نہیں رکھا گیا۔",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "ایک اور بیچ آپریشن ابھی چل رہا ہے۔ اسے مکمل ہونے دیں یا منسوخ کر دیں۔",
   "This operation is still running.": "یہ آپریشن ابھی بھی چل رہا ہے۔",
-  "No failed or unfinished actions are left to retry.": "کوئی بھی ناکام یا نامکمل کارروائیاں دوبارہ کوشش کے لیے باقی نہیں رہتیں۔"
+  "No failed or unfinished actions are left to retry.": "کوئی بھی ناکام یا نامکمل کارروائیاں دوبارہ کوشش کے لیے باقی نہیں رہتیں۔",
+  "The pinned messages could not be loaded.": "پن کیے گئے پیغامات لوڈ نہیں کیے جا سکے۔",
+  "Hide token": "ٹوکن چھپائیں",
+  "Show token": "ٹوکن دکھائیں",
+  "Opening your workspace…": "آپ کا ورک اسپیس کھل رہا ہے…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": " تازہ ترین جواب دیے گئے چیک پوائنٹ کے تحت ریکارڈز: {n} (جرنل کے آغاز سے)۔ وقت: {time}۔"
 }

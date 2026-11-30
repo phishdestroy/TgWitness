@@ -548,7 +548,7 @@ export function createSettingsHub(ctx) {
         degraded:'Partly working: some services did not answer or could not be checked.',failed:'Not working: the latest pass failed.',
         unknown:'No recent pass, so the current state is unknown.'}[health.state]||'The state is unknown.'));
       row('Covered records',['working','degraded'].includes(health.state)&&point?.event_count&&stamp
-        ?tr('The latest answered checkpoint covers the first {n} records of the journal, {time}.',{n:number(point.event_count),time:when(stamp)+' '+prefs.timezone})
+        ?tr('Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.',{n:number(point.event_count),time:when(stamp)+' '+prefs.timezone})
         :health.last_success_at?tr('Last confirmed: {time}.',{time:when(health.last_success_at)+' '+prefs.timezone})
         :tr('No record is covered by an independent timestamp yet.'));
     }).catch(error=>{if(error.name!=='StaleView'&&list.isConnected)list.replaceWith(message('The current state of independent timestamps could not be loaded.','hint'));});

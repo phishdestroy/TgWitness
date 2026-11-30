@@ -11678,7 +11678,6 @@
   "Not working: the latest pass failed.": "Ishlamayapti: so'nggi parol rad etildi.",
   "No recent pass, so the current state is unknown.": "Yaqinda parol kiritilmadi, shuning uchun joriy holati noma'lum.",
   "The state is unknown.": "Holati noma'lum.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Oxirgi javob berilgan tekshiruv nuqtasi jurnalning birinchi {n} yozuvlarini, {time}, qamrab oladi.",
   "Last confirmed: {time}.": "Oxirgi tasdiqlangan: {time}.",
   "No record is covered by an independent timestamp yet.": "Hali hech bir yozuv mustaqil vaqt tamg'asi bilan qoplanmagan.",
   "More settings: {names}": "Qo'shimcha sozlamalar: {names}",
@@ -11767,5 +11766,10 @@
   "This bulk operation is no longer kept.": "Ushbu ommaviy amaliyot endi saqlanmaydi.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Yana bir ommaviy amaliyot hanuzgacha davom etmoqda. Uning tugashini kuting yoki bekor qiling.",
   "This operation is still running.": "Ushbu operatsiya hanuzgacha davom etmoqda.",
-  "No failed or unfinished actions are left to retry.": "Qayta sinab ko'rish uchun hech qanday muvaffaqiyatsiz yoki yakunlanmagan harakatlar qolmadi."
+  "No failed or unfinished actions are left to retry.": "Qayta sinab ko'rish uchun hech qanday muvaffaqiyatsiz yoki yakunlanmagan harakatlar qolmadi.",
+  "The pinned messages could not be loaded.": "Biriktirilgan xabarlar yuklanmadi.",
+  "Hide token": "Tokenni yashirish",
+  "Show token": "Tokenni ko'rsating",
+  "Opening your workspace…": "Ish maydoningizni ochish…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "So'nggi javob berilgan tekshiruv nuqtasiga qadar qayd etilgan yozuvlar: {n} (jurnal boshidan). Vaqt: {time}."
 }

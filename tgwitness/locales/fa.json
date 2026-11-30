@@ -11678,7 +11678,6 @@
   "Not working: the latest pass failed.": "در حال کار نیست: آخرین رمز عبور ناموفق بود.",
   "No recent pass, so the current state is unknown.": "رمز عبور جدیدی وارد نشده است، بنابراین وضعیت فعلی نامشخص است.",
   "The state is unknown.": "وضعیت نامشخص است.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "آخرین نقطهٔ کنترل پاسخ‌داده‌شده، اولین {n}دادهٔ مجله، {time}را پوشش می‌دهد.",
   "Last confirmed: {time}.": "آخرین تأیید: {time}",
   "No record is covered by an independent timestamp yet.": "هنوز هیچ سندی با مهر زمانی مستقل پوشش داده نشده است.",
   "More settings: {names}": "تنظیمات بیشتر: {names}",
@@ -11767,5 +11766,10 @@
   "This bulk operation is no longer kept.": "این عملیات دسته‌ای دیگر پشتیبانی نمی‌شود.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "یک عملیات دسته‌ای دیگر هنوز در حال اجراست. منتظر بمانید تا کامل شود یا آن را لغو کنید.",
   "This operation is still running.": "این عملیات هنوز در حال اجراست.",
-  "No failed or unfinished actions are left to retry.": "هیچ اقدام ناموفق یا ناتمامی برای تکرار باقی نمانده است."
+  "No failed or unfinished actions are left to retry.": "هیچ اقدام ناموفق یا ناتمامی برای تکرار باقی نمانده است.",
+  "The pinned messages could not be loaded.": "پیام‌های سنجاق‌شده بارگذاری نشدند.",
+  "Hide token": "پنهان کردن توکن",
+  "Show token": "نمایش توکن",
+  "Opening your workspace…": "در حال باز کردن فضای کاری شما…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "سوابق پوشش‌داده‌شده توسط آخرین نقطهٔ کنترل پاسخ‌داده‌شده: {n} (از ابتدای دفترچه). زمان: {time}."
 }

@@ -856,8 +856,21 @@ function lock() {
   state.token=""; sessionStorage.removeItem("tgwitness-token"); closeDetail({history:false});
   $("export-dialog").close("cancel");stopExportPoll();clearTimeout(multiPoll);multiPoll=null;state.multiChecked=false;
   clearSecrets();resetWitnessSetup();selectExtra(null);
-  $("panel-token").value=""; show("workspace",false); show("gate",true);
+  $("panel-token").value=""; $("panel-token").removeAttribute("aria-invalid"); revealToken(false);
+  show("workspace",false); show("gate",true); document.documentElement.dataset.session="none";
 }
+function revealToken(visible){
+  const field=$("panel-token"),toggle=$("panel-token-reveal");field.type=visible?"text":"password";
+  toggle.setAttribute("aria-pressed",String(visible));toggle.setAttribute("aria-label",tr(visible?"Hide token":"Show token"));toggle.title=tr(visible?"Hide token":"Show token");
+}
+$("panel-token-reveal").addEventListener("click",()=>{revealToken($("panel-token").type==="password");$("panel-token").focus();});
+$("panel-token").addEventListener("input",()=>$("panel-token").removeAttribute("aria-invalid"));
+$("panel-token").addEventListener("paste",event=>{
+  const field=event.currentTarget,text=event.clipboardData?.getData("text");
+  if(!text||text===text.trim())return;
+  event.preventDefault();field.setRangeText(text.trim(),field.selectionStart??field.value.length,field.selectionEnd??field.value.length,"end");
+  field.dispatchEvent(new Event("input",{bubbles:true}));
+});
 async function bootstrapSettings(options={}) {
   const revision=state.workspaceRevision,token=state.token,initialRoute=location.href;
   await settingsHubReady;
@@ -865,11 +878,14 @@ async function bootstrapSettings(options={}) {
   try { await settingsHub.bootstrap({...options,openFirstRun:options.openFirstRun!==false&&location.href===initialRoute}); }
   catch(error) { if(!(error instanceof StaleView))toast(error.message,true); }
 }
-function unlockFailed(error) {
+function unlockFailed(error,entered=null) {
   if(error instanceof StaleView)return;
   if(error.status===401||error.status===403){
-    lock();$('login-error').textContent=error.message;return;
+    lock();$('login-error').textContent=error.message;
+    if(entered){const field=$('panel-token');field.value=entered;field.setAttribute('aria-invalid','true');field.focus();field.select();}
+    return;
   }
+  document.documentElement.dataset.session='none';
   const message=$('login-error');message.textContent=error.message||tr('Panel connection unavailable');
   if(!state.token)return;
   sessionStorage.setItem('tgwitness-token',state.token);
@@ -919,7 +935,7 @@ async function unlock(prefetched=null,languageChoice=null) {
   if(!viewAllowed(state.view)){analysisOff(state.view);state.view="chats";}
   state.opened=true;
   sessionStorage.setItem("tgwitness-token", state.token);
-  show("gate",false); show("workspace",true); $("panel-token").value="";
+  show("gate",false); show("workspace",true); $("panel-token").value=""; document.documentElement.dataset.session="ready";
   bootstrapProfiles={profiles:state.profiles};
   try{
     await navigate(state.view,{history:false,...(requested.explicit&&!requested.error?{load:async()=>{}}:{})});
@@ -933,13 +949,12 @@ async function unlock(prefetched=null,languageChoice=null) {
 }
 $("unlock-form").addEventListener("submit", async event => {
   event.preventDefault(); $("login-error").textContent="";
-  const button = event.submitter; button.disabled=true;
+  const button = event.submitter||$("unlock-form").querySelector('button[type="submit"]'); button.disabled=true; button.setAttribute("aria-busy","true");
+  const entered=$("panel-token").value.trim();
   try {
-
-    const entered=$("panel-token").value.trim();
     state.token=(await json("access/login",{token:entered},{root:true,token:""})).session;
     await unlock();
-  } catch (e) { unlockFailed(e); } finally { button.disabled=false; }
+  } catch (e) { unlockFailed(e,entered); } finally { button.disabled=false; button.removeAttribute("aria-busy"); }
 });
 function may(permission){return !!state.me&&(state.me.admin||state.me.permissions.includes(permission));}
 
@@ -6111,7 +6126,14 @@ async function openChat(id,options={}){
   }
   return loaded;
 }
-let pinnedGeneration=-1;
+let pinnedGeneration=-1,pinnedFailed=false,pendingChatRetry=null;
+function renderChatPinnedError(chat,generation){
+  const box=$("chat-pinned"),retry=node("button","quiet small",tr("Retry"));retry.type="button";
+  retry.addEventListener("click",()=>busy(retry,async()=>{if(chat===state.chat&&generation===chatGeneration)await loadChatPinned(true);}));
+  $("chat-pinned-title").textContent=tr("Pinned messages");
+  $("chat-pinned-body").replaceChildren(node("p","hint",tr("The pinned messages could not be loaded.")),retry);
+  box.hidden=false;box.open=true;
+}
 function renderChatPinned(data){
   const box=$("chat-pinned"),items=data?.items||[],snap=data?.snapshot;
   if(!snap||!items.length){box.hidden=true;return;}
@@ -6140,14 +6162,37 @@ function renderChatPinned(data){
   body.replaceChildren(...notes.map(text=>node("p","hint",text)),list);
   box.hidden=false;box.open=open;
 }
-async function loadChatPinned(){
+async function loadChatPinned(keep=false){
   const chat=state.chat,generation=chatGeneration;
-  renderChatPinned(null);
+  pinnedGeneration=generation;pinnedFailed=false;
+  if(!keep)renderChatPinned(null);
   let data=null;
-  try{data=await json("chats/"+chat+"/pinned");}catch{return;}
+  try{data=await json("chats/"+chat+"/pinned");}
+  catch(error){
+    if(error instanceof StaleView||chat!==state.chat||generation!==chatGeneration)return;
+    pinnedFailed=true;renderChatPinnedError(chat,generation);return;
+  }
   if(chat!==state.chat||generation!==chatGeneration)return;
   renderChatPinned(data);
 }
+function chatLoadContext(mode,target){
+  return {profile:state.profile,revision:state.workspaceRevision,chat:state.chat,generation:chatGeneration,mode,target,
+    filter:state.chatFilter,search:state.chatSearch,author:state.chatAuthor};
+}
+async function retryChatLoad(context){
+  if(context.profile!==state.profile||context.revision!==state.workspaceRevision||context.chat!==state.chat
+    ||context.generation!==chatGeneration||state.view!=="chats")return false;
+  if(state.chatFilter!==context.filter||state.chatSearch!==context.search||state.chatAuthor!==context.author){
+    clearTimeout(chatSearchTimer);state.chatFilter=context.filter;state.chatSearch=context.search;state.chatAuthor=context.author;
+    $("chat-message-search").value=context.search;state.chatView="messages";renderChatStatus();
+  }
+  if(context.mode!=="around"||context.target===null)return loadChatMessages(context.mode,context.target);
+  if(!await loadChatMessages("around",context.target))return false;
+  const el=$("msg-"+context.target);
+  if(el){el.scrollIntoView({block:"center"});el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1600);}
+  return true;
+}
+window.addEventListener("online",()=>{const context=pendingChatRetry;if(context)retryChatLoad(context).catch(()=>{});});
 const chatPositions=new Map();let replyReturn=null,chatPositionFrame=0;
 function chatQuery(){
   return state.chatFilter!=="all"||state.chatAuthor!==null||state.chatSearch?{chatSearch:state.chatSearch,chatFilter:state.chatFilter,chatAuthor:state.chatAuthor}:null;
@@ -6239,8 +6284,8 @@ function fmtDuration(seconds){
   return tr("~{h} h {m} min",{h:Math.floor(seconds/3600),m:Math.round(seconds%3600/60)});
 }
 async function loadChatMessages(mode,target=null){
-  const id=state.chat,revision=state.workspaceRevision,generation=chatGeneration,feed=$("chat-feed");
-  if(pinnedGeneration!==generation&&state.chatView==="messages"){pinnedGeneration=generation;loadChatPinned().catch(()=>{});}
+  const id=state.chat,revision=state.workspaceRevision,generation=chatGeneration,feed=$("chat-feed"),context=chatLoadContext(mode,target);
+  if(state.chatView==="messages"&&(pinnedGeneration!==generation||pinnedFailed&&mode!=="refresh"))loadChatPinned().catch(()=>{});
   const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
   if(mode==='refresh'&&(chatPagePending?.generation===generation||state.chatNextAfter!==null||(state.chatView==='messages'&&!atBottom))){renderChat();return true;}
   if((mode==='older'&&state.chatNextBefore===null)||(mode==='newer'&&state.chatNextAfter===null))return true;
@@ -6257,13 +6302,15 @@ async function loadChatMessages(mode,target=null){
   catch(error){
     if(error instanceof StaleView||error.name==='AbortError'||request!==chatPageRequest||state.view!=='chats'||revision!==state.workspaceRevision||id!==state.chat||generation!==chatGeneration)return;
     feed.querySelector(".refresh-notice")?.remove();
-    const notice=viewState("error",tr("Could not load data"),tr("Saved content remains available. Try loading again."),tr("Retry"),()=>loadChatMessages(mode));
+    pendingChatRetry=context;
+    const notice=viewState("error",tr("Could not load data"),tr("Saved content remains available. Try loading again."),tr("Retry"),()=>retryChatLoad(context));
     if($("chat-main").hidden)renderChat();
     if(state.chatMessages.length){notice.classList.add("refresh-notice");feed.prepend(notice);}else feed.replaceChildren(notice);
     return false;
   }
   finally{if(chatPagePending?.request===request)chatPagePending=null;}
   if(request!==chatPageRequest||state.view!=='chats'||revision!==state.workspaceRevision||id!==state.chat||generation!==chatGeneration)return;
+  if(pendingChatRetry?.chat===id&&pendingChatRetry.generation===generation)pendingChatRetry=null;
   if(mode!=="open")feed.classList.remove("entering");
   const known=state.chatMessages.reduce((last,m)=>Math.max(last,m.message_id),0);
   const bounds=feed.getBoundingClientRect(),visible=[...feed.querySelectorAll('.msg,.chat-service[id]')].find(row=>{const r=row.getBoundingClientRect();return r.bottom>bounds.top&&r.top<bounds.bottom;});

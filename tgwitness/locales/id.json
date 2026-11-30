@@ -11627,7 +11627,6 @@
   "Not working: the latest pass failed.": "Tidak berfungsi: upaya terakhir gagal.",
   "No recent pass, so the current state is unknown.": "Tidak ada riwayat terbaru, sehingga status saat ini tidak diketahui.",
   "The state is unknown.": "Statusnya tidak diketahui.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Titik pemeriksaan terbaru yang telah dijawab mencakup {n} catatan pertama dari jurnal, {time}.",
   "Last confirmed: {time}.": "Terakhir dikonfirmasi: {time}.",
   "No record is covered by an independent timestamp yet.": "Belum ada rekaman yang dilengkapi dengan cap waktu independen.",
   "More settings: {names}": "Pengaturan lainnya: {names}",
@@ -11716,5 +11715,10 @@
   "This bulk operation is no longer kept.": "Operasi massal ini tidak lagi tersedia.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Operasi massal lainnya masih berjalan. Tunggu hingga selesai atau batalkan.",
   "This operation is still running.": "Operasi ini masih berlangsung.",
-  "No failed or unfinished actions are left to retry.": "Tidak ada tindakan yang gagal atau belum selesai yang perlu dicoba ulang."
+  "No failed or unfinished actions are left to retry.": "Tidak ada tindakan yang gagal atau belum selesai yang perlu dicoba ulang.",
+  "The pinned messages could not be loaded.": "Pesan yang disematkan tidak dapat dimuat.",
+  "Hide token": "Sembunyikan token",
+  "Show token": "Tampilkan token",
+  "Opening your workspace…": "Membuka ruang kerja Anda…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Catatan yang tercakup dalam titik pemeriksaan terbaru yang telah dijawab: {n} (sejak awal jurnal). Waktu: {time}."
 }

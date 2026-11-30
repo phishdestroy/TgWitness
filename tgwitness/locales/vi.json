@@ -11627,7 +11627,6 @@
   "Not working: the latest pass failed.": "Không hoạt động: lần thử gần nhất đã thất bại.",
   "No recent pass, so the current state is unknown.": "Không có bản cập nhật gần đây, do đó tình trạng hiện tại chưa rõ.",
   "The state is unknown.": "Trạng thái hiện tại chưa rõ.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Điểm kiểm tra mới nhất đã được xác nhận bao gồm{n} bản ghi đầu tiên của nhật ký, {time}.",
   "Last confirmed: {time}.": "Lần xác nhận cuối cùng: {time}.",
   "No record is covered by an independent timestamp yet.": "Hiện tại, chưa có bản ghi nào được gắn dấu thời gian độc lập.",
   "More settings: {names}": "Các cài đặt khác: {names}",
@@ -11716,5 +11715,10 @@
   "This bulk operation is no longer kept.": "Tính năng thao tác hàng loạt này hiện không còn được duy trì.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Một thao tác hàng loạt khác vẫn đang được thực hiện. Vui lòng đợi cho đến khi hoàn tất hoặc hủy thao tác này.",
   "This operation is still running.": "Hoạt động này vẫn đang diễn ra.",
-  "No failed or unfinished actions are left to retry.": "Không có hành động nào bị thất bại hoặc chưa hoàn thành cần phải thử lại."
+  "No failed or unfinished actions are left to retry.": "Không có hành động nào bị thất bại hoặc chưa hoàn thành cần phải thử lại.",
+  "The pinned messages could not be loaded.": "Không thể tải các tin nhắn được ghim.",
+  "Hide token": "Ẩn mã thông báo",
+  "Show token": "Hiển thị mã thông báo",
+  "Opening your workspace…": "Đang mở không gian làm việc của bạn…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Các bản ghi được bao gồm trong điểm kiểm tra mới nhất đã được xác nhận: {n} (tính từ đầu nhật ký). Thời gian: {time}."
 }

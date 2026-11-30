@@ -11678,7 +11678,6 @@
   "Not working: the latest pass failed.": "কাজ করছে না: সর্বশেষ পাস ব্যর্থ হয়েছে।",
   "No recent pass, so the current state is unknown.": "সম্প্রতি কোনো পাস হয়নি, তাই বর্তমান অবস্থা অজানা।",
   "The state is unknown.": "অবস্থা অজানা।",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "সর্বশেষ উত্তর দেওয়া চেকপয়েন্ট জার্নালের প্রথম {n}টি রেকর্ড, {time}, অন্তর্ভুক্ত করে।",
   "Last confirmed: {time}.": "শেষবার নিশ্চিত: {time}",
   "No record is covered by an independent timestamp yet.": "এখনও কোনো রেকর্ডই স্বাধীন টাইমস্ট্যাম্প দ্বারা আবৃত নয়।",
   "More settings: {names}": "আরও সেটিংস: {names}",
@@ -11767,5 +11766,10 @@
   "This bulk operation is no longer kept.": "এই বাল্ক অপারেশনটি আর রাখা হয়নি।",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "আরেকটি বাল্ক অপারেশন এখনও চলছে। এটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন অথবা বাতিল করুন।",
   "This operation is still running.": "এই অপারেশনটি এখনও চলছে।",
-  "No failed or unfinished actions are left to retry.": "কোনও ব্যর্থ বা অসম্পূর্ণ ক্রিয়া পুনরায় চেষ্টা করার জন্য আর বাকি নেই।"
+  "No failed or unfinished actions are left to retry.": "কোনও ব্যর্থ বা অসম্পূর্ণ ক্রিয়া পুনরায় চেষ্টা করার জন্য আর বাকি নেই।",
+  "The pinned messages could not be loaded.": "পিন করা বার্তাগুলো লোড করা যায়নি।",
+  "Hide token": "টোকেন লুকান",
+  "Show token": "টোকেন দেখান",
+  "Opening your workspace…": "আপনার কর্মক্ষেত্র খুলছে…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": " সর্বশেষ উত্তর দেওয়া চেকপয়েন্ট দ্বারা আচ্ছাদিত রেকর্ডসমূহ: {n} (জার্নালের শুরু থেকে)। সময়: {time}।"
 }

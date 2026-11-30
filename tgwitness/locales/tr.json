@@ -11678,7 +11678,6 @@
   "Not working: the latest pass failed.": "Çalışmıyor: son deneme başarısız oldu.",
   "No recent pass, so the current state is unknown.": "Son zamanlarda erişilmediğinden, mevcut durumu bilinmemektedir.",
   "The state is unknown.": "Durum bilinmiyor.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "En son yanıtlanan kontrol noktası, günlüğün ilk {n} kaydını kapsar, {time}.",
   "Last confirmed: {time}.": "Son onaylanma zamanı: {time}.",
   "No record is covered by an independent timestamp yet.": "Henüz hiçbir kayıt bağımsız bir zaman damgası ile korunmamaktadır.",
   "More settings: {names}": "Diğer ayarlar: {names}",
@@ -11767,5 +11766,10 @@
   "This bulk operation is no longer kept.": "Bu toplu işlem artık desteklenmemektedir.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Başka bir toplu işlem hâlâ devam ediyor. İşlemin bitmesini bekleyin veya iptal edin.",
   "This operation is still running.": "Bu işlem hâlâ devam ediyor.",
-  "No failed or unfinished actions are left to retry.": "Yeniden denenmesi gereken başarısız veya tamamlanmamış işlem kalmaz."
+  "No failed or unfinished actions are left to retry.": "Yeniden denenmesi gereken başarısız veya tamamlanmamış işlem kalmaz.",
+  "The pinned messages could not be loaded.": "Sabitlenmiş mesajlar yüklenemedi.",
+  "Hide token": "Token'ı gizle",
+  "Show token": "Token'ı göster",
+  "Opening your workspace…": "Çalışma alanınız açılıyor…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "En son yanıtlanan kontrol noktası kapsamındaki kayıtlar: {n} (günlüğün başından itibaren). Saat: {time}."
 }

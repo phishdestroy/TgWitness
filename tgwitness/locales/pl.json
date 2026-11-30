@@ -11780,7 +11780,6 @@
   "Not working: the latest pass failed.": "Nie działa: ostatnia próba zakończyła się niepowodzeniem.",
   "No recent pass, so the current state is unknown.": "Brak aktualnego hasła, więc obecny stan jest nieznany.",
   "The state is unknown.": "Stan jest nieznany.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Najnowszy punkt kontrolny, dla którego uzyskano odpowiedź, obejmuje pierwsze {n} rekordów dziennika z godziny {time}.",
   "Last confirmed: {time}.": "Ostatnia aktualizacja: {time}.",
   "No record is covered by an independent timestamp yet.": "Żaden zapis nie posiada jeszcze niezależnego znacznika czasu.",
   "More settings: {names}": "Więcej ustawień: {names}",
@@ -11869,5 +11868,10 @@
   "This bulk operation is no longer kept.": "Ta operacja zbiorcza nie jest już obsługiwana.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Trwa kolejna operacja zbiorcza. Poczekaj na jej zakończenie lub ją anuluj.",
   "This operation is still running.": "Operacja ta nadal trwa.",
-  "No failed or unfinished actions are left to retry.": "Nie pozostają żadne nieudane ani niedokończone działania do ponownej próby."
+  "No failed or unfinished actions are left to retry.": "Nie pozostają żadne nieudane ani niedokończone działania do ponownej próby.",
+  "The pinned messages could not be loaded.": "Nie udało się załadować przypiętych wiadomości.",
+  "Hide token": "Ukryj token",
+  "Show token": "Pokaż token",
+  "Opening your workspace…": "Otwieranie obszaru roboczego…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Liczba wpisów objętych ostatnim potwierdzonym punktem kontrolnym: {n} (od początku dziennika). Czas: {time}."
 }

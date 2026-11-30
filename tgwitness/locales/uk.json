@@ -11780,7 +11780,6 @@
   "Not working: the latest pass failed.": "Не працює: останній тест не пройшов.",
   "No recent pass, so the current state is unknown.": "Останнього доступу не було, тому поточний стан невідомий.",
   "The state is unknown.": "Стан невідомий.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Останній контрольний пункт, на який надано відповідь, охоплює перші {n} записів журналу, {time}.",
   "Last confirmed: {time}.": "Останнє підтвердження: {time}.",
   "No record is covered by an independent timestamp yet.": "Наразі жоден запис ще не має незалежної мітки часу.",
   "More settings: {names}": "Додаткові налаштування: {names}",
@@ -11869,5 +11868,10 @@
   "This bulk operation is no longer kept.": "Ця операція з масовою обробкою більше не підтримується.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Ще одна масове операція все ще виконується. Зачекайте, поки вона завершиться, або скасуйте її.",
   "This operation is still running.": "Ця операція досі триває.",
-  "No failed or unfinished actions are left to retry.": "Не залишається жодних невдалих або незавершених дій, які потрібно повторити."
+  "No failed or unfinished actions are left to retry.": "Не залишається жодних невдалих або незавершених дій, які потрібно повторити.",
+  "The pinned messages could not be loaded.": "Не вдалося завантажити закріплені повідомлення.",
+  "Hide token": "Приховати токен",
+  "Show token": "Показати токен",
+  "Opening your workspace…": "Відкриття робочого простору…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Записи, що охоплюються останнім підтвердженим контрольним пунктом: {n} (від початку журналу). Час: {time}."
 }

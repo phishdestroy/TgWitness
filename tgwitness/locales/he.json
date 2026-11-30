@@ -11729,7 +11729,6 @@
   "Not working: the latest pass failed.": "לא עובד: הניסיון האחרון נכשל.",
   "No recent pass, so the current state is unknown.": "לא בוצעה גישה לאחרונה, ולכן המצב הנוכחי אינו ידוע.",
   "The state is unknown.": "הסטטוס אינו ידוע.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "נקודת הבדיקה האחרונה שעליה ניתנה תשובה מכסה את ה-{n} הרשומות הראשונות ביומן, {time}.",
   "Last confirmed: {time}.": "אומת לאחרונה: {time}.",
   "No record is covered by an independent timestamp yet.": "אף תיעוד עדיין לא נכלל תחת חותמת זמן בלתי תלויה.",
   "More settings: {names}": "הגדרות נוספות: {names}",
@@ -11818,5 +11817,10 @@
   "This bulk operation is no longer kept.": "פעולה זו, המתבצעת בכמות גדולה, כבר אינה נתמכת.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "פעולה נוספת בהיקף נרחב עדיין פועלת. המתן עד לסיומה או בטל אותה.",
   "This operation is still running.": "פעולה זו עדיין פועלת.",
-  "No failed or unfinished actions are left to retry.": "אין פעולות שנכשלו או שלא הושלמו שנותרו לניסיון חוזר."
+  "No failed or unfinished actions are left to retry.": "אין פעולות שנכשלו או שלא הושלמו שנותרו לניסיון חוזר.",
+  "The pinned messages could not be loaded.": "לא ניתן היה לטעון את ההודעות המוצמדות.",
+  "Hide token": "הסתר אסימון",
+  "Show token": "הצג אסימון",
+  "Opening your workspace…": "פתיחת סביבת העבודה שלך…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "הרשומות המכוסות על ידי נקודת הבדיקה האחרונה שעליה ניתנה תשובה: {n} (מהתחלת היומן). זמן: {time}."
 }

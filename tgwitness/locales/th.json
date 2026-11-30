@@ -11627,7 +11627,6 @@
   "Not working: the latest pass failed.": "ไม่ทำงาน: การตรวจสอบครั้งล่าสุดไม่ผ่าน",
   "No recent pass, so the current state is unknown.": "ไม่มีการตรวจสอบล่าสุด ดังนั้นสถานะปัจจุบันจึงไม่ทราบ",
   "The state is unknown.": "สถานะยังไม่ทราบ",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "จุดตรวจสอบล่าสุดที่ได้รับการตอบกลับครอบคลุมบันทึก{n} รายการแรกของบันทึกกิจกรรม, {time}",
   "Last confirmed: {time}.": "ครั้งสุดท้ายที่ยืนยัน: {time}.",
   "No record is covered by an independent timestamp yet.": "ยังไม่มีบันทึกใดที่ได้รับการยืนยันด้วยเวลาประทับตราอิสระ",
   "More settings: {names}": "ตั้งค่าเพิ่มเติม: {names}",
@@ -11716,5 +11715,10 @@
   "This bulk operation is no longer kept.": "การดำเนินการแบบกลุ่มนี้ไม่ได้รับการสนับสนุนอีกต่อไป",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "การดำเนินการแบบกลุ่มอื่นยังกำลังทำงานอยู่ โปรดรอจนเสร็จสิ้นหรือยกเลิกการดำเนินการนี้",
   "This operation is still running.": "การดำเนินการนี้ยังคงดำเนินอยู่",
-  "No failed or unfinished actions are left to retry.": "ไม่มีขั้นตอนใดที่ล้มเหลวหรือยังไม่เสร็จสิ้นที่ต้องลองทำใหม่"
+  "No failed or unfinished actions are left to retry.": "ไม่มีขั้นตอนใดที่ล้มเหลวหรือยังไม่เสร็จสิ้นที่ต้องลองทำใหม่",
+  "The pinned messages could not be loaded.": "ไม่สามารถโหลดข้อความที่ถูกปักหมุดได้",
+  "Hide token": "ซ่อนโทเค็น",
+  "Show token": "แสดงโทเค็น",
+  "Opening your workspace…": "กำลังเปิดพื้นที่ทำงานของคุณ…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "บันทึกที่อยู่ในช่วงของจุดตรวจสอบล่าสุดที่ได้รับการตอบกลับ: {n} (นับจากต้นของบันทึก) เวลา: {time}."
 }

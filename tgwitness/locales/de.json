@@ -11678,7 +11678,6 @@
   "Not working: the latest pass failed.": "Funktioniert nicht: Der letzte Durchlauf ist fehlgeschlagen.",
   "No recent pass, so the current state is unknown.": "Da kein aktueller Pass vorliegt, ist der aktuelle Status unbekannt.",
   "The state is unknown.": "Der Status ist unbekannt.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Der zuletzt bestätigte Checkpoint umfasst die ersten {n} Einträge des Journals, {time}.",
   "Last confirmed: {time}.": "Zuletzt bestätigt: {time}.",
   "No record is covered by an independent timestamp yet.": "Bislang ist noch kein Datensatz mit einem unabhängigen Zeitstempel versehen.",
   "More settings: {names}": "Weitere Einstellungen: {names}",
@@ -11767,5 +11766,10 @@
   "This bulk operation is no longer kept.": "Diese Massenfunktion wird nicht mehr unterstützt.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Ein weiterer Massenvorgang wird noch ausgeführt. Warten Sie, bis er abgeschlossen ist, oder brechen Sie ihn ab.",
   "This operation is still running.": "Dieser Vorgang läuft noch.",
-  "No failed or unfinished actions are left to retry.": "Es bleiben keine fehlgeschlagenen oder unvollendeten Aktionen übrig, die erneut versucht werden müssten."
+  "No failed or unfinished actions are left to retry.": "Es bleiben keine fehlgeschlagenen oder unvollendeten Aktionen übrig, die erneut versucht werden müssten.",
+  "The pinned messages could not be loaded.": "Die angehefteten Nachrichten konnten nicht geladen werden.",
+  "Hide token": "Token ausblenden",
+  "Show token": "Token anzeigen",
+  "Opening your workspace…": "Arbeitsbereich wird geöffnet…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Datensätze, die vom zuletzt beantworteten Checkpoint abgedeckt werden: {n} (ab Beginn des Protokolls). Zeit: {time}."
 }

@@ -11627,7 +11627,6 @@
   "Not working: the latest pass failed.": "无法正常工作：最近一次验证失败。",
   "No recent pass, so the current state is unknown.": "近期未更新，因此当前状态不明。",
   "The state is unknown.": "状态未知。",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "最新已验证的检查点涵盖日志的前{n}条记录，时间为{time}。",
   "Last confirmed: {time}.": "最后确认时间：{time}。",
   "No record is covered by an independent timestamp yet.": "目前尚无任何记录附有独立的时间戳。",
   "More settings: {names}": "更多设置：{names}",
@@ -11716,5 +11715,10 @@
   "This bulk operation is no longer kept.": "此批量操作功能已不再提供。",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "另一项批量操作仍在进行中。请等待其完成或取消该操作。",
   "This operation is still running.": "该操作仍在进行中。",
-  "No failed or unfinished actions are left to retry.": "不会留下任何失败或未完成的操作需要重试。"
+  "No failed or unfinished actions are left to retry.": "不会留下任何失败或未完成的操作需要重试。",
+  "The pinned messages could not be loaded.": "无法加载置顶的消息。",
+  "Hide token": "隐藏令牌",
+  "Show token": "显示令牌",
+  "Opening your workspace…": "正在打开您的工作区……",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "最新已确认检查点涵盖的记录：{n}（自日志开头起）。时间：{time}。"
 }

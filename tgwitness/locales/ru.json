@@ -11765,7 +11765,6 @@
   "Not working: the latest pass failed.": "Не работает: последняя попытка завершилась неудачей.",
   "No recent pass, so the current state is unknown.": "Не было недавнего доступа, поэтому текущее состояние неизвестно.",
   "The state is unknown.": "Состояние неизвестно.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "Последний проверенный контрольный пункт охватывает первые {n} записей журнала за период {time}.",
   "Last confirmed: {time}.": "Последнее подтверждение: {time}.",
   "No record is covered by an independent timestamp yet.": "Ни одна запись пока не снабжена независимой временной меткой.",
   "More settings: {names}": "Дополнительные настройки: {names}",
@@ -11854,5 +11853,10 @@
   "This bulk operation is no longer kept.": "Эта массовая операция больше не поддерживается.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "Еще одна массовая операция все еще выполняется. Дождитесь её завершения или отмените её.",
   "This operation is still running.": "Эта операция по-прежнему продолжается.",
-  "No failed or unfinished actions are left to retry.": "Не остаётся никаких неудачных или незавершённых действий, которые нужно было бы повторить."
+  "No failed or unfinished actions are left to retry.": "Не остаётся никаких неудачных или незавершённых действий, которые нужно было бы повторить.",
+  "The pinned messages could not be loaded.": "Не удалось загрузить закрепленные сообщения.",
+  "Hide token": "Скрыть токен",
+  "Show token": "Показать токен",
+  "Opening your workspace…": "Открытие рабочего пространства…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Записи, охватываемые последней проверенной контрольной точкой: {n} (с начала журнала). Время: {time}."
 }

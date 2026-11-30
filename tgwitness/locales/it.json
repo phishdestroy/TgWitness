@@ -11688,7 +11688,6 @@
   "Not working: the latest pass failed.": "Non funziona: l'ultimo tentativo è fallito.",
   "No recent pass, so the current state is unknown.": "Non ci sono aggiornamenti recenti, quindi lo stato attuale è sconosciuto.",
   "The state is unknown.": "Lo stato è sconosciuto.",
-  "The latest answered checkpoint covers the first {n} records of the journal, {time}.": "L'ultimo checkpoint a cui è stata data risposta copre i primi {n} record del giornale, alle {time}.",
   "Last confirmed: {time}.": "Ultima conferma: {time}.",
   "No record is covered by an independent timestamp yet.": "Nessuna registrazione è ancora provvista di un timestamp indipendente.",
   "More settings: {names}": "Altre impostazioni: {names}",
@@ -11777,5 +11776,10 @@
   "This bulk operation is no longer kept.": "Questa operazione in blocco non è più disponibile.",
   "Another bulk operation is still running. Wait for it to finish or cancel it.": "È ancora in corso un'altra operazione in blocco. Attendere il completamento oppure annullarla.",
   "This operation is still running.": "L'operazione è ancora in corso.",
-  "No failed or unfinished actions are left to retry.": "Non vengono lasciate azioni fallite o incomplete da riprovare."
+  "No failed or unfinished actions are left to retry.": "Non vengono lasciate azioni fallite o incomplete da riprovare.",
+  "The pinned messages could not be loaded.": "Non è stato possibile caricare i messaggi fissati in cima alla lista.",
+  "Hide token": "Nascondi token",
+  "Show token": "Mostra token",
+  "Opening your workspace…": "Apertura dell'area di lavoro…",
+  "Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.": "Record compresi nell'ultimo checkpoint a cui è stata data risposta: {n} (dall'inizio del registro). Ora: {time}."
 }

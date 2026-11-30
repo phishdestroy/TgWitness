@@ -1173,7 +1173,7 @@ def settings_protection_split(root, port=18983):
           old.get("title") == "Evidence and verification" and not old.get("visibility")
           and old.get("state") == [["Setting", "Independent timestamps are on."], ["Status", "Working: the latest pass succeeded."],
                                    ["Covered records", (old.get("state") or [[], [], [None, ""]])[2][1]]]
-          and str((old.get("state") or [[], [], [None, ""]])[2][1]).startswith("The latest answered checkpoint covers the first 120 records of the journal, ")
+          and str((old.get("state") or [[], [], [None, ""]])[2][1]).startswith("Records covered by the latest answered checkpoint: 120 (from the start of the journal). Time: ")
           and old.get("more") == ["Recording time confirmation"]
           and failed.get("state", [[], [], [None, None]])[2][1] == "No record is covered by an independent timestamp yet.",
           {"old": brief.get("old link"), "failed": brief.get("failed")})
@@ -1509,7 +1509,7 @@ def panel_accounts(app, browser, base, token, shots, results):
     page.keyboard.press("Enter")
     page.wait_for_selector("dialog.panel-dialog[open]")
     page.keyboard.press("Enter")
-    soft(lambda: page.wait_for_function("n => document.querySelector('#view-accounts .accounts-operation-counts')?.textContent.startsWith(n + ' done')",
+    soft(lambda: page.wait_for_function("n => document.querySelector('#view-accounts .accounts-operation-counts')?.textContent.startsWith('Done: ' + n + ' ')",
                                         arg=str(total - 3)))
     running = text(page, "#view-accounts .accounts-operation-title")
     page.screenshot(path=str(shots / "accounts-running-desktop.png"))
@@ -1532,7 +1532,7 @@ def panel_accounts(app, browser, base, token, shots, results):
         failed: [...document.querySelectorAll('#view-accounts .accounts-operation-item[data-state=failed]')].map(n => n.textContent),
         retry: document.querySelector('#view-accounts .accounts-operation-actions button')?.textContent || ''})""")
     check("accounts: a lost connection is shown and the state is recovered from the server, with failures listed per workspace",
-          "Lost contact" in notice and finished["notice"] and "2 failed" in finished["counts"] and len(finished["failed"]) == 2
+          "Lost contact" in notice and finished["notice"] and "failed: 2" in finished["counts"] and len(finished["failed"]) == 2
           and all("Select at least one group" in item for item in finished["failed"]) and finished["retry"] == "Retry failed (2)",
           {"notice": notice, "finished": finished})
     page.screenshot(path=str(shots / "accounts-failed-desktop.png"))
@@ -1542,18 +1542,18 @@ def panel_accounts(app, browser, base, token, shots, results):
         if page.evaluate("document.activeElement.textContent === 'Retry failed (2)'"):
             page.keyboard.press("Enter")
             break
-    soft(lambda: page.wait_for_function("n => document.querySelector('#view-accounts .accounts-operation-counts')?.textContent.startsWith(n + ' done')",
+    soft(lambda: page.wait_for_function("n => document.querySelector('#view-accounts .accounts-operation-counts')?.textContent.startsWith('Done: ' + n + ' ')",
                                         arg=str(total), timeout=60000))
     retried = text(page, "#view-accounts .accounts-operation-counts")
     jobs = list(app.state.account_bulk.jobs.values()) if getattr(app.state, "account_bulk", None) else []
     attempts = [item["attempts"] for job in jobs for item in job["items"]]
     check("accounts: retrying from the keyboard repeats only the two failed workspaces",
-          retried.startswith("%d done" % total) and sorted(attempts).count(2) == 2 and set(attempts) == {1, 2},
+          retried.startswith("Done: %d " % total) and sorted(attempts).count(2) == 2 and set(attempts) == {1, 2},
           {"counts": retried, "attempts": sorted(set(attempts))})
     switch_workspace(page, next(key for key in ids if key != "default"))
     page.wait_for_timeout(1000)
     after_switch = text(page, "#view-accounts .accounts-operation-counts")
-    check("accounts: switching workspace keeps showing the server's bulk operation", after_switch.startswith("%d done" % total), after_switch)
+    check("accounts: switching workspace keeps showing the server's bulk operation", after_switch.startswith("Done: %d " % total), after_switch)
     results["accounts"] = errors
     context.close()
 
@@ -1630,6 +1630,304 @@ def panel2_ui(root, shots):
         server.should_exit = True
         thread.join(60)
 
+def chats_retry_target(root, port=18985):
+    import urllib.parse
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Retry chat", "supergroup", True)
+    for number in range(1, 201):
+        store.append("message.new", {"text": "retry message %d" % number, "source": "live_update"}, CHAT, number)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    failing = {"messages": None, "pinned": True}
+    asked, seen, errors = [], {}, []
+    pinned = {"items": [{"message_id": 5, "saved": True, "text": "retry message 5", "sent_at": "2026-11-30T05:00:00+00:00"}],
+              "snapshot": {"observed_at": "2026-11-30T06:00:00+00:00", "listed": 1, "pinned_total": 1}}
+
+    def on_messages(route):
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(route.request.url).query))
+        asked.append(query)
+        if failing["messages"] and failing["messages"](query):
+            route.abort()
+        else:
+            route.continue_()
+
+    def on_pinned(route):
+        if failing["pinned"]:
+            route.fulfill(status=503, json={"detail": "Service unavailable"})
+        else:
+            route.fulfill(json=pinned)
+
+    def visible(page, message_id):
+        return page.evaluate("""(id) => { const el = document.getElementById('msg-' + id), feed = document.getElementById('chat-feed');
+          if (!el || !feed) return false; const a = el.getBoundingClientRect(), b = feed.getBoundingClientRect();
+          return a.bottom > b.top && a.top < b.bottom; }""", message_id)
+
+    def wait(page, done, seconds=20):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if done():
+                return True
+            page.wait_for_timeout(200)
+        return False
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.route("**/api/chats/*/messages*", on_messages)
+            page.route("**/api/chats/*/pinned", on_pinned)
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/chats?ws=default")
+            wait(page, lambda: page.evaluate("() => typeof openChat === 'function'"), 30)
+            page.evaluate("(id) => openChat(id)", CHAT)
+            page.wait_for_selector("#msg-200", timeout=30000)
+            seen["pinned failed"] = wait(page, lambda: page.evaluate(
+                "() => !document.getElementById('chat-pinned').hidden && document.getElementById('chat-pinned-body').textContent"
+                ".includes('The pinned messages could not be loaded.')"))
+            failing["pinned"] = False
+            page.locator("#chat-pinned-body button").click()
+            seen["pinned after retry"] = wait(page, lambda: page.evaluate(
+                "() => document.getElementById('chat-pinned-title').textContent === 'Pinned messages (1)'"))
+            failing["messages"] = lambda query: query.get("before_id") == "68"
+            before = len(asked)
+            page.evaluate("(id) => showChatMessage(id)", 37)
+            seen["error shown"] = wait(page, lambda: page.locator("#chat-feed .refresh-notice button, #chat-feed button",
+                                                                 has_text="Retry").count() > 0)
+            failed = [query for query in asked[before:] if query.get("before_id") == "68"]
+            failing["messages"] = None
+            before = len(asked)
+            page.locator("#chat-feed button", has_text="Retry").first.click()
+            seen["retried"] = wait(page, lambda: visible(page, 37))
+            seen["retry query"] = asked[before:]
+            seen["same query"] = bool(failed) and failed[0] in asked[before:]
+            failing["messages"] = lambda query: query.get("before_id") == "121"
+            page.evaluate("(id) => showChatMessage(id)", 90)
+            wait(page, lambda: page.locator("#chat-feed button", has_text="Retry").count() > 0)
+            failing["messages"] = None
+            before = len(asked)
+            page.evaluate("() => window.dispatchEvent(new Event('online'))")
+            seen["online retry"] = wait(page, lambda: visible(page, 90))
+            seen["online query"] = asked[before:]
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("a failed jump to a message is retried for the same message, filters and range, and the message is shown",
+          seen.get("error shown") and seen.get("same query") and seen.get("retried")
+          and all(query.get("before_id") == "68" for query in seen.get("retry query") or [{}]), seen)
+    check("when the connection returns, the failed jump is repeated for the original message",
+          seen.get("online retry") and any(query.get("before_id") == "121" for query in seen.get("online query") or []), seen)
+    check("a failed load of pinned messages is shown with a retry that loads them without reopening the chat",
+          seen.get("pinned failed") and seen.get("pinned after retry") and not errors and "stopped" not in seen,
+          {"pinned failed": seen.get("pinned failed"), "after": seen.get("pinned after retry"), "errors": errors,
+           "stopped": seen.get("stopped")})
+
+
+GATE_WATCH = """window.__gateSeen = false; window.__splashSeen = false;
+  const tick = () => { const gate = document.getElementById('gate'), splash = document.getElementById('boot-splash');
+    if (gate && !gate.hidden && getComputedStyle(gate).display !== 'none' && gate.getClientRects().length) window.__gateSeen = true;
+    if (splash && getComputedStyle(splash).display !== 'none') window.__splashSeen = true;
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);"""
+DRAWER_STATE = """() => { const d = document.querySelector('.doc-drawer'); if (!d) return null;
+  const heading = d.getAttribute('aria-labelledby') && document.getElementById(d.getAttribute('aria-labelledby'));
+  const box = d.getBoundingClientRect(), points = [[box.left + 20, box.top + 20], [box.left + box.width / 2, box.top + 40],
+    [box.left + box.width / 2, box.bottom - 30], [box.right - 20, box.bottom - 20]];
+  return {open: !d.hidden, role: d.getAttribute('role'), modal: d.getAttribute('aria-modal'), titled: !!heading && d.contains(heading),
+    covered: d.hidden ? [] : points.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); return hit && !d.contains(hit); }).length,
+    focus_inside: d.contains(document.activeElement), path: location.pathname,
+    draft: d.querySelector('.doc-start input')?.value ?? null}; }"""
+
+
+def gate_and_investigation(root, port=18987):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Gate chat", "supergroup", True)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    seen, errors, logins, held = {}, [], [], []
+
+    def on_login(route):
+        logins.append(json.loads(route.request.post_data or "{}").get("token"))
+        held.append(route)
+
+    def release():
+        for _ in range(50):
+            if held:
+                held.pop().continue_()
+                return True
+            time.sleep(0.1)
+        return False
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.route("**/api/access/login", on_login)
+            page.goto(base + "/chats?ws=default")
+            page.wait_for_selector("#panel-token", state="visible", timeout=30000)
+            page.evaluate("""() => { const field = document.getElementById('panel-token'); field.focus();
+              const data = new DataTransfer(); data.setData('text/plain', '  wrong-token \\n');
+              field.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); }""")
+            seen["pasted"] = page.evaluate("() => document.getElementById('panel-token').value")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(300)
+            seen["while sending"] = page.evaluate("""() => { const b = document.querySelector('#unlock-form button[type=submit]');
+              return {busy: b.getAttribute('aria-busy'), disabled: b.disabled}; }""")
+            release()
+            for _ in range(100):
+                if page.evaluate("() => document.getElementById('login-error').textContent.length > 0"):
+                    break
+                page.wait_for_timeout(200)
+            seen["after error"] = page.evaluate("""() => { const f = document.getElementById('panel-token');
+              return {value: f.value, start: f.selectionStart, end: f.selectionEnd, focused: document.activeElement === f,
+                invalid: f.getAttribute('aria-invalid'), described: f.getAttribute('aria-describedby'),
+                alert: document.getElementById('login-error').getAttribute('role')}; }""")
+            page.locator("#panel-token-reveal").click()
+            seen["revealed"] = page.evaluate("""() => [document.getElementById('panel-token').type,
+              document.getElementById('panel-token-reveal').getAttribute('aria-pressed')]""")
+            page.locator("#panel-token").press("Enter")
+            release()
+            page.wait_for_timeout(1500)
+            seen["second attempt"] = logins[-1:]
+            page.locator("#panel-token").fill(token)
+            page.locator("#panel-token").press("Enter")
+            release()
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            context.close()
+
+            def splash_run(stored, wait_ms):
+                context = browser.new_context(viewport={"width": 1280, "height": 900})
+                context.add_init_script("sessionStorage.setItem('tgwitness-token', %s);" % json.dumps(stored) + GATE_WATCH)
+                page = context.new_page()
+                page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+                boots = []
+                page.route("**/api/bootstrap*", lambda route: boots.append(route))
+                page.goto(base + "/board?ws=default")
+                for _ in range(100):
+                    if boots:
+                        break
+                    page.wait_for_timeout(100)
+                page.wait_for_timeout(wait_ms)
+                during = page.evaluate("() => ({gate: window.__gateSeen, splash: window.__splashSeen, session: document.documentElement.dataset.session})")
+                for route in boots:
+                    route.continue_()
+                page.route("**/api/bootstrap*", lambda route: route.continue_())
+                return context, page, during
+
+            context, page, during = splash_run(token, 1500)
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            page.wait_for_timeout(500)
+            seen["live session"] = {**during, "gate after": page.evaluate("() => window.__gateSeen"),
+                                    "session after": page.evaluate("() => document.documentElement.dataset.session")}
+            context.close()
+            context, page, during = splash_run("tgws_" + "0" * 40, 300)
+            page.wait_for_selector("#panel-token", state="visible", timeout=30000)
+            seen["refused session"] = {**during, "splash after": page.evaluate(
+                "() => getComputedStyle(document.getElementById('boot-splash')).display")}
+            context.close()
+
+            context = browser.new_context(viewport={"width": 375, "height": 800}, is_mobile=True, has_touch=True)
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s);" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.goto(base + "/board?ws=default")
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            def open_panel():
+                page.locator("#navigation-toggle").click()
+                page.locator(".sidebar .doc-toggle").click(timeout=10000)
+                page.wait_for_selector(".doc-drawer:not([hidden]) .doc-start input", timeout=30000)
+
+            page.wait_for_selector("#navigation-toggle", state="visible", timeout=30000)
+            open_panel()
+            seen["opened"] = page.evaluate(DRAWER_STATE)
+            page.locator(".doc-drawer .doc-start input").first.fill("Draft A")
+            for _ in range(30):
+                page.keyboard.press("Tab")
+            seen["after tabbing"] = page.evaluate(DRAWER_STATE)
+            page.evaluate("() => document.activeElement.blur()")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(400)
+            seen["escape"] = page.evaluate(DRAWER_STATE)
+            seen["focus back"] = page.evaluate("""() => { const a = document.activeElement;
+              return !!a && a !== document.body && !a.closest('.doc-drawer') && a.getClientRects().length > 0; }""")
+            open_panel()
+            seen["reopened"] = page.evaluate(DRAWER_STATE)
+            page.keyboard.press("Control+k")
+            page.wait_for_selector("#quick-dialog[open]", timeout=10000)
+            page.keyboard.type("Settings")
+            page.wait_for_timeout(500)
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(1500)
+            seen["after quick navigation"] = page.evaluate(DRAWER_STATE)
+            open_panel()
+            before = page.evaluate("() => location.href")
+            page.go_back()
+            page.wait_for_timeout(800)
+            seen["after back"] = {**page.evaluate(DRAWER_STATE), "same page": page.evaluate("() => location.href") == before}
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    after = seen.get("after error") or {}
+    check("a refused token stays in the field, selected and marked invalid, can be shown, and Enter sends the same value; "
+          "pasted spaces and line breaks are trimmed and the button is busy while the request runs",
+          seen.get("pasted") == "wrong-token" and (seen.get("while sending") or {}).get("busy") == "true"
+          and (seen.get("while sending") or {}).get("disabled") is True
+          and after.get("value") == "wrong-token" and after.get("start") == 0 and after.get("end") == len("wrong-token")
+          and after.get("focused") and after.get("invalid") == "true" and "login-error" in (after.get("described") or "")
+          and after.get("alert") == "alert" and seen.get("revealed") == ["text", "true"]
+          and seen.get("second attempt") == ["wrong-token"], {k: seen.get(k) for k in ("pasted", "while sending", "after error",
+                                                                                         "revealed", "second attempt", "stopped")})
+    live, refused = seen.get("live session") or {}, seen.get("refused session") or {}
+    check("with a live session a reload shows a neutral splash, never the token form, until the workspace opens; a refused "
+          "session shows the form",
+          live.get("splash") is True and live.get("gate") is False and live.get("gate after") is False
+          and live.get("session after") == "ready" and refused.get("splash after") == "none",
+          {"live": live, "refused": refused})
+    opened, tabbing, escape = seen.get("opened") or {}, seen.get("after tabbing") or {}, seen.get("escape") or {}
+    check("on a narrow screen the Investigation panel is a labelled modal dialog above everything else and keeps Tab inside",
+          opened.get("open") and opened.get("role") == "dialog" and opened.get("modal") == "true" and opened.get("titled")
+          and opened.get("covered") == 0 and tabbing.get("focus_inside"), {"opened": opened, "tabbing": tabbing})
+    check("Esc closes the Investigation panel, returns focus to its button and keeps the draft for the next opening",
+          escape.get("open") is False and seen.get("focus back") and (seen.get("reopened") or {}).get("draft") == "Draft A",
+          {"escape": escape, "focus back": seen.get("focus back"), "reopened": seen.get("reopened")})
+    quick, back = seen.get("after quick navigation") or {}, seen.get("after back") or {}
+    check("moving to another section closes the Investigation panel, and Back closes it without leaving the page",
+          quick.get("open") is False and quick.get("path") == "/settings" and back.get("open") is False
+          and back.get("same page") and not errors and "stopped" not in seen,
+          {"quick": quick, "back": back, "errors": errors, "stopped": seen.get("stopped")})
+
+
 def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         print("-- analysis_panel_view", flush=True)
@@ -1650,6 +1948,10 @@ def main():
         settings_activity_marks(Path(folder) / "settings_activity_marks")
         print("-- settings_protection_split", flush=True)
         settings_protection_split(Path(folder) / "settings_protection_split")
+        print("-- chats_retry_target", flush=True)
+        chats_retry_target(Path(folder) / "chats_retry_target")
+        print("-- gate_and_investigation", flush=True)
+        gate_and_investigation(Path(folder) / "gate_and_investigation")
         print("-- panel2_ui", flush=True)
         panel2_ui(Path(folder) / "panel2_ui", Path(os.environ.get("TGWITNESS_SHOTS") or Path(folder) / "shots") / "panel2")
     print("FAILED %d" % len(fi.failures) if fi.failures else "ALL PASSED")
