@@ -438,7 +438,7 @@ def verify_image(images, signature_file, trusted=None, evidence=None):
              IMAGE_V1_NOTE if statement["format"] == IMAGE_FORMAT else IMAGE_CLIENT_NOTE]
     if placeholders:
         notes.append(str(placeholders) + " characters had no glyph in the renderer's fonts and are drawn as placeholders.")
-    return {"verified": True, "format": statement["format"], "fingerprint": signer, "key_pinned": bool(trusted),
+    result = {"verified": True, "format": statement["format"], "fingerprint": signer, "key_pinned": bool(trusted),
             "chat": statement.get("chat"), "created_at": statement.get("created_at"), "style": statement.get("style"),
             "pages_total": len(pages), "checked": checked, "evidence_records_matched": matched,
             "recorded_as": attested.get("recorded_as"), "meaning": statement.get("meaning"),
@@ -446,6 +446,9 @@ def verify_image(images, signature_file, trusted=None, evidence=None):
             "content_rendered_by_signer": level == "server_rendered",
             "renderer": renderer if level == "server_rendered" else None,
             "language": statement.get("language"), "limitations": notes}
+    from .verdict import image_verdict
+    result["verdict"] = image_verdict(result)
+    return result
 
 
 def image_command(argv):

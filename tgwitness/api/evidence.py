@@ -522,6 +522,55 @@ def evidence_status(store, vault, receipt=None):
     }
 
 
+def journal_verdict(checked, conditions):
+    """The verdict of the panel's journal check, built with the verifier's checks so that the panel, verify.py and the
+    reports use the same identifiers, statuses and reasons."""
+    from ..verifier.verdict import verdict, verdict_check
+    events, stamped = checked.get("events") or 0, conditions.get("stamped_through") or 0
+    later = "checked when a signed ZIP is exported"
+    checks = [
+        verdict_check("journal_integrity", "met", "signatures_and_chain_verified",
+                      "{records} record signatures and hash links verified", ("journal.sqlite3",), records=events),
+        verdict_check("archive_integrity", "not_applicable", "checked_in_signed_export",
+                      "attachments and files are " + later),
+        verdict_check("signer_binding", "not_applicable", "own_workspace_key",
+                      "this is the workspace's own key; a recipient compares its fingerprint"),
+        verdict_check("source_provenance", "unchecked", "checked_in_signed_export", "record sources are " + later),
+        verdict_check("collection_completeness", "unchecked", "checked_in_signed_export", "coverage is " + later),
+        verdict_check("certificate_trust", "unchecked", "checked_by_recipient",
+                      "certificate chains are checked by the recipient with --tsa-ca"),
+        verdict_check("certificate_revocation", "unchecked", "checked_by_recipient",
+                      "revocation is checked by the recipient from the stored OCSP or CRL"),
+        verdict_check("rendering_attestation", "not_applicable", "no_signed_images",
+                      "signed images are checked with their own signature file")]
+    if stamped and stamped >= events:
+        checks.append(verdict_check("independent_timestamp", "met", "timestamp_covers_last_record",
+                                    "a timestamp receipt covers records 1–{n}", ("checkpoints/anchors",), n=stamped))
+    elif stamped:
+        checks.append(verdict_check("independent_timestamp", "partial", "timestamp_covers_part",
+                                    "the latest timestamp receipt covers records 1–{n} of {total}", ("checkpoints/anchors",),
+                                    n=stamped, total=events))
+    elif conditions.get("timestamps") and (conditions.get("timestamp_state") or {}).get("reason") == "route":
+        checks.append(verdict_check("independent_timestamp", "missing", "outside_requests_off",
+                                    "timestamps are on, but requests outside Telegram are turned off"))
+    elif conditions.get("timestamps"):
+        checks.append(verdict_check("independent_timestamp", "unchecked", "waiting_for_receipt",
+                                    "timestamps are on; no receipt covers the records yet"))
+    else:
+        checks.append(verdict_check("independent_timestamp", "missing", "no_timestamp", "timestamps are off"))
+    if conditions.get("witness_at"):
+        checks.append(verdict_check("independent_witness", "partial", "witness_fetched_head",
+                                    "a witness fetched the signed journal head at {time}", time=conditions["witness_at"]))
+    else:
+        checks.append(verdict_check("independent_witness", "missing", "no_independent_key",
+                                    "no witness has fetched this journal's head"))
+    checks.append(verdict_check("environment_attestation", "partial" if conditions.get("attested") else "missing",
+                                "attestation_recorded_not_checked" if conditions.get("attested") else "no_attested_run",
+                                "this run recorded an attestation; the recipient checks it" if conditions.get("attested")
+                                else "this collector run is not attested"))
+    return verdict(checks)
+
+
 async def verify(*, ctx=Depends(current_context)):
     try:
         checked = await asyncio.to_thread(
@@ -537,7 +586,7 @@ async def verify(*, ctx=Depends(current_context)):
     conditions = evidence_status(ctx.app.state.store, ctx.app.state.vault, getattr(ctx.app.state, "run_receipt", None))
     stamping = ctx.timestamps_health(ctx.outside_state())
     conditions["timestamp_state"] = {"state": stamping["state"], "reason": stamping["reason"]}
-    return {**checked, "conditions": conditions}
+    return {**checked, "conditions": conditions, "verdict": journal_verdict(checked, conditions)}
 
 
 class EvidenceOperations:

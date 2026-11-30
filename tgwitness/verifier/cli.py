@@ -43,6 +43,7 @@ from .outside import outside_lines
 from .presentation import producer_line
 from .reports import REPORT_JSON, image_command, verify_report, verify_selection
 from .timestamps import ATTESTATION_RECORDS, tdx_lines, use_bitcoin_sources, verify_collector_attestation
+from .verdict import evidence_verdict, verdict_lines
 from .witness import ASSURANCE_TIERS, assurance, assurance_line, channel_head_time, check_channel, cross_check_witness, verify_dossier, verify_history_report, verify_public_proof, verify_witness
 from .witness import (
     CONDITION_LABELS,
@@ -626,6 +627,7 @@ def verification_requirements(args, checked):
     if any(row["status"] == "fail" for row in result["assurance"]["ladder"]):
         raise ValueError("Assurance checks found contradictory witness evidence")
     result["evidence"] = evidence_conditions(result, shown)
+    result["verdict"] = evidence_verdict(result, shown, result["evidence"])
     result["requested_checks_unavailable"] = requested_checks_unavailable(args, result)
     return checked
 
@@ -675,6 +677,7 @@ def verification_failure(args, parser, mode, console, exc):
 def verification_output(args, checked, console, mode):
     shown, result, pinned, notes = checked.kind, checked.details, checked.signer_pinned, checked.notes
     evidence = result.setdefault("evidence", evidence_conditions(result, shown))
+    result.setdefault("verdict", evidence_verdict(result, shown, evidence))
     unmet = bool(args.require_tier and ASSURANCE_TIERS.index(result["assurance"]["tier"]) < ASSURANCE_TIERS.index(args.require_tier))
     unpinned = args.strict and not pinned
     required = getattr(args, "require", None)
@@ -705,6 +708,9 @@ def verification_output(args, checked, console, mode):
                            + "): " + row["detail"] + ("" if row["status"] == "met" else " · " + row["how"]))
     for line in next_lines(evidence):
         verification_print(line)
+    verification_print("Verdict:")
+    for line in verdict_lines(result["verdict"]):
+        verification_print("  " + line)
     if shown == "evidence":
         verification_print("What changing this archive would take:")
         for line in forgery_lines(result):

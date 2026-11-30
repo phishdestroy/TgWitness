@@ -5064,37 +5064,24 @@ function renderVerification(){
   if(v.profile!==state.profile||v.fingerprint!==state.status.fingerprint){clearVerification();return;}
   const head=state.status.stats.head;
   const newer=head&&(head.seq>v.events||(head.seq===v.events&&head.hash!==v.head_hash));
-  const c=v.conditions||{},box=$("verification-result"),last=Math.max(head?.seq||0,v.events);
-  const stamped=!c.stamped_through?"off":c.stamped_through>=last?"ok":"part";
-  const steps=[
-    ["ok",tr("1. Signed journal"),tr("Records cannot be changed unnoticed after they are saved. Enough for your own use."),
-      tr("Verified {n} event signatures and chain links through event #{n}.",{n:v.events})+
-        (newer?" "+tr("The journal has changed since this check; verify again to check newer records."):"")+" "+
-        tr("Attachments are checked when exporting a signed ZIP.")],
-    [stamped,tr("2. Independent time"),tr("A third party confirms the records existed by a given time. Needed for others to accept the record."),
-      (stamped==="ok"?tr("The latest timestamp receipt covers records 1–{n}.",{n:c.stamped_through})
-        :stamped==="part"?tr("The latest timestamp receipt covers records 1–{n} of {total}; the next timestamped checkpoint covers the later ones.",{n:c.stamped_through,total:last})
-        :c.timestamps&&c.timestamp_state?.reason==="route"?tr("Timestamps are on, but requests outside Telegram are turned off, so no timestamp can be requested.")
-        :c.timestamps?tr("Timestamps are on; no receipt covers the records yet. Waiting for the timestamp service to answer.")
-        :tr("Turn on: Timestamps, or a witness bot that posts to a public channel (Telegram sets the post date)."))+
-      (c.witness_at?" "+tr("A witness fetched the signed journal head at {time}.",{time:fmtFull(c.witness_at)}):"")],
-    ["step",tr("3. Attested collection"),tr("An attested server confirms the published code collected the records. For courts and disputes."),
-      tr("Turn on: Phala server or GitHub Actions capture.")],
-  ];
+  const box=$("verification-result"),checks=v.verdict?.checks||[];
+  const marks={met:"✓ ",partial:"◐ ",missing:"○ ",unchecked:"? ",failed:"✗ ",not_applicable:"– "};
+  const looks={met:"ok",partial:"part",missing:"off",unchecked:"off",failed:"off",not_applicable:"off"};
+  const labels={met:"met",partial:"partly met",missing:"not met",unchecked:"not checked",failed:"failed",not_applicable:"does not apply"};
   const rows=[node("div","verification-group",tr("How strong is this record")),
     node("div","hint",tr("TgWitness takes no side: the same checks apply to the operator, to PhishDestroy and to anyone else. Only what a third party or the math confirms counts.")),
-    ...steps.flatMap(([state,name,text,detail])=>{
-      const row=node("div","verification-line "+state);
-      row.append(node("strong","",({ok:"✓ ",off:"○ ",step:"→ ",part:"◐ "})[state]+name+": "),node("span","",text));
-      return [row,node("div","hint",detail)];}),
+    ...checks.flatMap(check=>{
+      const row=node("div","verification-line "+looks[check.status]);
+      row.dataset.check=check.id;row.dataset.status=check.status;
+      row.append(node("strong","",marks[check.status]+tr(check.title)+": "),node("span","",tr(labels[check.status])+" · "+tr(check.text,check.values||{})));
+      const out=[row];
+      if(check.status!=="met"&&check.status!=="not_applicable")out.push(node("div","hint","→ "+tr(check.method)));
+      for(const limit of check.limitations||[])out.push(node("div","hint",tr(limit)));
+      return out;}),
+    ...(newer?[node("div","hint",tr("The journal has changed since this check; verify again to check newer records."))]:[]),
     node("div","verification-line step",tr("For the recipient: the archive and your key fingerprint, sent separately."))];
-  box.dataset.level=stamped==="ok"?"ok":"basic";
-  box.replaceChildren(...rows,node("div","hint",stamped==="ok"
-    ?tr("With the collector fingerprint and the timestamp authority's root certificate (--tsa-ca), a recipient can meet the minimum for evidence.")
-    :stamped==="part"?tr("With the collector fingerprint and the timestamp authority's root certificate (--tsa-ca), the minimum covers records 1–{n}; later records need the next timestamp.",{n:c.stamped_through})
-    :c.witness_at?tr("With the collector fingerprint, the witness journal export and its public channel (--channel https://t.me/s/…), a recipient can meet the minimum when Telegram dated a witness post at the export head.")
-    :c.timestamps?tr("Integrity only until a timestamp receipt covers the last record.")
-    :tr("Integrity only: turn on Evidence mode or connect a witness bot that posts to a public channel.")));
+  box.dataset.level=checks.find(check=>check.id==="independent_timestamp")?.status==="met"?"ok":"basic";
+  box.replaceChildren(...rows);
 }
 $("verify-journal").addEventListener("click",e=>busy(e.currentTarget,async()=>{
   const profile=state.profile,revision=state.workspaceRevision;clearVerification();

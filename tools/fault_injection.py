@@ -1390,6 +1390,60 @@ def secret_module_provenance(root):
     store.close()
 
 
+def shared_verdict(root):
+    """verify.py, the panel and the report give one archive the same structured verdict: fixed check identifiers,
+    statuses and reasons, and a valid signature does not make the source, completeness or authorship positive."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Verdict chat", "supergroup", True)
+    for number in range(1, 21):
+        store.append("message.new", {"text": "verdict %d" % number, "sender_id": 71001, "source": "live_update"},
+                     CHAT, number)
+    archive = export_file(store, vault, "zip", report.resolved(store, "en"), include_board=False, require_records=False,
+                          compact=True)
+    pin = fingerprint(vault.public_key)
+
+    def checked(*extra):
+        run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(archive), "--json", *extra],
+                             capture_output=True, text=True, timeout=300)
+        try:
+            return (json.loads(run.stdout).get("result") or {}).get("verdict") or {}
+        except ValueError:
+            return {"output": (run.stdout + run.stderr)[-300:]}
+
+    pinned, loose = checked("--fingerprint", pin), checked()
+    order = ["archive_integrity", "journal_integrity", "signer_binding", "source_provenance", "collection_completeness",
+             "independent_timestamp", "independent_witness", "environment_attestation", "certificate_trust",
+             "certificate_revocation", "rendering_attestation"]
+    status = {c["id"]: c["status"] for c in pinned.get("checks", [])}
+    check("verify.py gives every archive the same ordered checks with a status and a reason each",
+          [c["id"] for c in pinned.get("checks", [])] == order and all(c.get("reason") for c in pinned["checks"])
+          and status["journal_integrity"] == "met" and status["signer_binding"] == "met"
+          and {c["id"]: c["status"] for c in loose.get("checks", [])}.get("signer_binding") == "missing",
+          status or pinned)
+    check("a valid signature leaves source provenance and authorship open",
+          status.get("source_provenance") in ("partial", "unchecked")
+          and any("does not show who wrote" in limit for c in pinned.get("checks", []) for limit in c["limitations"]),
+          status.get("source_provenance"))
+    try:
+        from tgwitness.api.evidence import journal_verdict
+        from tgwitness.case_assessment import assessment_verdict, evidence_conditions
+        from tgwitness.verifier.verdict import VERDICT_CHECKS, VERDICT_STATUSES
+    except ImportError as exc:
+        check("the panel and the report use the verdict of verify.py", False, type(exc).__name__)
+        store.close()
+        return
+    panel = journal_verdict({"events": 20}, {"timestamps": False, "stamped_through": 0})
+    exported = assessment_verdict(evidence_conditions("evidence", {"journal_verified": True}, 20))
+    views = [panel, exported, pinned]
+    check("the panel and the report use the verdict of verify.py",
+          all(c["id"] in VERDICT_CHECKS and c["status"] in VERDICT_STATUSES for v in views for c in v["checks"])
+          and {c["id"]: c["status"] for c in panel["checks"]}["independent_timestamp"] == "missing"
+          and {c["id"]: c["status"] for c in exported["checks"]}["journal_integrity"] == "met",
+          [{c["id"]: c["status"] for c in v["checks"]} for v in (panel, exported)])
+    store.close()
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1526,6 +1580,9 @@ def main():
 
         print("-- 21. provenance of the pseudo-secret module", flush=True)
         secret_module_provenance(Path(folder) / "secret-module")
+
+        print("-- 22. one verdict for verify.py, the panel and the report", flush=True)
+        shared_verdict(Path(folder) / "verdict")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

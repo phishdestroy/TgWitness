@@ -224,6 +224,33 @@ def acquisition_method(kind, digest):
     return ACQUISITION_METHODS["local" if digest.get("local_records_only") else "journal"]
 
 
+# Each condition of this assessment as a check of the shared evidence verdict, so that reports, the panel and
+# verify.py use the same identifiers, statuses and reasons. The assessment is written by the exporter; checks it could
+# not make itself are "unchecked" with the reason that the recipient makes them.
+VERDICT_IDS = {"integrity": "journal_integrity", "signer": "signer_binding", "external_time": "independent_timestamp",
+               "head_binding": "independent_witness", "checkpoint": "independent_witness",
+               "environment": "environment_attestation", "secret_module": "source_provenance"}
+VERDICT_STATUS = {"checked_locally": ("met", "checked_during_export"), "partial": ("partial", "covers_part"),
+                  "recorded": ("partial", "recorded_review_required"), "recipient": ("unchecked", "checked_by_recipient"),
+                  "not_checked": ("unchecked", "checked_by_recipient"), "not_included": ("missing", "not_in_this_copy"),
+                  "incomplete": ("missing", "incomplete_or_unavailable")}
+
+
+def assessment_verdict(conditions):
+    from .verifier.verdict import verdict, verdict_check
+    checks, seen = [], set()
+    for item in (conditions or {}).get("conditions") or []:
+        cid = VERDICT_IDS.get(item["id"])
+        if cid is None or cid in seen:
+            continue
+        seen.add(cid)
+        status, reason = VERDICT_STATUS.get(item["status"], ("unchecked", "checked_by_recipient"))
+        values = (item.get("detail") or {}).get("values") or {}
+        checks.append(verdict_check(cid, status, reason, (item.get("detail") or {}).get("text") or item["scope"],
+                                    (), (), **{k: v for k, v in values.items() if isinstance(v, (str, int, float)) or v is None}))
+    return verdict(checks, author="exporter")
+
+
 def common(kind, reference, fingerprint, rows, operator_fields=0, *, archive=False, conditions=None, method=None):
     rows.extend([
         row("custody", "recorded" if operator_fields else "incomplete", "Operator and custody",
@@ -242,7 +269,8 @@ def common(kind, reference, fingerprint, rows, operator_fields=0, *, archive=Fal
     result(rows[-1], "meaning")
     return {"format": FORMAT, "kind": kind, "reference": reference, "fingerprint": fingerprint,
             "assessment_author": "exporter", "independent_review": "not_performed",
-            "supporting_files_included": archive, "evidence_conditions": conditions, "checks": rows}
+            "supporting_files_included": archive, "evidence_conditions": conditions, "checks": rows,
+            "verdict": assessment_verdict(conditions)}
 
 
 def journal(context, coverage):
