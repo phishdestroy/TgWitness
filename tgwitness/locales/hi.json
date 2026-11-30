@@ -11257,5 +11257,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "जब जर्नल लिखा नहीं जा सका, तब अवलोकन रुका, {from} से {to} तक।  इस अंतराल को संग्रहकर्ता द्वारा हस्ताक्षरित एक रिक्त रिकॉर्ड चिह्नित करता है।",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "डिस्क भरी हुई है या डेटा फ़ोल्डर में लिखने की अनुमति नहीं है। डिस्क पर जगह खाली करें और निर्यात फिर से शुरू करें।",
 "Some journal records could not be written; observation continued": "कुछ जर्नल रिकॉर्ड लिखे नहीं जा सके; अवलोकन जारी रहा",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "जर्नल लिखा नहीं जा सका, इसलिए अवलोकन शुरू नहीं हुआ। जब लेखन फिर से काम करने लगेगा तो यह अपने आप शुरू हो जाएगा; मुफ्त डिस्क स्थान या डेटा फ़ोल्डर की जाँच करें।"
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "जर्नल लिखा नहीं जा सका, इसलिए अवलोकन शुरू नहीं हुआ। जब लेखन फिर से काम करने लगेगा तो यह अपने आप शुरू हो जाएगा; मुफ्त डिस्क स्थान या डेटा फ़ोल्डर की जाँच करें।",
+"Back to search results": "खोज परिणामों पर वापस"
 }

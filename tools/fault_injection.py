@@ -27,6 +27,7 @@ from cryptography.fernet import Fernet  # noqa: E402
 from telethon import errors, types  # noqa: E402
 
 from tgwitness import access as access_module, ai, analysis, cli as cli_module, collector as collector_module, doctor, report  # noqa: E402
+from tgwitness import store as store_module  # noqa: E402
 from tgwitness.collector import Collector  # noqa: E402
 from tgwitness.evidence import export_file, retain_checkpoint  # noqa: E402
 from tgwitness.monitoring import capture_settings  # noqa: E402
@@ -760,6 +761,54 @@ async def route_check_during_storage_fault(root):
     store.close()
 
 
+def chat_search_pages(root):
+    """Search pages of one chat equal a plain scan, whether the newest messages are checked one by one or every hit
+    is collected at once, and with words that the text index cannot narrow."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    words, texts = ("wallet", "bank", "card", "transfer", "gift", "Перевод"), {}
+    with store.transaction():
+        for number in range(1, 301):
+            text = " ".join(words[number * step % len(words)] for step in (1, 3, 5)) if number % 9 else "rare needle %d" % number
+            texts[number] = [text]
+            store.append("message.new", {"text": text, "sender_id": 7}, CHAT, number)
+        for number in range(5, 301, 37):
+            texts[number].append("edited away from the word")
+            store.append("message.edited", {"text": "edited away from the word", "sender_id": 7,
+                                            "edited_at": "2026-11-30T00:00:00+00:00"}, CHAT, number)
+        store.append("message.new", {"text": "wallet needle in another chat"}, CHAT - 1, 1)
+    default = getattr(store_module, "SEARCH_PROBE", None)
+    wrong = []
+    for probe in (default, 5, 1):
+        if probe is not None:
+            store_module.SEARCH_PROBE = probe
+        for term in ("wallet", "needle", "перевод", "ed", "zzqq"):
+            want = sorted(n for n, versions in texts.items() if any(term.casefold() in v.casefold() for v in versions))
+            older, before = [], None
+            while True:
+                page = store.chat_messages(CHAT, before, 25, search=term)
+                ids = [m["message_id"] for m in page["messages"]]
+                if ids and page["next_after"] != (max(ids) if before is not None else None):
+                    wrong.append((probe, term, "next_after", before, page["next_after"]))
+                older = ids + older
+                before = page["next_before"]
+                if before is None:
+                    break
+            newer, after = [], 0
+            while True:
+                page = store.chat_messages(CHAT, None, 25, after_id=after, search=term)
+                newer += [m["message_id"] for m in page["messages"]]
+                after = page["next_after"]
+                if after is None:
+                    break
+            if older != want or newer != want:
+                wrong.append((probe, term, len(want), len(older), len(newer)))
+    if default is not None:
+        store_module.SEARCH_PROBE = default
+    store.close()
+    check("search pages of a chat list every matching message once, in order, with the right cursors", not wrong, wrong[:4])
+
+
 def crash(root, count, mode):
     run = subprocess.run([sys.executable, "-I", "-c", CHILD, str(ROOT), str(root), str(count), mode],
                          capture_output=True, text=True, timeout=120)
@@ -840,6 +889,9 @@ def main():
 
         print("-- 13. a route check while the journal cannot be written", flush=True)
         asyncio.run(route_check_during_storage_fault(Path(folder) / "route-check"))
+
+        print("-- 14. search pages of a chat", flush=True)
+        chat_search_pages(Path(folder) / "search-pages")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

@@ -11257,5 +11257,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "مشاهده متوقف شد در حالی که دفترچه یادداشت نمی‌توانست نوشته شود، از {from} تا {to}. یک رکورد شکاف که توسط گردآورنده امضا شده است، این بازه را نشان می‌دهد.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "دیسک پر است یا نمی‌توان در پوشهٔ داده نوشت. فضای خالی دیسک را آزاد کنید و صادر کردن را دوباره آغاز کنید.",
 "Some journal records could not be written; observation continued": "برخی از سوابق دفترچه یادداشت قابل ثبت نبودند؛ مشاهده ادامه یافت",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "مجله قابل نوشتن نیست، بنابراین مشاهده آغاز نشده است. وقتی نوشتن دوباره کار کند، به‌طور خودکار شروع می‌شود؛ فضای آزاد دیسک را بررسی کنید یا پوشه داده‌ها را چک کنید."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "مجله قابل نوشتن نیست، بنابراین مشاهده آغاز نشده است. وقتی نوشتن دوباره کار کند، به‌طور خودکار شروع می‌شود؛ فضای آزاد دیسک را بررسی کنید یا پوشه داده‌ها را چک کنید.",
+"Back to search results": "بازگشت به نتایج جستجو"
 }

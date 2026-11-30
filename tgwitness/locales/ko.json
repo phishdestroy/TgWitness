@@ -11206,5 +11206,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "{from}부터 {to}까지 일지를 기록할 수 없는 동안 관찰이 중단되었습니다. 수집자가 서명한 공백 기록이 이 기간을 표시합니다.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "디스크 용량이 가득 찼거나 데이터 폴더에 쓰기 작업이 불가능합니다. 디스크 공간을 확보한 후 내보내기를 다시 시작하십시오.",
 "Some journal records could not be written; observation continued": "일부 일지 기록이 작성되지 않았으며, 관찰은 계속되었습니다.",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "일지를 작성할 수 없으므로 관찰이 시작되지 않았습니다. 작성 기능이 다시 작동하면 자동으로 시작됩니다. 디스크 여유 공간을 확보하거나 데이터 폴더를 확인해 주세요."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "일지를 작성할 수 없으므로 관찰이 시작되지 않았습니다. 작성 기능이 다시 작동하면 자동으로 시작됩니다. 디스크 여유 공간을 확보하거나 데이터 폴더를 확인해 주세요.",
+"Back to search results": "검색 결과로 돌아가기"
 }

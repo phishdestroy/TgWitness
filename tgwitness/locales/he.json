@@ -11308,5 +11308,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "התצפית הופסקה בזמן שלא ניתן היה לכתוב את היומן, מ-{from} עד {to}. רישום פער חתום על ידי האספן מסמן את פרק הזמן הזה.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "הדיסק מלא או שלא ניתן לכתוב לתיקיית הנתונים. פנה שטח דיסק והפעל את הייצוא מחדש.",
 "Some journal records could not be written; observation continued": "לא ניתן היה לרשום חלק מהרישומים ביומן; התצפית נמשכה",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "לא ניתן לכתוב ביומן, ולכן התצפית לא החלה. היא תתחיל מעצמה ברגע שהכתיבה תחזור לפעול; יש לפנות שטח דיסק פנוי או לבדוק את תיקיית הנתונים."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "לא ניתן לכתוב ביומן, ולכן התצפית לא החלה. היא תתחיל מעצמה ברגע שהכתיבה תחזור לפעול; יש לפנות שטח דיסק פנוי או לבדוק את תיקיית הנתונים.",
+"Back to search results": "חזרה לתוצאות החיפוש"
 }

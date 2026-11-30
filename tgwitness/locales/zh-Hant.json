@@ -11206,5 +11206,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "在無法寫入日誌期間，觀察於 {from} 至 {to} 之間中斷。此區間由收集者簽署的缺口記錄標示。",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "磁碟空間已滿，或無法寫入資料資料夾。請釋放磁碟空間後，重新開始匯出。",
 "Some journal records could not be written; observation continued": "部分日誌記錄無法寫入；觀察持續進行",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "日誌無法寫入，因此觀察尚未開始。一旦寫入功能恢復正常，系統便會自動開始；請確認有足夠的磁碟空間，或檢查資料資料夾。"
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "日誌無法寫入，因此觀察尚未開始。一旦寫入功能恢復正常，系統便會自動開始；請確認有足夠的磁碟空間，或檢查資料資料夾。",
+"Back to search results": "返回搜尋結果"
 }
