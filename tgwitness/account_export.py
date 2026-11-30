@@ -39,6 +39,7 @@ CATEGORIES = ("personal", "bots", "private_groups", "public_groups", "private_ch
 FINAL_LOSS = ("account_banned", "account_deleted", "account_frozen", "session_duplicated")
 MEDIA = ("photo", "video", "video_message", "voice", "audio", "document", "sticker", "animation")
 JOB_ID = re.compile(r"[a-f0-9]{32}")
+SETTING_EXCLUSIONS = ("media_type_not_selected", "media_policy", "duration_limit", "per_file_limit")
 CATEGORY_OPTIONS = {"profile": "include_profile", "contacts": "include_contacts", "sessions": "include_session_metadata",
                     "profile_photos": "include_profile_photos", "stories": "include_stories", "other_data": "include_other_data",
                     "avatars": "include_avatars"}
@@ -642,6 +643,7 @@ class AccountExport:
         self.record_bytes = 0
         self.pending_bytes, self.pending_media = 0, set()
         self.failures = 0
+        self.issues = dict(failed_steps=0, failed_files=0, excluded_files=0)
         inventory_path = directory / "inventory.json"
         if not inventory_path.exists():
             if any((directory / "receipts").iterdir()):
@@ -731,6 +733,8 @@ class AccountExport:
             else:
                 self.counts["media_skipped"] += 1
                 self.failures += attachment["outcome"] == "failed"
+                self.issues["failed_files"] += attachment["outcome"] == "failed"
+                self.issues["excluded_files"] += attachment["outcome"] == "excluded" and attachment.get("reason") in SETTING_EXCLUSIONS
                 if attachment["outcome"] == "failed" and self.stopped(attachment.get("reason")):
                     self.counts["media_not_reached"] = self.counts.get("media_not_reached", 0) + 1
             if attachment.get("representation") and attachment["outcome"] in ("saved", "hashed"):
@@ -756,6 +760,7 @@ class AccountExport:
         self.head = sha(canonical(envelope))
         self.counts["messages_seen"] += receipt.get("seen_count", 0) if receipt["category"] == "messages" else 0
         self.failures += receipt["outcome"] == "failed"
+        self.issues["failed_steps"] += receipt["outcome"] == "failed"
         if receipt["outcome"] == "failed" and self.stopped(receipt.get("error")):
             self.counts["steps_not_reached"] = self.counts.get("steps_not_reached", 0) + 1
 
@@ -808,6 +813,7 @@ class AccountExport:
             "failures": self.failures + len(self.inventory["gaps"]), "omitted": omitted,
             "scope": "visible to this account during the recorded acquisition intervals"}
         self.current["omissions"] = self.inventory["gaps"][:100]
+        self.current["issues"] = {**self.issues, "known_limits": len(self.inventory["gaps"])}
 
     def discovering(self, stage, done, total=None, chat=None):
         self.current["discovery"] = {"stage": stage, "done": done, "total": total}
@@ -1334,7 +1340,8 @@ class AccountExport:
                 os.fsync(stream.fileno())
             out.replace(final)
             sync_directory(directory)
-            self.current.update(archive_sha256=file_sha(final), archive_bytes=final.stat().st_size)
+            self.current.update(archive_sha256=file_sha(final), archive_bytes=final.stat().st_size,
+                                completed_at=manifest["completed_at"])
         finally:
             out.unlink(missing_ok=True)
 
