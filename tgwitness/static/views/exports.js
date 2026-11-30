@@ -296,12 +296,12 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
   }
   find('exports-history-refresh').addEventListener('click',()=>load());
   function begin({format='zip',encrypted=false,encryption='zip',retry=null}={}) {
-    const owner=getSession(), mine=++transfer;let started=false;
+    const owner=getSession();let mine=0;
     return update=>{
-      if(owner!==getSession()||mine!==transfer)return;
-      if(!started){
+      if(owner!==getSession()||mine&&mine!==transfer)return;
+      if(!mine){
         if(update.phase==='cancelled')return;
-        started=true;
+        mine=++transfer;
         retryButton.hidden=true;retryButton.onclick=()=>{if(owner===getSession()&&mine===transfer)retry?.();};
         select('downloads');find('exports-progress').hidden=false;
         find('exports-next').hidden=true;
