@@ -504,7 +504,7 @@ export function createSettingsHub(ctx) {
       :scope==='account'&&rule&&dialogs&&!dialogs.may_be_truncated?dialogs.dialogs.filter(d=>!rule.exclude.includes(d.chat_id)&&!!d.kind&&rule.types[kinds[d.kind]]).length:null;
     const rows=[['telegram','Telegram account',tr(accountState(state.status||{}).needsSignIn?'Sign in again':state.status?.collector?.connected?'Connected':signedIn()?'Session found':'Not connected'),state.status?.collector?.connected?'ok':'warn','account:blue'],
       ['chats','Which chats?',chatsSummary(scope,chats,collecting),
-        chats?collecting==='collecting'?'ok':['paused','empty','unavailable'].includes(collecting)?'off':'warn':scope==='selected'?'warn':'off','message:green'],
+        chats===null?'none':chats?collecting==='collecting'?'ok':['paused','empty','unavailable'].includes(collecting)?'off':'warn':scope==='selected'?'warn':'off','message:green'],
       ['connection','Connection',routeSummary(data.connection)+(connected?' · '+tr('Working · {n} ms',{n:number(data.connection.check.latency_ms)}):''),connected?'ok':'warn','shield:teal'],
       ['appearance','Language, time and appearance',ctx.languages[prefs.language]+' · '+prefs.timezone+' · '+label(prefs.level),'none','sun:orange'],
       ['goal','Goal',data.goal?label(data.goal):tr('Not chosen'),'none','star:pink'],
