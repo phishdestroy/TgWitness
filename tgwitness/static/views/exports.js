@@ -228,7 +228,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
   async function compare(first,second){
     const box=find('exports-catalog-compare');box.replaceChildren(make('p',tr('Loading…'),'hint'));
     try{
-      const [older,newer]=catalog.find(item=>item.id===first).created_at<=catalog.find(item=>item.id===second).created_at?[first,second]:[second,first];
+      const position=id=>catalog.findIndex(item=>item.id===id),[older,newer]=position(first)>position(second)?[first,second]:[second,first];
       const result=await json('exports/catalog/'+older+'/compare/'+newer);
       box.replaceChildren(make('h3',tr('Comparison of two packages')),
         make('p',tr('Same records: {same} · only in the earlier package: {missing} · only in the later package: {added} · same number, different record: {different}',result.counts),'hint'),

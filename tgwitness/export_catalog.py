@@ -90,7 +90,7 @@ def row(item, store):
 def listing(store, principal, profile_id, limit=200):
     prepare(store)
     with store.reading() as db:
-        items = [dict(item) for item in db.execute("SELECT * FROM export_catalog ORDER BY created_at DESC LIMIT ?",
+        items = [dict(item) for item in db.execute("SELECT * FROM export_catalog ORDER BY rowid DESC LIMIT ?",
                                                    (limit,))]
     return [row(item, store) for item in items
             if export_history.permitted(json.loads(item["entry"]), principal, profile_id)]

@@ -485,7 +485,7 @@ class FakeModel(http.server.BaseHTTPRequestHandler):
         if FakeModel.mode == "slow":
             time.sleep(8)
         data = json.loads(next(m["content"] for m in body["messages"] if m["role"] == "user"))
-        first = data["observations"][0]
+        first = data["untrusted_observations"][0]
         cite = {"id": first["id"], "quote": first["text"][:12]}
         answer = {"valid": {"claims": [{"text": "The chat names a wallet.", "citations": [cite]}]},
                   "outside": {"claims": [{"text": "Another chat agrees.", "citations": [{"id": "not-previewed", "quote": ""}]}]},
@@ -559,7 +559,7 @@ async def model_faults(vault, store):
               error)
         transmitted = json.loads(FakeModel.received[0]["messages"][1]["content"])
         check("only the previewed observations reach the model",
-              [o["id"] for o in transmitted["observations"]] == ["src-1", "src-2"], transmitted.get("observations"))
+              [o["id"] for o in transmitted["untrusted_observations"]] == ["src-1", "src-2"], transmitted.get("untrusted_observations"))
     finally:
         server.shutdown()
         if saved is None:
