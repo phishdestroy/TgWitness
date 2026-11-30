@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .anchor import der
 from .security import private_write
-from .verifier.timestamps import (DIGESTS, certificate_fingerprint, children, der as element, oid, query_nonce,
+from .verifier.timestamps import (DIGESTS, certificate_fingerprint, children, der as element, oid, timestamp_query,
                                   signed_attributes, signing_certificate_hash, timestamp_signature, timestamp_token, tst_info)
 
 ALGORITHMS = {"sha256": "2.16.840.1.101.3.4.2.1", "sha384": "2.16.840.1.101.3.4.2.2",
@@ -228,7 +228,10 @@ def accept(reply, name, value, request, roots):
     info = tst_info(found["tst"])
     if info["algorithm"] != ALGORITHMS[name] or info["hash"] != value:
         raise ValueError("The timestamp does not cover the evidence record hash")
-    if info["nonce"] != query_nonce(request):
+    asked = timestamp_query(request)
+    if (asked["algorithm"], asked["hash"]) != (info["algorithm"], info["hash"]):
+        raise ValueError("The stored timestamp request asks for another hash than the timestamp covers")
+    if info["nonce"] != asked["nonce"]:
         raise ValueError("The timestamp nonce differs from the request")
     signed = timestamp_signature(reply, roots)
     _, start, end = element(reply, 0)

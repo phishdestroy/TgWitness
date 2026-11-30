@@ -31,6 +31,7 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [External timestamps against the key holder](#external-timestamps-against-the-key-holder--30-november-2026) · 30 Nov | 95 altered and re-signed copies of RFC 3161, OpenTimestamps and checkpoint members, 6 of a handover package: a stored request for another hash is now refused; no altered signed content accepted | Linux CPU server, synthetic workspace, three RFC 3161 authorities and four OpenTimestamps calendars |
 | [Chat search, panel state and the OS keyring](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026) · 30 Nov | Search inside a chat of a million-record journal 3,430 → 10 ms per page with the same results; a chat search and a message filter survive a jump and a reload; keyring mode without a backend stops cleanly | Linux CPU server, synthetic journals of 100,000 and 1,000,200 records; Chromium at 1366 and 390 px |
 | [Distributed export with one, four and eight accounts](EXPORT-BENCHMARK-2026-11-29.md) · 29 Nov | 85.3, 336.2 and 679.0 messages/s for the same 231,990 messages; every archive verified; 805,465 exported messages identical to an independent traversal | Linux CPU server, eight test accounts; text and metadata through WARP |
 | [Storage, session and route faults](#storage-session-and-route-faults--29-november-2026) · 29 Nov | Failed journal writes (full disk, quota, read-only, I/O error), a Stop during them, short panel sessions across restarts, a frozen route and a vault opened with the wrong key each end with a signed record or a clear refusal; paused, cancelled and killed distributed exports finish with the same messages | Linux CPU server, eight test accounts; `a0583269` and the changes listed in that section |
@@ -50,6 +51,7 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [External timestamps against the key holder · 30 November 2026](#external-timestamps-against-the-key-holder--30-november-2026)
 - [Chat search on a million records, panel state and the OS keyring · 30 November 2026](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026)
 - [Storage, session and route faults · 29 November 2026](#storage-session-and-route-faults--29-november-2026)
 - [1.0.2 after the 28 November audit · 28 November 2026](#102-after-the-28-november-audit--28-november-2026)
@@ -71,6 +73,30 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## External timestamps against the key holder · 30 November 2026
+
+Revision: `main` at `e26a56ef` (#894) and the change to the timestamp checks in the verifier modules, assembled into
+`verify.py`, and in `evidence_record.py`, run from source on the Linux CPU server. A synthetic workspace received real
+answers from three RFC 3161 authorities and four OpenTimestamps calendars for two checkpoints; only the checkpoint hashes
+were sent. Its evidence ZIP was then altered in 95 ways in the timestamp, request, proof and checkpoint members, and each
+copy was re-signed with the workspace key, as its owner could. `verify.py` ran with the authorities' roots in `--tsa-ca`.
+
+| What was altered | `e26a56ef` | With the change |
+| --- | --- | --- |
+| The hash a stored RFC 3161 request asks for (12 copies) | Accepted: only the request's nonce was compared | Refused: the whole request is read and must ask for the hash the timestamp covers |
+| A stored request: its nonce, half of it, the other checkpoint's request (15 copies) | Refused | Refused |
+| An RFC 3161 answer: a byte, half of it, the other checkpoint's answer, another authority's answer (28 copies) | 26 refused | 26 refused; the two accepted copies changed the root certificate an authority sends along as a spare; the root comes from `--tsa-ca` |
+| The checkpoint statement: its event count or time, proofs kept (4 copies) | Refused | Refused |
+| An OpenTimestamps proof: half of it, the other checkpoint's proof (12 copies) | Refused | Refused |
+| A byte in the operations of a pending OpenTimestamps proof (24 copies) | Reported as pending, structure only | Unchanged: a pending proof can be checked only after a Bitcoin block confirms it (`--check-bitcoin`, `ots verify`) |
+
+A handover package of the same workspace verified as exported and after re-signing without changes; a changed shown
+text or record number, a replaced Merkle path node, a shortened path, a changed head proof and a record removed with its
+proof were each refused, re-signed or not (“Changed content at record 47”, “Event is not included in committed tree”,
+“Record counts differ from the signed manifest”). No copy produced a traceback. `tools/evidence_roundtrip.py` gained a
+check, failing on `e26a56ef`, that a stored request for another hash and a damaged request are refused by both the
+assembled `verify.py` and the verifier modules.
 
 ## Chat search on a million records, panel state and the OS keyring · 30 November 2026
 
