@@ -828,7 +828,8 @@ async function busy(button, work) {
     else showActionError(button,e);
     if(e.field&&form?.contains($(e.field))){showFieldError($(e.field),e.message);$(e.field).focus();}
   }
-  finally { if (button) {button.disabled=false;button.removeAttribute("aria-busy");
+  finally { if (button) {const lost=document.activeElement===document.body||!document.activeElement;button.disabled=false;button.removeAttribute("aria-busy");
+    if(lost&&button.isConnected&&!document.querySelector("dialog:modal"))button.focus({preventScroll:true});
     if(['auth-continue','import-account'].includes(button.id))window.TgWitnessAccountImport?.syncControls();
     if(button.id==="chat-send"||button.id==="chat-preview-button"||button.matches(".msg-button button"))renderComposer();} }
 }
