@@ -239,8 +239,20 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
         box.append(details);}
     }catch(error){box.replaceChildren(make('p',error.message,'hint'));}
   }
+  async function loadTimeline(options={}){
+    const chats=find('timeline-chats'),cases=find('timeline-case');if(!chats||chats.options.length)return;
+    try{const data=await json('chats',undefined,options);for(const chat of data.chats||[])chats.append(new Option(chat.title||String(chat.chat_id),chat.chat_id));}catch{}
+    try{const board=await json('board?limit=1',undefined,options);for(const item of board.collections||[])cases.append(new Option(item.title,item.id));}catch{}
+  }
+  find('timeline-form')?.addEventListener('submit',event=>{event.preventDefault();const button=event.submitter;void run(button,async()=>{
+    const local=value=>value?new Date(value).toISOString():null;
+    const body={chats:[...find('timeline-chats').selectedOptions].map(option=>Number(option.value)),case_id:find('timeline-case').value||null,
+      since:local(find('timeline-since').value),until:local(find('timeline-until').value),
+      times:[...root.querySelectorAll('[name="timeline-time"]:checked')].map(input=>input.value),
+      all_records:find('timeline-all').checked,include_text:find('timeline-text').checked};
+    await download('timeline-export','tgwitness-timeline.zip',false,false,body);});});
   async function load(options={}) {
-    void loadCatalog(options);
+    void loadCatalog(options);void loadTimeline(options);
     const mine=++request, owner=getSession();
     find('exports-history-refresh').disabled=true;
     try {

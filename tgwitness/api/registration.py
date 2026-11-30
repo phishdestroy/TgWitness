@@ -793,6 +793,9 @@ def register(app, ctx):
     router.get("/api/refs/record/{seq}", dependencies=[Depends(authenticate)])(
         routes_operations.record_reference
     )
+    router.post("/api/timeline-export", dependencies=[Depends(authenticate)])(
+        routes_operations.timeline_export
+    )
     app.state.build_export = ctx.build_export
     app.state.export_delivered = ctx.export_delivered
     router.get("/api/export/{fmt}", dependencies=[Depends(authenticate)])(

@@ -2366,6 +2366,68 @@ def evidence_references(root):
                "bad": bad[1].get("reason") or bad[1]})
 
 
+def investigation_timeline(root):
+    """The timeline gives one row per kind of time of each record and never substitutes one kind for another: a
+    record without a Telegram time has no such row; independent time stamps and analyst notes are rows of their own;
+    every row carries its evidence reference; the signed manifest covers both files; another chat is refused."""
+    from tgwitness import board as board_module, timeline_export
+    from tgwitness.access import Principal
+    from tgwitness.verify import Ed25519PublicKey, parse_ref
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Timeline chat", "supergroup", True)
+    store.set_target(CHAT - 3, "Elsewhere", "supergroup", True)
+    stated = store.append("message.new", {"text": "sent earlier", "received_at": "2026-11-30T09:00:01.500+00:00",
+                                          "source": "live_update"}, CHAT, 1, 77001, "2026-11-30T08:59:59+00:00")
+    unstated = store.append("message.new", {"text": "no telegram time", "source": "history"}, CHAT, 2)
+    store.append("message.new", {"text": "other chat"}, CHAT - 3, 3)
+    store.append("anchor.completed", {"checkpoint": {"event_count": unstated["seq"], "head_hash": unstated["hash"]},
+                                      "results": [{"service": "https://tsa.example", "kind": "rfc3161", "ok": True,
+                                                   "time": "2026-11-30T09:05:00Z"}]})
+    admin = Principal(True, "Main administrator")
+    board_module.Board(store, "default").append("bookmark", {"target": {"event_hash": stated["hash"]},
+                                                             "title": "Earliest claim"}, admin)
+    body = timeline_export.TimelineRequest(chats=[CHAT])
+    path = timeline_export.package(store, vault, admin, "default", body)
+    with zipfile.ZipFile(path) as archive:
+        rows = [json.loads(line) for line in archive.read("timeline.jsonl").decode().splitlines()]
+        table = archive.read("timeline.csv")
+        manifest = json.loads(archive.read("timeline-manifest.json"))
+    kinds = {}
+    for row in rows:
+        kinds.setdefault(row["tgwitness_seq"], set()).add(row["time_type"])
+    first = {row["time_type"]: row["datetime"] for row in rows if row["tgwitness_seq"] == stated["seq"]
+             and row["event_type"] == "message.new"}
+    statement = manifest["statement"]
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(statement["public_key"])).verify(
+            base64.b64decode(manifest["signature"]), canonical_json(statement))
+        signed = True
+    except Exception:
+        signed = False
+    check("each record gives one row per kind of time it carries; a missing Telegram time is not filled in",
+          first.get("source") == "2026-11-30T08:59:59+00:00" and first.get("observation") == "2026-11-30T09:00:01.500000+00:00"
+          and "commit" in first and kinds.get(unstated["seq"]) >= {"commit"} and "source" not in kinds.get(unstated["seq"], set())
+          and any(r["time_type"] == "independent" and r["datetime"].startswith("2026-11-30T09:05:00") for r in rows)
+          and any(r["time_type"] == "annotation" and "Earliest claim" in r["message"] for r in rows),
+          {"first": first, "second": sorted(kinds.get(unstated["seq"], set())), "rows": len(rows)})
+    message_rows = [r for r in rows if r["event_type"].startswith("message.")]
+    check("every row carries its evidence reference and the signed manifest covers both files; no other chat leaks",
+          all(parse_ref(r["evidence_reference"])["seq"] == r["tgwitness_seq"] for r in message_rows) and signed
+          and statement["files"]["timeline.csv"] == hashlib.sha256(table).hexdigest()
+          and all(r["chat_id"] in (CHAT, None) for r in rows) and "other chat" not in json.dumps(rows),
+          {"signed": signed, "rows": len(rows)})
+    limited = Principal(False, "Analyst", {"id": "0123456789abcdef", "label": "Analyst", "all_workspaces": False,
+                                           "workspaces": {"default": [CHAT]}, "expires_at": None, "permissions": ["view", "export"]})
+    try:
+        timeline_export.package(store, vault, limited, "default", timeline_export.TimelineRequest(chats=[CHAT - 3]))
+        refused = False
+    except ValueError:
+        refused = True
+    check("a timeline of a chat the access cannot read is refused", refused, refused)
+    store.close()
+
+
 def canonical_json(value):
     from tgwitness.store import canonical
     return canonical(value)
@@ -2537,6 +2599,9 @@ def main():
 
         print("-- 31. portable evidence references", flush=True)
         evidence_references(Path(folder) / "refs")
+
+        print("-- 32. investigation timeline for DFIR tools", flush=True)
+        investigation_timeline(Path(folder) / "timeline")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

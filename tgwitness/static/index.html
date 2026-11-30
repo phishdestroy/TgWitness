@@ -700,6 +700,20 @@
     <details id="exports-catalog" class="exports-catalog"><summary>Evidence catalog</summary>
       <p class="hint">Every evidence package made in this workspace, with its digests, what it covers, its last check and the package it repeats. A check reads the saved copy and never changes the signed package.</p>
       <div id="exports-catalog-list"></div><div id="exports-catalog-compare"></div><p id="exports-catalog-status" class="hint" role="status"></p></details>
+    <details id="timeline-export" class="exports-catalog"><summary>Investigation timeline for Timesketch</summary>
+      <p class="hint">JSONL and CSV with one row per kind of time of each record: Telegram's time, when the collector received it, when it was written to the journal, independent time stamps and analyst notes. Each row carries its evidence reference; a signed manifest covers both files.</p>
+      <form id="timeline-form"><div class="two-columns"><div><label for="timeline-chats">Chats</label><select id="timeline-chats" multiple size="5"></select></div>
+        <div><label for="timeline-case">Case</label><select id="timeline-case"><option value="">No case</option></select></div></div>
+        <div class="two-columns"><div><label for="timeline-since">From</label><input id="timeline-since" type="datetime-local"></div><div><label for="timeline-until">To</label><input id="timeline-until" type="datetime-local"></div></div>
+        <fieldset class="access-group"><legend>Kinds of time</legend>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="source" checked> Telegram source time</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="observation" checked> Received by the collector</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="commit" checked> Written to the journal</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="independent" checked> Independent time stamp</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="annotation" checked> Analyst annotation</label></fieldset>
+        <label class="check-label"><input id="timeline-all" type="checkbox"> All records of these chats, not only messages</label>
+        <label class="check-label"><input id="timeline-text" type="checkbox"> Include up to 200 characters of message text</label>
+        <button class="secondary" type="submit">Download timeline</button></form></details>
   </section>
   </div>
   <div class="export-goal-bar" id="export-goal-bar" role="region" aria-labelledby="export-goal-bar-label" hidden><span id="export-goal-bar-label"></span><button class="primary" id="export-goal-bar-action" type="button" data-ux07="bar-action"></button></div>

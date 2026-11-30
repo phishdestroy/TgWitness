@@ -155,3 +155,26 @@ async def record_reference(request: Request, seq: int, *, ctx=Depends(current_co
             raise HTTPException(404, "Record is unavailable to this access.")
         return evidence_refs.reference(ctx.app.state.store, ctx.app.state.vault, event)
     return await complete_in_thread(find)
+
+
+async def timeline_export(request: Request, *, ctx=Depends(current_context)):
+    """The investigation timeline of chosen chats or a case as JSONL and CSV for Timesketch, with a signed manifest."""
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+
+    from ..downloads import TemporaryDownload, build_file
+    from ..timeline_export import TimelineRequest, package
+    principal = request.state.principal
+    if not principal.may("export"):
+        raise HTTPException(403, "The timeline needs the export permission.")
+    try:
+        body = TimelineRequest.model_validate(await request.json())
+    except ValidationError as exc:
+        raise HTTPException(422, str(exc.errors()[0].get("msg"))) from None
+    async with ctx.export_lock:
+        try:
+            path = await build_file(lambda: package(ctx.app.state.store, ctx.app.state.vault, principal,
+                                                    ctx.profile_id, body))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+    return TemporaryDownload(path, filename="tgwitness-timeline.zip", media_type="application/zip")

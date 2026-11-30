@@ -205,6 +205,7 @@ POLICY = {
     "GET /api/observations/compare": ("view", "root"),
     "GET /api/refs/resolve": ("view", "root"),
     "GET /api/refs/record/{seq}": ("view", "root"),
+    "POST /api/timeline-export": ("export", "root"),
     "GET /api/exports/catalog": ("view", "root"),
     "GET /api/exports/catalog/{first}/compare/{second}": ("export", "root"),
     "POST /api/exports/catalog/{export_id}/verify": ("export", "root"),
