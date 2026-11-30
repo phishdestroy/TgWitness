@@ -51,7 +51,7 @@
 <script defer src="/integrations.js?v=6"></script>
 <script defer src="/analysis.js?v=5"></script>
 <script defer src="/media-analysis.js?v=2"></script>
-<script defer src="/webhooks.js?v=2"></script>
+<script defer src="/webhooks.js?v=3"></script>
 <script defer src="/proxies.js?v=5"></script>
 <script defer src="/fleet.js?v=9"></script>
 <script defer src="/review.js?v=1"></script>
@@ -1911,6 +1911,9 @@
     </form>
     <div id="webhook-created" hidden><label for="webhook-secret">HMAC secret · shown once</label><input id="webhook-secret" readonly type="password" data-sensitive><div class="route-actions"><button class="secondary" id="webhook-copy" type="button">Copy signing secret</button><button class="quiet" id="webhook-forget" type="button">Hide and forget secret</button></div><p class="hint">Configure the receiver to verify the signature and timestamp, and deduplicate by event_id.</p></div>
     <div class="card-heading compact"><h3>Delivery status</h3><button class="quiet" id="webhook-refresh" type="button">Refresh</button></div><p id="webhook-status" role="status"></p><div id="webhook-list"></div><details><summary>Recent delivery attempts</summary><div id="webhook-history"></div></details>
+    <details id="webhook-failures-box"><summary id="webhook-failures-summary">Failed deliveries</summary><p class="hint" id="webhook-failures-hint"></p>
+      <div class="route-actions"><button class="secondary" id="webhook-retry-selected" type="button">Retry selected</button><button class="secondary" id="webhook-retry-all" type="button">Retry all</button><button class="quiet" id="webhook-discard-selected" type="button">Discard selected</button></div>
+      <div id="webhook-failures"></div></details>
   </section>
 </section>
 

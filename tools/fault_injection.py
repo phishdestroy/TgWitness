@@ -1852,6 +1852,115 @@ def board_feed_projection(root):
     store.close()
 
 
+def webhook_failures(root):
+    """A receiver that stays down does not lose notifications: exhausted deliveries move to a failure list with their
+    event reference, attempts and error but no copy of the message; a retry sends the same event ID rebuilt from the
+    journal and takes only what the queue has room for; discarding and the retention limit remove entries and count
+    them; jobs of the previous settings format are carried over; and a slow receiver does not hold up the journal."""
+    root.mkdir()
+    from tgwitness import webhooks
+    vault, store = open_workspace(root)
+    hook = webhooks.create(store, vault, webhooks.HookSettings(name="SIEM", url="https://receiver.invalid/hook",
+                                                               events=["changes"], chats=[CHAT]))["connection"]
+    for number in range(1, 6):
+        store.append("message.new", {"text": "hook %d" % number, "sender_id": 73001, "source": "live_update"}, CHAT, number)
+    sent, original = [], webhooks.send
+
+    async def refused(hook, payload, network):
+        raise ConnectionRefusedError("receiver down")
+
+    async def accepted(hook, payload, network):
+        sent.append(payload)
+
+    def rounds(count):
+        for _ in range(count):
+            asyncio.run(webhooks.pump(store, vault, None, "default"))
+            with store.transaction():
+                store.db.execute("UPDATE webhook_jobs SET next_attempt=0 WHERE status='pending'")
+    try:
+        webhooks.send = refused
+        rounds(webhooks.MAX_ATTEMPTS + 1)
+        failed = webhooks.failures(store)
+        with store.reading() as db:
+            copies = db.execute("SELECT count(*) FROM webhook_jobs WHERE payload IS NOT NULL").fetchone()[0]
+        check("deliveries that exhaust their retries are kept with reference, attempts and error, without a message copy",
+              failed["total"] == 5 and all(item["attempts"] == webhooks.MAX_ATTEMPTS and item["status"] == "exhausted"
+                                           and item["first_attempt_at"] and item["last_attempt_at"] and item["event_seq"]
+                                           and item["event_hash"] and item["last_error"] for item in failed["items"])
+              and copies == 0, {"total": failed["total"], "copies": copies, "first": failed["items"][:1]})
+
+        chosen = [item["event_id"] for item in failed["items"][:2]]
+        queued = webhooks.retry_failures(store, chosen)
+        webhooks.send = accepted
+        rounds(1)
+        again = webhooks.failures(store)
+        with store.snapshot() as snapshot:
+            rebuilt = {}
+            for item in failed["items"][:2]:
+                event = dict(snapshot.connection.execute("SELECT * FROM events WHERE seq=?", (item["event_seq"],)).fetchone())
+                event["payload"] = json.loads(event["payload"])
+                rebuilt[item["event_id"]] = webhooks.envelope(event, "default", {**hook, "include_text": False})
+        check("a retried delivery carries its original event ID and body rebuilt from the signed journal",
+              queued == {"queued": 2, "left": 0} and sorted(p["event_id"] for p in sent) == sorted(chosen)
+              and all(p == rebuilt[p["event_id"]] for p in sent) and again["total"] == 3,
+              {"queued": queued, "sent": [p["event_id"][:12] for p in sent], "left": again["total"]})
+
+        webhooks.send = refused
+        limit, webhooks.MAX_PENDING = webhooks.MAX_PENDING, 1
+        try:
+            partial = webhooks.retry_failures(store)
+        finally:
+            webhooks.MAX_PENDING = limit
+        rounds(webhooks.MAX_ATTEMPTS)
+        discarded = webhooks.discard_failures(store, [webhooks.failures(store)["items"][0]["event_id"]])
+        with store.transaction():
+            store.db.execute("UPDATE webhook_jobs SET final_epoch=? WHERE status='exhausted'",
+                             (time.time() - (webhooks.FAILED_DAYS + 1) * 86400,))
+        webhooks.due_jobs(store, vault, "default")
+        status = webhooks.overview(store)
+        check("a retry takes only the room the queue has; discarding and retention remove entries and count them",
+              partial == {"queued": 1, "left": 2} and discarded == {"discarded": 1} and status["failed"] == 0
+              and status["expired_failures"] == 2, {"partial": partial, "discarded": discarded, "status": status})
+    finally:
+        webhooks.send = original
+    store.close()
+
+    legacy = root / "legacy"
+    legacy.mkdir()
+    vault, store = open_workspace(legacy)
+    hook = webhooks.create(store, vault, webhooks.HookSettings(name="Old", url="https://receiver.invalid/old",
+                                                               events=["collector"]))["connection"]
+    data = webhooks.state(store)
+    data["pending"] = [webhooks.queued(hook, {"schema": "tgwitness.webhook/1", "event_id": "a" * 64, "timestamp": "x",
+                                               "workspace": "default", "type": "test", "synthetic": True,
+                                               "counts": {"events": 0}})]
+    store.set_setting("webhook_delivery", data)
+    store.webhook_jobs_ready = False
+    status = webhooks.overview(store)
+    check("deliveries queued in the settings format of earlier versions are carried over",
+          status["pending"] == 1 and webhooks.state(store)["pending"] == [], status)
+
+    async def slow(hook, payload, network):
+        await asyncio.sleep(2)
+
+    webhooks.send = slow
+    try:
+        worker = threading.Thread(target=lambda: asyncio.run(webhooks.pump(store, vault, None, "default")))
+        worker.start()
+        time.sleep(0.3)
+        longest = 0
+        for number in range(20):
+            started = time.monotonic()
+            store.append("collector.heartbeat", {"number": number})
+            longest = max(longest, time.monotonic() - started)
+        busy = worker.is_alive()
+        worker.join()
+    finally:
+        webhooks.send = original
+    check("a slow receiver does not hold up journal writes", busy and longest < 0.2, {"longest": round(longest, 4)})
+    store.close()
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1997,6 +2106,9 @@ def main():
 
         print("-- 24. Case Board feed from its indexed projection", flush=True)
         board_feed_projection(Path(folder) / "board")
+
+        print("-- 25. failed webhook deliveries kept and sent again", flush=True)
+        webhook_failures(Path(folder) / "webhooks")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
