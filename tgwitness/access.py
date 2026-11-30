@@ -220,6 +220,7 @@ POLICY = {
     "POST /api/exports/catalog/{export_id}/verify": ("export", "root"),
     "POST /api/exports/catalog/{export_id}/repeat": ("export", "root"),
     "GET /api/exports/history": ("export", None),
+    "GET /api/export-builds/{build_id}": ("export", None),
     "GET /api/exports/handover": ("export", "filter"),
     "GET /api/export/{fmt}": ("export", None),
     "POST /api/export/{fmt}": ("export", None),

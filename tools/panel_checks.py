@@ -872,12 +872,12 @@ def settings_chats_summary(root, port=18979):
                 held.pop().fulfill(json={"dialogs": SIX_CHATS, "folders": [], "limit": 500, "may_be_truncated": False})
             page.wait_for_selector(".hub-sheet >> text=6 chats loaded", timeout=20000)
             close_chats(page)
-            seen["all, six loaded"] = settled(page, "All available chats · Now: 6")
+            seen["all, six loaded"] = settled(page, "All available chats · Now: 6 · Paused")
             page.evaluate("navigate('chats')")
             page.wait_for_timeout(1000)
             page.evaluate("navigate('settings')")
             page.wait_for_selector('.hub-summary[data-section="chats"]', timeout=20000)
-            seen["back from another view"] = settled(page, "All available chats · Now: 6")
+            seen["back from another view"] = settled(page, "All available chats · Now: 6 · Paused")
             scenario["account"] = 7002
             page.evaluate("refreshStatus()")
             seen["other account"] = settled(page, "All available chats")
@@ -895,7 +895,7 @@ def settings_chats_summary(root, port=18979):
             seen["chosen, six loaded"] = settled(page, "Chosen chats · Chosen: 3 of 6 · Paused")
             scenario.update(mode="account", targets=[])
             page.evaluate("refreshStatus()")
-            seen["all again, explicit empty"] = settled(page, "All available chats · Now: 6")
+            seen["all again, explicit empty"] = settled(page, "All available chats · Now: 6 · Paused")
             browser.close()
         scope_after = store.get_setting("scope", None)
     except Exception as exc:
@@ -904,12 +904,13 @@ def settings_chats_summary(root, port=18979):
         server.should_exit = True
         time.sleep(2)
     expected = {"all, nothing loaded": "All available chats", "loading": "All available chats · Loading the chat list…",
-                "all, six loaded": "All available chats · Now: 6", "back from another view": "All available chats · Now: 6",
+                "all, six loaded": "All available chats · Now: 6 · Paused",
+                "back from another view": "All available chats · Now: 6 · Paused",
                 "other account": "All available chats",
                 "list failed": "All available chats · The chat list could not be loaded",
                 "chosen, list unknown": "Chosen chats · Chosen: 3 · Paused",
                 "chosen, six loaded": "Chosen chats · Chosen: 3 of 6 · Paused",
-                "all again, explicit empty": "All available chats · Now: 6"}
+                "all again, explicit empty": "All available chats · Now: 6 · Paused"}
     check("in All mode with no explicit selection the chats summary names the mode, then the loading state, then the "
           "number of available chats, and keeps it on return from another view",
           all(seen.get(key) == expected[key] for key in ("all, nothing loaded", "loading", "all, six loaded",
@@ -1144,7 +1145,7 @@ def settings_protection_split(root, port=18983):
             seen["search beacon"] = search(page, "Recording time confirmation")
             seen["search reads"] = search(page, "Read receipts")
             search(page, "Invisible")
-            page.locator(".hub-results .hub-result", has_text="Block all activity marks").first.click()
+            page.locator(".hub-results .hub-result", has=page.locator("strong", has_text=re.compile("^Block all activity marks$"))).first.click()
             for _ in range(100):
                 focused = page.evaluate("() => document.activeElement?.closest('[data-setting]')?.dataset.setting || null")
                 if focused:
@@ -2102,7 +2103,7 @@ def journal_first_page(root, port=18993):
     page = seen.get("page") or {}
     check("the journal asks for its first 50 records without counting them and counts the matches in a separate request; "
           "the page keeps under 2,000 elements",
-          lists and lists[0].get("limit") == "50" and lists[0].get("include_count") == "false" and counts
+          lists and lists[0].get("limit") == "50" and lists[0].get("include_count", "false") == "false" and counts
           and page.get("rows", 99) <= 50 and page.get("nodes", 99999) < 2000 and page.get("counted"),
           {"first rows ms": seen.get("first rows ms"), "page": page, "lists": lists[:2], "counts": counts[:1],
            "stopped": seen.get("stopped")})
@@ -2110,6 +2111,618 @@ def journal_first_page(root, port=18993):
     check("the original signed record is drawn as one block of text only when opened",
           record.get("open") and record.get("inside", 99) <= 1 and record.get("text") and not errors and "stopped" not in seen,
           {"record": record, "errors": errors, "stopped": seen.get("stopped")})
+
+
+
+SHOTS = Path(os.environ.get("TGWITNESS_SHOTS") or tempfile.gettempdir()) / "studio"
+
+
+INIT = ("sessionStorage.setItem('tgwitness-token', %s);"
+        "Object.defineProperty(window, 'showSaveFilePicker', {value: undefined, configurable: true});")
+
+
+STATE = """() => { const q = s => document.querySelector(s), shown = s => !!q(s) && !q(s).hidden;
+  return {steps: [...document.querySelectorAll('#report-form [data-report-step]')].map(b => [b.textContent.trim(), b.dataset.state || '',
+      b.getAttribute('aria-current') || '']),
+    stages: [...document.querySelectorAll('#exports-stages > li')].map(li => [li.dataset.stage, li.dataset.state, li.querySelector('small')?.textContent || '']),
+    label: q('#exports-progress-label')?.textContent || '', bytes: q('#exports-progress-bytes')?.textContent || '',
+    studio: shown('#report-form'), downloads: shown('#exports-downloads'), placed: !!q('#report-outcome-body #exports-outcome'),
+    outcome: shown('#exports-outcome') || shown('#exports-progress'), page: shown('#report-outcome'),
+    result: shown('#exports-result') ? q('#exports-result').textContent : '', verify: q('#exports-verify-command')?.textContent || '',
+    verifyText: shown('#exports-verify') ? q('#exports-verify').textContent : '',
+    actions: [...document.querySelectorAll('.exports-outcome-actions button, #exports-result button')].filter(b => !b.hidden).map(b => b.textContent),
+    retry: q('#exports-retry') ? !q('#exports-retry').hidden : null, stale: shown('#report-outcome-stale'),
+    limits: q('#report-limits')?.textContent || '', position: q('#report-step-position')?.textContent || '',
+    focus: document.activeElement?.id || (document.activeElement?.textContent || '').trim().slice(0, 60)}; }"""
+
+
+def until(work, timeout=20, step=0.1):
+    deadline, value = time.time() + timeout, None
+    while time.time() < deadline:
+        value = work()
+        if value:
+            return value
+        time.sleep(step)
+    return value
+
+
+def held_exports():
+    import tgwitness.app as application
+    original, gate, hold = application.export_file, threading.Event(), {"on": False}
+
+    def held(*args, **kwargs):
+        if hold["on"]:
+            gate.wait(90)
+        return original(*args, **kwargs)
+    application.export_file = held
+    return gate, hold, lambda: setattr(application, "export_file", original)
+
+
+def fill_journal(store, count):
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_setting("evidence", {"enabled": False})
+    store.set_target(CHAT, "Report chat", "supergroup", True)
+    for number in range(1, count + 1):
+        store.append("message.new", {"text": "report message %d" % number, "source": "live_update"}, CHAT, number)
+
+
+def build_record(http, headers, build):
+    answer = http.get("/api/export-builds/" + build, headers=headers)
+    return answer.json() if answer.status_code == 200 else {"status": answer.status_code}
+
+
+def export_build_stages(root):
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    gate, hold, restore = held_exports()
+    answers, builds = {}, {name: name[0] * 32 for name in ("abcdef")}
+    try:
+        with Panel(app) as http:
+            fill_journal(app.state.store, 30)
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            first_token, first_grant = app.state.access.issue(GrantSettings(label="exporter", permissions=["view", "export"],
+                                                                             workspaces={"default": None}))
+            first = {"Authorization": "Bearer " + app.state.access.login(first_token, "testclient", "")[0]}
+            second_token, _ = app.state.access.issue(GrantSettings(label="second exporter", permissions=["view", "export"],
+                                                                   workspaces={"default": None}))
+            second = {"Authorization": "Bearer " + app.state.access.login(second_token, "testclient", "")[0]}
+
+            def start(name, headers, build, body=None, fmt="html"):
+                work = threading.Thread(target=lambda: answers.__setitem__(name, http.post(
+                    "/api/export/" + fmt, headers={**headers, "X-TgWitness-Build": build}, json=body or {})), daemon=True)
+                work.start()
+                return work
+
+            hold["on"] = True
+            gate.clear()
+            running = start("first", first, builds["a"])
+            building = until(lambda: (lambda value: value if value.get("stage") == "building" else None)(
+                build_record(http, first, builds["a"])), 30) or {}
+            foreign = http.get("/api/export-builds/" + builds["a"], headers=second).status_code
+            by_admin = http.get("/api/export-builds/" + builds["a"], headers=admin).status_code
+            waiting = start("second", second, builds["b"])
+            queued = until(lambda: (lambda value: value if value.get("stage") == "queued" else None)(
+                build_record(http, second, builds["b"])), 20) or {}
+            hold["on"] = False
+            gate.set()
+            running.join(90)
+            waiting.join(90)
+            done = build_record(http, first, builds["a"])
+            later = build_record(http, second, builds["b"])
+            listed = http.get("/api/exports/history", headers=first)
+            history = {item["id"]: item for item in (listed.json()["exports"] if listed.status_code == 200 else [])}
+            made = history.get((done.get("export") or {}).get("id"), {})
+            check("an export build reports its real server stages, only to the access that started it",
+                  [item["stage"] for item in building.get("stages", [])] == ["sealing", "building"]
+                  and (building.get("seal") or {}).get("skipped") == "timestamps turned off"
+                  and foreign == 404 and by_admin == 404 and getattr(answers.get("first"), "status_code", None) == 200
+                  and done.get("stage") == "ready" and made.get("sha256") == done["export"]["sha256"]
+                  and done["export"]["bytes"] == made.get("bytes") and done["export"]["kept"] is True,
+                  {"building": [item["stage"] for item in building.get("stages", [])], "seal": building.get("seal"),
+                   "foreign": foreign, "admin": by_admin, "status": getattr(answers.get("first"), "status_code", None),
+                   "done": {key: done.get(key) for key in ("stage", "export", "status")}})
+            check("a second export of the workspace shows that it waits for the first, then builds",
+                  [item["stage"] for item in queued.get("stages", [])] == ["sealing", "queued"]
+                  and [item["stage"] for item in later.get("stages", [])] == ["sealing", "queued", "building", "access", "ready"]
+                  and getattr(answers.get("second"), "status_code", None) == 200,
+                  {"queued": [item["stage"] for item in queued.get("stages", [])],
+                   "later": [item["stage"] for item in later.get("stages", [])],
+                   "status": getattr(answers.get("second"), "status_code", None)})
+
+            empty = http.post("/api/export/html", headers={**first, "X-TgWitness-Build": builds["c"]},
+                              json={"options": {"selection": {"enabled": True, "chats": [999]}}})
+            failed = build_record(http, first, builds["c"])
+            again = http.post("/api/export/html", headers={**first, "X-TgWitness-Build": builds["c"]}, json={})
+            same = build_record(http, first, builds["c"])
+            check("a build that fails keeps its stage, status and reason; its ID cannot be reused to overwrite it",
+                  empty.status_code == 409 and failed.get("stage") == "failed" and failed.get("status") == 409
+                  and str(failed.get("error", "")).startswith("No records match these choices")
+                  and again.status_code == 200 and same.get("stage") == "failed" and same.get("stages") == failed.get("stages"),
+                  {"status": empty.status_code, "failed": {key: failed.get(key) for key in ("stage", "status", "error")},
+                   "again": again.status_code, "same": same.get("stage")})
+
+            hold["on"] = True
+            gate.clear()
+            revoked = start("revoked", first, builds["d"])
+            seen = until(lambda: (lambda value: value if value.get("stage") == "building" else None)(
+                build_record(http, first, builds["d"])), 30) or {}
+            app.state.access.change(first_grant["id"], GrantSettings(label="exporter", permissions=["view"],
+                                                                     workspaces={"default": None}))
+            after = http.get("/api/export-builds/" + builds["d"], headers=first)
+            hold["on"] = False
+            gate.set()
+            revoked.join(90)
+            check("when the export permission is withdrawn during a build, its stages are refused to that access",
+                  seen.get("stage") == "building" and after.status_code == 403,
+                  {"seen": seen.get("stage"), "after": after.status_code, "export": getattr(answers.get("revoked"), "status_code", None)})
+
+            refs = [{"chat": CHAT, "message": number} for number in range(1, 1001)]
+            draft = {"selection": {"enabled": True, "messages": refs}, "review_findings": "Ж" * 8000}
+            previewed = http.post("/api/report-preview", headers=admin, json=draft)
+            saved = http.post("/api/report-options", headers=admin, json=draft)
+            built = http.post("/api/export/html", headers={**admin, "X-TgWitness-Build": builds["e"]}, json={"options": draft})
+            check("the largest selection Case Board hands over (1,000 messages) with a full examination note previews, saves and builds",
+                  previewed.status_code == 200 and previewed.json()["counts"]["selected_records"] == 30
+                  and len(previewed.json()["messages_not_found"]) == 970 and saved.status_code == 200 and built.status_code == 200
+                  and build_record(http, admin, builds["e"]).get("stage") == "ready",
+                  {"preview": previewed.status_code, "save": saved.status_code, "build": built.status_code,
+                   "bytes": len(json.dumps(draft))})
+    finally:
+        gate.set()
+        restore()
+
+
+def start_server(app):
+    import uvicorn
+    port = free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    until(lambda: server.started, 120, 0.2)
+    return server, "http://127.0.0.1:%d" % port
+
+
+def wait_js(page, script, arg=None, timeout=20):
+    deadline, value = time.time() + timeout, None
+    while time.time() < deadline:
+        try:
+            value = page.evaluate(script, arg)
+        except Exception:
+            value = None
+        if value:
+            return value
+        page.wait_for_timeout(120)
+    return value
+
+
+def focus(page, selector):
+    return page.evaluate("s => { const el = document.querySelector(s); el?.focus(); return !!el; }", selector)
+
+
+def pump(page, work, timeout=20):
+    deadline, value = time.time() + timeout, None
+    while time.time() < deadline:
+        value = work()
+        if value:
+            return value
+        page.wait_for_timeout(120)
+    return value
+
+
+def accept(page, timeout=12, keyboard=False):
+    if not wait_js(page, "() => !!document.querySelector('dialog.panel-dialog[open]')", timeout=timeout):
+        return False
+    if keyboard:
+        page.keyboard.press("Enter")
+    else:
+        page.evaluate("() => document.querySelector('dialog.panel-dialog[open] button[type=submit]').click()")
+    return True
+
+
+def state(page):
+    try:
+        return page.evaluate(STATE)
+    except Exception as exc:
+        return {"error": str(exc)[:200]}
+
+
+def open_studio(page, base, workspace="default"):
+    page.goto(base + "/exports?ws=%s&tab=settings" % workspace)
+    return wait_js(page, "() => !document.getElementById('report-form').hidden && !document.getElementById('report-fields').disabled", timeout=45)
+
+
+def to_preview(page):
+    page.evaluate("() => document.querySelector('#report-form [data-report-step=\"report-preview\"]').click()")
+    return wait_js(page, """() => !!document.querySelector('#report-preview-result .report-preview-counts')
+      && !document.querySelector('#report-draft-downloads [data-export=pdf]').disabled
+      && document.getElementById('report-preview-stale').hidden""", timeout=45)
+
+
+def hand_over(page, refs):
+    page.evaluate("() => navigate('start')")
+    wait_js(page, "() => !document.getElementById('view-start').hidden", timeout=20)
+    page.evaluate("refs => reportFor(null, null, null, refs)", refs)
+    return wait_js(page, "n => document.getElementById('report-selection-messages').value.split('message').length - 1 === n",
+                   len(refs), timeout=30)
+
+
+def press_build(page, fmt="pdf"):
+    page.evaluate("f => document.querySelector('#report-draft-downloads [data-export=' + f + ']').click()", fmt)
+    return accept(page)
+
+
+def browser_context(browser, token, width=1280, height=900, mobile=False, scheme="light"):
+    context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=mobile, has_touch=mobile,
+                                  timezone_id="UTC", locale="en-US", accept_downloads=True, color_scheme=scheme)
+    context.set_default_timeout(20000)
+    context.add_init_script(INIT % json.dumps(token))
+    page = context.new_page()
+    errors, polls, downloads = [], [], []
+    page.on("pageerror", lambda exc: errors.append(str(exc)[:300]))
+    page.on("request", lambda request: polls.append((time.time(), request.url)) if "/api/export-builds/" in request.url else None)
+    page.on("download", lambda item: downloads.append(item.suggested_filename))
+    return context, page, errors, polls, downloads
+
+
+def switch_to(page, workspace):
+    page.evaluate("id => { const s = document.getElementById('profile-select'); s.value = id; s.dispatchEvent(new Event('change')); }",
+                  workspace)
+    return wait_js(page, "id => document.getElementById('profile-select').value === id && !document.getElementById('workspace').inert",
+                   workspace, timeout=40)
+
+
+def studio_flow(root):
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    from tgwitness.verify import fingerprint as key_fingerprint
+    import tgwitness.pdf_report as pdf_report
+    root.mkdir()
+    app = create_app(data_dir=root)
+    gate, hold, restore = held_exports()
+    server, base = start_server(app)
+    fill_journal(app.state.store, 620)
+    token = app.state.access.vault.token
+    key = key_fingerprint(app.state.vault.public_key)
+    call(base, token, "POST", "/api/report-options", {"part_size": 500, "language": "en"})
+    status, made = call(base, token, "POST", "/api/profiles", {"label": "Second"})
+    other = made.get("id") if status == 200 and isinstance(made, dict) else None
+    child = getattr(app.state.profiles.entries.get(other, {}).get("app"), "state", None) if other else None
+    if child is not None and hasattr(child, "store"):
+        child.store.set_setting("first_run", {"completed": True, "skipped": False})
+    seen, errors_all = {}, []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context, page, errors, polls, downloads = browser_context(browser, token)
+            opened = open_studio(page, base)
+            first = state(page)
+            seen["steps"] = first.get("steps")
+            check("Report Studio shows the whole sequence as six steps: materials, parameters, preview, build, result and verification",
+                  bool(opened) and [step[0] for step in first.get("steps", [])]
+                  == ["1 Data", "2 Design & contents", "3 Preview", "4 Build", "5 Result", "6 Verification"]
+                  and [step[1] for step in first.get("steps", [])][3:] == ["todo", "todo", "todo"]
+                  and first.get("position") == "1 / 6", {"opened": bool(opened), "steps": first.get("steps"), "position": first.get("position")})
+
+            refs = [{"chat": CHAT, "message": number} for number in range(1, 1001)]
+            hand_over(page, refs)
+            wait_js(page, "() => document.getElementById('report-picked-count').textContent.includes('1,000')", timeout=30)
+            previewed = to_preview(page)
+            limits = state(page).get("limits", "")
+            check("before building, a large selection states its limits: 1,000 chosen messages at most, 380 without a record, "
+                  "and a PDF that leaves out a record list above 500 records",
+                  bool(previewed) and "Chosen messages: 1,000. Limit per report: 1,000" in limits and "left out: 380" in limits
+                  and "PDF record list limit of 500" in limits, {"previewed": bool(previewed), "limits": limits[:400]})
+
+            hold["on"] = True
+            gate.clear()
+            focus(page, "#report-draft-downloads [data-export=pdf]")
+            page.keyboard.press("Enter")
+            accepted = accept(page, keyboard=True)
+            wait_js(page, "() => document.querySelector('#exports-stages li[data-stage=building][data-state=current]')", timeout=30)
+            during = state(page)
+            tabbed = []
+            for _ in range(3):
+                page.keyboard.press("Tab")
+                tabbed.append(state(page).get("focus"))
+                if tabbed[-1] == "Stop waiting":
+                    break
+            hold["on"] = False
+            gate.set()
+            wait_js(page, "() => !!document.getElementById('exports-verify-command')", timeout=60)
+            after = state(page)
+            entry = ((call(base, token, "GET", "/api/exports/history")[1] or {}).get("exports") or [{}])[0]
+            check("a keyboard build stays in Report Studio, moves focus to the build step and shows the server's stages as they happen",
+                  accepted and during.get("studio") and not during.get("downloads") and during.get("placed") and during.get("page")
+                  and during.get("focus") == "report-outcome-title" and tabbed[-1:] == ["Stop waiting"]
+                  and [item[:2] for item in during.get("stages", [])][:4]
+                  == [["confirm", "done"], ["sealing", "done"], ["building", "current"], ["transfer", "todo"]]
+                  and "timestamps turned off" in during["stages"][1][2]
+                  and [step[2] for step in during.get("steps", [])].index("step") == 3 and during.get("position") == "4 / 6",
+                  {"accepted": accepted, "studio": during.get("studio"), "downloads": during.get("downloads"), "focus": during.get("focus"),
+                   "tab": tabbed, "stages": during.get("stages"), "steps": during.get("steps")})
+            check("the finished file is the result step: its SHA-256, size and scope, and the exact verify.py command with this workspace's key",
+                  entry.get("sha256", "-") in after.get("result", "") and "1,000 messages" in after.get("result", "")
+                  and after.get("verify") == "python verify.py tgwitness-report.pdf --fingerprint " + key
+                  and entry.get("sha256", "-") in after.get("verifyText", "")
+                  and [step[1] for step in after.get("steps", [])][3:] == ["done", "current", "todo"]
+                  and all(item[1] == "done" for item in after.get("stages", [])),
+                  {"result": after.get("result", "")[:300], "verify": after.get("verify"), "steps": after.get("steps"),
+                   "stages": after.get("stages"), "sha": entry.get("sha256")})
+
+            focus(page, "#report-form [data-report-step=report-outcome][data-report-stage=result]")
+            page.keyboard.press("Enter")
+            focused = state(page).get("focus")
+            reached = None
+            for _ in range(25):
+                page.keyboard.press("Tab")
+                current = state(page).get("focus")
+                if current == "Check the copy saved on this server":
+                    reached = current
+                    page.keyboard.press("Enter")
+                    break
+            checked = wait_js(page, "() => document.querySelector('#exports-verify [role=status]')?.textContent", timeout=20) or ""
+            verified = state(page)
+            check("by keyboard alone the result step opens and the saved copy is checked, which marks the verification step",
+                  focused == "Result" and reached and checked.startswith("Saved file unchanged (SHA-256)")
+                  and [step[1] for step in verified.get("steps", [])][3:] == ["done", "done", "current"],
+                  {"focused": focused, "reached": reached, "checked": checked, "steps": verified.get("steps")})
+
+            page.evaluate("() => document.querySelector('#report-form [data-report-step=\"report-data\"]').click()")
+            page.evaluate("() => { const box = document.getElementById('report-kind-edited'); box.checked = !box.checked; box.dispatchEvent(new Event('input', {bubbles: true})); }")
+            page.evaluate("() => document.querySelector('#report-form [data-report-step=report-outcome][data-report-stage=result]')?.click()")
+            changed = state(page)
+            check("changing the materials after a build marks the shown file as made with the earlier choices",
+                  changed.get("stale") is True and changed.get("result"), {"stale": changed.get("stale"), "result": bool(changed.get("result"))})
+
+            to_preview(page)
+            hold["on"] = True
+            gate.clear()
+            count = len(downloads)
+            press_build(page)
+            wait_js(page, "() => document.querySelector('#exports-stages li[data-stage=building][data-state=current]')", timeout=30)
+            page.evaluate("() => [...document.querySelectorAll('.exports-outcome-actions button')].find(b => b.textContent === 'Stop waiting')?.click()")
+            wait_js(page, "() => document.getElementById('exports-progress-label').textContent.startsWith('Stopped')", timeout=10)
+            stopped = state(page)
+            hold["on"] = False
+            gate.set()
+            wait_js(page, "() => [...document.querySelectorAll('#exports-result button')].some(b => b.textContent === 'Download the prepared copy')", timeout=60)
+            recovered = state(page)
+            saved = len(downloads) - count
+            page.evaluate("() => [...document.querySelectorAll('#exports-result button')].find(b => b.textContent === 'Download the prepared copy')?.click()")
+            accept(page)
+            pump(page, lambda: len(downloads) - count >= 1, 20)
+            check("stopping the wait leaves the server build running; when it finishes its kept copy is offered and no file was saved meanwhile",
+                  stopped.get("label") == "Stopped waiting for this file."
+                  and ["building", "current", ""] in [item for item in stopped.get("stages", [])]
+                  and "The server finished this file" in recovered.get("label", "") and saved == 0
+                  and [step[1] for step in recovered.get("steps", [])][3:5] == ["done", "current"]
+                  and len(downloads) - count == 1,
+                  {"stopped": stopped.get("label"), "stages": stopped.get("stages"), "recovered": recovered.get("label"),
+                   "during": saved, "downloads": downloads[count:]})
+
+            page.route("**/api/export/html**", lambda route: route.fulfill(status=403, content_type="application/json",
+                                                                            body=json.dumps({"detail": "This access does not allow this action."})))
+            press_build(page, "html")
+            wait_js(page, "() => document.getElementById('exports-progress-label').textContent === 'The export was refused.'", timeout=20)
+            refused_at = time.time()
+            page.wait_for_timeout(3500)
+            refused = state(page)
+            late_polls = [url for moment, url in polls if moment > refused_at + 0.3]
+            page.unroute("**/api/export/html**")
+            check("a refused export says so, offers no retry and stops asking the server about that build",
+                  refused.get("label") == "The export was refused." and refused.get("retry") is False and not late_polls
+                  and "This access does not allow this action." in refused.get("bytes", "")
+                  and [step[1] for step in refused.get("steps", [])][3] == "failed" and not refused.get("actions"),
+                  {"label": refused.get("label"), "retry": refused.get("retry"), "polls": len(late_polls), "bytes": refused.get("bytes"),
+                   "actions": refused.get("actions")})
+
+            def lose(route):
+                try:
+                    route.fetch(timeout=90000)
+                except Exception:
+                    pass
+                route.abort("connectionreset")
+            page.route("**/api/export/pdf**", lose)
+            press_build(page)
+            wait_js(page, "() => [...document.querySelectorAll('#exports-result button')].some(b => b.textContent === 'Download the prepared copy')", timeout=60)
+            lost = state(page)
+            page.unroute("**/api/export/pdf**")
+            check("after the connection drops while the server builds, the finished file it kept is offered with its result and verification",
+                  "The server finished this file" in lost.get("label", "") and lost.get("verify", "").startswith("python verify.py tgwitness-report.pdf")
+                  and "after this page stopped waiting" in lost.get("result", "") and lost.get("retry") is False,
+                  {"label": lost.get("label"), "result": lost.get("result", "")[:200], "verify": lost.get("verify")})
+
+            original_pdf = pdf_report.report_pdf
+
+            def broken(*args, **kwargs):
+                raise RuntimeError("synthetic renderer fault")
+            pdf_report.report_pdf = broken
+            try:
+                page.evaluate("() => document.getElementById('exports-tab-downloads').click()")
+                page.evaluate("() => document.querySelector('.evidence-hero [data-export=zip]').click()")
+                accept(page)
+                wait_js(page, "() => (document.getElementById('exports-verify-command')?.textContent || '')"
+                        ".startsWith('python verify.py tgwitness-evidence.zip')", timeout=90)
+                partial = state(page)
+                page.evaluate("() => [...document.querySelectorAll('#exports-result button')].find(b => b.textContent === 'Build the PDF report on its own')?.click()")
+                accept(page)
+                wait_js(page, "() => document.getElementById('exports-progress-label').textContent === 'The server could not finish the file.'", timeout=60)
+                wait_js(page, "() => !!document.querySelector('#exports-stages li[data-state=failed] small')", timeout=10)
+                alone = state(page)
+            finally:
+                pdf_report.report_pdf = original_pdf
+            check("a ZIP whose PDF failed names the file, status and reason, verifies with its command, and offers to build the PDF alone",
+                  "report.pdf (generation failed: the renderer stopped with an error)" in partial.get("result", "")
+                  and partial.get("verify", "").startswith("python verify.py tgwitness-evidence.zip --fingerprint " + key)
+                  and not partial.get("studio") and partial.get("downloads"),
+                  {"result": partial.get("result", "")[:500], "verify": partial.get("verify")})
+            failed_stage = [item for item in alone.get("stages", []) if item[1] == "failed"]
+            check("the PDF built alone shows the stage that failed and the server's error ID",
+                  alone.get("label") == "The server could not finish the file." and failed_stage
+                  and failed_stage[0][0] == "building" and "Error ID for the panel log" in failed_stage[0][2],
+                  {"label": alone.get("label"), "stages": alone.get("stages")})
+
+            open_studio(page, base)
+            hand_over(page, refs[:50])
+            to_preview(page)
+            hold["on"] = True
+            gate.clear()
+            press_build(page)
+            wait_js(page, "() => document.querySelector('#exports-stages li[data-stage=building][data-state=current]')", timeout=30)
+            switched = switch_to(page, other) if other else False
+            page.wait_for_timeout(1500)
+            in_b = state(page)
+            switch_polls = len(polls)
+            hold["on"] = False
+            gate.set()
+            page.wait_for_timeout(4000)
+            still_b = state(page)
+            b_polls = len(polls) - switch_polls
+            back = switch_to(page, "default")
+            if back:
+                page.evaluate("() => navigate('evidence')")
+                wait_js(page, "() => !document.getElementById('view-evidence').hidden", timeout=20)
+                page.evaluate("() => document.getElementById('exports-tab-settings').click()")
+            wait_js(page, "() => [...document.querySelectorAll('#exports-result button')].some(b => b.textContent === 'Download the prepared copy')", timeout=40)
+            in_a = state(page)
+            check("a build started in workspace A never shows in workspace B, and returning to A offers the file the server finished",
+                  bool(switched) and not in_b.get("outcome") and not still_b.get("outcome") and not still_b.get("result")
+                  and [step[1] for step in still_b.get("steps", [])][3:] == ["todo", "todo", "todo"] and b_polls == 0
+                  and "The server finished this file" in in_a.get("label", "") and in_a.get("verify"),
+                  {"switched": bool(switched), "b": {k: in_b.get(k) for k in ("outcome", "label", "steps")},
+                   "later": {k: still_b.get(k) for k in ("outcome", "result")}, "b_polls": b_polls, "a": in_a.get("label")})
+
+            to_preview(page)
+            hold["on"] = True
+            gate.clear()
+            press_build(page)
+            wait_js(page, "() => document.querySelector('#exports-stages li[data-stage=building][data-state=current]')", timeout=30)
+            page.reload()
+            wait_js(page, "() => document.querySelector('#exports-stages li[data-stage=building][data-state=current]')", timeout=45)
+            reloaded = state(page)
+            hold["on"] = False
+            gate.set()
+            wait_js(page, "() => [...document.querySelectorAll('#exports-result button')].some(b => b.textContent === 'Download the prepared copy')", timeout=60)
+            finished = state(page)
+            check("after a reload during a build, the panel finds the build on the server, follows it and offers the finished file",
+                  reloaded.get("label") == "Checking the export started before this page was reloaded…" and reloaded.get("placed")
+                  and reloaded.get("page") and "The server finished this file" in finished.get("label", "") and finished.get("verify"),
+                  {"label": reloaded.get("label"), "placed": reloaded.get("placed"), "stages": reloaded.get("stages"),
+                   "finished": finished.get("label")})
+            page.screenshot(path=str(SHOTS / "studio-wide.png"), full_page=False)
+            errors_all += errors
+            context.close()
+
+            context, page, errors, polls, downloads = browser_context(browser, token)
+            bodies = []
+            case = "e" * 32
+            page.route(lambda url: "/api/board?limit=1" in url, lambda route: route.fulfill(
+                status=200, content_type="application/json", body=json.dumps({"collections": [{"id": case, "title": "Case Alpha"}]})))
+            page.route("**/api/timeline-export", lambda route: (bodies.append(route.request.post_data_json),
+                                                                 route.fulfill(status=200, content_type="application/zip", body=b"PK\x05\x06" + b"\0" * 18)))
+            page.goto(base + "/exports?ws=default&tab=downloads")
+            wait_js(page, "() => document.querySelectorAll('#timeline-case option').length > 1 && document.querySelectorAll('#timeline-chats option').length > 0", timeout=40)
+            before_case = page.evaluate("() => document.getElementById('timeline-case-scope')?.disabled")
+            page.evaluate("""c => { document.getElementById('timeline-export').open = true; const chats = document.getElementById('timeline-chats');
+              chats.options[0].selected = true; const pick = document.getElementById('timeline-case'); pick.value = c; pick.dispatchEvent(new Event('change'));
+              const scope = document.getElementById('timeline-case-scope'); if (scope) { scope.value = 'case_board'; scope.dispatchEvent(new Event('change')); }
+              document.querySelector('#timeline-form button[type=submit]').click(); }""", case)
+            accept(page)
+            pump(page, lambda: bodies, 15)
+            sent = bodies[0] if bodies else {}
+            check("the timeline export has a Case Board scope control that applies only with a chosen case",
+                  before_case is True and sent.get("case_id") == case and sent.get("case_scope") == "case_board",
+                  {"disabled_without_case": before_case, "sent": {k: sent.get(k) for k in ("case_id", "case_scope", "chats")}})
+            errors_all += errors
+            context.close()
+
+            context, page, errors, polls, downloads = browser_context(browser, token, 390, 844, True, "dark")
+            open_studio(page, base)
+            layout = page.evaluate("""() => { const buttons = [...document.querySelectorAll('#report-form [data-report-step]')].map(b => b.getBoundingClientRect());
+              return {count: buttons.length, rows: buttons.length > 3 ? [Math.round(buttons[0].left) === Math.round(buttons[3].left), buttons[3].top > buttons[0].bottom - 1] : [],
+                small: buttons.filter(r => r.height < 44 || r.width < 44).length, width: document.documentElement.scrollWidth}; }""")
+            to_preview(page)
+            press_build(page, "html")
+            wait_js(page, "() => !!document.getElementById('exports-verify-command')", timeout=60)
+            page.evaluate("() => document.getElementById('exports-verify')?.scrollIntoView({block: 'start'})")
+            mobile = page.evaluate("""() => { const form = document.getElementById('report-form'), outcome = document.getElementById('exports-outcome');
+              if (!outcome) return {width: document.documentElement.scrollWidth, form: false, wide: ['no outcome'], taps: []};
+              const wide = [...outcome.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1).map(el => el.tagName + '.' + el.className).slice(0, 5);
+              const taps = [...outcome.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent).slice(0, 5);
+              return {width: document.documentElement.scrollWidth, form: form.scrollWidth <= form.clientWidth + 1, wide, taps}; }""")
+            page.screenshot(path=str(SHOTS / "studio-390.png"), full_page=False)
+            if page.evaluate("() => !!document.getElementById('exports-outcome')"):
+                page.locator("#exports-outcome").screenshot(path=str(SHOTS / "outcome-390.png"))
+            check("at 390 px the six steps wrap into two rows of 44 px targets and the build, result and verification fit the screen",
+                  layout.get("count") == 6 and layout.get("rows") == [True, True] and layout.get("small") == 0
+                  and layout.get("width") <= 390 and mobile.get("width") <= 390 and mobile.get("form") and not mobile.get("wide")
+                  and not mobile.get("taps"), {"layout": layout, "mobile": mobile})
+            errors_all += errors
+            context.close()
+            browser.close()
+    finally:
+        gate.set()
+        restore()
+        server.should_exit = True
+        time.sleep(2)
+    check("the export flows raise no script errors", not errors_all, errors_all[:3])
+
+def login_weight_and_capture(root, port=18997):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    seen, errors, loaded = {}, [], []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+
+            def answered(response):
+                try:
+                    size = len(response.body())
+                except Exception:
+                    size = 0
+                loaded.append((response.request.resource_type, response.url.split("?")[0][len(base):], size))
+
+            page.on("response", answered)
+            page.goto(base + "/", wait_until="networkidle")
+            seen["login"] = {"requests": len(loaded), "script_kib": round(sum(s for kind, _, s in loaded if kind == "script") / 1024),
+                             "capture": [url for _, url, _ in loaded if "cloud-capture" in url and url.endswith(".js")]}
+            page.close()
+            page = browser.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/sealed?ws=default")
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            filled = False
+            for _ in range(100):
+                filled = page.evaluate("() => (document.querySelector('[data-capture-wizard]')?.children.length || 0) > 0")
+                if filled:
+                    break
+                page.wait_for_timeout(200)
+            seen["capture view"] = filled
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("the sign-in screen no longer loads the GitHub Actions capture scripts and their 24-language catalogue; the "
+          "capture view loads them when it opens and works",
+          (seen.get("login") or {}).get("capture") == [] and seen.get("capture view") is True and not errors
+          and "stopped" not in seen, {"seen": seen, "errors": errors})
 
 
 def main():
@@ -2140,6 +2753,13 @@ def main():
         tap_targets_and_states(Path(folder) / "tap_targets_and_states")
         print("-- journal_first_page", flush=True)
         journal_first_page(Path(folder) / "journal_first_page")
+        print("-- export_build_stages", flush=True)
+        export_build_stages(Path(folder) / "export_build_stages")
+        print("-- studio_flow", flush=True)
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        studio_flow(Path(folder) / "studio_flow")
+        print("-- login_weight_and_capture", flush=True)
+        login_weight_and_capture(Path(folder) / "login_weight_and_capture")
         print("-- panel2_ui", flush=True)
         panel2_ui(Path(folder) / "panel2_ui", Path(os.environ.get("TGWITNESS_SHOTS") or Path(folder) / "shots") / "panel2")
     print("FAILED %d" % len(fi.failures) if fi.failures else "ALL PASSED")

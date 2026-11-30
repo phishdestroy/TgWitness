@@ -17,9 +17,11 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
   const make=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=String(text??'');if(cls)el.className=cls;return el;};
   const mask=text=>window.TgWitnessPrivacy?.preview(String(text??''))??tr('Message preview unavailable');
   let catalog={chats:[],senders:[]}, response=null, request=0, revision=0, pending=false, controller=null, stamp=null;
-  let step=0,previewTimer=null,picked=[],held=null;
-  const steps=['report-data','report-content','report-preview'];
-  const pages=[find('report-data'),find('report-content-step'),find('report-preview')];
+  let step=0,previewTimer=null,picked=[],held=null,outcome='';
+  const steps=['report-data','report-content','report-preview','report-outcome'];
+  const pages=[find('report-data'),find('report-content-step'),find('report-preview'),find('report-outcome')];
+  const STAGES=['build','result','verify'],OUTCOME={build:['current','todo','todo'],failed:['failed','todo','todo'],
+    cancelled:['cancelled','todo','todo'],result:['done','current','todo'],verify:['done','done','current']};
   const editor=createReportEditor({root,tr,onEdit:()=>{if(step!==1)selectStep(1);}});
   const count=value=>Number(value||0).toLocaleString(document.documentElement.lang||undefined);
   let sources=null,sourcesOwner=null,sourcesAt=0,sourcesRequest=0;
@@ -109,21 +111,39 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
     const valid=response&&stamp===JSON.stringify(options())&&response.counts?.selected_records>0;
     root.querySelectorAll('[data-report-download]').forEach(button=>button.disabled=pending||!valid);
   }
+  function stageIndex(){const states=OUTCOME[outcome]||[];const index=states.indexOf('current');return index<0?(states.length?0:-1):index;}
+  function markSteps(){
+    const states=OUTCOME[outcome]||['todo','todo','todo'],shown=step===3?Math.max(0,stageIndex()):-1;
+    root.querySelectorAll('[data-report-step]').forEach(button=>{
+      const index=steps.indexOf(button.dataset.reportStep),later=STAGES.indexOf(button.dataset.reportStage);
+      const current=later<0?index===step:shown===later;
+      button.setAttribute('aria-current',current?'step':'false');
+      button.setAttribute('aria-controls',pages[index].id);
+      if(later<0)button.dataset.state=index===step?'current':index<step?'done':'todo';
+      else button.dataset.state=states[later];
+    });
+    find('report-step-position').textContent=(step===3?4+Math.max(0,stageIndex()):step+1)+' / 6';
+  }
   function selectStep(index,focus=true){
     step=Math.max(0,Math.min(index,pages.length-1));
     pages.forEach((page,i)=>page.hidden=i!==step);
     editor.step(step);
-    root.querySelectorAll('[data-report-step]').forEach((button,i)=>{
-      button.setAttribute('aria-current',i===step?'step':'false');
-      button.setAttribute('aria-controls',pages[i].id);
-    });
+    markSteps();
     find('report-step-back').hidden=step===0;
-    find('report-step-next').hidden=step===2;
+    find('report-step-next').hidden=step>=2;
     find('report-draft-downloads').hidden=step!==2;
-    find('report-step-position').textContent=(step+1)+' / '+pages.length;
+    find('report-outcome-empty').hidden=!!outcome;
     if(focus){root.scrollIntoView({block:'start',behavior:'instant'});pages[step].querySelector('[tabindex="-1"]')?.focus({preventScroll:true});}
     if(step===2&&ready())void preview(false);
   }
+  root.addEventListener('report:outcome',event=>{
+    const next=event.detail?.stage||'';
+    if(next==='build'||!outcome)find('report-outcome-stale').hidden=true;
+    outcome=next;
+    if(next==='build')selectStep(3,event.detail.focus!==false);
+    else if(!next&&step===3)selectStep(0,false);
+    else{find('report-outcome-empty').hidden=!!outcome;markSteps();}
+  });
   function renderPicked(){
     messagesField.value=JSON.stringify(picked);
     const box=find('report-picked'),list=find('report-picked-list'),known=titles(),groups=new Map();
@@ -211,6 +231,7 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
       renderCatalog('chats');renderCatalog('senders');
     }
     if(response||pending){find('report-preview-stale').hidden=false;find('report-preview-result').dataset.stale='true';}
+    if(outcome)find('report-outcome-stale').hidden=false;
     controls();clearTimeout(previewTimer);
     if(step!==1)previewTimer=setTimeout(()=>preview(false),500);
   }
@@ -230,6 +251,18 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
     }
     if(!rows.length)block.append(make('p',tr('No observations in this selection.'),'hint'));
     return block;
+  }
+  function limits(data){
+    const counts=data.counts||{},box=make('div','','report-limits'),list=make('ul'),add=text=>list.append(make('li',text));
+    box.id='report-limits';box.append(make('strong',tr('Before you build')));
+    add(tr('Selected records: {n}',{n:count(counts.selected_records)})+(counts.context_records?' · '+tr('context records around them: {n}',{n:count(counts.context_records)}):''));
+    const total=counts.report_records??counts.selected_records??0,limit=find('report-part-size')?.valueAsNumber;
+    if(find('report-timeline')?.checked&&Number.isFinite(limit)&&total>limit)
+      add(tr('PDF: {n} records exceed the PDF record list limit of {limit}, so the PDF leaves the list out. The HTML report and the signed source files hold every record.',{n:count(total),limit:count(limit)}));
+    if(picked.length)add(tr('Chosen messages: {n}. Limit per report: {limit}.',{n:count(picked.length),limit:count(1000)}));
+    if(data.messages_not_found?.length)add(tr('Chosen messages without a journal record, left out: {n}',{n:count(data.messages_not_found.length)}));
+    if(counts.invalid_time_excluded)add(tr('Records without a readable time, left out by the date filter: {n}',{n:count(counts.invalid_time_excluded)}));
+    box.append(list);return box;
   }
   function rowLabel(row){return tr(row.label||'Unknown',row.label_values||{});}
   const kindLabel=kind=>({
@@ -291,7 +324,7 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
     for(const [name,value] of [[tr('Selected records'),counts.selected_records],[tr('Message observations'),counts.message_observations],
       [tr('Observed message senders'),counts.participants],[tr('Chats'),counts.chats]]){const entry=make('div');entry.append(make('dt',name),make('dd',count(value)));stats.append(entry);}
     const provenance=make('p',tr('Calculated from {n} journal records, through record #{last}.',{n:count(source.records),last:source.last_seq??'—'}),'hint');
-    target.replaceChildren(stats,provenance);
+    target.replaceChildren(stats,provenance,limits(data));
     if(journalEmpty())target.prepend(make('p',emptyText(),'report-source-empty'));
     const anchor=make('details','','report-advanced'),summary=make('summary',tr('Journal head'));anchor.append(summary,make('code',source.journal_head||'—'));target.append(anchor);
     if(!counts.selected_records)target.append(make('p',tr('No records match these choices. Change the filters and build the preview again.'),'report-preview-empty'));
@@ -380,6 +413,8 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
   for(const key of ['chats','senders'])searches[key].addEventListener('input',()=>renderCatalog(key));
   root.querySelectorAll('[data-report-step]').forEach(button=>button.addEventListener('click',()=>{
     selectStep(steps.indexOf(button.dataset.reportStep));
+    const target=button.dataset.reportStage&&button.dataset.reportStage!=='build'?find('exports-'+button.dataset.reportStage):null;
+    if(target&&!target.hidden&&pages[3].contains(target)){target.scrollIntoView({block:'start',behavior:'instant'});target.querySelector('[tabindex="-1"]')?.focus({preventScroll:true});}
   }));
   find('report-step-back').addEventListener('click',()=>selectStep(step-1));
   find('report-step-next').addEventListener('click',()=>{read();if(root.reportValidity())selectStep(step+1);});
@@ -401,19 +436,23 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
     find('report-preview-result').replaceChildren();delete find('report-preview-result').dataset.stale;
     find('report-preview-status').textContent='';find('report-preview-stale').hidden=find('report-preview-retry').hidden=true;
     for(const box of Object.values(containers))box.replaceChildren();find('report-chat-count').textContent=find('report-sender-count').textContent='';
-    editor.reset();selectStep(0,false);controls();
+    const kept=!!find('report-outcome-body')?.querySelector('.exports-outcome:not([hidden])');
+    if(!kept){outcome='';find('report-outcome-stale').hidden=true;}
+    editor.reset();selectStep(kept?3:0,false);controls();
   }
   root.addEventListener('keydown',event=>{
     if(event.key!=='Enter'||event.isComposing||!event.target.matches('input:not([type=file]), select'))return;
     event.preventDefault();
     if(event.target.id==='report-profile-name')find('report-profile-save')?.click();
   });
-  return {read,changed,preview,leave,reset,reveal(field){
+  function reveal(field){
     const index=pages.findIndex(page=>page.contains(field));if(index>=0)selectStep(index,false);
     editor.reveal(field);
     let parent=field.parentElement;while(parent&&parent!==root){if(parent.tagName==='DETAILS')parent.open=true;parent=parent.parentElement;}
     field.scrollIntoView({block:'center'});field.focus({preventScroll:true});
-  },
+  }
+  root.addEventListener('report:reveal',event=>{const field=find(String(event.detail?.id||''));if(field)reveal(field);});
+  return {read,changed,preview,leave,reset,reveal,
     selectSecrets(chatIds=[]){
       this.load({enabled:true,secret_chats:chatIds,kinds:['secret_chat.message','secret_chat.action','secret_chat.file'],id_gaps:false});
       selectStep(0,false);secretField.dispatchEvent(new Event('input',{bubbles:true}));

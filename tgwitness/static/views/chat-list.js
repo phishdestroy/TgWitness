@@ -413,7 +413,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     const counted = state.chats.length > 0 || !state.chatsLoading && !state.chatsError;
     for (const [value, {button, total, label}] of viewButtons) {
       const amount = candidates.filter(chat => inView(chat, value)).length, pressed = value === (status.value || 'all');
-      const formatted = counted ? amount.toLocaleString() : ''; total.textContent = formatted;
+      const formatted = counted ? amount.toLocaleString() : '—'; total.textContent = formatted;
       button.hidden = value !== 'all' && !pressed && !amount;
       button.setAttribute('aria-pressed', String(pressed)); button.setAttribute('aria-label', counted ? label + ': ' + formatted : label);
     }

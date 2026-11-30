@@ -828,6 +828,9 @@ def register(app, ctx):
     router.get("/api/exports/history", dependencies=[Depends(authenticate)])(
         routes_export.prepared_exports
     )
+    router.get("/api/export-builds/{build_id}", dependencies=[Depends(authenticate)])(
+        routes_export.export_build
+    )
     router.get("/api/exports/catalog", dependencies=[Depends(authenticate)])(
         routes_operations.export_catalog_list
     )
