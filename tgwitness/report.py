@@ -253,6 +253,7 @@ VERSION_KINDS = ("message.new", "message.snapshot", "message.recovered", "messag
 LOCAL_RECORD_KINDS = frozenset(("process.started", "process.stopped", "secret_chat.settings",
                                 "monitoring.changed", "capture.changed", "scope.changed", "recheck.changed"))
 CHANGE_KINDS = ("message.edited", "message.deleted", "message.missing_on_recheck")
+SECRET_MODULE_KINDS = ("secret_chat.module_installed", "secret_chat.module_provenance", "secret_chat.module_refused")
 HISTORY_LIMIT = 1000
 ACTION_LIMIT = 500
 CLOCK_LIMIT = 500
@@ -295,6 +296,7 @@ class Digest:
         self.own_messages, self.own_total, self.own_scope = [], 0, set()
         self.trust_signals = {"drand": 0, "starts": 0, "tdx": 0}
         self.sealed_run = None
+        self.secret_module = None
         self.analytics = report_analytics.Analytics()
         self.repeats = report_repeats.Repeats()
         self.media_repeats = report_media.MediaRepeats()
@@ -339,6 +341,10 @@ class Digest:
         kind, payload, chat = event["kind"], event["payload"], report_analytics.chat_key(event)
         if kind == "sealed.started" and isinstance(payload.get("context"), dict) and self.sealed_run is None:
             self.sealed_run = {key: payload["context"].get(key) for key in ("repository", "run_id", "run_attempt")}
+        if kind in SECRET_MODULE_KINDS and isinstance(payload, dict):
+            self.secret_module = {"seq": event["seq"], "kind": kind, **{key: payload.get(key) for key in (
+                "name", "version", "sha256", "state", "loaded_from", "verification", "module_digest", "policy",
+                "observation_run")}}
         if kind == "beacon.drand":
             self.trust_signals["drand"] += 1
         if kind == "process.started":
@@ -437,7 +443,8 @@ class Digest:
                 "senders": len(self.senders), "first": self.first, "last": self.last, "first_hash": self.first_hash,
                 "clients": list(self.clients.values()), "routes": list(self.routes.values()), "clocks": self.clocks,
                 "indicators": self.indicators.result(), "trust_signals": dict(self.trust_signals),
-                "sealed_run": self.sealed_run, "telegram_observations": self.telegram_observations,
+                "sealed_run": self.sealed_run, "secret_module": self.secret_module,
+                "telegram_observations": self.telegram_observations,
                 "local_records_only": self.local_records_only is True,
                 "direct_fallbacks": self.direct, "changed": self.changed,
                 "actions": list(self.actions.values()), "action_count": self.action_count,

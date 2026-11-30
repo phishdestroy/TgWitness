@@ -7,6 +7,8 @@ from fastapi import Depends
 from fastapi import HTTPException
 from fastapi import Query
 from fastapi import Request
+from typing import Literal
+
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -15,6 +17,7 @@ from pydantic import Field
 class SecretChatSettings(BaseModel):
     enabled: bool
     accept_incoming: bool = False
+    module_policy: Literal["pinned", "any"] | None = None
 
 
 MODULE_INSTALLED_MEANING = ("The pseudo-secret protocol module was downloaded from GitHub, matched the SHA-256 fixed "
@@ -66,9 +69,12 @@ async def update_settings(body: SecretChatSettings, *, ctx=Depends(current_conte
     if body.enabled and not secret.available():
         raise HTTPException(400, secret.UNAVAILABLE)
     store, collector = ctx.app.state.store, ctx.app.state.collector
+    chosen = body.model_dump()
+    if chosen["module_policy"] is None:
+        chosen["module_policy"] = secret.settings(store)["module_policy"]
     with store.transaction():
-        store.set_setting(secret.SETTING, body.model_dump())
-        store.append("secret_chat.settings", body.model_dump())
+        store.set_setting(secret.SETTING, chosen)
+        store.append("secret_chat.settings", chosen)
     if body.enabled and (collector.vault.read("credentials") or {}).get("session"):
         try:
             await ctx.operation(collector.restore)

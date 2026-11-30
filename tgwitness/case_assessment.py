@@ -22,10 +22,18 @@ CONDITIONS = {"integrity": ("Integrity", "The archive is unchanged since the col
                                "custodian's key-control record, kept with its fingerprint."),
               "checkpoint": ("Retained checkpoint", "Records up to the checkpoint match a journal state signed with the collector key. "
                              "They are bound only if the recipient obtained it before this archive, through another channel."),
-              "environment": ("Attested collection run", "The signing key was created inside the attested collection run.")}
+              "environment": ("Attested collection run", "The signing key was created inside the attested collection run."),
+              "secret_module": ("Pseudo-secret module", "Which pseudo-secret protocol code handled the secret chats, and "
+                                "which check it passed.")}
 SUPPORTING = "Supporting records, not part of the minimum"
 ROLES = {"integrity": "Required conditions", "signer": "Required conditions", "external_time": "Required conditions",
-         "head_binding": SUPPORTING, "checkpoint": SUPPORTING, "environment": SUPPORTING}
+         "head_binding": SUPPORTING, "checkpoint": SUPPORTING, "environment": SUPPORTING, "secret_module": SUPPORTING}
+SECRET_PINNED = ("The pseudo-secret module {name} {version} of record #{seq} matched the digest pinned in that TgWitness "
+                 "release before it was loaded.")
+SECRET_UNVERIFIED = ("The pseudo-secret module {name} {version} of record #{seq} was loaded from the Python environment "
+                     "without the pinned check; its code digest begins {digest}.")
+SECRET_REFUSED = ("Pseudo-secret chats were not started at record #{seq}: the workspace accepts only the pinned module, "
+                  "and the module in the process was not checked.")
 MINIMUM = ("Minimum for evidence: integrity, the signer key, and external time from a third party covering the last record: "
            "a validated RFC 3161 timestamp, a Bitcoin proof, a witness post read from t.me or an attested collection run.")
 ARCHIVES = {"evidence": "tgwitness-evidence.zip", "handover": "tgwitness-handover.zip", "chat": "tgwitness-chat-export.zip"}
@@ -124,6 +132,18 @@ def condition(key, status, detail, check, **values):
             "detail": {"text": detail, "values": values}, "check": check}
 
 
+def secret_module_condition(module, archive):
+    values = {"seq": module.get("seq"), "name": module.get("name") or "—", "version": module.get("version") or "—",
+              "digest": (module.get("module_digest") or "—")[:16]}
+    check = "python verify.py " + archive + " --json"
+    if module.get("kind") == "secret_chat.module_refused":
+        return condition("secret_module", "incomplete", SECRET_REFUSED, check, **values)
+    if module.get("verification") == "pinned_sha256_matched" or module.get("state") == "checked" or (
+            module.get("kind") == "secret_chat.module_installed" and module.get("sha256")):
+        return condition("secret_module", "recorded", SECRET_PINNED, check, **values)
+    return condition("secret_module", "not_checked", SECRET_UNVERIFIED, check, **values)
+
+
 def evidence_conditions(kind, context, count=0, latest=None, signals=None):
     archive = ("../" if context.get("archive") or kind == "chat" else "") + (context.get("archive_name") or ARCHIVES.get(kind, "archive.zip"))
     fp = "TRUSTED_SHA256"
@@ -169,6 +189,9 @@ def evidence_conditions(kind, context, count=0, latest=None, signals=None):
         rows.append(condition("environment", "recorded" if tdx else "not_included",
                               "TDX quotes were recorded at {n} process starts." if tdx else "No attested collection run in this archive.",
                               "python -m tgwitness.cloud verify · --sealed-attestation", n=tdx))
+    module = (signals or {}).get("secret_module")
+    if module:
+        rows.append(secret_module_condition(module, archive))
     stamped = rows[2]["status"] == "checked_locally"
     command = ("python verify.py " + archive + " --fingerprint " + fp
                + (" --tsa-ca tsa-root.pem" if rows[2]["status"] in ("checked_locally", "partial", "recorded")
@@ -271,7 +294,8 @@ def journal(context, coverage):
     return jurisdiction_guidance.attach(common("handover" if handover else "evidence", context.get("report_id"), context.get("fingerprint"), rows,
                   sum(bool(options.get(k)) for k in ("case_title", "case_id", "examiner", "organization", "notes")),
                   archive=context.get("archive") is True, method=acquisition_method("handover" if handover else "evidence", digest),
-                  conditions=evidence_conditions("handover" if handover else "evidence", context, count, latest, signals)), options)
+                  conditions=evidence_conditions("handover" if handover else "evidence", context, count, latest,
+                                                 {**signals, "secret_module": digest.get("secret_module")})), options)
 
 
 def split_failures(context):
@@ -451,6 +475,7 @@ def text_keys():
     return list(dict.fromkeys([TITLE, INTRO, OVERVIEW, *ACQUISITION_METHODS.values(), "Scope of this conclusion", "Independent review", "Evidence references", "Not recorded",
                               CONDITIONS_TITLE, CONDITIONS_INTRO, "Condition", "What it establishes", "In this archive",
                               "How the recipient checks it", *(text for pair in CONDITIONS.values() for text in pair), *ROLES.values(),
+                              SECRET_PINNED, SECRET_UNVERIFIED, SECRET_REFUSED,
                               *(c[k] for c in conditions for k in ("minimum", "outcome")),
                               *(r["detail"]["text"] for c in conditions for r in c["conditions"]),
                               *STATUSES.values(), *LABELS.values(),

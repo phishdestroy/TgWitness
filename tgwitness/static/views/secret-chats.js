@@ -155,9 +155,11 @@ export function createSecretChats(context) {
     if (!settingsBusy) {
       find("secret-enabled").checked = settings.enabled;
       find("secret-accept").checked = settings.accept_incoming;
+      find("secret-pinned").checked = settings.module_policy === 'pinned';
     }
     find("secret-enabled").disabled = !editable || settingsBusy || !view.available && !settings.enabled;
     find("secret-accept").disabled = !view.available || !editable || !settings.enabled || settingsBusy;
+    find("secret-pinned").disabled = !editable || settingsBusy;
     const blocked = view.install_route?.blocked;
     find('secret-install').hidden = !installable;
     find('secret-install-text').textContent = tr('Pseudo-secret runs on a separate protocol module, {name} {version} by {author}, under the {license} license. TgWitness downloads this exact version from GitHub, checks every file against the SHA-256 fixed in this release and loads it. No restart is needed.', module);
@@ -171,8 +173,9 @@ export function createSecretChats(context) {
     find('secret-module-text').textContent = module.state === 'checked' ?
       tr('Protocol module: {name} {version} by {author}, {license} license. Its files are checked at every start against the SHA-256 fixed in this release.', module) :
       module.state ? tr('Protocol module: {name} {version} by {author}, {license} license, installed in the Python environment.', module) : '';
-    find('secret-module-digest').hidden = module.state !== 'checked';
-    find('secret-module-digest').textContent = module.state === 'checked' ? 'SHA-256 ' + module.sha256 + ' · commit ' + module.commit : '';
+    find('secret-module-digest').hidden = !module.state;
+    find('secret-module-digest').textContent = module.state === 'checked' ? 'SHA-256 ' + module.sha256 + ' · commit ' + module.commit :
+      module.module_digest ? tr('Loaded files, not checked against this release: SHA-256 {digest}', {digest: module.module_digest}) : '';
     find('secret-recovery').hidden = !settings.enabled || view.connected || !view.available;
     find('secret-connect').hidden = view.has_session || !may('account');
     find('secret-reconnect').hidden = !view.has_session || !editable;
@@ -462,7 +465,8 @@ export function createSecretChats(context) {
   async function saveSettings() {
     if (!view || settingsBusy) return;
     const current = actionOwner();
-    const body = {enabled: find("secret-enabled").checked, accept_incoming: find("secret-accept").checked};
+    const body = {enabled: find("secret-enabled").checked, accept_incoming: find("secret-accept").checked,
+      module_policy: find("secret-pinned").checked ? 'pinned' : 'any'};
     if (body.accept_incoming && !view.settings.accept_incoming &&
         !(await confirm(tr("Accept every incoming request in TgWitness? Accepted chats do not reach this account's other devices.")))) {
       if (current()) find("secret-accept").checked = false; return;
@@ -496,7 +500,7 @@ export function createSecretChats(context) {
     if (current()) toast(tr("Module installed. Pseudo-secret is on for this account."));
   }
 
-  for (const id of ['secret-enabled', 'secret-accept']) find(id).addEventListener('change', event => {
+  for (const id of ['secret-enabled', 'secret-accept', 'secret-pinned']) find(id).addEventListener('change', event => {
     const current = actionOwner();
     busy(event.currentTarget, saveSettings).finally(() => {if (current()) renderSettings();});
   });

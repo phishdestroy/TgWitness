@@ -4,8 +4,10 @@ import hashlib
 import importlib.abc
 import importlib.util
 import io
+import platform
 import sys
 import zipfile
+from pathlib import Path
 
 from . import netclient
 from .security import owner_only
@@ -130,12 +132,52 @@ async def install(network):
         problem = None
 
 
+def package_digest(library):
+    """SHA-256 over the listing of the loaded package's files, the way the pinned archive's digest is built, so that
+    the code actually loaded from the Python environment is identified even though it was not checked."""
+    try:
+        folder = Path(library.__file__).resolve().parent
+        files = sorted(path for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts
+                       and path.suffix != ".pyc")
+        listing = "".join(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + PACKAGE + "/"
+                          + path.relative_to(folder).as_posix() + "\n" for path in files)
+    except (OSError, TypeError, ValueError):
+        return None
+    return hashlib.sha256(listing.encode()).hexdigest()
+
+
 def describe():
+    """What the Secret Chat protocol library in this process is, where it was loaded from and which check it passed."""
     from . import secret_chats
     library = secret_chats.library
+    pinned = {"pinned_sha256": INFO["sha256"]}
     if library is None:
-        return {**INFO, "state": None, "problem": problem}
+        return {**INFO, **pinned, "state": None, "loaded_from": None, "verification": "not_loaded",
+                "module_digest": None, "digest_scope": None, "problem": problem}
     if isinstance(getattr(library, "__loader__", None), Verified):
-        return {**INFO, "state": "checked", "problem": None}
-    return {**INFO, "version": getattr(library, "__version__", None), "commit": None, "sha256": None,
-            "state": "environment", "problem": None}
+        return {**INFO, **pinned, "state": "checked", "loaded_from": "pinned_archive",
+                "verification": "pinned_sha256_matched", "module_digest": INFO["sha256"],
+                "digest_scope": "pinned archive: LICENSE, NOTICE and package files", "problem": None}
+    return {**INFO, **pinned, "version": getattr(library, "__version__", None), "commit": None, "sha256": None,
+            "state": "environment", "loaded_from": "python_environment", "verification": "unverified",
+            "module_digest": package_digest(library), "digest_scope": "package files loaded from the environment",
+            "problem": None}
+
+
+PROVENANCE_FIELDS = ("name", "version", "commit", "source", "license", "state", "loaded_from", "verification",
+                     "module_digest", "digest_scope", "pinned_sha256")
+
+
+def provenance(module=None):
+    module = module or describe()
+    return {key: module.get(key) for key in PROVENANCE_FIELDS}
+
+
+def runtime():
+    try:
+        import telethon
+        telethon_version = telethon.__version__
+    except (ImportError, AttributeError):
+        telethon_version = None
+    return {"python": platform.python_version(), "implementation": platform.python_implementation(),
+            "system": platform.system(), "telethon": telethon_version}

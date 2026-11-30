@@ -1328,6 +1328,68 @@ def storage_domains(root):
           default == "shared" and strict == "workspace", (default, strict))
 
 
+def secret_module_provenance(root):
+    """The pseudo-secret module that serves an observation session is signed with the session; a module loaded from the
+    Python environment is identified by the digest of its files and refused where the workspace accepts only the pinned
+    module; the verifier and the report show these records without the module."""
+    from tgwitness import secret_chats, secret_module
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.run_id = "run-one"
+    chats = secret_chats.of(collector)
+    if not hasattr(chats, "record_module") or not hasattr(secret_module, "provenance"):
+        check("the pseudo-secret module is signed with each observation session", False, "no provenance records")
+        store.close()
+        return
+    package = root / "env" / "telethon_secret_chat"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("__version__ = '9.9.9'\n")
+    (package / "manager.py").write_text("# environment copy\n")
+    listing = "".join(hashlib.sha256(path.read_bytes()).hexdigest() + "  telethon_secret_chat/" + path.name + "\n"
+                      for path in sorted(package.iterdir()))
+    library = types_module.ModuleType("telethon_secret_chat")
+    library.__file__, library.__version__ = str(package / "__init__.py"), "9.9.9"
+    saved, secret_chats.library = secret_chats.library, library
+    try:
+        described = secret_module.describe()
+        chats.record_module()
+        chats.record_module()
+        library.__version__ = "9.9.10"
+        chats.record_module()
+        collector.run_id = "run-two"
+        chats.record_module()
+        store.set_setting("goal_preset", {"goal": "evidence"})
+        refused = chats.module_refused()
+    finally:
+        secret_chats.library = saved
+    with store.reading() as db:
+        rows = [(row[0], json.loads(row[1])) for row in db.execute(
+            "SELECT kind,payload FROM events WHERE kind LIKE 'secret_chat.module_%' ORDER BY seq")]
+    provenance = [p for kind, p in rows if kind == "secret_chat.module_provenance"]
+    refusals = [p for kind, p in rows if kind == "secret_chat.module_refused"]
+    check("the pseudo-secret module is signed with each observation session and again when it changes",
+          described["verification"] == "unverified" and described["module_digest"] == hashlib.sha256(listing.encode()).hexdigest()
+          and [(p["observation_run"], p["version"], p["changed_during_run"]) for p in provenance]
+          == [("run-one", "9.9.9", False), ("run-one", "9.9.10", True), ("run-two", "9.9.10", False)],
+          [(p["observation_run"], p["version"], p["changed_during_run"]) for p in provenance])
+    check("a workspace set up for case evidence refuses a module that did not pass the pinned check",
+          refused is True and len(refusals) == 1 and refusals[0]["policy"] == "pinned"
+          and refusals[0]["module_digest"] == described["module_digest"], refusals)
+    from tgwitness import case_assessment
+    from tgwitness.report import Digest
+    from tgwitness.verifier.journal import verify_events
+    events = records(store, 0)
+    shown = verify_events(events, vault.public_key).get("secret_chat_modules", {}).get("records", [])
+    digest = Digest()
+    for event in events:
+        digest.add(event)
+    row = case_assessment.secret_module_condition(digest.result()["secret_module"], "archive.zip")
+    check("the verifier and the report show the module records without the module",
+          [r["kind"] for r in shown] == [kind for kind, _ in rows] and row["status"] == "incomplete", (len(shown), row["status"]))
+    store.close()
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1461,6 +1523,9 @@ def main():
 
         print("-- 20. storage trust domains of saved files", flush=True)
         storage_domains(Path(folder) / "domains")
+
+        print("-- 21. provenance of the pseudo-secret module", flush=True)
+        secret_module_provenance(Path(folder) / "secret-module")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

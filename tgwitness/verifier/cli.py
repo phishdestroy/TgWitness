@@ -576,6 +576,14 @@ def verification_requirements(args, checked):
     if chronology:
         notes.append("Observation time anomalies: " + str(chronology["regressions"]) + " backward step(s), "
                      + str(chronology["unparseable"]) + " unparseable timestamp(s). " + chronology["meaning"])
+    for item in (result.get("secret_chat_modules") or {}).get("records", [])[-5:]:
+        verification = item.get("verification") or ("pinned_sha256_matched" if item.get("state") == "checked" or (
+            item["kind"] == "secret_chat.module_installed" and item.get("sha256")) else "not stated")
+        notes.append("Pseudo-secret module, record " + str(item["seq"]) + " (" + item["kind"].rpartition(".")[2] + "): "
+                     + str(item.get("name")) + " " + str(item.get("version")) + ", " + verification
+                     + (", loaded from " + str(item["loaded_from"]) if item.get("loaded_from") else "")
+                     + (", policy " + str(item["policy"]) if item.get("policy") else "")
+                     + (", observation run " + str(item["observation_run"]) if item.get("observation_run") else ""))
     if args.board and result.get("board"):
         notes.append("Case Board annotations: " + str(result["board"]["annotations_head"]["seq"]))
         notes.extend("Collection: " + item["title"] for item in result["board"]["collections"])

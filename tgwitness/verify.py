@@ -1,4 +1,4 @@
-# TgWitness verifier sources SHA-256: 4ebdbf025d4a790150f52e61ec32de8309ccec64e04643217091b0050f12bf09
+# TgWitness verifier sources SHA-256: 43d56eccee81ced7fbd3694303d17d28968f697d55455fc46774fc46bfd4f9fe
 """Standalone verifier"""
 import argparse
 import base64 as _base64
@@ -4541,6 +4541,16 @@ def drand_fetcher():
     return fetch
 
 
+SECRET_MODULE_KINDS = ("secret_chat.module_installed", "secret_chat.module_provenance", "secret_chat.module_refused")
+SECRET_MODULE_FIELDS = ("name", "version", "commit", "sha256", "source", "state", "loaded_from", "verification",
+                        "module_digest", "digest_scope", "pinned_sha256", "policy", "runtime", "observation_run",
+                        "changed_during_run", "route")
+SECRET_MODULE_MEANING = ("Signed records of the pseudo-secret protocol module used by the collector, as the collector "
+                         "recorded them; the module itself is not needed to read them. verification "
+                         "pinned_sha256_matched means its code matched the digest fixed in that TgWitness release; "
+                         "unverified means it was loaded from the Python environment without that check.")
+
+
 class EventChain:
     def __init__(self, public_key, remember=None):
         self.public_key, self.remember, self.checks = public_key, remember, None
@@ -4548,6 +4558,7 @@ class EventChain:
         self.previous, self.count = "0" * 64, 0
         self.previous_time = self.previous_at = None
         self.chronology = {"regressions": 0, "unparseable": 0, "samples": []}
+        self.secret_modules = []
 
     def structure(self, event):
         count = self.count + 1
@@ -4581,6 +4592,10 @@ class EventChain:
             chronology["samples"].append(anomaly)
         if observed is not None:
             self.previous_time, self.previous_at = observed, event["observed_at"]
+        if event["kind"] in SECRET_MODULE_KINDS and isinstance(event["payload"], dict) and len(self.secret_modules) < 100:
+            payload = event["payload"]
+            self.secret_modules.append({"seq": count, "kind": event["kind"], "observed_at": event["observed_at"],
+                                        **{key: payload.get(key) for key in SECRET_MODULE_FIELDS if key in payload}})
         if event["kind"] == "media.hashed":
             payload = event["payload"]
             validate_server_hashes(payload.get("server_hashes"))
@@ -4638,6 +4653,8 @@ class EventChain:
                                           "order of the records, and timestamps, drand rounds and witness records fix "
                                           "them in time. These entries do not affect the signatures.")
             result["chronology"] = self.chronology
+        if self.secret_modules:
+            result["secret_chat_modules"] = {"records": self.secret_modules, "meaning": SECRET_MODULE_MEANING}
         return result
 
 
@@ -12313,6 +12330,14 @@ def verification_requirements(args, checked):
     if chronology:
         notes.append("Observation time anomalies: " + str(chronology["regressions"]) + " backward step(s), "
                      + str(chronology["unparseable"]) + " unparseable timestamp(s). " + chronology["meaning"])
+    for item in (result.get("secret_chat_modules") or {}).get("records", [])[-5:]:
+        verification = item.get("verification") or ("pinned_sha256_matched" if item.get("state") == "checked" or (
+            item["kind"] == "secret_chat.module_installed" and item.get("sha256")) else "not stated")
+        notes.append("Pseudo-secret module, record " + str(item["seq"]) + " (" + item["kind"].rpartition(".")[2] + "): "
+                     + str(item.get("name")) + " " + str(item.get("version")) + ", " + verification
+                     + (", loaded from " + str(item["loaded_from"]) if item.get("loaded_from") else "")
+                     + (", policy " + str(item["policy"]) if item.get("policy") else "")
+                     + (", observation run " + str(item["observation_run"]) if item.get("observation_run") else ""))
     if args.board and result.get("board"):
         notes.append("Case Board annotations: " + str(result["board"]["annotations_head"]["seq"]))
         notes.extend("Collection: " + item["title"] for item in result["board"]["collections"])
