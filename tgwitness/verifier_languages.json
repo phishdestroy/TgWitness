@@ -318,7 +318,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} of {total} timestamp certificates checked against stored OCSP or CRL",
       "the signer drew the pages from the listed records": "the signer drew the pages from the listed records",
       "the image bytes and records are signed; what the pages show was not checked": "the image bytes and records are signed; what the pages show was not checked",
-      "Verdict": "Verdict"
+      "Verdict": "Verdict",
+      "ASiC-E archive time stamp": "ASiC-E archive time stamp",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · covers {n} entries · RFC 3161 imprint and signature valid"
     },
     "reader": {
       "launch": "Extract the whole ZIP. Double-click VERIFY.cmd, or drag the original ZIP onto it. On macOS/Linux run sh VERIFY.sh.",
@@ -687,7 +689,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} із {total} сертифікатів з часовими мітками перевірено на відповідність збереженим OCSP або CRL",
       "the signer drew the pages from the listed records": "підписувач витягнув сторінки з перелічених записів",
       "the image bytes and records are signed; what the pages show was not checked": "байти зображень та записи підписані; вміст сторінок не перевірявся",
-      "Verdict": "Висновок"
+      "Verdict": "Висновок",
+      "ASiC-E archive time stamp": "Мітка часу архіву ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · містить {n} записів · відбиток та підпис згідно з RFC 3161 є дійсними"
     },
     "reader": {
       "launch": "Розпакуйте весь ZIP. Двічі натисніть VERIFY.cmd або перетягніть на нього вихідний ZIP. У macOS/Linux виконайте sh VERIFY.sh.",
@@ -1056,7 +1060,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} de {total} certificados de marca de tiempo comprobados frente al OCSP o la CRL almacenados",
       "the signer drew the pages from the listed records": "El firmante extrajo las páginas de los registros indicados.",
       "the image bytes and records are signed; what the pages show was not checked": "Los bytes de imagen y los registros están firmados; no se ha comprobado el contenido de las páginas.",
-      "Verdict": "Veredicto"
+      "Verdict": "Veredicto",
+      "ASiC-E archive time stamp": "Marca de tiempo del archivo ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · incluye {n} entradas · huella y firma RFC 3161 válidas"
     },
     "reader": {
       "launch": "Extraiga todo el ZIP. Haga doble clic en VERIFY.cmd o arrastre el ZIP original sobre él. En macOS/Linux ejecute sh VERIFY.sh.",
@@ -1425,7 +1431,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} de {total} certificados de carimbo de data/hora verificados em relação ao OCSP ou CRL armazenados",
       "the signer drew the pages from the listed records": "O signatário extraiu as páginas dos registros listados",
       "the image bytes and records are signed; what the pages show was not checked": "Os bytes da imagem e os registros são assinados; o conteúdo exibido nas páginas não foi verificado",
-      "Verdict": "Veredicto"
+      "Verdict": "Veredicto",
+      "ASiC-E archive time stamp": "Carimbo de data e hora do arquivo ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · abrange {n} entradas · impressão e assinatura RFC 3161 válidas"
     },
     "reader": {
       "launch": "Extraia todo o ZIP. Dê um duplo clique em VERIFY.cmd ou arraste o ZIP original sobre ele. No macOS/Linux, execute sh VERIFY.sh.",
@@ -1794,7 +1802,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked}, depolanmış OCSP veya CRL ile karşılaştırılarak kontrol edilen {total} zaman damgası sertifikasından",
       "the signer drew the pages from the listed records": "imzalayan, listelenen kayıtlardan sayfaları seçti",
       "the image bytes and records are signed; what the pages show was not checked": "Görüntü baytları ve kayıtlar imzalanmıştır; sayfalarda gösterilenlerin doğruluğu kontrol edilmemiştir",
-      "Verdict": "Sonuç"
+      "Verdict": "Sonuç",
+      "ASiC-E archive time stamp": "ASiC-E arşiv zaman damgası",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} girişi içerir · RFC 3161 baskı bilgisi ve imzası geçerlidir"
     },
     "reader": {
       "launch": "ZIP dosyasının tamamını çıkarın. VERIFY.cmd dosyasına çift tıklayın veya özgün ZIP dosyasını üzerine sürükleyin. macOS/Linux üzerinde sh VERIFY.sh çalıştırın.",
@@ -2163,7 +2173,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} من {total} شهادة طابع زمني تم التحقق منها مقابل OCSP أو CRL المخزنة",
       "the signer drew the pages from the listed records": "قام الموقّع باستخراج الصفحات من السجلات المذكورة",
       "the image bytes and records are signed; what the pages show was not checked": "يتم توقيع بايتات الصور والسجلات؛ ولم يتم التحقق من محتوى الصفحات المعروضة",
-      "Verdict": "الحكم"
+      "Verdict": "الحكم",
+      "ASiC-E archive time stamp": "الطابع الزمني لأرشيف ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · تغطي {n} إدخالًا · بصمة RFC 3161 والتوقيع صالحان"
     },
     "reader": {
       "launch": "استخرج محتويات ZIP بالكامل. انقر مرتين على VERIFY.cmd أو اسحب ملف ZIP الأصلي إليه. على macOS/Linux شغّل sh VERIFY.sh.",
@@ -2532,7 +2544,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": " {checked} از {total} گواهی‌نامه‌های مهر زمانی که در برابر OCSP یا CRL ذخیره‌شده بررسی شده‌اند",
       "the signer drew the pages from the listed records": "امضاکننده صفحات را از سوابق فهرست‌شده استخراج کرد",
       "the image bytes and records are signed; what the pages show was not checked": "بایت‌های تصویر و رکوردها امضا شده‌اند؛ آنچه صفحات نشان می‌دهند بررسی نشده است.",
-      "Verdict": "حکم"
+      "Verdict": "حکم",
+      "ASiC-E archive time stamp": "برچسب زمانی آرشیو ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · شامل {n} مورد · اثر انگشت و امضای RFC 3161 معتبر"
     },
     "reader": {
       "launch": "تمام محتوای ZIP را استخراج کنید. روی VERIFY.cmd دوبار کلیک کنید یا ZIP اصلی را روی آن بکشید. در macOS/Linux دستور sh VERIFY.sh را اجرا کنید.",
@@ -2901,7 +2915,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked}، {total} ٹائم اسٹیمپ سرٹیفیکیٹس جو محفوظ شدہ OCSP یا CRL کے خلاف چیک کیے گئے",
       "the signer drew the pages from the listed records": "دستخط کنندہ نے درج کردہ ریکارڈز سے صفحات نکالے",
       "the image bytes and records are signed; what the pages show was not checked": "تصویری بائٹس اور ریکارڈز پر دستخط کیے گئے ہیں؛ صفحات میں دکھائی گئی معلومات کی تصدیق نہیں کی گئی۔",
-      "Verdict": "نتیجہ"
+      "Verdict": "نتیجہ",
+      "ASiC-E archive time stamp": "ASiC-E آرکائیو ٹائم اسٹیمپ",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} اندراجات کا احاطہ کرتا ہے · RFC 3161 امپرینٹ اور دستخط درست"
     },
     "reader": {
       "launch": "پورا ZIP نکالیں۔ VERIFY.cmd پر دو بار کلک کریں یا اصل ZIP کو اس پر کھینچ کر چھوڑیں۔ macOS/Linux پر sh VERIFY.sh چلائیں۔",
@@ -3270,7 +3286,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked}, {total} टाइमस्टैम्प प्रमाणपत्रों में से संग्रहीत OCSP या CRL के विरुद्ध जाँचे गए",
       "the signer drew the pages from the listed records": "हस्ताक्षरकर्ता ने सूचीबद्ध रिकॉर्ड्स से पृष्ठ निकाले",
       "the image bytes and records are signed; what the pages show was not checked": "छवि बाइट्स और रिकॉर्ड्स पर हस्ताक्षर किए गए हैं; पृष्ठों में जो दिखाया गया है उसकी जांच नहीं की गई।",
-      "Verdict": "निर्णय"
+      "Verdict": "निर्णय",
+      "ASiC-E archive time stamp": "ASiC-E आर्काइव टाइमस्टैम्प",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} प्रविष्टियाँ कवर करता है · RFC 3161 इम्प्रिंट और हस्ताक्षर मान्य"
     },
     "reader": {
       "launch": "पूरा ZIP निकालें। VERIFY.cmd पर डबल-क्लिक करें या मूल ZIP को उस पर खींचकर छोड़ें। macOS/Linux पर sh VERIFY.sh चलाएँ।",
@@ -3639,7 +3657,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} dari {total} sertifikat cap waktu telah diverifikasi berdasarkan OCSP atau CRL yang tersimpan",
       "the signer drew the pages from the listed records": "penandatangan mengambil halaman-halaman dari catatan yang tercantum",
       "the image bytes and records are signed; what the pages show was not checked": "byte gambar dan catatan telah ditandatangani; isi halaman-halaman tersebut belum diverifikasi",
-      "Verdict": "Kesimpulan"
+      "Verdict": "Kesimpulan",
+      "ASiC-E archive time stamp": "Cap waktu arsip ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · mencakup {n} entri · cap dan tanda tangan RFC 3161 valid"
     },
     "reader": {
       "launch": "Ekstrak seluruh ZIP. Klik dua kali VERIFY.cmd atau seret ZIP asli ke atasnya. Pada macOS/Linux, jalankan sh VERIFY.sh.",
@@ -4008,7 +4028,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} trong số {total} chứng chỉ dấu thời gian đã được kiểm tra so với OCSP hoặc CRL được lưu trữ",
       "the signer drew the pages from the listed records": "người ký đã trích xuất các trang từ các bản ghi được liệt kê",
       "the image bytes and records are signed; what the pages show was not checked": "các byte hình ảnh và bản ghi đã được ký; nội dung hiển thị trên các trang chưa được kiểm tra",
-      "Verdict": "Kết luận"
+      "Verdict": "Kết luận",
+      "ASiC-E archive time stamp": "Dấu thời gian của tệp lưu trữ ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · bao gồm {n} mục · dấu ấn và chữ ký theo RFC 3161 hợp lệ"
     },
     "reader": {
       "launch": "Giải nén toàn bộ ZIP. Nhấp đúp VERIFY.cmd hoặc kéo ZIP gốc vào đó. Trên macOS/Linux, chạy sh VERIFY.sh.",
@@ -4377,7 +4399,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "已核对 {checked} 个时间戳证书（共 {total} 个），核对依据为存储的 OCSP 或 CRL",
       "the signer drew the pages from the listed records": "签名人从所列记录中提取了这些页面",
       "the image bytes and records are signed; what the pages show was not checked": "图像字节和记录均已签名；页面显示的内容未经过核查",
-      "Verdict": "结论"
+      "Verdict": "结论",
+      "ASiC-E archive time stamp": "ASiC-E 归档时间戳",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · 包含 {n} 条记录 · RFC 3161 时间戳和签名有效"
     },
     "reader": {
       "launch": "请完整解压 ZIP。双击 VERIFY.cmd，或将原始 ZIP 拖到它上面。在 macOS/Linux 中运行 sh VERIFY.sh。",
@@ -4746,7 +4770,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} sur {total} certificats d'horodatage vérifiés par rapport à l'OCSP ou à la CRL stockés",
       "the signer drew the pages from the listed records": "Le signataire a extrait les pages des dossiers répertoriés.",
       "the image bytes and records are signed; what the pages show was not checked": "Les octets et les enregistrements de l'image sont signés ; le contenu des pages n'a pas été vérifié.",
-      "Verdict": "Verdict"
+      "Verdict": "Verdict",
+      "ASiC-E archive time stamp": "Horodatage de l'archive ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · contient {n} entrées · empreinte et signature conformes à la norme RFC 3161"
     },
     "reader": {
       "launch": "Extrayez tout le ZIP. Double-cliquez sur VERIFY.cmd ou déposez le ZIP original dessus. Sous macOS/Linux, exécutez sh VERIFY.sh.",
@@ -5115,7 +5141,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} von {total} Zeitstempel-Zertifikaten wurden anhand der gespeicherten OCSP- oder CRL-Dateien überprüft",
       "the signer drew the pages from the listed records": "Der Unterzeichner hat die Seiten aus den aufgeführten Datensätzen entnommen.",
       "the image bytes and records are signed; what the pages show was not checked": "Die Bildbytes und Datensätze sind signiert; der Inhalt der Seiten wurde nicht überprüft.",
-      "Verdict": "Fazit"
+      "Verdict": "Fazit",
+      "ASiC-E archive time stamp": "Zeitstempel des ASiC-E-Archivs",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · umfasst {n} Einträge · RFC 3161-Impressum und Signatur gültig"
     },
     "reader": {
       "launch": "Entpacken Sie die gesamte ZIP-Datei. Doppelklicken Sie auf VERIFY.cmd oder ziehen Sie die ursprüngliche ZIP-Datei darauf. Unter macOS/Linux führen Sie sh VERIFY.sh aus.",
@@ -5484,7 +5512,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} dei {total} certificati di timestamp verificati rispetto all’OCSP o alla CRL memorizzati",
       "the signer drew the pages from the listed records": "Il firmatario ha estratto le pagine dai documenti elencati",
       "the image bytes and records are signed; what the pages show was not checked": "I byte delle immagini e i record sono firmati; il contenuto delle pagine non è stato verificato",
-      "Verdict": "Verdetto"
+      "Verdict": "Verdetto",
+      "ASiC-E archive time stamp": "Timestamp dell’archivio ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · comprende {n} voci · impronta e firma RFC 3161 valide"
     },
     "reader": {
       "launch": "Estrai l'intero ZIP. Fai doppio clic su VERIFY.cmd oppure trascinaci sopra lo ZIP originale. Su macOS/Linux esegui sh VERIFY.sh.",
@@ -5853,7 +5883,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} {total} timestamp sertifikatlari saqlangan OCSP yoki CRLga qarshi tekshirildi",
       "the signer drew the pages from the listed records": "imzovchi ro'yxatga kiritilgan yozuvlardan sahifalarni tortib oldi",
       "the image bytes and records are signed; what the pages show was not checked": "Rasm baytlari va yozuvlar imzolangan; sahifalarda ko'rsatilgan narsa tekshirilmagan.",
-      "Verdict": "Hukm"
+      "Verdict": "Hukm",
+      "ASiC-E archive time stamp": "ASiC-E arxiv vaqt shtampi",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n} ta kirishni qamrab oladi · RFC 3161 bosma va imzosi haqiqiy"
     },
     "reader": {
       "launch": "ZIP arxivini to‘liq oching. VERIFY.cmd faylini ikki marta bosing yoki asl ZIP faylini uning ustiga olib boring. macOS/Linux tizimida sh VERIFY.sh buyrug‘ini bajaring.",
@@ -6222,7 +6254,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "저장된 OCSP 또는 CRL과 대조하여 확인된 타임스탬프 인증서 {checked}개 중 {total}개",
       "the signer drew the pages from the listed records": "서명자는 나열된 기록에서 해당 페이지를 추출했습니다.",
       "the image bytes and records are signed; what the pages show was not checked": "이미지 바이트와 레코드는 서명되어 있습니다. 페이지에 표시된 내용은 확인되지 않았습니다.",
-      "Verdict": "결론"
+      "Verdict": "결론",
+      "ASiC-E archive time stamp": "ASiC-E 아카이브 타임스탬프",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}개 항목 포함 · RFC 3161 임프린트 및 서명 유효"
     },
     "reader": {
       "launch": "ZIP 전체를 압축 해제하세요. VERIFY.cmd를 두 번 클릭하거나 원본 ZIP을 그 위로 끌어 놓으세요. macOS/Linux에서는 sh VERIFY.sh를 실행하세요.",
@@ -6591,7 +6625,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "已比對 {total} 個時間戳記憑證中的 {checked} 個（已核對）與儲存的 OCSP 或 CRL",
       "the signer drew the pages from the listed records": "簽署者從列出的記錄中擷取了這些頁面",
       "the image bytes and records are signed; what the pages show was not checked": "圖片位元組和記錄皆已簽名；頁面所顯示的內容未經核對",
-      "Verdict": "結論"
+      "Verdict": "結論",
+      "ASiC-E archive time stamp": "ASiC-E 檔案時間戳記",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · 涵蓋 {n} 筆記錄 · RFC 3161 標記與簽名均有效"
     },
     "reader": {
       "launch": "請完整解壓縮 ZIP。按兩下 VERIFY.cmd，或將原始 ZIP 拖曳到它上面。在 macOS/Linux 中執行 sh VERIFY.sh。",
@@ -6960,7 +6996,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} daripada {total} sijil cap masa yang diperiksa menentang OCSP atau CRL yang disimpan",
       "the signer drew the pages from the listed records": "penandatangan mengeluarkan halaman daripada rekod yang disenaraikan",
       "the image bytes and records are signed; what the pages show was not checked": "Byte imej dan rekod ditandatangani; apa yang dipaparkan pada halaman tidak disemak",
-      "Verdict": "Keputusan"
+      "Verdict": "Keputusan",
+      "ASiC-E archive time stamp": "Cap masa arkib ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · merangkumi {n} entri · cap dan tandatangan RFC 3161 sah"
     },
     "reader": {
       "launch": "Ekstrak keseluruhan ZIP. Klik dua kali VERIFY.cmd atau seret ZIP asal ke atasnya. Pada macOS/Linux, jalankan sh VERIFY.sh.",
@@ -7329,7 +7367,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} z {total} certyfikatów znaczników czasu zweryfikowano w oparciu o przechowywane dane OCSP lub CRL",
       "the signer drew the pages from the listed records": "osoba podpisująca pobrała strony z wymienionych zapisów",
       "the image bytes and records are signed; what the pages show was not checked": "bajty obrazu i rekordy są podpisane; treść wyświetlana na stronach nie została sprawdzona",
-      "Verdict": "Werdykt"
+      "Verdict": "Werdykt",
+      "ASiC-E archive time stamp": "Sygnatura czasowa archiwum ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · obejmuje {n} wpisów · informacja o wydawcy i podpis zgodne z RFC 3161"
     },
     "reader": {
       "launch": "Rozpakuj cały ZIP. Kliknij dwukrotnie VERIFY.cmd lub przeciągnij na niego oryginalny ZIP. W macOS/Linux uruchom sh VERIFY.sh.",
@@ -7698,7 +7738,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "保存されたOCSPまたはCRLに対して検証されたタイムスタンプ証明書の{checked}件（{total}件中）",
       "the signer drew the pages from the listed records": "署名者は、リストされた記録からページを抽出した",
       "the image bytes and records are signed; what the pages show was not checked": "画像のバイトデータとレコードには署名が付与されていますが、ページに表示されている内容については確認されていません",
-      "Verdict": "結論"
+      "Verdict": "結論",
+      "ASiC-E archive time stamp": "ASiC-Eアーカイブのタイムスタンプ",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}件を収録 · RFC 3161のインプリントおよび署名が有効"
     },
     "reader": {
       "launch": "ZIP全体を展開してください。VERIFY.cmdをダブルクリックするか、元のZIPをその上にドラッグしてください。macOS/Linuxでは sh VERIFY.sh を実行します。",
@@ -8067,7 +8109,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} ของ {total} ใบรับรองเวลาที่ได้รับการตรวจสอบเทียบกับ OCSP หรือ CRL ที่เก็บไว้",
       "the signer drew the pages from the listed records": "ผู้ลงนามได้คัดลอกหน้าจากบันทึกที่ระบุไว้",
       "the image bytes and records are signed; what the pages show was not checked": "ไบต์ของภาพและบันทึกได้รับการลงนามแล้ว; แต่เนื้อหาที่แสดงบนหน้ายังไม่ได้รับการตรวจสอบ",
-      "Verdict": "คำตัดสิน"
+      "Verdict": "คำตัดสิน",
+      "ASiC-E archive time stamp": "ASiC-E archive time stamp",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · ครอบคลุม {n} รายการ · รหัสประทับและลายเซ็นตาม RFC 3161 เป็นที่ถูกต้อง"
     },
     "reader": {
       "launch": "แตกไฟล์ ZIP ทั้งหมด ดับเบิลคลิก VERIFY.cmd หรือลาก ZIP ต้นฉบับไปวางบนไฟล์นั้น สำหรับ macOS/Linux ให้เรียกใช้ sh VERIFY.sh",
@@ -8436,7 +8480,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} מתוך {total} תעודות חותמת זמן נבדקו מול OCSP או CRL המאוחסנים",
       "the signer drew the pages from the listed records": "החותם שלף את הדפים מהרשומות המפורטות",
       "the image bytes and records are signed; what the pages show was not checked": "בתים של התמונה והרשומות חתומים; תוכן הדפים לא נבדק",
-      "Verdict": "פסק הדין"
+      "Verdict": "פסק הדין",
+      "ASiC-E archive time stamp": "חותמת זמן של ארכיון ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · מכיל {n} רשומות · חותמת RFC 3161 וחתימה תקפות"
     },
     "reader": {
       "launch": "חלצו את כל תוכן ה-ZIP. לחצו פעמיים על VERIFY.cmd או גררו אליו את קובץ ה-ZIP המקורי. ב-macOS/Linux הריצו sh VERIFY.sh.",
@@ -8805,7 +8851,9 @@
       "the signer drew the pages from the listed records": "স্বাক্ষরকারী তালিকাভুক্ত রেকর্ডগুলো থেকে পৃষ্ঠাগুলো টেনে নিয়েছিল।",
       "the image bytes and records are signed; what the pages show was not checked": "ইমেজের বাইট এবং রেকর্ডগুলো স্বাক্ষরিত; পৃষ্ঠাগুলো যা দেখায় তা যাচাই করা হয়নি।",
       "Verdict": "রায়",
-      "{records} records name how the collector received them: {sources}": "{records} রেকর্ডগুলো বর্ণনা করে যে সংগ্রাহক কীভাবে সেগুলো পেয়েছেন: {sources}"
+      "{records} records name how the collector received them: {sources}": "{records} রেকর্ডগুলো বর্ণনা করে যে সংগ্রাহক কীভাবে সেগুলো পেয়েছেন: {sources}",
+      "ASiC-E archive time stamp": "ASiC-E আর্কাইভের টাইমস্ট্যাম্প",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · {n}টি এন্ট্রি কভার করে · RFC 3161 ইমপ্রিন্ট এবং স্বাক্ষর বৈধ"
     },
     "reader": {
       "launch": "পুরো ZIP খুলে নিন। VERIFY.cmd-তে দুবার ক্লিক করুন অথবা মূল ZIP-টি তার ওপর টেনে ছেড়ে দিন। macOS/Linux-এ sh VERIFY.sh চালান।",
@@ -9174,7 +9222,9 @@
       "{checked} of {total} timestamp certificates checked against stored OCSP or CRL": "{checked} из {total} сертификатов с временными метками проверено по сопоставимым с хранящимися OCSP или CRL",
       "the signer drew the pages from the listed records": "подписывающий извлек страницы из перечисленных записей",
       "the image bytes and records are signed; what the pages show was not checked": "байты изображений и записи подписаны; содержимое страниц не проверялось",
-      "Verdict": "Вердикт"
+      "Verdict": "Вердикт",
+      "ASiC-E archive time stamp": "Метка времени архива ASiC-E",
+      "{time} · covers {n} entries · RFC 3161 imprint and signature valid": "{time} · содержит {n} записей · отметка и подпись в соответствии с RFC 3161 действительны"
     },
     "reader": {
       "launch": "Распакуйте весь ZIP. Дважды нажмите VERIFY.cmd или перетащите на него исходный ZIP. В macOS/Linux выполните sh VERIFY.sh.",

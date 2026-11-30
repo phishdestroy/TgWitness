@@ -208,6 +208,11 @@ class CheckResult:
         self.notes = notes if notes is not None else []
 
 
+def timestamp_trust(stamp):
+    from .timestamps import TSA_CHECKED
+    return "checked against the given root" if stamp.get("signature") == TSA_CHECKED else "not checked against a root"
+
+
 def verification_print(*values, **kwargs):
     import builtins
     builtins.print(*(safe_text(value) if isinstance(value, str) else value for value in values), **kwargs)
@@ -726,6 +731,10 @@ def verification_output(args, checked, console, mode):
         verification_print("ASiC-E container: entries outside the signed manifest (mimetype, META-INF): "
                            + str(len(result["container"]["unchecked_members"]))
                            + "; their CAdES signatures are not checked by this verifier.")
+        for stamp in result["container"].get("archive_timestamps") or []:
+            verification_print("ASiC-E archive time stamp " + stamp["timestamp"] + " at " + stamp["time"] + ": covers "
+                               + stamp["manifest"] + " and the " + str(stamp["files"]) + " entries it lists; RFC 3161 "
+                               "imprint and signature checked, authority certificate " + timestamp_trust(stamp) + ".")
     seal = result.get("report_seal")
     if seal:
         verification_print("Report seal verified: " + ("chat.html" if shown == "chat" else "report.html" if shown == "evidence"
@@ -736,6 +745,19 @@ def verification_output(args, checked, console, mode):
     if pdf:
         verification_print("PDF signature and Ed25519 seal verified: " + str(pdf.get("file") or args.bundle.name)
               + " (certificate " + pdf["pdf_signature"]["certificate"] + ").")
+        later = pdf["pdf_signature"].get("later_revisions")
+        if later:
+            verification_print("Later PDF revisions: " + str(later["revisions"]) + "; they add only validation data, "
+                               "invisible signature fields and document time stamps, so the signed pages are unchanged.")
+            for stamp in later["document_timestamps"]:
+                verification_print("  Document time stamp at " + stamp["time"] + " over the first "
+                                   + str(stamp["covers_bytes"]) + " bytes; RFC 3161 imprint and signature checked, "
+                                   "authority certificate " + timestamp_trust(stamp) + ".")
+            if later["other_signatures"]:
+                verification_print("  Signatures added later by others: " + str(later["other_signatures"])
+                                   + "; this verifier reads only TgWitness signatures and document time stamps.")
+            if not later["covered_to_end"]:
+                verification_print("  The last revision carries no document time stamp of its own.")
     if result.get("report_parts"):
         verification_print("Report parts verified: " + str(result["report_parts"]) + ", each sealed over this export.")
     ids = result.get("message_ids")

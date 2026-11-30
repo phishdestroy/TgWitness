@@ -16,23 +16,24 @@ from .anchor import timestamp_request
 from .anchoring import REVOCATION_LIMITS, problem, revocation_sources
 from .pdf_report import BYTE_RANGE_PLACEHOLDER, CONTENTS_HEX, ECDSA_SHA256, RSA_SHA256, signed_data
 from .tsa_roots import trusted_roots
-from .verify import (children, der, hashed, revocation_status, timestamp_reply_summary, timestamp_signature,
-                     timestamp_token, tst_info)
+from .verify import PDF_BYTE_RANGE as BYTE_RANGES
+from .verify import PdfName as Name
+from .verify import PdfRaw as Raw
+from .verify import PdfRef as Ref
+from .verify import pdf_parse as parse
+from .verify import pdf_skip as skip
+from .verify import (children, der, hashed, pdf_xref, revocation_status, stamp_time, timestamp_reply_summary,
+                     timestamp_signature, timestamp_token, tst_info)
 
 LEVELS = ("B-B", "B-T", "B-LT", "B-LTA")
 SIGNATURE_TIMESTAMP = "1.2.840.113549.1.9.16.2.14"
 TST_INFO = "1.2.840.113549.1.9.16.1.4"
 MESSAGE_DIGEST = "1.2.840.113549.1.9.4"
-BYTE_RANGES = re.compile(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]")
 RENEWAL_LIMITS = (
     "Renewal adds validation data and a new document time stamp. It does not change or re-sign earlier content and "
     "does not by itself establish a qualified legal status.",
     "The validation data are what the authorities returned at the time of renewal.")
 DER = serialization.Encoding.DER
-WHITESPACE, DELIMITERS = b"\x00\t\n\x0c\r ", b"()<>[]{}/%"
-REFERENCE = re.compile(rb"(\d+)\s+(\d+)\s+R(?![^\s()<>\[\]{}/%])")
-WORD = re.compile(rb"[^\s()<>\[\]{}/%]+")
-SUBSECTION = re.compile(rb"\s*(\d+)\s+(\d+)[ \t]*\r?\n")
 
 
 class KeySigner:
@@ -166,70 +167,6 @@ def validation_data(signer, stamped, fetch, roots, when):
     return unique, list(dict.fromkeys(answers["ocsp"])), list(dict.fromkeys(answers["crl"]))
 
 
-class Name(str):
-    pass
-
-
-class Ref(tuple):
-    pass
-
-
-class Raw(bytes):
-    pass
-
-
-def skip(data, pos):
-    while pos < len(data):
-        if data[pos] in WHITESPACE:
-            pos += 1
-        elif data[pos] == 0x25:
-            while pos < len(data) and data[pos] not in b"\r\n":
-                pos += 1
-        else:
-            break
-    return pos
-
-
-def parse(data, pos):
-    pos = skip(data, pos)
-    if data.startswith(b"<<", pos):
-        found, pos = {}, pos + 2
-        while not data.startswith(b">>", skip(data, pos)):
-            key, pos = parse(data, pos)
-            if not isinstance(key, Name):
-                raise ValueError("Malformed PDF dictionary")
-            found[key], pos = parse(data, pos)
-        return found, skip(data, pos) + 2
-    if data.startswith(b"[", pos):
-        items, pos = [], pos + 1
-        while not data.startswith(b"]", skip(data, pos)):
-            item, pos = parse(data, pos)
-            items.append(item)
-        return items, skip(data, pos) + 1
-    if data.startswith(b"/", pos):
-        end = pos + 1
-        while end < len(data) and data[end] not in WHITESPACE + DELIMITERS:
-            end += 1
-        return Name(data[pos + 1:end].decode("latin-1")), end
-    if data.startswith(b"(", pos):
-        depth, end = 0, pos
-        while True:
-            if data[end] == 0x5C:
-                end += 2
-                continue
-            depth += (data[end] == 0x28) - (data[end] == 0x29)
-            end += 1
-            if depth == 0:
-                return Raw(data[pos:end]), end
-    if data.startswith(b"<", pos):
-        end = data.index(b">", pos) + 1
-        return Raw(data[pos:end]), end
-    found = REFERENCE.match(data, pos) or WORD.match(data, pos)
-    if not found:
-        raise ValueError("Malformed PDF object")
-    return (Ref((int(found[1]), int(found[2]))) if found.re is REFERENCE else Raw(found[0])), found.end()
-
-
 def dump(value):
     if isinstance(value, dict):
         return b"<<" + b" ".join(b"/" + key.encode("latin-1") + b" " + dump(item) for key, item in value.items()) + b">>"
@@ -248,28 +185,8 @@ class Document:
         found = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", self.data)
         if not found:
             raise ValueError("The PDF does not end with a cross-reference table")
-        self.startxref, self.offsets, self.trailer = int(found[1]), {}, None
-        at, seen = self.startxref, set()
-        try:
-            while at is not None and at not in seen:
-                seen.add(at)
-                if not self.data.startswith(b"xref", at):
-                    raise ValueError("PDF files with cross-reference streams are not supported")
-                pos = at + 4
-                while (section := SUBSECTION.match(self.data, pos)):
-                    first, count, pos = int(section[1]), int(section[2]), section.end()
-                    for index in range(count):
-                        entry = self.data[pos + 20 * index:pos + 20 * index + 20]
-                        self.offsets.setdefault(first + index, int(entry[:10]) if entry[17:18] == b"n" else None)
-                    pos += 20 * count
-                head = re.compile(rb"\s*trailer").match(self.data, pos)
-                if not head:
-                    raise ValueError("The PDF cross-reference table has no trailer")
-                trailer = parse(self.data, head.end())[0]
-                self.trailer = self.trailer or trailer
-                at = int(trailer["Prev"]) if "Prev" in trailer else None
-        except (IndexError, KeyError, TypeError) as exc:
-            raise ValueError("Unreadable PDF cross-reference table") from exc
+        self.startxref = int(found[1])
+        self.offsets, self.trailer = pdf_xref(self.data, self.startxref)
         self.size = int(self.trailer["Size"])
 
     def get(self, ref):
@@ -552,7 +469,8 @@ def renew_pdf(data, *, tsa_urls, fetch, roots=None, when=None):
                               "TgWitness document time stamp %d" % (len(signatures) + 1), True)
     data = fill(prepared, at, token)[0]
     return data, {"operation": "renewed", "format": "PAdES", "level": "B-LTA",
-                  "previous": {"kind": latest["kind"], "time": latest["time"], "count": len(signatures)},
+                  "previous": {"kind": latest["kind"], "time": latest["time"] and stamp_time(latest["time"]),
+                               "count": len(signatures)},
                   "validation_data": {"certificates": len(unique), "ocsp": len(answers["ocsp"]), "crl": len(answers["crl"])},
                   "timestamp": {"time": stamps["new"]["time"], "authority": stamps["new"]["url"]},
                   "limitations": list(RENEWAL_LIMITS)}

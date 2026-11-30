@@ -20,6 +20,8 @@ ASIC_SHA256 = "http://www.w3.org/2001/04/xmlenc#sha256"
 ASIC_MANIFEST, ASIC_SIGNATURE = "META-INF/ASiCManifest.xml", "META-INF/signature.p7s"
 ASIC_RECORD_MANIFEST, ASIC_RECORD = "META-INF/ASiCEvidenceRecordManifest.xml", "META-INF/evidencerecord.ers"
 ASIC_ADDED_MANIFEST = re.compile(r"META-INF/ASiCManifest([0-9]{3})\.xml")
+ASIC_ARCHIVE_MANIFEST = "META-INF/ASiCArchiveManifest.xml"
+ASIC_OLDER_ARCHIVE = re.compile(r"META-INF/ASiCArchiveManifest([0-9]{3})\.xml")
 CHAT_EXPORT_MEMBER = re.compile(r"chat-export-[0-9]{3}\.zip")
 
 
@@ -32,9 +34,10 @@ def container_members(archive, names, listed):
                   and (name == "mimetype" or name.startswith("META-INF/")))
 
 
-def asic_references(archive, name, signature):
+def asic_references(archive, name, signature, archived=False):
     """Data objects and their SHA-256 listed by one ASiC manifest whose only SigReference names signature; None when
-    the manifest cannot be read that way. A DTD or entity declaration is refused."""
+    the manifest cannot be read that way. An archive manifest (archived) may also list META-INF entries. A DTD or
+    entity declaration is refused."""
     from urllib.parse import unquote
     from xml.parsers import expat
     references, signatures, digest = [], [], None
@@ -76,7 +79,7 @@ def asic_references(archive, name, signature):
             uri = unquote(item["uri"], errors="strict")
         except UnicodeDecodeError:
             return None
-        if not uri or uri == "mimetype" or uri.startswith("META-INF/") or uri in listed \
+        if not uri or uri == "mimetype" or uri.startswith("META-INF/") and not archived or uri in listed \
                 or item["method"] != ASIC_SHA256 or not item["value"]:
             return None
         try:
@@ -84,6 +87,42 @@ def asic_references(archive, name, signature):
         except ValueError:
             listed[uri] = ""
     return listed
+
+
+def archive_timestamps(archive, container, objects, actual):
+    """ASiC archive manifests (ETSI EN 319 162-1): ASiCArchiveManifestNNN.xml are earlier renewals and
+    ASiCArchiveManifest.xml the latest. Each must match the files it lists and be covered by the RFC 3161 time stamp
+    timestampNNN.tst it names; the latest must list every other entry of the container."""
+    from .evidence_records import ers_reply
+    from .timestamps import der, hashed, stamp_time, timestamp_token, tsa_signature_check, tst_info
+    older = sorted((name for name in container if ASIC_OLDER_ARCHIVE.fullmatch(name)),
+                   key=lambda name: int(ASIC_OLDER_ARCHIVE.fullmatch(name)[1]))
+    order = older + ([ASIC_ARCHIVE_MANIFEST] if ASIC_ARCHIVE_MANIFEST in container else [])
+    if [int(ASIC_OLDER_ARCHIVE.fullmatch(name)[1]) for name in older] != list(range(1, len(older) + 1)):
+        raise ValueError("ASiC-E container damaged: earlier archive manifests are not numbered from 001 on")
+    stamps, covered = [], set()
+    for number, name in enumerate(order, 1):
+        target = "META-INF/timestamp%03d.tst" % number
+        listed = asic_references(archive, name, target, archived=True) if target in container else None
+        if listed is None or any(actual(item) != value for item, value in listed.items()):
+            raise ValueError("ASiC-E container damaged: " + name + " does not match the files it lists")
+        token = read_member(archive, target, MAX_MANIFEST_BYTES)
+        _, _, end = der(token, 0)
+        reply = ers_reply(token[:end])
+        info = tst_info(timestamp_token(reply)["tst"])
+        if info["hash"] != hashed(info["algorithm"], read_member(archive, name, MAX_MANIFEST_BYTES)):
+            raise ValueError("ASiC-E container damaged: " + target + " does not cover " + name)
+        status, _ = tsa_signature_check(reply, ())
+        stamps.append({"manifest": name, "timestamp": target, "time": stamp_time(info["time"]), "files": len(listed),
+                       "signature": status})
+        covered.update((name, target, *listed))
+        if name == order[-1]:
+            missing = sorted(item for item in {*container, *objects}
+                             if item not in (name, target, "mimetype") and item not in listed)
+            if missing:
+                raise ValueError("ASiC-E container damaged: the latest archive manifest does not cover "
+                                 + ", ".join(missing[:30]))
+    return stamps, covered
 
 
 def verify_container(archive, names, container, digests):
@@ -96,7 +135,7 @@ def verify_container(archive, names, container, digests):
     def actual(name):
         if name in digests:
             return digests[name]
-        if name in present:
+        if name in present or name in container:
             return hashlib.sha256(read_member(archive, name, MAX_MANIFEST_BYTES)).hexdigest()
         return None
     if ASIC_MANIFEST not in container or ASIC_SIGNATURE not in container:
@@ -122,12 +161,14 @@ def verify_container(archive, names, container, digests):
             continue
         covered.update((name, target))
         checked.append(name)
-    outside = [name for name in container if name not in covered]
+    stamps, archived = archive_timestamps(archive, container, present, actual)
+    outside = [name for name in container if name not in covered and name not in archived]
     if outside:
         problems.append("not covered by any container manifest: " + ", ".join(outside[:30]))
     if problems:
         raise ValueError("ASiC-E container damaged: " + " · ".join(problems))
-    return {"manifest_files": len(main), "manifests_checked": checked}
+    return {"manifest_files": len(main), "manifests_checked": checked,
+            **({"archive_timestamps": stamps} if stamps else {})}
 
 
 def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None, check_drand=False, max_gib=None,

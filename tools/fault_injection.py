@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import copy
 import errno
 import hashlib
 import http.server
@@ -1574,6 +1575,19 @@ def evidence_renewal(root):
           == {"META-INF/ASiCArchiveManifest.xml": "META-INF/ASiCArchiveManifest001.xml"},
           {"names": [n for n in names if n.startswith("META-INF/")], "renamed": again.get("renamed")})
 
+    renewed_files(root, authority, roots, tsa)
+
+    neither, refused = root / "neither.bin", root / "refused.asice"
+    neither.write_bytes(b"")
+    renew = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); from tgwitness.cli "
+                            "import main; sys.exit(main(['renew', sys.argv[2], '--out', sys.argv[3], '--tsa', "
+                            "'http://authority.invalid/tsa', '--json']))", str(ROOT), str(neither), str(refused)],
+                           capture_output=True, text=True, timeout=120)
+    check("renewing a file that is neither a signed PDF nor a container is refused with a reason and writes nothing",
+          renew.returncode != 0 and "Traceback" not in renew.stderr and not refused.exists()
+          and json.loads(renew.stdout or "{}").get("renewed") is False,
+          {"code": renew.returncode, "out": renew.stdout[-200:], "err": renew.stderr[-300:]})
+
     content = b"bytes an external party signed"
     cms, _ = asic.cades(content, local)
     offline = external_signature.verify(cms, content, roots=roots, certificates=[authority.root])
@@ -1584,6 +1598,97 @@ def evidence_renewal(root):
           and offline.get("legal_status", {}).get("status") == "not_assessed",
           {"offline": offline.get("validation"), "online": online.get("validation"), "state": offline.get("state")})
     del s
+
+
+def standalone(path, *extra):
+    run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(path), "--json", *extra],
+                         capture_output=True, text=True, timeout=300)
+    try:
+        found = json.loads(run.stdout)
+    except ValueError:
+        found = {}
+    return run.returncode, found if isinstance(found, dict) else {}, (run.stdout + run.stderr)[-600:]
+
+
+def renewed_files(root, authority, roots, tsa):
+    """A TgWitness PDF report and ASiC-E export stay verifiable with verify.py after one and two renewals, while a
+    later revision that changes a page, bytes after the last revision or a replaced renewal file are refused."""
+    from tgwitness import asic, pades, pdf_report
+    folder = root / "files"
+    folder.mkdir()
+    vault, store = open_workspace(folder / "workspace")
+    statement = {"format": report.SEAL_FORMAT, "report_id": "renewal", "created_at": "2026-11-30T00:00:00Z",
+                 "language": "en", "public_key": vault.public_key, "producer": None, "case": {}, "subject": {}}
+    saved = pdf_report.timestamp_authorities
+    pdf_report.timestamp_authorities = lambda _: []
+    try:
+        sealed = pdf_report.sealed_pdf(minimal_pdf(), vault, statement)
+    finally:
+        pdf_report.timestamp_authorities = saved
+    once, _ = pades.renew_pdf(sealed, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    twice, outcome = pades.renew_pdf(once, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    results = {}
+    for name, data in (("sealed", sealed), ("once", once), ("twice", twice)):
+        (folder / (name + ".pdf")).write_bytes(data)
+        code, found, error = standalone(folder / (name + ".pdf"))
+        later = ((found.get("result") or {}).get("pdf_signature") or {}).get("later_revisions") or {}
+        results[name] = {"code": code, "revisions": later.get("revisions"),
+                         "stamps": len(later.get("document_timestamps") or []), "error": error[-200:]}
+    check("verify.py accepts a TgWitness PDF renewed once and twice and lists each document time stamp",
+          results["sealed"]["code"] == 0 and results["once"] == {**results["once"], "code": 0, "stamps": 1}
+          and results["twice"] == {**results["twice"], "code": 0, "stamps": 2}
+          and isinstance(json.loads(json.dumps(outcome))["previous"]["time"], str), results)
+
+    doc = pades.Document(once)
+    page_ref = doc.get(doc.trailer["Root"])["Pages"]
+    while "Kids" in (page := doc.get(page_ref)):
+        page_ref = doc.resolve(page["Kids"])[0]
+    text, content = b"BT /F1 24 Tf 20 100 Td (changed) Tj ET", doc.allocate()
+    page[pades.Name("Contents")] = content
+    changed = doc.update({content: b"<</Length %d>>\nstream\n" % len(text) + text + b"\nendstream",
+                          page_ref: pades.dump(page)})
+    prepared, at = pades.with_field(changed, {pades.Name("Type"): pades.Name("DocTimeStamp"),
+                                              pades.Name("Filter"): pades.Name("Adobe.PPKLite"),
+                                              pades.Name("SubFilter"): pades.Name("ETSI.RFC3161")}, "later", True)
+    forged = pades.fill(prepared, at, lambda data: pades.stamp(data, tsa, authority.fetch, roots)["token"])[0]
+    refusals = {}
+    for name, data in (("page", forged), ("trailing", once + b"9 0 obj\n<<>>\nendobj\n")):
+        (folder / (name + ".pdf")).write_bytes(data)
+        code, _, error = standalone(folder / (name + ".pdf"))
+        refusals[name] = {"code": code, "error": error[-240:]}
+    check("verify.py refuses a time-stamped later revision that changes a page, and objects after the last revision",
+          refusals["page"]["code"] != 0 and "changes page" in refusals["page"]["error"]
+          and refusals["trailing"]["code"] != 0, refusals)
+
+    store.set_target(CHAT, "Renewal chat", "supergroup", True)
+    for number in range(1, 6):
+        store.append("message.new", {"text": "renewal %d" % number, "sender_id": 71002, "source": "live_update"},
+                     CHAT, number)
+    archive = export_file(store, vault, "zip", report.resolved(store, "en"), include_board=False, require_records=False,
+                          container={"signer": asic.workspace_signer(vault), "timestamp": None})
+    first, second = folder / "first.asice", folder / "second.asice"
+    asic.renew_container(archive, first, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    asic.renew_container(first, second, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    pin = fingerprint(vault.public_key)
+    checked = {}
+    for name, path in (("export", archive), ("first", first), ("second", second)):
+        code, found, error = standalone(path, "--fingerprint", pin)
+        stamps = ((found.get("result") or {}).get("container") or {}).get("archive_timestamps") or []
+        checked[name] = {"code": code, "stamps": [s["timestamp"] for s in stamps], "error": error[-200:]}
+    check("verify.py accepts an ASiC-E export renewed once and twice and checks every archive time stamp",
+          [checked[n]["code"] for n in checked] == [0, 0, 0] and checked["first"]["stamps"] == ["META-INF/timestamp001.tst"]
+          and checked["second"]["stamps"] == ["META-INF/timestamp001.tst", "META-INF/timestamp002.tst"], checked)
+    replaced = folder / "replaced.asice"
+    with zipfile.ZipFile(second) as source, zipfile.ZipFile(replaced, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            data = source.read(info)
+            if info.filename.startswith("META-INF/validation/renewal002/"):
+                data = data[:-1] + bytes([data[-1] ^ 1])
+            target.writestr(copy.copy(info), data)
+    code, _, error = standalone(replaced, "--fingerprint", pin)
+    check("verify.py refuses a renewed container whose added validation data were replaced",
+          code != 0 and "does not match the files it lists" in error, {"code": code, "error": error[-240:]})
+    store.close()
 
 
 def records_with_seq(store, kind):

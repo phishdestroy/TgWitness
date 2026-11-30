@@ -17,7 +17,6 @@ from .common import (
     json,
     member_digest,
     open_archive,
-    re,
     read_json_file,
     read_manifest,
     read_member,
@@ -85,14 +84,18 @@ def read_pdf_seal(data):
     from .evidence_records import ers_reply
     from .timestamps import MESSAGE_DIGEST, SIGNED_DATA, children, der, hashed, oid, stamp_time
     from .timestamps import timestamp_token, tsa_signature_check, tst_info
-    ranges = re.findall(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]", data)
-    if len(ranges) != 1:
-        raise ValueError("Not a PDF signed by TgWitness: exactly one signature is expected")
-    a, b, c, d = map(int, ranges[0])
-    if a != 0 or not 0 < b < c or c + d != len(data) or data[b:b + 1] != b"<" or data[c - 1:c] != b">":
+    from .pdf import PDF_BYTE_RANGE, pdf_later_revisions
+    first = PDF_BYTE_RANGE.search(data)
+    if not first:
+        raise ValueError("Not a PDF signed by TgWitness: no signature found")
+    a, b, c, d = map(int, first.groups())
+    if a != 0 or not 0 < b < c or c + d > len(data) or data[b:b + 1] != b"<" or data[c - 1:c] != b">":
         raise ValueError("The PDF signature does not cover the whole file")
+    if len(PDF_BYTE_RANGE.findall(data, 0, c + d)) != 1:
+        raise ValueError("Not a PDF signed by TgWitness: exactly one signature is expected")
+    later = pdf_later_revisions(data, c + d) if c + d < len(data) else None
     raw = bytes.fromhex(data[b + 1:c - 1].decode("ascii"))
-    content = hashlib.sha256(data[:b] + data[c:]).digest()
+    content = hashlib.sha256(data[:b] + data[c:c + d]).digest()
     tag, start, end = der(raw, 0)
     if tag != 0x30 or any(raw[end:]):
         raise ValueError("The PDF signature carries data after its CMS structure")
@@ -180,7 +183,8 @@ def read_pdf_seal(data):
                                  "certificate_subject": certificate.subject.rfc4514_string(),
                                  "certificate_sha256": certificate_sha256,
                                  "signing_time": raw[when[2]:when[3]].decode("ascii") if when else None,
-                                 **({"signature_timestamp": stamped} if stamped else {})}
+                                 **({"signature_timestamp": stamped} if stamped else {}),
+                                 **({"later_revisions": later} if later else {})}
 
 
 def read_json_seal(data):

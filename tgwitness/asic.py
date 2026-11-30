@@ -254,9 +254,14 @@ def renew_container(source, target, *, tsa_urls, fetch, roots=None, when=None):
     from .external_signature import find_signer
     from .pades import RENEWAL_LIMITS, chain, complete, revocation, stamp
     from .tsa_roots import trusted_roots
+    from .verify import stamp_time
     roots = list(trusted_roots() if roots is None else roots)
     when = when or datetime.now(timezone.utc)
-    with zipfile.ZipFile(source) as archive:
+    try:
+        archive = zipfile.ZipFile(source)
+    except zipfile.BadZipFile:
+        raise ValueError("This file is neither a signed PDF nor an ASiC-E container") from None
+    with archive:
         files, digests, archives, latest = container_state(archive)
         order = [info.filename for info in sorted(archive.infolist(), key=lambda info: info.header_offset)
                  if not info.is_dir()]
@@ -289,6 +294,7 @@ def renew_container(source, target, *, tsa_urls, fetch, roots=None, when=None):
         out.writestr(timestamp_name, proof["token"])
     return {"operation": "renewed", "format": "ASiC-E", "archive_manifest": ARCHIVE_MANIFEST,
             "timestamp_file": timestamp_name, "renamed": renamed,
-            "previous": {"kind": latest["kind"], "file": latest["name"], "time": latest["time"]},
+            "previous": {"kind": latest["kind"], "file": latest["name"],
+                         "time": latest["time"] and stamp_time(latest["time"])},
             "validation_data": {"files": len(validation)},
             "timestamp": {"time": proof["time"], "authority": proof["url"]}, "limitations": list(RENEWAL_LIMITS)}

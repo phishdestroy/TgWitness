@@ -518,6 +518,10 @@ class Console:
                            self.t("Entries outside the signed manifest (mimetype, META-INF): {n} · their CAdES "
                                   "signatures are not checked by this verifier",
                                   n=self.number(len(result["container"]["unchecked_members"]))))
+                for stamp in result["container"].get("archive_timestamps") or []:
+                    self.check("ok", "ASiC-E archive time stamp",
+                               self.t("{time} · covers {n} entries · RFC 3161 imprint and signature valid",
+                                      time=stamp["time"], n=self.number(stamp["files"])))
             if result.get("witness"):
                 witness = result["witness"]
                 self.check("ok" if witness["consistent"] else "warn", "Witness",

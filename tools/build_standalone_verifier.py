@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / 'tgwitness' / 'verifier'
 OUTPUT = ROOT / 'tgwitness' / 'verify.py'
-PARTS = ('common', 'password', 'national', 'timestamps', 'evidence_records', 'chain', 'parallel', 'coverage', 'completeness',
+PARTS = ('common', 'password', 'national', 'timestamps', 'evidence_records', 'pdf', 'chain', 'parallel', 'coverage', 'completeness',
          'outside', 'journal', 'reports', 'board', 'bundles', 'distributed', 'live', 'chat', 'handover', 'gaps', 'account',
          'capture', 'witness', 'verdict',
          'presentation', 'languages', 'console', 'cli')
