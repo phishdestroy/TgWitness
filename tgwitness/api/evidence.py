@@ -572,10 +572,12 @@ def journal_verdict(checked, conditions):
 
 
 async def verify(*, ctx=Depends(current_context)):
+    from .. import operations
     try:
-        checked = await asyncio.to_thread(
-            ctx.app.state.store.verify, ctx.app.state.vault.public_key
-        )
+        with operations.running(ctx.app.state, "verification", ctx.profile_id, "Journal verification"):
+            checked = await asyncio.to_thread(
+                ctx.app.state.store.verify, ctx.app.state.vault.public_key
+            )
     except Exception as exc:
         await asyncio.to_thread(note_integrity_failure, ctx.app.state.store, type(exc).__name__)
         raise HTTPException(

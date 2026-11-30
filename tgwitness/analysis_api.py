@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import ai
+from . import ai, operations
 from .access import Refused, check as access_check
 from .analysis import (GENERATION_SETTINGS, Analysis, Generate, Question, Reanalysis, ReportEdit, compare, prompt,
                        report_from, retrieve, revision_entry, saved_context, verified_claims, verify_sources)
@@ -144,8 +144,9 @@ def register(app, authenticate):
                 state = workspace(request, plan["workspace"])
                 settings = ai.settings(state)
                 messages = prompt(plan["question"], selected, plan["coverage"])
-                output, generation = await service.provider.complete(state, messages, plan["provider_fingerprint"],
-                                                                     plan["route_fingerprint"])
+                with operations.running(state, "analysis", plan["workspace"], "AI analysis"):
+                    output, generation = await service.provider.complete(state, messages, plan["provider_fingerprint"],
+                                                                         plan["route_fingerprint"])
                 await reauthorize(request)
                 await asyncio.to_thread(verify_sources, reader(request), selected + plan["coverage"]["events"])
                 claims = verified_claims(output, selected)
@@ -251,7 +252,8 @@ def register(app, authenticate):
             plan = saved_context(previous)
             settings = ai.settings(state)
             messages = prompt(plan["question"], plan["selected"], plan["coverage"])
-            output, generation = await service.provider.complete(state, messages)
+            with operations.running(state, "analysis", workspace_id, "AI analysis"):
+                output, generation = await service.provider.complete(state, messages)
             await reauthorize(request)
             await asyncio.to_thread(verify_sources, reader(request), plan["selected"] + plan["coverage"]["events"])
             claims = verified_claims(output, plan["selected"])

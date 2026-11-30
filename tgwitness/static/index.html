@@ -52,6 +52,7 @@
 <script defer src="/analysis.js?v=6"></script>
 <script defer src="/media-analysis.js?v=2"></script>
 <script defer src="/webhooks.js?v=3"></script>
+<script defer src="/operations.js?v=1"></script>
 <script defer src="/proxies.js?v=5"></script>
 <script defer src="/fleet.js?v=9"></script>
 <script defer src="/review.js?v=1"></script>
@@ -219,6 +220,10 @@
         <div id="workspace-health"></div>
         <button class="secondary" id="collector-toggle">Start observation</button>
       </div>
+    </details>
+    <details class="action-menu operations-menu" id="operations-menu" hidden>
+      <summary title="Running work"><svg aria-hidden="true" class="icon"><use href="#i-activity"/></svg><span class="status-chip" id="operations-count">0</span><svg aria-hidden="true" class="icon menu-chevron"><use href="#i-chevron"/></svg></summary>
+      <div class="action-menu-panel operations-body"><strong>Running work</strong><p class="hint" id="operations-hint">Exports, history and downloads of every workspace you open. They keep running while you switch sections.</p><div id="operations-list"></div></div>
     </details>
     <button class="quiet quick-mobile" data-quick-open type="button" aria-label="Go to a section" aria-haspopup="dialog" aria-controls="quick-dialog"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg></button>
     <div class="notify-wrap">

@@ -65,6 +65,15 @@ The top bar has:
 - A collection-status menu with the start/pause control, connection settings and
   health diagnostics for Telegram, event intake, sources and the attachment queue.
   On a narrow screen, open it with the activity icon.
+- **Running work**, shown while something runs or waits for you: account, chat and
+  multi-account exports, history acquisition and forwarding, attachment downloads,
+  AI answers and journal checks of every workspace your access opens in full. Each
+  entry shows its progress, the next retry after a Telegram wait and whether it
+  continues after a panel restart. It offers only the controls its subsystem
+  supports: **Resume** only for work that continues from saved state, **Cancel**
+  with a confirmation where the work cannot be continued later. The list stays in
+  the top bar while you switch sections. `GET /api/operations` returns the same
+  list, with each control as a call to the subsystem's own route.
 - **Lock**: closes the panel in this browser. Collection keeps running on the server.
 
 The version and protection mode are under **Appearance**; see [protection modes](#protection-modes).

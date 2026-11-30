@@ -5,6 +5,7 @@ from . import forwarding as routes_forwarding
 from . import cloud as routes_cloud
 from . import documentation as routes_documentation
 from . import evidence as routes_evidence
+from . import operations as routes_operations
 from . import export as routes_export
 from . import network as routes_network
 from . import secret_chats as routes_secret_chats
@@ -779,6 +780,9 @@ def register(app, ctx):
     )
     router.post("/api/verify", dependencies=[Depends(authenticate)])(
         routes_evidence.verify
+    )
+    router.get("/api/operations", dependencies=[Depends(authenticate)])(
+        routes_operations.list_operations
     )
     app.state.build_export = ctx.build_export
     app.state.export_delivered = ctx.export_delivered

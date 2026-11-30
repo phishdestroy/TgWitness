@@ -2077,6 +2077,57 @@ def analysis_versions(root):
         ai.Provider.complete = original
 
 
+def operations_view(root):
+    """Long-running work of different subsystems appears in one list with its progress, whether it survives a restart
+    and only the controls its subsystem supports: an interrupted account export offers resume and finish, a journal
+    check none; a listed control works through the subsystem's own route; an access limited to one chat sees none of
+    the workspace-wide work."""
+    from tgwitness import operations
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(CHAT, "Operations chat", "supergroup", True)
+        job = "ab" * 16
+        folder = store.root / "account-exports" / job
+        folder.mkdir(parents=True)
+        (folder / "status.json").write_text(json.dumps({
+            "id": job, "account_id": 1, "phase": "running", "created_at": "2026-11-30T08:00:00.000+00:00",
+            "counts": {"messages_exported": 420, "bytes_saved": 5 * 1048576}, "options": {}}), encoding="utf-8")
+        with store.transaction():
+            for number in range(1, 4):
+                event = store.append("message.new", {"text": "media %d" % number, "source": "live_update"}, CHAT, number)
+                store.db.execute("INSERT INTO media_jobs(message_event,account_id,chat_id,message_id,descriptor,"
+                                 "descriptor_hash,max_bytes) VALUES(?,?,?,?,?,?,?)",
+                                 (event["seq"], 1, CHAT, number, b"x", "0" * 64, 1024))
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        with operations.running(app.state, "verification", "default", "Journal verification"):
+            listed = http.get("/api/operations", headers=admin).json()
+        found = {item["type"]: item for item in listed.get("operations", [])}
+        account, media, check_run = found.get("account_export", {}), found.get("media_downloads", {}), found.get("verification", {})
+        check("long-running work of several subsystems appears in one list with progress and its real controls",
+              account.get("status") == "paused" and {a["name"] for a in account.get("actions", [])} == {"resume", "finish", "remove"}
+              and account.get("recoverable") is True and account["progress"]["done"] == 420
+              and account["processed_bytes"] == 5 * 1048576 and media.get("progress", {}).get("total") == 3
+              and check_run.get("actions") == [] and check_run.get("recoverable") is False and listed["active"] >= 2,
+              {"types": sorted(found), "account": {k: account.get(k) for k in ("status", "actions", "recoverable")},
+               "verification": {k: check_run.get(k) for k in ("status", "actions", "recoverable")}})
+        cancel = next(a for a in media.get("actions", []) if a["name"] == "cancel")
+        done = http.post("/api/" + cancel["path"], headers=admin, json=cancel.get("body"))
+        after = {item["type"] for item in http.get("/api/operations", headers=admin).json()["operations"]}
+        token, _ = app.state.access.issue(GrantSettings(label="one chat", permissions=["view", "export"],
+                                                        workspaces={"default": [CHAT]}))
+        scoped = {"Authorization": "Bearer " + app.state.access.login(token, "testclient", "")[0]}
+        limited = http.get("/api/operations", headers=scoped)
+        check("a listed control works through its subsystem's route; a one-chat access sees no workspace-wide work",
+              done.status_code == 200 and "media_downloads" not in after and limited.status_code == 200
+              and limited.json()["operations"] == [],
+              {"cancel": done.status_code, "after": sorted(after), "limited": limited.status_code,
+               "limited_items": [i["type"] for i in limited.json().get("operations", [])] if limited.status_code == 200 else None})
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -2228,6 +2279,9 @@ def main():
 
         print("-- 26. versioned AI analysis context", flush=True)
         analysis_versions(Path(folder) / "analysis")
+
+        print("-- 27. one list of long-running work", flush=True)
+        operations_view(Path(folder) / "operations")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
