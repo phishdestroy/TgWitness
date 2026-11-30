@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.1.0 · 30 November 2026](#110--30-november-2026)
 - [1.0.2 · 26 November 2026](#102--26-november-2026)
 - [1.0.1 · 23 November 2026](#101--23-november-2026)
 - [1.0.0 · 20 November 2026](#100--20-november-2026)
@@ -24,6 +25,30 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## 1.1.0 · 30 November 2026
+
+- `tgwitness renew` adds validation data and a new archive time stamp to signed PDF reports (PAdES B-LTA) and to ASiC-E containers. `verify.py` accepts renewed files and refuses a later revision that changes page content.
+- `verify.py`, the panel and reports give one structured verdict (`tgwitness-evidence-verdict-v1`) that lists each check (archive and journal integrity, signer binding, completeness, time stamps, witness, attestation, certificates, rendering) with its status, method and limits.
+- Chat images drawn on the server are signed as `server_rendered` and checked offline by `verify.py`. The pseudo-secret module that serves each session is signed in the journal, and evidence workspaces require the pinned build.
+- Portable evidence references (`tgwitness-ref:1;journal=…;seq=…;hash=…;signer=…`) name one journal record. The panel and archive answers resolve them, and `verify.py resolve` checks them offline against an archive.
+- The stored RFC 3161 request is read whole and must ask for the hash its time stamp covers; a request for another hash or a damaged request is refused. The backup manifest is signed and `verify-backup --fingerprint` checks it; duplicate entries and non-integer sizes are refused.
+- Collection: update sequences stay queued until the journal holds them, and a retried write with the same batch ID is not stored twice. A failed update handler leaves a signed coverage gap, and a journal replaced by an older copy while the panel runs is recorded as `journal.rolled_back`.
+- Storage faults: journal writes that fail with free space reported (quota, inodes, read-only, I/O error) end with a signed `coverage.gap` (`disk_full` or `storage_error`), and observation resumes only after that gap is written. Stop during a storage fault stays stopped, and Start answers with the reason. Saved files can be kept in storage trust domains, shared, per domain or per workspace, with a scrub that checks isolation.
+- Sessions and keys: short panel sessions survive a restart, a workspace whose Telegram session ended stays signed out after a restart and gets no Swarm task, and a data directory opened with the wrong vault key stops with the file and key source named. One frozen route no longer produces a gap every 60 seconds.
+- Each collector fault says what is retried, what is kept and what is missing, with a next step. Chats renamed in Telegram show their new title in the chat list, chat header and exports. Chats added by an account-wide scope appear in an open chat list within seconds.
+- Case Board: the feed reads an indexed projection kept in step with the signed annotations, in cursor pages, and can be rebuilt from the chain. Slice and collection chats are chosen by name. A report can be built from chosen cards, with the chat, message version and journal record on every card.
+- Investigation links connect accounts, chats, messages, URLs, domains, files, cards and reports, each with its grounds, and show in the network topology. One message can be shown as several account workspaces observed it, without merging their records.
+- AI analysis: every analysis has a signed context manifest with the records it read and claim classes. A new run is a new version instead of a replacement, and two versions can be compared.
+- Exports: a lasting catalog lists every evidence package with its digests, scope and last check, compares two packages without unpacking them and makes a new package of the same scope. An investigation timeline for Timesketch (JSONL, CSV and a signed manifest) never substitutes one kind of time for another. Exports start with what the user wants to get, show a handover checklist with the selection's gaps before download, and choose member accounts for private chat exports by link.
+- Export failures show the real cause, such as a size limit or a full disk; other errors show an error ID that is logged with its traceback. A finished chat export card stays compact and Hide is remembered. Reports no longer fail on transaction and payment link indicators.
+- Panel: running work across workspaces shows in one list in the top bar, with only the controls each task supports. Message versions and Case Board cards open from their address, Back returns to the same reading position, and the chat search and message filters are kept in the address. A jump from search results offers "Back to search results".
+- The journal record panel shows the chat, why an attachment was not saved and the Case Board cards that point to the message, with Add to board and Build report. The overview and Exports show what the journal proves, a full journal check runs in the background, and the menu is ordered by goal.
+- Chat search inside a large chat is faster: a common word in the busiest chat of a one-million-record journal takes about 10 ms per page instead of 3.4 s. A chat page is read through the message index. The original of a forwarded post opens when it was observed, and the panel says why when it cannot be found. Disguised spellings such as USДТ or ю5dт are found on request and marked as similar.
+- Failed webhook deliveries are kept with their reference, attempts and error, can be retried with the same event ID and are removed after their retention.
+- Setup: an installation without a terminal chooses its panel access with `TGWITNESS_SETUP_MODE` and `TGWITNESS_SETUP_DOMAIN`. The chat step adds a chat by username or invite link. Each setup goal says what it captures and misses, and the setup is checked before Start. The update steps name `tgwitness backup` and `verify-backup`.
+- Refused sections, chats and access tokens are explained instead of an empty view. Early refusals carry the same security headers as other responses. An S3 request that fails is reported as an unreadable bucket instead of a missing Object Lock. OCR builds with Tesseract 5.5.5.
+- Checks: `tools/fault_injection.py` covers media, FloodWait, cancel, handler, disk and crash faults, scoped access, MCP limits, parallel exports and the new features; `tools/evidence_roundtrip.py` exports, verifies and alters a synthetic journal. CI tools are pinned and every lock is audited on pull requests.
 
 ## 1.0.2 · 26 November 2026
 
