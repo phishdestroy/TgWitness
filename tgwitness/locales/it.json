@@ -11492,5 +11492,8 @@
   "Same number, different record": "Stesso numero, registrazione diversa",
   "The journal record of this event is missing.": "Manca la registrazione nel registro di questo evento.",
   "Export verification": "Verifica dell’esportazione",
-  "Only the controls the work supports are offered.": "Vengono offerti solo i comandi supportati dal programma."
+  "Only the controls the work supports are offered.": "Vengono offerti solo i comandi supportati dal programma.",
+  "Main tasks": "Attività principali",
+  "Individual parameters": "Parametri singoli",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Prova una parola più breve o più generica, ad esempio proxy, notifiche o esportazione."
 }

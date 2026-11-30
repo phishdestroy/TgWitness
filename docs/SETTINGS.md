@@ -21,9 +21,16 @@ The defaults are the browser language, the device time zone, the system theme an
 Simple interface. Changing the language keeps the panel session. Times in the signed
 journal never change.
 
-`/settings` edits the same records as the wizard. Search covers the main fields,
-parameters and the extended forms; a hidden field can be opened without changing the
-level. Levels only change what is shown: the server checks permissions on its own.
+`/settings` edits the same records as the wizard. Search covers the sections, the main
+fields, parameters and the extended forms. Results are split into **Main tasks** and
+**Individual parameters**; exact names come first, then close words such as proxy,
+MTProxy, SOCKS5 or route, then descriptions. An Expert parameter ranks below a
+comparable match at a lower level and never above the main tasks. Each result shows
+where it is, for example **Account → Connection settings → Requests outside Telegram**,
+a short purpose and, when known, the current value; passwords, tokens, keys and proxy secrets are
+never shown. **↓** and **↑** move through the results, **Enter** opens the section and
+focuses the field, **Escape** clears the search. A hidden field can be opened without
+changing the level. Levels only change what is shown: the server checks permissions on its own.
 A section whose settings are all above the chosen level shows them anyway.
 Collection settings and the first connection belong to the workspace administrator.
 

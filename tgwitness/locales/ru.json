@@ -11569,5 +11569,8 @@
   "Same number, different record": "Один и тот же номер, разные записи",
   "The journal record of this event is missing.": "Запись об этом событии в журнале отсутствует.",
   "Export verification": "Проверка экспорта",
-  "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа."
+  "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа.",
+  "Main tasks": "Основные задачи",
+  "Individual parameters": "Отдельные параметры",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Попробуйте более короткое или общее слово, например прокси, уведомления или экспорт."
 }

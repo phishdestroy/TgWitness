@@ -84,14 +84,22 @@ const settingsHubReady=import('./views/settings-hub.js?v=layout21').then(({creat
     const text=named?.replace(/\s+/g,' ').trim()||el.getAttribute('aria-label')||el.placeholder||el.id;
     el.dataset.level=el.dataset.level||(['parameters','integrations','system-log'].includes(view)?'expert':'standard');
     const form=el.closest('form')?.id, extra=el.closest('.extra-panel')?.id.replace('extras-','');
-    return {key:el.id,id:el.id,label:text,view,level:el.dataset.level,extra,form};
+    const words=n=>n?.textContent.replace(/\s+/g,' ').trim()||'',page=document.querySelector('.sidebar .nav[data-view="'+view+'"]');
+    const heads=root?[...root[1].querySelectorAll('summary,legend,h2:not([id]),h3,.eyebrow')].filter(h=>!h.closest('.extra-panel-heading')&&h.parentElement.contains(el)&&h.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING).map(words).filter(Boolean):[];
+    const groups=[...new Set([extra?words($('extras-open-'+extra)?.closest('article')?.querySelector('h2')):heads[0],heads.at(-1)].filter(Boolean))];
+    const note=start=>{for(let n=start?.nextElementSibling;n;n=n.nextElementSibling){if(n.matches('p,small')&&words(n))return words(n);if(!n.matches('label,input,select,textarea,button,br,div:not(.hint)'))return '';}return '';};
+    const wrap=own?.contains(el)?own:el,about=(el.getAttribute('aria-describedby')||'').split(' ').map(id=>id&&words($(id))).filter(Boolean).join(' ')||words(own?.querySelector('small'))||note(wrap)||(wrap.parentElement?.matches('div:not([id])')?note(wrap.parentElement):'');
+    const secret=['password','file','url','textarea','hidden'].includes(el.type)||el.hasAttribute('data-sensitive')||el.autocomplete==='new-password'||/secret|token|pass|hash|key|auth|session|cred|user|link|url|code|phone|wireguard|config|api/i.test(el.id+' '+text);
+    const shown=el.type==='checkbox'?tr(el.checked?'On':'Off'):el.tagName==='SELECT'?words(el.selectedOptions[0]):el.value.trim();
+    const value=!secret&&loadedViews.has(view)&&shown&&shown.length<=80&&!/:\/\/|@/.test(shown)?shown:'';
+    return {key:el.id,id:el.id,label:text,view,level:el.dataset.level,extra,form,type:el.type,page:page?[...page.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim():'',groups,about,value};
   });
   settingsHub=createSettingsHub({root:$('view-settings'),wizardRoot:$('view-first-run'),state,json,tr,node,icon,toast,navigate,askConfirm,$,refreshStatus,
     avatar:avatarNode,profile:()=>profileEntry(),may:permission=>may(permission)&&!state.status?.demo,
     staleView:()=>new StaleView(),
     language:LANG,languages:LANGUAGES,authCard:()=>authCard,authMethod:setAuthMethod,catalog,
     loadSettingsForm:id=>({'alerts-form':loadAlerts,'replica-form':loadReplica,'evidence-form':loadEvidence}[id])(),
-    openExtra:async id=>{await loadExtras();selectExtra(id);},changeLanguage:setLanguage,
+    openExtra:async id=>{await loadExtras();selectExtra(id);},changeLanguage:setLanguage,focusParameter:async key=>(await parametersReady).focusParameter(key),
     stateBadge,size:humanSize,healthLines:collectorLines,healthNames:healthPartNames,record:options=>window.TgWitnessRouter?.record({},options||{}),trn,
     openConnection:async preset=>{await navigate('connection');await connectionViewReady;connectionView.preset(preset);},
     applyPreferences:p=>{
@@ -132,7 +140,7 @@ const disclosurePreviewReady=import('./views/disclosure-preview.js?v=2').then(({
   disclosurePreview=createDisclosurePreview({root:$('view-evidence'),tr,formatTime:accountExportTime});
 });
 let viewHost=null;
-const viewContexts=new Map();
+const viewContexts=new Map(),loadedViews=new Set();
 const viewOptions=view=>({signal:viewContexts.get(view)?.signal});
 const viewReady=Promise.all([
   import('./core/view-host.js?v=2'),
@@ -147,6 +155,7 @@ const viewReady=Promise.all([
         if(typeof context.params.load==='function')await context.params.load();
         else if(context.params.load!==false)await loadPanelView(name);
         if(!context.current())return;
+        loadedViews.add(name);
         for(const [element,scroll] of scrolls)if(root.contains(element))element.scrollTop=scroll;
         if(context.params.restore!==false)window.scrollTo({top,behavior:'instant'});
       },
@@ -167,7 +176,7 @@ const viewReady=Promise.all([
         if(name==='topology')topologyView?.leave();
         if(name==='swarm')swarmView?.leave();
       },
-      resetSession(){top=0;scrolls=[];viewContexts.delete(name);resetViewContent(name);},
+      resetSession(){top=0;scrolls=[];viewContexts.delete(name);loadedViews.delete(name);resetViewContent(name);},
     });
   }
 });

@@ -11492,5 +11492,8 @@
   "Same number, different record": "Même numéro, enregistrement différent",
   "The journal record of this event is missing.": "L'entrée du journal correspondant à cet événement est manquante.",
   "Export verification": "Vérification de l'exportation",
-  "Only the controls the work supports are offered.": "Seules les commandes prises en charge par l'application sont proposées."
+  "Only the controls the work supports are offered.": "Seules les commandes prises en charge par l'application sont proposées.",
+  "Main tasks": "Tâches principales",
+  "Individual parameters": "Paramètres individuels",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Essayez un mot plus court ou plus général, par exemple proxy, notifications ou export."
 }

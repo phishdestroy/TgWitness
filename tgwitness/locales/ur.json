@@ -11482,5 +11482,8 @@
   "Same number, different record": "ایک ہی نمبر، مختلف ریکارڈ",
   "The journal record of this event is missing.": "اس واقعے کا جرنل ریکارڈ موجود نہیں ہے۔",
   "Export verification": "ایکسپورٹ کی تصدیق",
-  "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔"
+  "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔",
+  "Main tasks": "اہم کام",
+  "Individual parameters": "الگ الگ پیرامیٹر",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "کوئی چھوٹا یا زیادہ عام لفظ آزمائیں، جیسے پراکسی، اطلاعات یا ایکسپورٹ۔"
 }

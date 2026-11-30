@@ -11431,5 +11431,8 @@
   "Same number, different record": "หมายเลขเดียวกัน แต่บันทึกต่างกัน",
   "The journal record of this event is missing.": "บันทึกในวารสารของเหตุการณ์นี้หายไป",
   "Export verification": "การตรวจสอบการส่งออก",
-  "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น"
+  "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น",
+  "Main tasks": "งานหลัก",
+  "Individual parameters": "พารามิเตอร์แต่ละรายการ",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "ลองใช้คำที่สั้นลงหรือกว้างขึ้น เช่น พร็อกซี การแจ้งเตือน หรือการส่งออก"
 }

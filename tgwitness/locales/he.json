@@ -11533,5 +11533,8 @@
   "Same number, different record": "אותו מספר, תיעוד שונה",
   "The journal record of this event is missing.": "הרישום ביומן של אירוע זה חסר.",
   "Export verification": "אימות ייצוא",
-  "Only the controls the work supports are offered.": "מוצגים רק הפקדים הנתמכים על ידי התוכנה."
+  "Only the controls the work supports are offered.": "מוצגים רק הפקדים הנתמכים על ידי התוכנה.",
+  "Main tasks": "משימות עיקריות",
+  "Individual parameters": "פרמטרים בודדים",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "נסו מילה קצרה או כללית יותר, למשל פרוקסי, התראות או ייצוא."
 }

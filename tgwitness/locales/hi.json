@@ -11482,5 +11482,8 @@
   "Same number, different record": "एक ही संख्या, अलग रिकॉर्ड",
   "The journal record of this event is missing.": "इस घटना का जर्नल रिकॉर्ड अनुपस्थित है।",
   "Export verification": "निर्यात सत्यापन",
-  "Only the controls the work supports are offered.": "केवल वे नियंत्रण ही प्रदान किए जाते हैं जिन्हें कार्य समर्थित करता है।"
+  "Only the controls the work supports are offered.": "केवल वे नियंत्रण ही प्रदान किए जाते हैं जिन्हें कार्य समर्थित करता है।",
+  "Main tasks": "मुख्य कार्य",
+  "Individual parameters": "अलग-अलग पैरामीटर",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "कोई छोटा या अधिक सामान्य शब्द आज़माएँ, जैसे प्रॉक्सी, सूचनाएं या निर्यात।"
 }

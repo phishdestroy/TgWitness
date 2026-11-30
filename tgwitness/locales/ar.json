@@ -11686,5 +11686,8 @@
   "Same number, different record": "نفس الرقم، سجل مختلف",
   "The journal record of this event is missing.": "السجل اليومي لهذا الحدث مفقود.",
   "Export verification": "التحقق من التصدير",
-  "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج."
+  "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج.",
+  "Main tasks": "المهام الرئيسية",
+  "Individual parameters": "معلمات فردية",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "جرّب كلمة أقصر أو أعم، مثل الوكيل أو الإشعارات أو التصدير."
 }

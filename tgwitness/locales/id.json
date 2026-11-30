@@ -11431,5 +11431,8 @@
   "Same number, different record": "Nomor yang sama, catatan yang berbeda",
   "The journal record of this event is missing.": "Catatan jurnal mengenai peristiwa ini tidak tersedia.",
   "Export verification": "Verifikasi ekspor",
-  "Only the controls the work supports are offered.": "Hanya kontrol yang didukung oleh aplikasi ini yang ditampilkan."
+  "Only the controls the work supports are offered.": "Hanya kontrol yang didukung oleh aplikasi ini yang ditampilkan.",
+  "Main tasks": "Tugas utama",
+  "Individual parameters": "Parameter individual",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Coba kata yang lebih pendek atau lebih umum, misalnya proksi, pemberitahuan, atau ekspor."
 }

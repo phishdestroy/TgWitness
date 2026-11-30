@@ -11482,5 +11482,8 @@
   "Same number, different record": "Aynı numara, farklı kayıt",
   "The journal record of this event is missing.": "Bu olayın günlük kaydı eksik.",
   "Export verification": "Doğrulama işlemini dışa aktarma",
-  "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır."
+  "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır.",
+  "Main tasks": "Ana görevler",
+  "Individual parameters": "Tek tek parametreler",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Proxy, bildirimler veya dışa aktarma gibi daha kısa ya da daha genel bir sözcük deneyin."
 }

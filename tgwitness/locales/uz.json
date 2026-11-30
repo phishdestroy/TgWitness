@@ -11482,5 +11482,8 @@
   "Same number, different record": "Bir xil raqam, turli yozuv",
   "The journal record of this event is missing.": "Ushbu voqeaning jurnal yozuvi yo'q.",
   "Export verification": "Eksportni tasdiqlash",
-  "Only the controls the work supports are offered.": "Faqat ish qo'llab-quvvatlaydigan boshqaruv elementlari taklif etiladi."
+  "Only the controls the work supports are offered.": "Faqat ish qo'llab-quvvatlaydigan boshqaruv elementlari taklif etiladi.",
+  "Main tasks": "Asosiy vazifalar",
+  "Individual parameters": "Alohida parametrlar",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Qisqaroq yoki umumiyroq so‘zni sinab ko‘ring, masalan proksi, bildirishnomalar yoki eksport."
 }

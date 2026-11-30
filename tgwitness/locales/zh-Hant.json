@@ -11431,5 +11431,8 @@
   "Same number, different record": "同一個號碼，不同的記錄",
   "The journal record of this event is missing.": "此事件的日誌記錄已遺失。",
   "Export verification": "匯出驗證",
-  "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。"
+  "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。",
+  "Main tasks": "主要工作",
+  "Individual parameters": "個別參數",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "請試試較短或較通用的詞，例如代理、通知或匯出。"
 }

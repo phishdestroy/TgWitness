@@ -11431,5 +11431,8 @@
   "Same number, different record": "Cùng một số, nhưng bản ghi khác nhau",
   "The journal record of this event is missing.": "Bản ghi nhật ký của sự kiện này bị thiếu.",
   "Export verification": "Xuất bản xác minh",
-  "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp."
+  "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp.",
+  "Main tasks": "Tác vụ chính",
+  "Individual parameters": "Tham số riêng lẻ",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Hãy thử một từ ngắn hơn hoặc chung hơn, ví dụ proxy, thông báo hoặc xuất dữ liệu."
 }
