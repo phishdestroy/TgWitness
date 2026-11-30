@@ -327,7 +327,7 @@ async function applyRouteToPanel(route,current){
     void renderExportsTrust();
     await Promise.all([loadReportSettings(),loadExports(),loadAccountExport().catch(accountExportError)]);
     if(current()){
-      exportsView.select(route.tab||'downloads',false,{history:false});
+      exportsView.select(route.tab||(state.exportTask==='account'?'account':'downloads'),false,{history:false});
       if(route.tab==='settings'&&reportReady&&!$("report-preview-frame").hasAttribute("srcdoc"))scheduleReportPreview();
     }
   }
@@ -1293,7 +1293,7 @@ async function exportEverything(){
   toast(tr("Account export started. Progress and omissions appear here; you can leave this page and return."));
 }
 async function openAccountArchives(){
-  selectExportTask('account');await navigate('evidence');exportsView?.select('downloads');await loadAccountExport();
+  selectExportTask('account');await navigate('evidence');await loadAccountExport();
 }
 async function openAccountWorkflow(){
   if(!state.me?.admin||!viewAllowed('evidence'))return;
