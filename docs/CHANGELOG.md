@@ -32,6 +32,8 @@
 - An account export of a period stops reading a chat at the first history page whose messages sent in the chat are all older than the period, instead of reading the whole history. Imported history with older dates does not end the reading.
 - `verify.py` and the verifier modules report export steps and files that were not reached because the operator stopped an account export apart from failed ones, using the counts in the signed manifest.
 - The account export preview no longer says that its sample estimates the final archive size and completion time; it counts the attachments it reads.
+- Telethon 1.46.0 (layer 233), FastAPI 0.165.0, Pydantic 2.14.4, Apprise 2.3.0, PyYAML 6.0.4 and other pinned dependencies are updated, with regenerated runtime, browser, MCP and installer hash locks, and the Wolfi base images are refreshed.
+- Channels that Telegram sends in the layouts of layers 222 and 229 are still read with Telethon 1.46, whose channel layout has a new constructor and only adds flag-guarded fields. Without this change, Telethon 1.46 would again drop live update batches holding such a channel. `tools/fault_injection.py` fails when the installed Telethon changes a class that reads an older layout.
 
 ## 1.1.0 · 30 November 2026
 

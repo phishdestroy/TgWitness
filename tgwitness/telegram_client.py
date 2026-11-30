@@ -29,12 +29,16 @@ SHORT_POLL_SECONDS = 10
 SHORT_POLL_FLOOR = 2
 SHORT_POLL_CEILING = 120
 LOG = logging.getLogger("tgwitness.telegram_client")
-LEGACY_LAYOUTS = ((0x31774388, types.User, 0xB1B8CC83), (0x1C32B11C, types.Channel, 0xD49F34C6))
+# Telegram still sends some users and channels in the layouts of older layers (222 and 229). Each is read by the
+# current class when its reviewed layout only adds flag-guarded fields; a Telethon class with another constructor is not
+# used for them until it is reviewed (tools/fault_injection.py fails when the installed Telethon has one).
+LEGACY_LAYOUTS = ((0x31774388, types.User, (0xB1B8CC83,)), (0x1C32B11C, types.Channel, (0xD49F34C6, 0x7AD15240)),
+                  (0xD49F34C6, types.Channel, (0x7AD15240,)))
 
 
 def accept_legacy_layouts():
     for legacy, current, reviewed in LEGACY_LAYOUTS:
-        if current.CONSTRUCTOR_ID == reviewed:
+        if current.CONSTRUCTOR_ID in reviewed:
             tlobjects.setdefault(legacy, current)
 
 
