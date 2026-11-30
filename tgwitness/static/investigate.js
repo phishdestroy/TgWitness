@@ -83,7 +83,7 @@
   const analysisState = {chat: null, zone: null, data: null};
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
   const blankDraft = () => ({title: '', purpose: '', chosen: false, chats: []});
-  let opener = null, openedIn = null, startDraft = blankDraft(), pushed = false;
+  let opener = null, openedIn = null, startDraft = blankDraft();
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
@@ -265,7 +265,6 @@
     const active = document.activeElement;
     if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : null;
     openedIn = document.getElementById('workspace')?.dataset.currentView || null;
-    if (!open() && !history.state?.investigation) {history.pushState({...(history.state || {}), investigation: true}, '', location.href); pushed = true;}
     drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true');
     if (!drawer.contains(document.activeElement)) drawer.focus({preventScroll: true});
     if (!modules) modules = await json('extensions').catch(() => ({loaded: [], goal: null}));
@@ -292,8 +291,6 @@
   function hide(restore = true) {
     const inside = drawer.contains(document.activeElement), back = opener;
     drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null; opener = null;
-    if (restore && pushed && history.state?.investigation) history.back();
-    pushed = false;
     if (!restore && !inside) return;
     if (back?.isConnected && !back.closest('[inert]') && back.checkVisibility()) {back.focus(); return;}
     const rail = document.querySelector('.rail-item[data-rail-view="investigation"]');
