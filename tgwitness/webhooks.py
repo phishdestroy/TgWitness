@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import netclient
 from .store import utcnow
+from .workers import complete_in_thread
 
 EVENTS = {"collector.error": "collector", "coverage.gap": "collector", "connection.restored": "collector",
           "observation.started": "collector", "media.failed": "media", "media.recovered": "media",
@@ -147,38 +148,67 @@ async def send(hook, payload, network):
             "X-TgWitness-Event-ID": payload["event_id"]}, body=body, timeout=10, limit=4096)
 
 
-async def pump(store, vault, network, workspace):
-    async with lock(store):
-        hooks = vault.read("webhooks").get("entries", [])
-        data = state(store)
-        if not hooks:
-            data["cursor"] = (store.stats()["head"] or {}).get("seq", 0)
-            data["pending"] = []
-            data["deferred"] = []
-            store.set_setting("webhook_delivery", data)
-            return
-        release_deferred(data, hooks, workspace)
-        for event in store.events_after(data["cursor"], 200):
-            targets = [hook for hook in hooks if event["seq"] > hook["start_seq"]
-                       and EVENTS.get(event["kind"]) in hook["events"]
-                       and (EVENTS[event["kind"]] != "changes" or event["chat_id"] in hook["chats"])]
-            if len(data["pending"]) + len(targets) > MAX_PENDING:
-                data["last_error"] = "Delivery queue is full; journal scanning will resume after delivery."
-                break
-            data["pending"] += [queued(hook, envelope(event, workspace, hook)) for hook in targets]
-            data["cursor"] = event["seq"]
-        destinations = {h["id"]: h for h in hooks}
-        due = []
-        for job in [job for job in data["pending"] if job["next_attempt"] <= time.time()][:5]:
-            hook = destinations.get(job["destination"])
-            if not hook:
-                data["pending"].remove(job)
-                continue
-            # The attempt is counted before sending, so a crash mid-delivery still backs off.
-            job["attempts"] += 1
-            job["next_attempt"] = time.time() + min(3600, 15 * 2 ** (job["attempts"] - 1))
-            due.append((hook, dict(job)))
+def note_error(store, error):
+    data = state(store)
+    data["last_error"] = error
+    store.set_setting("webhook_delivery", data)
+
+
+def due_jobs(store, vault, workspace):
+    """Queue new journal events for each destination and pick the jobs due now. Runs in a worker thread."""
+    hooks = vault.read("webhooks").get("entries", [])
+    data = state(store)
+    if not hooks:
+        data["cursor"] = (store.stats()["head"] or {}).get("seq", 0)
+        data["pending"] = []
+        data["deferred"] = []
         store.set_setting("webhook_delivery", data)
+        return []
+    release_deferred(data, hooks, workspace)
+    for event in store.events_after(data["cursor"], 200):
+        targets = [hook for hook in hooks if event["seq"] > hook["start_seq"]
+                   and EVENTS.get(event["kind"]) in hook["events"]
+                   and (EVENTS[event["kind"]] != "changes" or event["chat_id"] in hook["chats"])]
+        if len(data["pending"]) + len(targets) > MAX_PENDING:
+            data["last_error"] = "Delivery queue is full; journal scanning will resume after delivery."
+            break
+        data["pending"] += [queued(hook, envelope(event, workspace, hook)) for hook in targets]
+        data["cursor"] = event["seq"]
+    destinations = {h["id"]: h for h in hooks}
+    due = []
+    for job in [job for job in data["pending"] if job["next_attempt"] <= time.time()][:5]:
+        hook = destinations.get(job["destination"])
+        if not hook:
+            data["pending"].remove(job)
+            continue
+        # The attempt is counted before sending, so a crash mid-delivery still backs off.
+        job["attempts"] += 1
+        job["next_attempt"] = time.time() + min(3600, 15 * 2 ** (job["attempts"] - 1))
+        due.append((hook, dict(job)))
+    store.set_setting("webhook_delivery", data)
+    return due
+
+
+def record_results(store, results):
+    data = state(store)
+    for job, error, rejected in results:
+        final = error is None or rejected or job["attempts"] >= 8
+        data["history"].append({"destination": job["destination"], "event_id": job["event_id"],
+            "timestamp": utcnow(), "attempt": job["attempts"], "status": "delivered" if error is None else
+            "rejected" if rejected else "exhausted" if final else "retrying", "error": error})
+        data["last_error"] = error or lost_completions(data)
+        if final:
+            data["pending"] = [item for item in data["pending"] if not (
+                item["destination"] == job["destination"] and item["event_id"] == job["event_id"])]
+    data["history"] = data["history"][-100:]
+    store.set_setting("webhook_delivery", data)
+
+
+async def pump(store, vault, network, workspace):
+    # Journal reads and writes run in a worker thread: waiting for the journal lock on the event loop would stop the
+    # collector and the panel.
+    async with lock(store):
+        due = await complete_in_thread(due_jobs, store, vault, workspace)
     # Deliveries run outside the lock: a slow receiver must not block editing or removing destinations.
     results = []
     for hook, job in due:
@@ -194,18 +224,7 @@ async def pump(store, vault, network, workspace):
     if not results:
         return
     async with lock(store):
-        data = state(store)
-        for job, error, rejected in results:
-            final = error is None or rejected or job["attempts"] >= 8
-            data["history"].append({"destination": job["destination"], "event_id": job["event_id"],
-                "timestamp": utcnow(), "attempt": job["attempts"], "status": "delivered" if error is None else
-                "rejected" if rejected else "exhausted" if final else "retrying", "error": error})
-            data["last_error"] = error or lost_completions(data)
-            if final:
-                data["pending"] = [item for item in data["pending"] if not (
-                    item["destination"] == job["destination"] and item["event_id"] == job["event_id"])]
-        data["history"] = data["history"][-100:]
-        store.set_setting("webhook_delivery", data)
+        await complete_in_thread(record_results, store, results)
 
 
 async def enqueue_test(store, vault, workspace, ident):

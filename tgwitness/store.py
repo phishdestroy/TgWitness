@@ -116,6 +116,9 @@ def preview_media(raw):
     return info.get("kind"), info
 
 
+WAL_SIZE_LIMIT = 64 * 1024**2
+
+
 class Store:
     def __init__(self, root: Path):
         self.root = root
@@ -162,6 +165,9 @@ class Store:
             CREATE TRIGGER IF NOT EXISTS immutable_delete BEFORE DELETE ON events
               BEGIN SELECT RAISE(ABORT, 'Journal is append-only'); END;
         """)
+        # A reader holding an old snapshot (an export, a full check) lets the write-ahead log grow. Once it is copied
+        # back, SQLite writes the file again from the start but keeps its size; the limit returns that space to the disk.
+        self.db.execute("PRAGMA journal_size_limit=%d" % WAL_SIZE_LIMIT)
 
         columns = {r[1] for r in self.db.execute("PRAGMA table_info(targets)")}
         if "origin" not in columns:

@@ -50,7 +50,7 @@ from .transport.burst import HANDSHAKES
 from .update_sequence import (CLOSED_MEANING, SEGMENT_LIMIT, SEQUENCE_MEANING, SequenceLog, VERSION as SEQUENCE_VERSION,
                               chat_of as sequence_chat)
 from .security import KeyLock
-from .workers import complete_in_thread
+from .workers import capture_in_thread, complete_in_thread
 from .store import RECEPTION, canonical, utcnow
 from .evidence import retain_checkpoint
 from .disk_space import disk_check
@@ -4182,8 +4182,8 @@ class Collector:
             event = self.commit_message(message, kind, chat_id, update, source, history_run_id, acquisition, sender)
         else:
             async with self.capture_lock:
-                event = await complete_in_thread(self.commit_message, message, kind, chat_id, update, source,
-                                                 history_run_id, acquisition, sender)
+                event = await capture_in_thread(self.commit_message, message, kind, chat_id, update, source,
+                                                history_run_id, acquisition, sender)
         self.message_committed(message, chat_id, event, sender)
         self.max_handler_ms = max(self.max_handler_ms, (time.perf_counter() - started) * 1000)
         return event

@@ -1,4 +1,11 @@
 import asyncio
+import contextvars
+import functools
+from concurrent.futures import ThreadPoolExecutor
+
+# Journal commits of incoming Telegram updates have threads of their own. Panel searches, journal checks and exports
+# share the default pool; when they fill it, a commit queued behind them holds up every later update of the collector.
+CAPTURE = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tgwitness-capture")
 
 
 async def limited_in_thread(slots, function, *args):
@@ -19,7 +26,16 @@ async def limited_in_thread(slots, function, *args):
 
 
 async def complete_in_thread(function, *args):
-    task = asyncio.create_task(asyncio.to_thread(function, *args))
+    return await _complete(asyncio.create_task(asyncio.to_thread(function, *args)))
+
+
+async def capture_in_thread(function, *args):
+    loop = asyncio.get_running_loop()
+    call = functools.partial(contextvars.copy_context().run, function, *args)
+    return await _complete(asyncio.ensure_future(loop.run_in_executor(CAPTURE, call)))
+
+
+async def _complete(task):
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:

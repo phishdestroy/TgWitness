@@ -1026,6 +1026,84 @@ def concurrent_exports(root):
           not problems and len(archives) == 2 and written, "%s; %d records written meanwhile" % (problems[:3], len(written)))
 
 
+async def busy_journal(root):
+    """The collector keeps recording while panel work fills the shared thread pool, and the notification pass never
+    waits for the journal lock on the event loop, where it would stop the collector and the panel with it."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_setting("account", {"id": ACCOUNT})
+    store.set_target(CHAT, "Busy journal chat", "supergroup", True)
+    collector = Collector(store, vault)
+    release = threading.Event()
+    busy = [asyncio.ensure_future(asyncio.to_thread(release.wait, 60)) for _ in range(64)]
+    await asyncio.sleep(0.2)
+    began = time.monotonic()
+    capture = asyncio.ensure_future(collector.capture_message(
+        types.Message(id=900001, peer_id=PEER, date=None, message="recorded while the panel is busy"),
+        "message.new", CHAT))
+    done, _ = await asyncio.wait({capture}, timeout=5)
+    spent = time.monotonic() - began
+    release.set()
+    await asyncio.gather(*busy, capture)
+    check("a message is recorded while panel work fills the shared thread pool", capture in done,
+          "%.2f s" % spent)
+
+    from tgwitness import alerts
+    held, stop = threading.Event(), threading.Event()
+
+    def hold():
+        with store.lock:
+            held.set()
+            stop.wait(1.5)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    held.wait(10)
+    wakeup = asyncio.Event()
+    wakeup.set()
+    passes = asyncio.ensure_future(alerts.alert_loop(store, vault, lambda: None, wakeup))
+    ticks, began = [], time.monotonic()
+    while time.monotonic() - began < 1.2:
+        ticks.append(time.monotonic())
+        await asyncio.sleep(0.01)
+    ticks.append(time.monotonic())
+    stop.set()
+    lag = max(b - a for a, b in zip(ticks, ticks[1:]))
+    expected = head(store)
+    for _ in range(500):
+        if store.get_setting("alerts_cursor") == expected and store.get_setting("webhook_delivery"):
+            break
+        await asyncio.sleep(0.01)
+    passes.cancel()
+    await asyncio.gather(passes, return_exceptions=True)
+    holder.join()
+    check("the notification pass leaves the event loop running while the journal lock is held elsewhere",
+          lag < 0.5 and store.get_setting("alerts_cursor") == expected and store.get_setting("webhook_delivery"),
+          "longest stop %.2f s" % lag)
+    store.close()
+
+
+def wal_returns(root):
+    """A reader that holds an old snapshot (an export, a full check) lets the write-ahead log grow; once it lets go,
+    the file returns to 64 MB instead of keeping its largest size on the disk."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    wal, number, limit = root / "journal.sqlite3-wal", 0, 64 << 20
+    with store.snapshot():
+        while wal.stat().st_size < limit + (8 << 20) and number < 5000:
+            number += 1
+            store.append("message.new", {"text": "while a long read is open %d " % number + "x" * 100000}, CHAT, number)
+        grown = wal.stat().st_size
+    for extra in range(3):
+        store.append("message.new", {"text": "after the long read %d" % extra}, CHAT, 900000 + extra)
+    after = wal.stat().st_size
+    verified = store.verify(vault.public_key).get("events") == head(store)
+    store.close()
+    check("the write-ahead log returns to its limit after a long read ends",
+          grown > limit and after <= limit and verified,
+          "%.1f MB during the read, %.1f MB after" % (grown / 1048576, after / 1048576))
+
+
 def crash(root, count, mode):
     run = subprocess.run([sys.executable, "-I", "-c", CHILD, str(ROOT), str(root), str(count), mode],
                          capture_output=True, text=True, timeout=120)
@@ -1115,6 +1193,10 @@ def main():
 
         print("-- 16. two exports while records are written", flush=True)
         concurrent_exports(Path(folder) / "concurrent")
+
+        print("-- 17. journal writes while the panel is busy", flush=True)
+        asyncio.run(busy_journal(Path(folder) / "busy"))
+        wal_returns(Path(folder) / "wal")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

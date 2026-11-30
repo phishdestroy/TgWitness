@@ -16,6 +16,7 @@ from . import i18n
 from . import netclient
 from . import tuning
 from .store import canonical, utcnow
+from .workers import complete_in_thread
 
 
 BATCH = 2000
@@ -828,7 +829,7 @@ def collect(store, cursor, titles, words, include_text=False, max_lines=MAX_LINE
             return cursor, problems, changes, discovered, excerpts
 
 
-async def _destination_pass(store, vault, network, now=None, urls=None):
+def _destination_pass(store, vault, network, now=None, urls=None):
     settings = alert_settings(store)
     head = (store.stats()["head"] or {}).get("seq", 0)
     if not settings["enabled"] or not urls:
@@ -867,7 +868,7 @@ async def _destination_pass(store, vault, network, now=None, urls=None):
                          summary(store, words, now, limit)))
     sent, error = 0, None
     for title, body in messages:
-        result = await asyncio.to_thread(deliver, urls, title, body, network)
+        result = deliver(urls, title, body, network)
         sent += 1 if result["sent"] else 0
         if result["error"]:
             error = result["error"]
@@ -902,7 +903,9 @@ class _DestinationProgress:
             self.store.set_setting(key, value)
 
 
-async def alert_pass(store, vault, network, now=None):
+def alert_pass(store, vault, network, now=None):
+    """One notification pass. It reads and writes the journal, so it runs in a worker thread, never on the event loop:
+    waiting there for the journal lock would stop the collector and the panel with it."""
     settings = alert_settings(store)
     urls = list(dict.fromkeys(vault.read("alerts").get("urls", [])))
     head = (store.stats()["head"] or {}).get("seq", 0)
@@ -922,7 +925,7 @@ async def alert_pass(store, vault, network, now=None):
             error = error or (state.get("last") or {}).get("error")
             continue
         try:
-            result = await _destination_pass(_DestinationProgress(store, state), vault, network, now, [url])
+            result = _destination_pass(_DestinationProgress(store, state), vault, network, now, [url])
         except Exception as exc:
             result = {"notifications": 0, "error": type(exc).__name__}
             state["last"] = {"at": utcnow(), **result}
@@ -950,14 +953,13 @@ async def alert_loop(store, vault, network_config, wakeup, workspace_id="default
             await asyncio.wait_for(wakeup.wait(), tuning.value(store, "alerts_check_seconds"))
         wakeup.clear()
         try:
-            await alert_pass(store, vault, network_config())
+            await complete_in_thread(alert_pass, store, vault, network_config())
         except Exception as exc:
-            store.set_setting("alerts_last", {"at": utcnow(), "notifications": 0, "error": type(exc).__name__})
+            await complete_in_thread(store.set_setting, "alerts_last",
+                                     {"at": utcnow(), "notifications": 0, "error": type(exc).__name__})
         from . import webhooks
         try:
             await webhooks.pump(store, vault, network_config(), workspace_id)
         except Exception as exc:
             async with webhooks.lock(store):
-                data = webhooks.state(store)
-                data["last_error"] = type(exc).__name__
-                store.set_setting("webhook_delivery", data)
+                await complete_in_thread(webhooks.note_error, store, type(exc).__name__)
