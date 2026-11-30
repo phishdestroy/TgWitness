@@ -11582,5 +11582,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "\"התאמה הטובה ביותר\" תומכת ב־\"ביטוי\", -מילה להחרגה, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "משימות עיקריות",
   "Individual parameters": "פרמטרים בודדים",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "נסו מילה קצרה או כללית יותר, למשל פרוקסי, התראות או ייצוא."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "נסו מילה קצרה או כללית יותר, למשל פרוקסי, התראות או ייצוא.",
+  "Data sources": "מקורות נתונים",
+  "Events, edits and deletions recorded while observation runs.": "אירועים, עריכות ומחיקות שנרשמו בזמן שהתצפית פועלת.",
+  "Account archives": "ארכיוני החשבון",
+  "History obtained by separate account export jobs.": "היסטוריה שהושגה באמצעות משימות ייצוא חשבון נפרדות.",
+  "Completed exports: {n}": "ייצואים שהושלמו: {n}",
+  "Unfinished jobs: {n}": "משימות שלא הושלמו: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "עדיין לא נשמר דבר בתקופה זו. התחל תצפית או טען היסטוריה; הודעות שנשמרו, עריכות ומחיקות מופיעות כאן לפי יום.",
+  "Report source": "מקור הדוח",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "ביומן התצפית אין הודעות, ולכן גם בדוח שייבנה כאן לא יהיו הודעות. ארכיוני החשבון נפרדים: כל ייצוא שהושלם מכיל דוח קריא משלו, שאפשר להוריד או להפוך לעותק לשיתוף. Report Studio אינו בונה דוחות מארכיוני החשבון.",
+  "The observation journal has no messages.": "ביומן התצפית אין הודעות.",
+  "Connected · observation off": "מחובר · התצפית כבויה",
+  "Observation is off. Other exports and full history wait until it finishes.": "התצפית כבויה. ייצוא אחר וטעינת ההיסטוריה המלאה ממתינים עד לסיום ייצוא זה.",
+  "Invisible settings, not enforced": "הגדרות \"בלתי נראה\", לא נאכפות",
+  "Invisible is off. The settings below decide what is sent.": "\"בלתי נראה\" כבוי. ההגדרות שלהלן קובעות מה נשלח."
 }

@@ -11541,5 +11541,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Mejor coincidencia admite \"frase\", -palabra para excluir, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Tareas principales",
   "Individual parameters": "Parámetros individuales",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Pruebe con una palabra más corta o más general, como proxy, notificaciones o exportar."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Pruebe con una palabra más corta o más general, como proxy, notificaciones o exportar.",
+  "Data sources": "Fuentes de datos",
+  "Events, edits and deletions recorded while observation runs.": "Eventos, modificaciones y eliminaciones registrados mientras la observación está activa.",
+  "Account archives": "Archivos de la cuenta",
+  "History obtained by separate account export jobs.": "Historial obtenido mediante tareas de exportación de cuenta independientes.",
+  "Completed exports: {n}": "Exportaciones completadas: {n}",
+  "Unfinished jobs: {n}": "Tareas sin terminar: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Aún no se ha guardado nada en este periodo. Inicia la observación o carga el historial; los mensajes guardados, las modificaciones y las eliminaciones aparecen aquí por días.",
+  "Report source": "Origen del informe",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "El registro de observación no tiene mensajes, así que un informe creado aquí tampoco los tendrá. Los archivos de la cuenta son independientes: cada exportación completada contiene su propio informe legible, que puedes descargar o convertir en una copia para compartir. Report Studio no crea informes a partir de los archivos de la cuenta.",
+  "The observation journal has no messages.": "El registro de observación no tiene mensajes.",
+  "Connected · observation off": "Conectada · observación desactivada",
+  "Observation is off. Other exports and full history wait until it finishes.": "La observación está desactivada. Las demás exportaciones y la carga del historial completo esperan hasta que finalice esta exportación.",
+  "Invisible settings, not enforced": "Ajustes de Invisible, no impuestos",
+  "Invisible is off. The settings below decide what is sent.": "Invisible está desactivado. Los ajustes de abajo deciden qué se envía."
 }

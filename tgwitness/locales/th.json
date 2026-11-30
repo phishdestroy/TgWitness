@@ -11480,5 +11480,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match รองรับ \"วลี\", -คำ เพื่อยกเว้น, OR, #tag, @username, from:, chat:, since:, until:",
   "Main tasks": "งานหลัก",
   "Individual parameters": "พารามิเตอร์แต่ละรายการ",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "ลองใช้คำที่สั้นลงหรือกว้างขึ้น เช่น พร็อกซี การแจ้งเตือน หรือการส่งออก"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "ลองใช้คำที่สั้นลงหรือกว้างขึ้น เช่น พร็อกซี การแจ้งเตือน หรือการส่งออก",
+  "Data sources": "แหล่งข้อมูล",
+  "Events, edits and deletions recorded while observation runs.": "เหตุการณ์ การแก้ไข และการลบที่บันทึกไว้ขณะที่การสังเกตทำงานอยู่",
+  "Account archives": "คลังข้อมูลบัญชี",
+  "History obtained by separate account export jobs.": "ประวัติที่ได้จากงานส่งออกบัญชีที่แยกต่างหาก",
+  "Completed exports: {n}": "การส่งออกที่เสร็จสมบูรณ์: {n}",
+  "Unfinished jobs: {n}": "งานที่ยังไม่เสร็จ: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "ยังไม่มีข้อมูลใดที่บันทึกในช่วงเวลานี้ เริ่มการสังเกตหรือโหลดประวัติ; ข้อความที่บันทึก การแก้ไข และการลบจะปรากฏที่นี่ตามวัน",
+  "Report source": "แหล่งที่มาของรายงาน",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "บันทึกการสังเกตไม่มีข้อความ ดังนั้นรายงานที่สร้างที่นี่จะไม่มีข้อความเช่นกัน คลังข้อมูลบัญชีแยกต่างหาก: การส่งออกที่เสร็จสมบูรณ์แต่ละรายการมีรายงานที่อ่านได้ของตัวเอง ซึ่งคุณสามารถดาวน์โหลดหรือทำเป็นสำเนาสำหรับแบ่งปันได้ Report Studio ไม่สร้างรายงานจากคลังข้อมูลบัญชี",
+  "The observation journal has no messages.": "บันทึกการสังเกตไม่มีข้อความ",
+  "Connected · observation off": "เชื่อมต่อแล้ว · ปิดการสังเกต",
+  "Observation is off. Other exports and full history wait until it finishes.": "ปิดการสังเกตอยู่ การส่งออกอื่น ๆ และการโหลดประวัติทั้งหมดจะรอจนกว่าการส่งออกนี้จะเสร็จสิ้น",
+  "Invisible settings, not enforced": "การตั้งค่าไม่ปรากฏ ไม่ได้บังคับใช้",
+  "Invisible is off. The settings below decide what is sent.": "ไม่ปรากฏปิดอยู่ การตั้งค่าด้านล่างกำหนดสิ่งที่จะส่ง"
 }

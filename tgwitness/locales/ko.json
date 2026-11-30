@@ -11480,5 +11480,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "최적 일치는 \"구문\", -단어(제외), OR, #tag, @username, from:, chat:, since:, until:를 지원합니다.",
   "Main tasks": "주요 작업",
   "Individual parameters": "개별 매개변수",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "프록시, 알림, 내보내기처럼 더 짧거나 일반적인 단어로 검색해 보세요."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "프록시, 알림, 내보내기처럼 더 짧거나 일반적인 단어로 검색해 보세요.",
+  "Data sources": "데이터 출처",
+  "Events, edits and deletions recorded while observation runs.": "관찰이 실행되는 동안 기록된 이벤트, 수정 및 삭제.",
+  "Account archives": "계정 아카이브",
+  "History obtained by separate account export jobs.": "별도의 계정 내보내기 작업으로 얻은 기록.",
+  "Completed exports: {n}": "완료된 내보내기: {n}",
+  "Unfinished jobs: {n}": "완료되지 않은 작업: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "이 기간 동안 아직 저장된 내용이 없습니다. 관찰을 시작하거나 기록을 불러오세요. 저장된 메시지, 수정 내역 및 삭제 내역이 날짜별로 여기에 표시됩니다.",
+  "Report source": "리포트 출처",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "관찰 저널에 메시지가 없으므로 여기서 만드는 리포트에도 메시지가 없습니다. 계정 아카이브는 별개입니다. 완료된 각 내보내기에는 자체 읽기용 리포트가 들어 있으며, 이를 다운로드하거나 공유 사본으로 만들 수 있습니다. 리포트 스튜디오는 계정 아카이브로 리포트를 만들지 않습니다.",
+  "The observation journal has no messages.": "관찰 저널에 메시지가 없습니다.",
+  "Connected · observation off": "연결됨 · 관찰 꺼짐",
+  "Observation is off. Other exports and full history wait until it finishes.": "관찰이 꺼져 있습니다. 다른 내보내기 작업이나 전체 기록 불러오기는 이 내보내기 작업이 완료될 때까지 대기합니다.",
+  "Invisible settings, not enforced": "보이지 않음 설정, 강제 아님",
+  "Invisible is off. The settings below decide what is sent.": "보이지 않음이 꺼져 있습니다. 무엇을 보낼지는 아래 설정이 결정합니다."
 }

@@ -11480,5 +11480,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Kecocokan terbaik mendukung \"frasa\", -kata untuk mengecualikan, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Tugas utama",
   "Individual parameters": "Parameter individual",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Coba kata yang lebih pendek atau lebih umum, misalnya proksi, pemberitahuan, atau ekspor."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Coba kata yang lebih pendek atau lebih umum, misalnya proksi, pemberitahuan, atau ekspor.",
+  "Data sources": "Sumber data",
+  "Events, edits and deletions recorded while observation runs.": "Peristiwa, pengeditan, dan penghapusan yang dicatat selama pengamatan berjalan.",
+  "Account archives": "Arsip akun",
+  "History obtained by separate account export jobs.": "Riwayat yang diperoleh melalui tugas ekspor akun terpisah.",
+  "Completed exports: {n}": "Ekspor selesai: {n}",
+  "Unfinished jobs: {n}": "Tugas belum selesai: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Belum ada yang disimpan pada periode ini. Mulai pengamatan atau muat riwayat; pesan yang disimpan, pengeditan, dan penghapusan akan muncul di sini berdasarkan hari.",
+  "Report source": "Sumber laporan",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Jurnal pengamatan tidak berisi pesan, jadi laporan yang dibuat di sini juga tidak akan berisi pesan. Arsip akun terpisah: setiap ekspor yang selesai berisi laporannya sendiri yang dapat dibaca, yang dapat Anda unduh atau jadikan salinan untuk dibagikan. Report Studio tidak membuat laporan dari arsip akun.",
+  "The observation journal has no messages.": "Jurnal pengamatan tidak berisi pesan.",
+  "Connected · observation off": "Terhubung · pengamatan nonaktif",
+  "Observation is off. Other exports and full history wait until it finishes.": "Pengamatan nonaktif. Ekspor lain serta pemuatan riwayat lengkap akan menunggu hingga ekspor ini selesai.",
+  "Invisible settings, not enforced": "Pengaturan Tak terlihat, tidak dipaksakan",
+  "Invisible is off. The settings below decide what is sent.": "Tak terlihat nonaktif. Pengaturan di bawah menentukan apa yang dikirim."
 }

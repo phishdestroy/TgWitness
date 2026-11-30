@@ -11531,5 +11531,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match সমর্থন করে: \"বাক্যাংশ\", -শব্দ (বাদ দিতে), OR, #tag, @username, from:, chat:, since:, until:।",
   "Main tasks": "প্রধান কাজ",
   "Individual parameters": "পৃথক পরামিতি",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "ছোট বা আরও সাধারণ কোনো শব্দ লিখে দেখুন, যেমন প্রক্সি, অবহিতকরণ বা রপ্তানি।"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "ছোট বা আরও সাধারণ কোনো শব্দ লিখে দেখুন, যেমন প্রক্সি, অবহিতকরণ বা রপ্তানি।",
+  "Data sources": "ডেটা উৎস",
+  "Events, edits and deletions recorded while observation runs.": "পর্যবেক্ষণ চলার সময় রেকর্ড করা ঘটনা, সম্পাদনা ও মুছে ফেলা।",
+  "Account archives": "অ্যাকাউন্ট আর্কাইভ",
+  "History obtained by separate account export jobs.": "আলাদা অ্যাকাউন্ট রপ্তানি কাজের মাধ্যমে পাওয়া ইতিহাস।",
+  "Completed exports: {n}": "সম্পন্ন রপ্তানি: {n}",
+  "Unfinished jobs: {n}": "অসম্পূর্ণ কাজ: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "এই সময়কালে এখনও কিছুই সংরক্ষিত হয়নি। পর্যবেক্ষণ শুরু করুন বা ইতিহাস লোড করুন; সংরক্ষিত বার্তা, সম্পাদনা এবং মুছে ফেলাগুলি এখানে দিন অনুযায়ী প্রদর্শিত হয়।",
+  "Report source": "রিপোর্টের উৎস",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "পর্যবেক্ষণ জার্নালে কোনো বার্তা নেই, তাই এখানে তৈরি রিপোর্টেও কোনো বার্তা থাকবে না। অ্যাকাউন্ট আর্কাইভ আলাদা: প্রতিটি সম্পন্ন রপ্তানিতে নিজস্ব পাঠযোগ্য রিপোর্ট থাকে, যা আপনি ডাউনলোড করতে বা শেয়ারিং কপিতে রূপান্তর করতে পারেন। রিপোর্ট স্টুডিও অ্যাকাউন্ট আর্কাইভ থেকে রিপোর্ট তৈরি করে না।",
+  "The observation journal has no messages.": "পর্যবেক্ষণ জার্নালে কোনো বার্তা নেই।",
+  "Connected · observation off": "সংযুক্ত · পর্যবেক্ষণ বন্ধ",
+  "Observation is off. Other exports and full history wait until it finishes.": "পর্যবেক্ষণ বন্ধ। অন্যান্য রপ্তানি এবং সম্পূর্ণ ইতিহাস লোড করা এই রপ্তানি শেষ না হওয়া পর্যন্ত অপেক্ষা করে।",
+  "Invisible settings, not enforced": "অদৃশ্য সেটিংস, প্রয়োগ করা হয়নি",
+  "Invisible is off. The settings below decide what is sent.": "অদৃশ্য বন্ধ। নিচের সেটিংস ঠিক করে কী পাঠানো হবে।"
 }

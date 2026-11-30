@@ -11531,5 +11531,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "„Beste Treffer“ unterstützt \"Phrase\", -Wort zum Ausschließen, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Hauptaufgaben",
   "Individual parameters": "Einzelne Parameter",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Versuchen Sie ein kürzeres oder allgemeineres Wort, etwa Proxy, Benachrichtigungen oder Export."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Versuchen Sie ein kürzeres oder allgemeineres Wort, etwa Proxy, Benachrichtigungen oder Export.",
+  "Data sources": "Datenquellen",
+  "Events, edits and deletions recorded while observation runs.": "Ereignisse, Bearbeitungen und Löschungen, die während der Beobachtung aufgezeichnet werden.",
+  "Account archives": "Kontoarchive",
+  "History obtained by separate account export jobs.": "Verlauf, der durch separate Kontoexport-Aufträge abgerufen wurde.",
+  "Completed exports: {n}": "Abgeschlossene Exporte: {n}",
+  "Unfinished jobs: {n}": "Unvollendete Aufträge: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "In diesem Zeitraum wurde noch nichts gespeichert. Starten Sie die Beobachtung oder laden Sie den Verlauf; gespeicherte Nachrichten, Bearbeitungen und Löschungen werden hier nach Tagen sortiert angezeigt.",
+  "Report source": "Berichtsquelle",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Das Beobachtungsjournal enthält keine Nachrichten, daher enthält auch ein hier erstellter Bericht keine. Kontoarchive sind getrennt: Jeder abgeschlossene Export enthält einen eigenen lesbaren Bericht, den Sie herunterladen oder in eine Kopie zum Teilen umwandeln können. Das Berichtsstudio erstellt keine Berichte aus Kontoarchiven.",
+  "The observation journal has no messages.": "Das Beobachtungsjournal enthält keine Nachrichten.",
+  "Connected · observation off": "Verbunden · Beobachtung deaktiviert",
+  "Observation is off. Other exports and full history wait until it finishes.": "Die Beobachtung ist deaktiviert. Andere Exporte und das Laden des vollständigen Verlaufs warten, bis dieser Export abgeschlossen ist.",
+  "Invisible settings, not enforced": "Unsichtbar-Einstellungen, nicht erzwungen",
+  "Invisible is off. The settings below decide what is sent.": "Unsichtbar ist deaktiviert. Die Einstellungen unten bestimmen, was gesendet wird."
 }

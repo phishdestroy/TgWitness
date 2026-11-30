@@ -11480,5 +11480,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Padanan terbaik menyokong \"frasa\", -perkataan untuk mengecualikan, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Tugas utama",
   "Individual parameters": "Parameter individu",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Cuba perkataan yang lebih pendek atau lebih umum, seperti proksi, pemberitahuan atau eksport."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Cuba perkataan yang lebih pendek atau lebih umum, seperti proksi, pemberitahuan atau eksport.",
+  "Data sources": "Sumber data",
+  "Events, edits and deletions recorded while observation runs.": "Peristiwa, suntingan dan pemadaman yang direkodkan semasa pemerhatian berjalan.",
+  "Account archives": "Arkib akaun",
+  "History obtained by separate account export jobs.": "Sejarah yang diperoleh melalui tugas eksport akaun yang berasingan.",
+  "Completed exports: {n}": "Eksport selesai: {n}",
+  "Unfinished jobs: {n}": "Tugas belum selesai: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "Tiada yang disimpan dalam tempoh ini setakat ini. Mulakan pemerhatian atau muatkan sejarah; mesej yang disimpan, suntingan dan pemadaman akan dipaparkan di sini mengikut hari.",
+  "Report source": "Sumber laporan",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "Jurnal pemerhatian tidak mengandungi mesej, jadi laporan yang dibina di sini juga tidak akan mengandunginya. Arkib akaun adalah berasingan: setiap eksport yang selesai mengandungi laporan bacaannya sendiri, yang boleh anda muat turun atau jadikan salinan perkongsian. Studio Laporan tidak membina laporan daripada arkib akaun.",
+  "The observation journal has no messages.": "Jurnal pemerhatian tidak mengandungi mesej.",
+  "Connected · observation off": "Disambungkan · pemerhatian dimatikan",
+  "Observation is off. Other exports and full history wait until it finishes.": "Pemerhatian dimatikan. Eksport lain dan pemuatan sejarah penuh menunggu sehingga eksport ini selesai.",
+  "Invisible settings, not enforced": "Tetapan Tersembunyi, tidak dikuatkuasakan",
+  "Invisible is off. The settings below decide what is sent.": "Tersembunyi dimatikan. Tetapan di bawah menentukan apa yang dihantar."
 }

@@ -11531,5 +11531,19 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match इनका समर्थन करता है: \"वाक्यांश\", -शब्द (बाहर करने के लिए), OR, #tag, @username, from:, chat:, since:, until:।",
   "Main tasks": "मुख्य कार्य",
   "Individual parameters": "अलग-अलग पैरामीटर",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "कोई छोटा या अधिक सामान्य शब्द आज़माएँ, जैसे प्रॉक्सी, सूचनाएं या निर्यात।"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "कोई छोटा या अधिक सामान्य शब्द आज़माएँ, जैसे प्रॉक्सी, सूचनाएं या निर्यात।",
+  "Data sources": "डेटा स्रोत",
+  "Events, edits and deletions recorded while observation runs.": "निरीक्षण चलने के दौरान दर्ज की गई घटनाएँ, संपादन और हटाए गए संदेश।",
+  "Account archives": "खाता संग्रह",
+  "History obtained by separate account export jobs.": "अलग खाता निर्यात कार्यों से प्राप्त इतिहास।",
+  "Completed exports: {n}": "पूर्ण निर्यात: {n}",
+  "Unfinished jobs: {n}": "अधूरे कार्य: {n}",
+  "Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.": "इस अवधि में अभी तक कुछ भी सहेजा नहीं गया है। निरीक्षण शुरू करें या इतिहास लोड करें; सहेजे गए संदेश, संपादन और हटाई गई वस्तुएँ यहाँ दिन के अनुसार दिखाई देती हैं।",
+  "Report source": "रिपोर्ट का स्रोत",
+  "The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.": "निरीक्षण जर्नल में कोई संदेश नहीं है, इसलिए यहाँ बनी रिपोर्ट में भी कोई संदेश नहीं होगा। खाता संग्रह अलग हैं: हर पूर्ण निर्यात में उसकी अपनी पढ़ने योग्य रिपोर्ट होती है, जिसे आप डाउनलोड कर सकते हैं या साझा करने वाली प्रति में बदल सकते हैं। रिपोर्ट स्टूडियो खाता संग्रहों से रिपोर्ट नहीं बनाता।",
+  "The observation journal has no messages.": "निरीक्षण जर्नल में कोई संदेश नहीं है।",
+  "Connected · observation off": "जुड़ा हुआ · निरीक्षण बंद",
+  "Observation is off. Other exports and full history wait until it finishes.": "निरीक्षण बंद है। अन्य निर्यात और पूर्ण इतिहास लोड करना इस निर्यात के समाप्त होने तक प्रतीक्षा करते हैं।",
+  "Invisible settings, not enforced": "अदृश्य सेटिंग्स, लागू नहीं",
+  "Invisible is off. The settings below decide what is sent.": "अदृश्य बंद है। नीचे दी गई सेटिंग्स तय करती हैं कि क्या भेजा जाता है।"
 }
