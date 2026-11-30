@@ -224,7 +224,8 @@ async function loadPanelView(view){
   else if(view==='connection'){await loadProfiles(cachedProfiles());if(!state.status.demo)await loadPolicy();await connectionViewReady;await connectionView.enter();}
 }
 let routerTask=null;
-function routeSnapshot(){return {view:state.drawerSeq!==null?"observations":state.view,workspace:state.profile,
+function routeSnapshot(){const version=state.view==="chats"&&state.chatRevision!==null&&state.chatRevision!==undefined&&state.drawerSeq===state.chatRevision;
+  return {view:state.drawerSeq!==null&&!version?"observations":state.view,workspace:state.profile,
   ...chatListView?.snapshot(),
   tab:state.view==='sources'?sourcesView?.tab:state.view==='evidence'?exportsView?.tab:null,
   slice:state.boardSlice||null,added:!!state.boardAdded,
@@ -234,7 +235,7 @@ function routeSnapshot(){return {view:state.drawerSeq!==null?"observations":stat
   step:state.view==="first-run"?settingsHub?.step||null:null,group:state.view==="group"?state.groupId:null,
   hub:state.view==="settings"?settingsHub?.section||null:null,
   message:state.view==="chats"&&state.chat!==null?state.chatMessage||null:null,revision:state.view==="chats"&&state.chat!==null?state.chatRevision||null:null,
-  card:state.view==="board"?boardView?.selected?.()||null:null};}
+  card:state.view==="board"?boardView?.selected?.()||null:null,...(version?{seq:null}:{})};}
 function scrollMemory(){
   // Reading positions of the open section: the page and every scrolled box with an id, at most 20.
   const boxes={},root=document.querySelector("main");
@@ -242,8 +243,12 @@ function scrollMemory(){
   return {page:document.scrollingElement?.scrollTop||0,boxes};
 }
 function restoreScroll(saved){
-  requestAnimationFrame(()=>{for(const [id,top] of Object.entries(saved.boxes||{})){const box=document.getElementById(id);if(box)box.scrollTop=top;}
-    if(document.scrollingElement&&saved.page)document.scrollingElement.scrollTop=saved.page;});
+  let touched=false;const stop=()=>{touched=true;};
+  for(const name of ["wheel","touchstart","keydown","pointerdown"])window.addEventListener(name,stop,{once:true,capture:true,passive:true});
+  const apply=()=>{if(touched)return;for(const [id,top] of Object.entries(saved.boxes||{})){const box=document.getElementById(id);if(box&&box.scrollTop!==top)box.scrollTop=top;}
+    if(document.scrollingElement&&saved.page&&document.scrollingElement.scrollTop!==saved.page)document.scrollingElement.scrollTop=saved.page;};
+  requestAnimationFrame(apply);for(const delay of [150,400,800,1500])setTimeout(apply,delay);
+  setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
 }
 function ensureRouter(){
   if(!routerTask)routerTask=import("./router.js?v=14").then(({createRouter})=>{
@@ -2689,7 +2694,7 @@ async function openDetail(e,options={}) {
     } catch(error) {if(state.drawerSeq===e.seq)lineage.append(node("p","hint",error.message));}
   }
 }
-function closeDetail(options={}){const opened=state.drawerSeq!==null;state.drawerSeq=null;window.TgWitnessJournal?.closeDetail();leave("detail-drawer");leave("drawer-backdrop");$("detail-content").replaceChildren();if(opened&&options.restoreFocus!==false&&previouslyFocused?.isConnected)previouslyFocused.focus();previouslyFocused=null;if(opened&&options.history!==false)window.TgWitnessRouter?.record({seq:null},{replace:true});}
+function closeDetail(options={}){const opened=state.drawerSeq!==null;if(opened&&state.drawerSeq===state.chatRevision)state.chatRevision=null;state.drawerSeq=null;window.TgWitnessJournal?.closeDetail();leave("detail-drawer");leave("drawer-backdrop");$("detail-content").replaceChildren();if(opened&&options.restoreFocus!==false&&previouslyFocused?.isConnected)previouslyFocused.focus();previouslyFocused=null;if(opened&&options.history!==false)window.TgWitnessRouter?.record({seq:null},{replace:true});}
 $("close-detail").addEventListener("click",closeDetail);$("drawer-backdrop").addEventListener("click",closeDetail);
 document.addEventListener("keydown",e=>{
   if($("detail-drawer").hidden)return;
