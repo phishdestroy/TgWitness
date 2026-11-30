@@ -129,6 +129,31 @@ requires every record of the images to be present with the same hash. A changed 
 a changed statement or another key fails the check. The images show saved records in
 TgWitness's own layout; they do not show what Telegram displayed to anyone.
 
+## Evidence references
+
+A portable reference (`tgwitness-evidence-ref-v1`) names one journal record outside TgWitness:
+the journal (the hash of its first record), the record's sequence and hash, the fingerprint of
+the key that signed it and, for a message, the chat and message it is a version of. It holds no
+message text, access token or session data. The text form is
+
+```text
+tgwitness-ref:1;journal=JOURNAL;seq=SEQ;hash=HASH;signer=FINGERPRINT;message=CHAT/MESSAGE
+```
+
+**Evidence reference** in a record's details copies it. Archive (MCP and REST) answers add it to
+every record source as `ref`, and `report.json` names the journal, signer and form under
+`evidence_references`. `GET /api/refs/resolve?ref=…` finds the record in the workspaces the
+access opens and applies the same chat and record rules as the rest of the panel. With an
+exported archive, no server is needed:
+
+```sh
+python verify.py resolve "tgwitness-ref:1;journal=…" tgwitness-evidence.zip --json
+```
+
+The archive is verified in full first; the record must then have the referenced number and hash
+and the archive the referenced signer. When the archive holds record 1, the journal is confirmed
+too; a selection export without it says so.
+
 ## Comparing chat exports
 
 Verify and compare two signed chat-export ZIPs with independently retained signer

@@ -2302,6 +2302,70 @@ def export_catalog_check(root):
               and made.get("records", 0) >= oldest["records"], {"repeated": repeated, "previous": made.get("previous")})
 
 
+def evidence_references(root):
+    """A record's portable reference names journal, record, hash and signing key without message text; it resolves in
+    the running panel under the access rules, appears in archive (MCP) answers and the JSON report, and resolves in an
+    exported archive with the standalone verifier, which refuses a reference whose hash differs."""
+    from urllib.parse import quote
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    from tgwitness.archive import ArchiveQuery, ArchiveReader
+    from tgwitness.access import Principal
+    from tgwitness.verify import parse_ref
+    root.mkdir()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(CHAT, "Refs chat", "supergroup", True)
+        store.set_target(CHAT - 9, "Other chat", "supergroup", True)
+        secret_text = "wallet TQ-reference-marker"
+        event = store.append("message.new", {"text": secret_text, "sender_id": 76001, "source": "live_update"}, CHAT, 3)
+        hidden = store.append("message.new", {"text": "other chat", "source": "live_update"}, CHAT - 9, 4)
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        ref = http.get("/api/refs/record/%d" % event["seq"], headers=admin).json()
+        text = ref.get("text", "")
+        resolved = http.get("/api/refs/resolve?ref=" + quote(text), headers=admin).json()
+        wrong = http.get("/api/refs/resolve?ref=" + quote(text.replace(event["hash"], "0" * 64)), headers=admin).json()
+        token, _ = app.state.access.issue(GrantSettings(label="one chat", permissions=["view"],
+                                                        workspaces={"default": [CHAT]}))
+        scoped = {"Authorization": "Bearer " + app.state.access.login(token, "testclient", "")[0]}
+        other_text = http.get("/api/refs/record/%d" % hidden["seq"], headers=admin).json()["text"]
+        refused = http.get("/api/refs/resolve?ref=" + quote(other_text), headers=scoped).json()
+        check("a record's reference holds no message text and resolves in the panel under the access rules",
+              text.startswith("tgwitness-ref:1;") and secret_text not in text and parse_ref(text)["seq"] == event["seq"]
+              and resolved.get("resolved") and resolved["record"]["hash"] == event["hash"]
+              and wrong.get("reason") == "hash_differs" and refused.get("reason") == "not_open_to_this_access",
+              {"text": text[:80], "resolved": resolved.get("resolved"), "wrong": wrong.get("reason"),
+               "scoped": refused.get("reason")})
+        answer = ArchiveReader(app.state.profiles, Principal(True, "Main administrator")).read(
+            ArchiveQuery(tool="search_messages", workspace="default", chat_id=CHAT, query="wallet"))
+        sources = [item["source"] for item in answer.get("items", [])]
+        archive = export_file(store, app.state.vault, "zip", report.resolved(store, "en"), include_board=False,
+                              require_records=False)
+        with zipfile.ZipFile(archive) as opened:
+            references = json.loads(opened.read("report.json"))["report"].get("evidence_references") \
+                if "report.json" in opened.namelist() else None
+
+        def resolve(value):
+            run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), "resolve", value,
+                                  str(archive), "--json"], capture_output=True, text=True, timeout=300)
+            try:
+                return run.returncode, json.loads(run.stdout)
+            except ValueError:
+                return run.returncode, {"output": (run.stdout + run.stderr)[-300:]}
+        good, bad = resolve(text), resolve(text.replace(event["hash"], "1" * 64))
+        check("archive answers and the JSON report carry references; verify.py resolves one in an exported archive",
+              sources and all(parse_ref(source["ref"])["journal"] == ref["journal"] for source in sources)
+              and references and references["journal"] == ref["journal"]
+              and good[0] == 0 and good[1].get("resolved") and good[1].get("journal_confirmed")
+              and bad[0] != 0 and bad[1].get("reason") in ("hash_differs", "record_not_in_archive"),
+              {"sources": len(sources), "report": bool(references), "good": good[1].get("resolved"),
+               "confirmed": good[1].get("journal_confirmed"), "codes": [good[0], bad[0]],
+               "journals": [ref["journal"][:8], (references or {}).get("journal", "")[:8],
+                            *[parse_ref(source["ref"])["journal"][:8] for source in sources]],
+               "bad": bad[1].get("reason") or bad[1]})
+
+
 def canonical_json(value):
     from tgwitness.store import canonical
     return canonical(value)
@@ -2470,6 +2534,9 @@ def main():
 
         print("-- 30. catalog of evidence packages", flush=True)
         export_catalog_check(Path(folder) / "catalog")
+
+        print("-- 31. portable evidence references", flush=True)
+        evidence_references(Path(folder) / "refs")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

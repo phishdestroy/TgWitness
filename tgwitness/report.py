@@ -587,6 +587,18 @@ def sha256sums(hashes):
     return "".join(hashes[name] + "  " + name + "\n" for name in sorted(hashes)).encode("utf-8")
 
 
+def references_of(context):
+    """How to cite a record of this report outside TgWitness: the journal, the signing key and the form of a reference;
+    every record listed in the report is cited by its sequence and hash."""
+    from .verify import EVIDENCE_REF, REF_PREFIX
+    journal, signer = context.get("journal_identity"), context.get("fingerprint")
+    if not journal or not signer:
+        return None
+    return {"format": EVIDENCE_REF, "journal": journal, "signer": signer,
+            "text_form": REF_PREFIX + ";journal=" + journal + ";seq=SEQ;hash=HASH;signer=" + signer,
+            "resolve": "python verify.py resolve REFERENCE tgwitness-evidence.zip"}
+
+
 def custody(context):
     say = Words("en")
     options, kind = context["options"], context["kind"]
@@ -2050,6 +2062,7 @@ def report_data(events_again, coverage, context):
         "sequence_continuity": sequence_continuity(context, options),
         "case_assessment": case_assessment.journal(context, coverage),
         "case_board": context.get("case_board"),
+        "evidence_references": references_of(context),
         "indicators": digest.get("indicators") or {"items": [], "total": 0, "not_listed": 0},
         "repeated": digest.get("repeated"),
         "repeated_media": digest.get("repeated_media"),

@@ -784,6 +784,9 @@ def main(argv=None):
         return password_command(argv[1:])
     if argv and argv[0].lower().endswith(".png"):
         return image_command(argv)
+    if argv and argv[0] == "resolve":
+        from .refs import ref_command
+        return ref_command(argv[1:])
     parser = verification_parser()
     args = verification_arguments(parser, argv)
     try:

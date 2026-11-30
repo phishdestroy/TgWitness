@@ -203,6 +203,8 @@ POLICY = {
     "POST /api/verify": ("view", None),
     "GET /api/operations": ("view", "root"),
     "GET /api/observations/compare": ("view", "root"),
+    "GET /api/refs/resolve": ("view", "root"),
+    "GET /api/refs/record/{seq}": ("view", "root"),
     "GET /api/exports/catalog": ("view", "root"),
     "GET /api/exports/catalog/{first}/compare/{second}": ("export", "root"),
     "POST /api/exports/catalog/{export_id}/verify": ("export", "root"),

@@ -2622,6 +2622,10 @@ async function openDetail(e,options={}) {
     const copy=node("button","quiet small",tr(label));copy.type="button";copy.title=String(value);
     copy.addEventListener("click",()=>busy(copy,async()=>{await navigator.clipboard.writeText(String(value));toast(tr("Copied"));}));copies.append(copy);
   }
+  const reference=node("button","quiet small",tr("Evidence reference"));reference.type="button";
+  reference.title=tr("A portable reference: journal, record number and hash, signing key; no message text or access key.");
+  reference.addEventListener("click",()=>busy(reference,async()=>{const found=await json("refs/record/"+e.seq);await navigator.clipboard.writeText(found.text);toast(tr("Copied"));}));
+  copies.append(reference);
   content.append(copies);
   const tools=node("div","detail-actions"),message=e.chat_id!==null&&e.message_id!==null;
   if(may("board.write")&&boardView?.bookmarkOptions){const mark=node("button","secondary small",tr("Add to board"));mark.type="button";

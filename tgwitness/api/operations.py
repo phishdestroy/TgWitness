@@ -69,6 +69,26 @@ async def compare_observations(request: Request, chat_id: int, message_id: int, 
         "Content-Disposition": 'attachment; filename="tgwitness-observation-comparison.json"'})
 
 
+async def resolve_reference(request: Request, ref: str, *, ctx=Depends(current_context)):
+    """Resolves a portable evidence reference in the workspaces this access opens, under the panel's access rules."""
+    from fastapi import HTTPException
+
+    from .. import evidence_refs
+    if len(ref) > 4096:
+        raise HTTPException(422, "The reference is too long.")
+
+    def find():
+        profiles = getattr(ctx.app.state, "profiles", None)
+        entries = [(ctx.profile_id, ctx.app)]
+        if profiles is not None:
+            entries = [(key, entry.get("app")) for key, entry in list(profiles.entries.items())]
+        return evidence_refs.resolve(entries, request.state.principal, ref)
+    try:
+        return await complete_in_thread(find)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
 async def export_catalog_list(request: Request, *, ctx=Depends(current_context)):
     from .. import export_catalog
     principal = request.state.principal
@@ -115,3 +135,23 @@ async def export_catalog_repeat(request: Request, export_id: str, *, ctx=Depends
         raise HTTPException(422, str(exc)) from None
     path.unlink(missing_ok=True)
     return {"id": headers.get("X-TgWitness-Export-ID"), "previous": export_id, "note": export_catalog.NOT_IDENTICAL}
+
+
+async def record_reference(request: Request, seq: int, *, ctx=Depends(current_context)):
+    """The portable evidence reference of one record this access may read."""
+    from fastapi import HTTPException
+
+    from .. import evidence_refs
+    from ..board import admin_record
+    principal = request.state.principal
+
+    def find():
+        with ctx.app.state.store.reading() as db:
+            row = db.execute("SELECT seq, hash, kind, chat_id, message_id FROM events WHERE seq=?", (seq,)).fetchone()
+        event = dict(row) if row else None
+        allowed = principal.chats(ctx.profile_id)
+        if event is None or allowed is not None and event["chat_id"] not in allowed \
+                or admin_record(event) and not principal.admin:
+            raise HTTPException(404, "Record is unavailable to this access.")
+        return evidence_refs.reference(ctx.app.state.store, ctx.app.state.vault, event)
+    return await complete_in_thread(find)
