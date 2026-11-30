@@ -1750,7 +1750,7 @@ DRAWER_STATE = """() => { const d = document.querySelector('.doc-drawer'); if (!
     [box.left + box.width / 2, box.bottom - 30], [box.right - 20, box.bottom - 20]];
   return {open: !d.hidden, role: d.getAttribute('role'), modal: d.getAttribute('aria-modal'), titled: !!heading && d.contains(heading),
     covered: d.hidden ? [] : points.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); return hit && !d.contains(hit); }).length,
-    focus_inside: d.contains(document.activeElement), path: location.pathname,
+    focus_inside: d.contains(document.activeElement), path: location.pathname, entries: history.length,
     draft: d.querySelector('.doc-start input')?.value ?? null}; }"""
 
 
@@ -1892,6 +1892,9 @@ def gate_and_investigation(root, port=18987):
             page.go_back()
             page.wait_for_timeout(800)
             seen["after back"] = {**page.evaluate(DRAWER_STATE), "same page": page.evaluate("() => location.href") == before}
+            page.go_back()
+            page.wait_for_timeout(800)
+            seen["second back"] = page.evaluate(DRAWER_STATE)
             context.close()
             browser.close()
     except Exception as exc:
@@ -1923,10 +1926,14 @@ def gate_and_investigation(root, port=18987):
           escape.get("open") is False and seen.get("focus back") and (seen.get("reopened") or {}).get("draft") == "Draft A",
           {"escape": escape, "focus back": seen.get("focus back"), "reopened": seen.get("reopened")})
     quick, back = seen.get("after quick navigation") or {}, seen.get("after back") or {}
-    check("moving to another section closes the Investigation panel, and Back closes it without leaving the page",
+    second, reopened = seen.get("second back") or {}, seen.get("reopened") or {}
+    check("moving to another section closes the Investigation panel without leaving its history entry behind, Back closes "
+          "the panel without leaving the page, and the next Back returns to the previous section",
           quick.get("open") is False and quick.get("path") == "/settings" and back.get("open") is False
-          and back.get("same page") and not errors and "stopped" not in seen,
-          {"quick": quick, "back": back, "errors": errors, "stopped": seen.get("stopped")})
+          and back.get("same page") and quick.get("entries") == reopened.get("entries")
+          and second.get("path") == reopened.get("path") != "/settings" and not errors and "stopped" not in seen,
+          {"quick": quick, "back": back, "second": second, "reopened": reopened, "errors": errors,
+           "stopped": seen.get("stopped")})
 
 
 HIT_TEST = """(scope) => { const root = document.querySelector(scope); if (!root) return null;
