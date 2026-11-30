@@ -116,6 +116,9 @@ def preview_media(raw):
     return info.get("kind"), info
 
 
+WAL_SIZE_LIMIT = 64 * 1024**2
+
+
 class Store:
     def __init__(self, root: Path):
         self.root = root
@@ -162,6 +165,9 @@ class Store:
             CREATE TRIGGER IF NOT EXISTS immutable_delete BEFORE DELETE ON events
               BEGIN SELECT RAISE(ABORT, 'Journal is append-only'); END;
         """)
+        # A reader holding an old snapshot (an export, a full check) lets the write-ahead log grow. Once it is copied
+        # back, SQLite writes the file again from the start but keeps its size; the limit returns that space to the disk.
+        self.db.execute("PRAGMA journal_size_limit=%d" % WAL_SIZE_LIMIT)
 
         columns = {r[1] for r in self.db.execute("PRAGMA table_info(targets)")}
         if "origin" not in columns:
@@ -1059,6 +1065,16 @@ class Store:
             counts = {r[0]: r[1] for r in rows}
             tail = db.execute("SELECT seq,hash,observed_at FROM events ORDER BY seq DESC LIMIT 1").fetchone()
         return {"counts": counts, "total": sum(counts.values()), "head": dict(tail) if tail else None}
+
+    def sequence_batch(self, batch_id):
+        """The coverage.sequence record written for an update-sequence batch, None when the journal holds only the
+        batch's gap closures, False when it holds nothing of the batch."""
+        with self.reading() as db:
+            rows = db.execute("SELECT seq,kind FROM events WHERE kind IN ('coverage.sequence','coverage.gap_closed') "
+                              "AND json_extract(payload,'$.batch')=? ORDER BY seq", (batch_id,)).fetchall()
+        if not rows:
+            return False
+        return next((row[0] for row in rows if row[1] == "coverage.sequence"), None)
 
     def get_setting(self, key, default=None):
         if key in CHAT_SETTINGS:

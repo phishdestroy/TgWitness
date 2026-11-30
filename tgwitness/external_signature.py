@@ -455,7 +455,39 @@ def chain_check(signer, pool, roots, when):
     return True, "", [certificate.subject.rfc4514_string() for certificate in chain]
 
 
-def check_signer(cms, signer, expected, pool, roots, timestamp_roots):
+VALIDATION_RANK = ("invalid", "indeterminate", "valid")
+LEGAL_STATUS = {"status": "not_assessed",
+                "detail": "A technically valid signature does not by itself establish a qualified or other legal status."}
+
+
+def chain_result(trusted, reason, path, roots):
+    if trusted:
+        return {"status": "valid", "reason": "chains_to_supplied_root", "detail": "", "path": path}
+    if not roots:
+        return {"status": "indeterminate", "reason": "no_trusted_root", "detail": reason, "path": []}
+    return {"status": "invalid", "reason": "chain_not_valid", "detail": reason, "path": []}
+
+
+def revocation_result(certificate, pool, roots, when, fetch):
+    """Revocation of the signer certificate and its issuers. Without a network route nothing is fetched and the
+    result is indeterminate, never good."""
+    if fetch is None:
+        return {"status": "indeterminate", "reason": "no_revocation_data",
+                "detail": "No OCSP or CRL response was checked for the signer certificate."}
+    from .pades import chain, complete, revocation
+    try:
+        path = complete(chain(certificate, [*pool, *roots], roots), roots)
+        sources = []
+        for subject, issuer in zip(path, path[1:]):
+            sources.append(revocation(subject, issuer, fetch, when)[0])
+    except Exception as exc:
+        text = str(exc)
+        return {"status": "invalid" if "revoked" in text.lower() else "indeterminate",
+                "reason": "revoked" if "revoked" in text.lower() else "revocation_unavailable", "detail": text[:500]}
+    return {"status": "valid", "reason": "not_revoked", "detail": "", "sources": sources}
+
+
+def check_signer(cms, signer, expected, pool, roots, timestamp_roots, fetch=None):
     found = {"state": ATTACHED, "reasons": [], "binding": False, "signature": False,
              "digest_algorithm": NAMES.get(signer["digest_algorithm"][0], signer["digest_algorithm"][0]),
              "signature_algorithm": NAMES.get(signer["signature_algorithm"][0], signer["signature_algorithm"][0]),
@@ -524,13 +556,20 @@ def check_signer(cms, signer, expected, pool, roots, timestamp_roots):
     else:
         found["state"] = UNTRUSTED
         found["reasons"].append(reason)
+    found["validation"] = {
+        "chain": chain_result(trusted, reason, chain, roots),
+        "revocation": revocation_result(certificate, others, list(roots), when, fetch) if trusted else
+        {"status": "indeterminate", "reason": "chain_not_established", "detail": "Revocation needs a valid chain first."},
+        "trusted_list": {"status": "indeterminate", "reason": "no_trusted_list",
+                         "detail": "The check covers the certificate chain and revocation; no trusted list "
+                                   "was consulted for a qualified status."}}
     return found
 
 
-def verify(data, expected, roots=(), certificates=()):
+def verify(data, expected, roots=(), certificates=(), fetch=None):
     from .tsa_roots import trusted_roots
     result = {"state": ATTACHED, "reasons": [], "signers": [], "checked_at": utcnow(),
-              "revocation": "not checked", "trust_list": "not checked"}
+              "revocation": "not checked", "trust_list": "not checked", "legal_status": dict(LEGAL_STATUS)}
     try:
         cms = parse(data)
     except (ValueError, IndexError) as exc:
@@ -541,8 +580,13 @@ def verify(data, expected, roots=(), certificates=()):
     pool = cms["certificates"] + [item.public_bytes(serialization.Encoding.DER) for item in certificates]
     timestamp_roots = list(roots) + list(trusted_roots())
     for signer in cms["signers"]:
-        result["signers"].append(check_signer(cms, signer, expected, pool, list(roots), timestamp_roots))
+        result["signers"].append(check_signer(cms, signer, expected, pool, list(roots), timestamp_roots, fetch))
     result["state"] = min((item["state"] for item in result["signers"]), key=RANK.index)
+    checked = [item["validation"] for item in result["signers"] if "validation" in item]
+    result["validation"] = {aspect: min((item[aspect]["status"] for item in checked), key=VALIDATION_RANK.index)
+                            if checked else "indeterminate" for aspect in ("chain", "revocation", "trusted_list")}
+    if checked and result["validation"]["revocation"] == "valid":
+        result["revocation"] = "checked"
     if cms["content"] is not None and cms["content"] != expected:
         result["state"] = min(result["state"], MISMATCH, key=RANK.index)
         result["reasons"].append("The content embedded in the signature differs from the bytes this export asked to sign.")

@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <title>TgWitness · Observation workspace</title>
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
-<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals1">
+<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals2">
 <link rel="stylesheet" href="/components/shell.css?v=3">
 <link rel="stylesheet" href="/components/health.css?v=3">
 <link rel="stylesheet" href="/components/collection.css?v=2">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="/views/chat-list.css?v=24">
 <link rel="stylesheet" href="/views/visibility.css?v=1">
 <link rel="stylesheet" href="/views/board.css?v=4">
-<link rel="stylesheet" href="/views/topology.css?v=5">
+<link rel="stylesheet" href="/views/topology.css?v=6">
 <link rel="stylesheet" href="/views/swarm.css?v=4">
 <link rel="stylesheet" href="/cloud-capture.css?v=5"><link rel="stylesheet" href="/cloud-capture-story.css?v=3">
 <script src="/theme.js?v=0.7.0"></script>
@@ -43,15 +43,16 @@
 <script defer src="/dialogs.js?v=3"></script>
 <script defer src="/privacy.js?v=4"></script>
 <script defer src="/chat-safety.js?v=2"></script>
-<script defer src="/app.js?v=0.9.3-alike1"></script>
+<script defer src="/app.js?v=0.9.3-alike4"></script>
 <script defer src="/services.js?v=1-m"></script>
 <script defer src="/independent-capture.js?v=2"></script>
 <script defer src="/investigate.js?v=19"></script>
 <script defer src="/account-import.js?v=6"></script>
 <script defer src="/integrations.js?v=6"></script>
-<script defer src="/analysis.js?v=5"></script>
+<script defer src="/analysis.js?v=6"></script>
 <script defer src="/media-analysis.js?v=2"></script>
-<script defer src="/webhooks.js?v=2"></script>
+<script defer src="/webhooks.js?v=3"></script>
+<script defer src="/operations.js?v=1"></script>
 <script defer src="/proxies.js?v=5"></script>
 <script defer src="/fleet.js?v=9"></script>
 <script defer src="/review.js?v=1"></script>
@@ -219,6 +220,10 @@
         <div id="workspace-health"></div>
         <button class="secondary" id="collector-toggle">Start observation</button>
       </div>
+    </details>
+    <details class="action-menu operations-menu" id="operations-menu" hidden>
+      <summary title="Running work"><svg aria-hidden="true" class="icon"><use href="#i-activity"/></svg><span class="status-chip" id="operations-count">0</span><svg aria-hidden="true" class="icon menu-chevron"><use href="#i-chevron"/></svg></summary>
+      <div class="action-menu-panel operations-body"><strong>Running work</strong><p class="hint" id="operations-hint">Exports, history and downloads of every workspace you open. They keep running while you switch sections.</p><div id="operations-list"></div></div>
     </details>
     <button class="quiet quick-mobile" data-quick-open type="button" aria-label="Go to a section" aria-haspopup="dialog" aria-controls="quick-dialog"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg></button>
     <div class="notify-wrap">
@@ -475,7 +480,8 @@
     <p>An accepted chat moves to TgWitness: this account's other devices, such as the phone, do not get it. Without this option a request waits here for your decision. While pseudo-secret is on, the account stays connected so messages arrive.</p>
     <p id="secret-module" hidden><span id="secret-module-text"></span> <a id="secret-module-source" target="_blank" rel="noopener noreferrer">Source code and license</a><code id="secret-module-digest"></code></p></details></div>
     <div class="secret-settings"><label class="check-label"><input id="secret-enabled" type="checkbox" role="switch" disabled> Turn on pseudo-secret for this account</label>
-    <label class="check-label"><input id="secret-accept" type="checkbox" role="switch" disabled> Accept incoming requests automatically</label></div></div>
+    <label class="check-label"><input id="secret-accept" type="checkbox" role="switch" disabled> Accept incoming requests automatically</label>
+    <label class="check-label"><input id="secret-pinned" type="checkbox" role="switch" disabled> Use only the protocol module checked against this release</label></div></div>
     <p class="notice warning" id="secret-unavailable" hidden></p>
     <div id="secret-install" class="secret-install" hidden><p id="secret-install-text"></p><p id="secret-install-route" class="hint" hidden></p><div class="route-actions"><button class="primary" type="button" id="secret-install-run">Install and turn on</button><button class="primary" type="button" id="secret-install-direct" hidden>Download directly and turn on</button><a id="secret-install-source" target="_blank" rel="noopener noreferrer">Source code and license</a></div></div>
     <div class="route-actions" id="secret-recovery" hidden><button class="secondary" id="secret-connect" type="button" data-open="connection">Connect account</button><button class="secondary" id="secret-reconnect" type="button">Retry</button></div>
@@ -691,6 +697,23 @@
     <div class="card-heading compact"><div><h2 id="exports-history-title">Prepared exports</h2><p id="exports-last" class="hint"></p></div><button class="quiet" type="button" id="exports-history-refresh">Refresh</button></div>
     <p class="hint">Prepared files stay on this machine for repeat downloads: up to 20 files within 2 GiB, always including the latest file if it fits in 2 GiB. A larger file is not kept: save it during its first download. SHA-256 identifies the exact file.</p>
     <div id="exports-history-list"></div><p id="exports-history-status" class="hint" role="status"></p>
+    <details id="exports-catalog" class="exports-catalog"><summary>Evidence catalog</summary>
+      <p class="hint">Every evidence package made in this workspace, with its digests, what it covers, its last check and the package it repeats. A check reads the saved copy and never changes the signed package.</p>
+      <div id="exports-catalog-list"></div><div id="exports-catalog-compare"></div><p id="exports-catalog-status" class="hint" role="status"></p></details>
+    <details id="timeline-export" class="exports-catalog"><summary>Investigation timeline for Timesketch</summary>
+      <p class="hint">JSONL and CSV with one row per kind of time of each record: Telegram's time, when the collector received it, when it was written to the journal, independent time stamps and analyst notes. Each row carries its evidence reference; a signed manifest covers both files.</p>
+      <form id="timeline-form"><div class="two-columns"><div><label for="timeline-chats">Chats</label><select id="timeline-chats" multiple size="5"></select></div>
+        <div><label for="timeline-case">Case</label><select id="timeline-case"><option value="">No case</option></select></div></div>
+        <div class="two-columns"><div><label for="timeline-since">From</label><input id="timeline-since" type="datetime-local"></div><div><label for="timeline-until">To</label><input id="timeline-until" type="datetime-local"></div></div>
+        <fieldset class="access-group"><legend>Kinds of time</legend>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="source" checked> Telegram source time</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="observation" checked> Received by the collector</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="commit" checked> Written to the journal</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="independent" checked> Independent time stamp</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="annotation" checked> Analyst annotation</label></fieldset>
+        <label class="check-label"><input id="timeline-all" type="checkbox"> All records of these chats, not only messages</label>
+        <label class="check-label"><input id="timeline-text" type="checkbox"> Include up to 200 characters of message text</label>
+        <button class="secondary" type="submit">Download timeline</button></form></details>
   </section>
   </div>
   <div class="export-goal-bar" id="export-goal-bar" role="region" aria-labelledby="export-goal-bar-label" hidden><span id="export-goal-bar-label"></span><button class="primary" id="export-goal-bar-action" type="button" data-ux07="bar-action"></button></div>
@@ -1213,7 +1236,7 @@
         <div><label for="cloud-zone">Cloudflare zone</label><input data-no-translate id="cloud-zone" placeholder="example.org" spellcheck="false" autocomplete="off"></div>
         <div><label for="cloud-account">Cloudflare account ID</label><input id="cloud-account" spellcheck="false" autocomplete="off"></div>
         <div><label for="cloud-panel">Panel address</label><input data-no-translate id="cloud-panel" placeholder="panel.example.org" spellcheck="false" autocomplete="off"></div>
-        <div><label for="cloud-ref">Version: release tag or commit</label><input data-no-translate id="cloud-ref" placeholder="v1.0.2" spellcheck="false" autocomplete="off"></div>
+        <div><label for="cloud-ref">Version: release tag or commit</label><input data-no-translate id="cloud-ref" placeholder="v1.1.0" spellcheck="false" autocomplete="off"></div>
       </div>
       <details><summary>Public check address for a witness · optional</summary>
         <label for="cloud-witness">Hostname that exposes only the witness and assurance endpoints</label><input data-no-translate id="cloud-witness" placeholder="check.example.org" spellcheck="false" autocomplete="off">
@@ -1302,6 +1325,14 @@
       <div class="storage-actions"><button class="primary" type="submit">Save storage settings</button><button class="secondary" id="storage-test" type="button">Test upload &amp; download</button><button class="secondary" id="storage-copy" type="button">Copy now</button><button class="quiet" id="storage-restore" type="button">Restore all files</button><button class="quiet" id="storage-recovery" type="button">Save recovery file</button></div>
       <details><summary>Recover files from a saved recovery file</summary><label>Signed recovery file<input id="storage-recovery-import" type="file" accept=".json,application/json"></label><p class="hint">For recovery on a new machine, use the recovery command in the storage guide. Keep the recovery file private: it contains the file decryption key.</p><a class="text-link" href="https://github.com/phishdestroy/TgWitness/blob/main/docs/STORAGE.md" target="_blank" rel="noopener noreferrer">Storage and recovery guide ↗</a></details>
     </form><div class="storage-stats" id="storage-stats"></div><p class="hint" id="storage-disk-status" role="status"></p><p class="hint" id="storage-status" role="status"></p><div class="hint" id="storage-conflicts" hidden></div>
+    <section class="media-sharing" id="media-sharing" aria-labelledby="media-sharing-title"><h3 id="media-sharing-title">Shared disk copies</h3>
+      <p class="hint">Identical saved files can share one copy on disk. Choose which workspaces may share copies with this one; saved files and their SHA-256 do not change.</p>
+      <div class="storage-stats" id="media-sharing-stats"></div><p class="hint" id="media-sharing-summary" role="status"></p>
+      <label>Share disk copies with<select id="media-sharing-mode"><option value="shared">All workspaces of this server</option><option value="domain">Workspaces of one storage domain</option><option value="workspace">No other workspace</option></select></label>
+      <label id="media-sharing-domain-label" hidden>Storage domain<input id="media-sharing-domain" maxlength="40" pattern="[a-z0-9][a-z0-9\-]{0,39}" autocomplete="off"></label>
+      <label class="check-label"><input id="media-sharing-isolate" type="checkbox"> Give files that share bytes with other workspaces their own copy now</label>
+      <div class="storage-actions"><button class="secondary" id="media-sharing-save" type="button">Save disk sharing</button><button class="quiet" id="media-scrub" type="button">Check shared copies</button></div>
+    </section>
   </div>
 
   <div class="extra-panel" id="extras-setup" hidden role="region" aria-labelledby="extras-setup-title">
@@ -1414,7 +1445,7 @@
     <form class="github-form" id="github-form">
       <div class="replica-fields">
         <div><label for="github-repository">Repository</label><input data-no-translate id="github-repository" maxlength="200" placeholder="github.com/phishdestroy/TgWitness" required spellcheck="false" autocomplete="off"></div>
-        <div><label for="github-ref">Tag, branch or commit</label><input data-no-translate id="github-ref" maxlength="200" placeholder="v1.0.2" required spellcheck="false" autocomplete="off"></div>
+        <div><label for="github-ref">Tag, branch or commit</label><input data-no-translate id="github-ref" maxlength="200" placeholder="v1.1.0" required spellcheck="false" autocomplete="off"></div>
       </div>
       <button class="primary" type="submit">Check now</button>
     </form>
@@ -1836,7 +1867,12 @@
   <section class="card padded" id="ask-answer" hidden><h2>Answer with sources</h2><div id="ask-claims"></div><p id="ask-usage" class="hint"></p><button class="secondary" type="button" id="ask-save-report">Save as an analytical report</button></section>
   <section class="card padded"><div class="card-heading compact"><h2>Analytical reports</h2><button class="quiet" id="ask-refresh-reports" type="button">Refresh</button></div><div id="ask-reports"></div></section>
   <section class="card padded" id="ask-report" hidden><h2>Review report</h2><p class="hint">Observed facts, model inferences and analyst notes remain distinct. The original signed events are unchanged.</p><div id="ask-report-content"></div>
-    <form id="ask-report-form"><label for="report-title">Report title</label><input id="report-title" required maxlength="160"><label for="report-summary">Analyst revision of the summary</label><textarea id="report-summary" rows="4" maxlength="6000"></textarea><label for="report-note">Analyst note</label><textarea id="report-note" rows="3" maxlength="6000"></textarea><div class="route-actions"><button type="submit" class="primary">Save analyst revision</button><button id="report-download" class="secondary" type="button">Download reviewed report</button></div></form>
+    <div class="route-actions"><button id="report-reanalyze" class="secondary" type="button">Analyze the saved context again</button><button id="report-compare" class="secondary" type="button" hidden>Compare with the previous version</button></div><div id="report-comparison"></div>
+    <form id="ask-report-form"><label for="report-title">Report title</label><input id="report-title" required maxlength="160"><label for="report-summary">Analyst revision of the summary</label><textarea id="report-summary" rows="4" maxlength="6000"></textarea><label for="report-note">Analyst note</label><textarea id="report-note" rows="3" maxlength="6000"></textarea>
+      <label for="report-conclusion">Analyst conclusion</label><textarea id="report-conclusion" rows="3" maxlength="6000"></textarea>
+      <div class="two-columns"><div><label for="report-conclusion-kind">Conclusion type</label><select id="report-conclusion-kind"><option value="analyst_conclusion">Analyst conclusion</option><option value="contradictory_evidence">Contradictory evidence</option><option value="insufficient_evidence">Insufficient evidence</option></select></div><div><label for="report-conclusion-sources">Sources it rests on, for example s1, s3</label><input id="report-conclusion-sources" maxlength="200"></div></div>
+      <label for="report-review">Review state</label><select id="report-review"><option value="">Keep the current state</option><option value="unreviewed">Not reviewed</option><option value="in_review">In review</option><option value="accepted">Accepted</option><option value="disputed">Disputed</option></select>
+      <div class="route-actions"><button type="submit" class="primary">Save analyst revision</button><button id="report-download" class="secondary" type="button">Download reviewed report</button></div></form>
   </section>
   <section class="card padded" id="media-analysis-section"><h2>Recognize an attachment</h2><p class="hint">Open a saved attachment's journal record and choose Recognize attachment. Processing runs locally in an isolated worker.</p><p id="media-worker-status" role="status"></p>
     <p class="hint"><a id="media-analysis-help" data-site-doc="media-analysis" href="https://phishdestroy.github.io/TgWitness/docs/reference/media-analysis/" target="_blank" rel="noopener noreferrer">Help &amp; documentation</a></p>
@@ -1902,6 +1938,9 @@
     </form>
     <div id="webhook-created" hidden><label for="webhook-secret">HMAC secret · shown once</label><input id="webhook-secret" readonly type="password" data-sensitive><div class="route-actions"><button class="secondary" id="webhook-copy" type="button">Copy signing secret</button><button class="quiet" id="webhook-forget" type="button">Hide and forget secret</button></div><p class="hint">Configure the receiver to verify the signature and timestamp, and deduplicate by event_id.</p></div>
     <div class="card-heading compact"><h3>Delivery status</h3><button class="quiet" id="webhook-refresh" type="button">Refresh</button></div><p id="webhook-status" role="status"></p><div id="webhook-list"></div><details><summary>Recent delivery attempts</summary><div id="webhook-history"></div></details>
+    <details id="webhook-failures-box"><summary id="webhook-failures-summary">Failed deliveries</summary><p class="hint" id="webhook-failures-hint"></p>
+      <div class="route-actions"><button class="secondary" id="webhook-retry-selected" type="button">Retry selected</button><button class="secondary" id="webhook-retry-all" type="button">Retry all</button><button class="quiet" id="webhook-discard-selected" type="button">Discard selected</button></div>
+      <div id="webhook-failures"></div></details>
   </section>
 </section>
 

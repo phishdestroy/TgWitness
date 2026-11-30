@@ -169,10 +169,12 @@
     if(!source_ids.length)throw new Error(tr("Select at least one source."));
     await download("analysis/context-export","tgwitness-research-context.zip",false,true,{plan_id:plan.plan_id,source_ids},undefined,{confirmWorkspace:false});
   }).finally(sourceActions));
+  function category(value){return {model_inference:tr("Model inference"),contradictory_evidence:tr("Contradictory evidence"),insufficient_evidence:tr("Insufficient evidence"),analyst_conclusion:tr("Analyst conclusion"),observed_fact:tr("Observed fact")}[value]||value;}
+  const reviews={unreviewed:()=>tr("Not reviewed"),in_review:()=>tr("In review"),accepted:()=>tr("Accepted"),disputed:()=>tr("Disputed")};
   function claims(items,box){
     box.replaceChildren();
     if(!items.length)box.append(viewState("empty",tr("Not found in the available archive"),tr("The selected sources do not support an answer.")));
-    for(const item of items){const row=node("article","analysis-source");row.append(node("small","hint",tr("Model inference")),privateText(item.text,item.citations.map(ref=>ref.source)));for(const ref of item.citations){const quote=node("blockquote");quote.append(privateText(ref.quote,[ref.source]));row.append(quote,citation(ref.source,ref.id+" · #"+ref.source.event_seq));}box.append(row);}
+    for(const item of items){const row=node("article","analysis-source");row.append(node("small","hint",category(item.category)),privateText(item.text,item.citations.map(ref=>ref.source)));for(const ref of item.citations){const quote=node("blockquote");quote.append(privateText(ref.quote,[ref.source]));row.append(quote,citation(ref.source,ref.id+" · #"+ref.source.event_seq));}box.append(row);}
   }
   $("ask-generate").addEventListener("click",event=>busy(event.currentTarget,async()=>{
     if(!plan||!capabilities().enabled)return;if(!$("ask-consent").checked)throw new Error(tr("Review and approve the selected data first."));
@@ -189,12 +191,25 @@
     const entities=node("details");entities.append(node("summary","",tr("Observed links and entities")));for(const entry of data.entities){const row=node("div");row.append(privateText(entry.value,[entry.source]),citation(entry.source));entities.append(row);}box.append(entities);
     const gaps=node("div");coverage(data.coverage,gaps);box.append(gaps);
     box.append(node("p","hint",data.template+" · "+data.generation.provider+" · "+data.generation.model+" · "+fmtFull(data.generation.at)));
-    for(const revision of data.analyst_revisions){box.append(node("h3","",tr("Analyst note")+" · "+fmtFull(revision.at)),node("p","",revision.revised_summary),node("p","",revision.analyst_note));}
+    const manifest=data.manifest;box.append(node("p","hint",tr("Version {n}",{n:data.version||1})+" · "+(reviews[data.review?.state||"unreviewed"]||reviews.unreviewed)()+(manifest?" · "+tr("Context: {n} saved sources, prompt {digest}",{n:manifest.sources.length,digest:manifest.context.prompt_sha256.slice(0,12)}):"")));
+    for(const revision of data.analyst_revisions){box.append(node("h3","",tr("Analyst note")+" · "+fmtFull(revision.at)),node("p","",revision.revised_summary),node("p","",revision.analyst_note));
+      for(const item of revision.conclusions||[]){const row=node("article","analysis-source");row.append(node("small","hint",category(item.category)+(item.sources.length?" · "+item.sources.map(ref=>ref.id).join(", "):"")),node("p","",item.text));box.append(row);}}
+    $("report-compare").hidden=!data.previous;$("report-comparison").replaceChildren();$("report-conclusion").value="";$("report-conclusion-sources").value="";$("report-review").value="";
     const latest=data.analyst_revisions.at(-1);$("report-title").value=data.title;$("report-summary").value=latest?.revised_summary||"";$("report-note").value=latest?.analyst_note||"";$("report-download").hidden=!may("export");
   }
   $("ask-save-report").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(plan&&capabilities().enabled){const turn=generation,data=await call("reports",{plan_id:plan.plan_id});if(current(turn)){renderReport(data);await reports();}}}));
   $("ask-refresh-reports").addEventListener("click",event=>busy(event.currentTarget,reports));
-  $("ask-report-form").addEventListener("submit",event=>{event.preventDefault();busy(event.submitter,async()=>{if(report&&capabilities().enabled){const turn=generation,data=await call(scoped("reports/"+report.id),{title:$("report-title").value,revised_summary:$("report-summary").value,analyst_note:$("report-note").value,expected_revision:report.analyst_revisions.length},{method:"PATCH"});if(current(turn)){renderReport(data);await reports();}}});});
+  $("ask-report-form").addEventListener("submit",event=>{event.preventDefault();busy(event.submitter,async()=>{if(report&&capabilities().enabled){const turn=generation,data=await call(scoped("reports/"+report.id),{title:$("report-title").value,revised_summary:$("report-summary").value,analyst_note:$("report-note").value,expected_revision:report.analyst_revisions.length,review_state:$("report-review").value||null,conclusions:$("report-conclusion").value.trim()?[{category:$("report-conclusion-kind").value,text:$("report-conclusion").value.trim(),source_ids:$("report-conclusion-sources").value.split(/[\s,]+/).filter(Boolean)}]:[]},{method:"PATCH"});if(current(turn)){renderReport(data);await reports();}}});});
+  $("report-reanalyze").addEventListener("click",event=>busy(event.currentTarget,async()=>{
+    if(!report||!capabilities().enabled)return;
+    if(!(await askConfirm(tr("The saved sources of this report are sent to the configured model again. This report stays unchanged; the answer is saved as a new version."),{confirmText:tr("Analyze the saved context again")})))return;
+    const turn=generation,data=await call(scoped("reports/"+report.id+"/reanalyze"),{consent:true});if(current(turn)){renderReport(data);await reports();}
+  }));
+  $("report-compare").addEventListener("click",event=>busy(event.currentTarget,async()=>{
+    if(!report?.previous)return;const turn=generation,data=await call(scoped("reports/"+report.id+"/compare/"+report.previous));if(!current(turn))return;
+    const box=$("report-comparison");box.replaceChildren(node("p","hint",tr("Same findings: {a} · only in this version: {b} · only in the previous version: {c} · same sources, worded differently: {d}",{a:data.same_text.length,b:data.only_first.length,c:data.only_second.length,d:data.same_sources_reworded.length})),node("p","hint",(data.same_context?tr("Both versions used the same saved context."):tr("The versions used different saved context."))+" "+tr(data.note)));
+    for(const [title,items] of [[tr("Only in this version"),data.only_first],[tr("Only in the previous version"),data.only_second]]){if(!items.length)continue;const details=node("details");details.append(node("summary","",title+" · "+items.length));const list=node("div");claims(items,list);details.append(list);box.append(details);}
+  }));
   $("report-download").addEventListener("click",event=>busy(event.currentTarget,async()=>{
     if(report)await download("analysis/"+scoped("reports/"+report.id+"/download"),"tgwitness-analysis.json",false,true);
   }));

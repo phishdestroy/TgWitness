@@ -1088,7 +1088,7 @@ class ExportOperations:
             principal.admin or self.chat_export_owners.get(export_id) == principal.owner
         )
 
-    async def build_export(self, fmt, request, password=None, language=None, encryption="zip", draft=None):
+    async def build_export(self, fmt, request, password=None, language=None, encryption="zip", draft=None, previous=None):
         from .. import export_history
 
         if fmt == "asice" and password is not None:
@@ -1139,6 +1139,8 @@ class ExportOperations:
                             options.get("selection") if fmt in ("zip", "asice", "html", "json", "pdf") else None,
                             covers["seq"] if covers else None,
                         ),
+                        request={"format": fmt, "options": options if password is None else None, "language": language,
+                                 "previous": previous, "profile": options.get("profile_name") or None},
                     )
                 )
                 return path

@@ -31,6 +31,8 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [Journal write errors and account export periods](#journal-write-errors-and-account-export-periods--30-november-2026) · 30 Nov | One failed journal write stopped observation as a storage error, signed the gap and resumed on its own; a 6-hour account export finished in 190 s instead of reading the whole history; work not reached after an operator's stop is no longer reported as failed | Linux CPU server, live workspace; `tools/fault_injection.py` 144 checks |
+| [1.1.0 features on live workspaces](#110-features-on-live-workspaces--30-november-2026) · 30 Nov | Evidence 23 of 23, investigation and operations 10 of 10, panel 7 of 7 checks on three live workspaces; renewed PDF and ASiC-E files accepted by the standalone verifier; Case Board feed 9–26 ms per page at 10,000 cards | Linux CPU server, 1.0.2 installation with the changes of #897; `tools/fault_injection.py` 136 checks |
 | [External timestamps against the key holder](#external-timestamps-against-the-key-holder--30-november-2026) · 30 Nov | 95 altered and re-signed copies of RFC 3161, OpenTimestamps and checkpoint members, 6 of a handover package: a stored request for another hash is now refused; no altered signed content accepted | Linux CPU server, synthetic workspace, three RFC 3161 authorities and four OpenTimestamps calendars |
 | [Chat search, panel state and the OS keyring](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026) · 30 Nov | Search inside a chat of a million-record journal 3,430 → 10 ms per page with the same results; a chat search and a message filter survive a jump and a reload; keyring mode without a backend stops cleanly | Linux CPU server, synthetic journals of 100,000 and 1,000,200 records; Chromium at 1366 and 390 px |
 | [Distributed export with one, four and eight accounts](EXPORT-BENCHMARK-2026-11-29.md) · 29 Nov | 85.3, 336.2 and 679.0 messages/s for the same 231,990 messages; every archive verified; 805,465 exported messages identical to an independent traversal | Linux CPU server, eight test accounts; text and metadata through WARP |
@@ -51,6 +53,8 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [Journal write errors and account export periods · 30 November 2026](#journal-write-errors-and-account-export-periods--30-november-2026)
+- [1.1.0 features on live workspaces · 30 November 2026](#110-features-on-live-workspaces--30-november-2026)
 - [External timestamps against the key holder · 30 November 2026](#external-timestamps-against-the-key-holder--30-november-2026)
 - [Chat search on a million records, panel state and the OS keyring · 30 November 2026](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026)
 - [Storage, session and route faults · 29 November 2026](#storage-session-and-route-faults--29-november-2026)
@@ -73,6 +77,45 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## Journal write errors and account export periods · 30 November 2026
+
+Revision: `main` at `7a27ea7d` (1.1.0) and the changes of this section, installed on the Linux CPU server over the
+live 1.1.0 code; the default workspace kept observing its six chats with the test account.
+
+During the 1.1.0 checks the server disk filled. Journal writes of new messages failed with `sqlite3.OperationalError`
+while small records still fitted, and the connection monitor's error stopped observation as a collector error: no
+gap was signed and observation did not resume until the panel was restarted. The ten messages whose writes had failed
+reached the journal after the restart, because the update sequence had not been advanced past them.
+
+A preloaded library then made exactly one write to the journal files fail with `EIO` while live messages arrived.
+
+| Check | 1.1.0 | With the change |
+| --- | --- | --- |
+| One journal write of a live message fails | `collector.error` with `observation_stopped: false`; observation went on and the message was not in the journal afterwards | Observation stopped as `storage_error`; 30 s later a signed `coverage.gap` `storage_error` with `from` and `to` was written and observation resumed on its own; the message was journaled afterwards (2 rounds) |
+| Account export of the last 6 hours of two busy groups | Earlier window of 6 hours: 73,700 messages read in 6 minutes for 549 kept, about 2 million still to read | Finished in 190 s: 11,000 read for 10,652 kept, complete within the selected scope, verified |
+| The account export the operator stopped on 30 November, checked again | “Failed pages: 2; failed attachments: 190” | “Not reached before collection stopped: 2 export step(s), 190 file(s)”; verified |
+
+`tools/fault_injection.py` passed 144 checks. Six of the eight new checks in sections 5f (journal errors other than a
+full disk while small records still fit) and 33 (account export periods and work not reached) fail with the 1.1.0
+modules; the other two confirm that imported history and exports without a period are still read in full.
+
+## 1.1.0 features on live workspaces · 30 November 2026
+
+Revision: the changes merged in #897 (`1347af6b`), installed over the 1.0.2 installation on the Linux CPU server. The
+panel kept observing with three account workspaces of 65,440, 11,482 and 3,174 journal records, and every check used
+their live records. Case Board cards and links made by the checks were removed afterwards; their annotations stay in the
+signed Case Board chain.
+
+| Area | Checks | Result |
+| --- | --- | --- |
+| Evidence | 23 of 23 | The four journal WAL files stayed below 7 MB during observation. Server-drawn chat pages downloaded with `pages.sig.json` at `server_rendered`, verified offline by `verify.py`, and a changed page image was refused. The storage scrub found no damaged object among 55 (6.8 MB). The pseudo-secret module loaded from the pinned archive with a matching SHA-256 in a watch and an evidence workspace. The panel and `verify.py` gave `tgwitness-evidence-verdict-v1` for the live journal and a live export. A live PDF report and a 92 MB ASiC-E container were renewed twice with freetsa.org time stamps; the PDF kept its earlier revision, and the standalone verifier accepted each renewed and twice-renewed file. |
+| Investigation and operations | 10 of 10 | The Case Board feed came from the projection in 5 ms, and the projection was rebuilt from the chain. A signed investigation link showed in the graph next to observed relations. The webhook overview and failure list answered. The operations list showed a running journal check and saved exports. One message was compared across 12 workspaces: one held records, eleven did not. The catalog compared two packages (65,448 records the same, 70 added) and verified one. An evidence reference resolved in the panel and offline in the exported package. A timeline of 51,133 rows with four kinds of time was made for one chat. |
+| Panel in Chromium | 7 of 7 | Running work showed in the top bar during a journal check. A Case Board card and a message version opened from their address. Back returned to the chat list at the same position. The catalog and the timeline form showed in Exports, and the topology showed investigation links with their grounds. Exports fit a 390 px phone screen without sideways scrolling. |
+
+The Case Board feed of 10,000 synthetic cards took 9–26 ms per page from the projection, against 0.86 s for a replay of
+the signed chain. `tools/fault_injection.py` passed 136 checks, with a section for each new feature, and
+`tools/evidence_roundtrip.py` passed.
 
 ## External timestamps against the key holder · 30 November 2026
 

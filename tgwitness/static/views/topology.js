@@ -34,6 +34,8 @@ const bus=(a,y,b)=>{const r=10,d=Math.sign(b[0]-a[0]);if(Math.abs(b[0]-a[0])<2*r
   return M(a)+L([a[0],y-r])+`Q${f(a[0])} ${f(y)} ${f(a[0]+d*r)} ${f(y)}`+L([b[0]-d*r,y])+`Q${f(b[0])} ${f(y)} ${f(b[0])} ${f(y+r)}`+L(b);};
 const split=key=>{const i=key.indexOf(':');return i<0?[key,'']:[key.slice(0,i),key.slice(i+1)];};
 
+import {createTopologyLinks} from './topology-links.js?v=1';
+
 export function createTopology({root,json,tr,getState,options,openSettings,toast}){
   const t=value=>esc(tr(value));
   const icon=(name,cls='icon')=>`<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -92,6 +94,7 @@ export function createTopology({root,json,tr,getState,options,openSettings,toast
     </div>
   </div>`;
   const stage=find('stage'),wires=find('wires'),fx=find('fx'),card=find('card');
+  const investigation=createTopologyLinks({root:root.querySelector('.tp'),json,tr,toast});
 
   const mode=()=>['computer','docker','server','tdx'].includes(data.host.kind)?data.host.kind:'computer';
   const remote=()=>data.host.place==='server'||!!data.host.provider;
@@ -572,7 +575,8 @@ export function createTopology({root,json,tr,getState,options,openSettings,toast
   resize.observe(stage);
   function leave(){visible=false;generation++;request?.abort();request=null;clearTimeout(timer);clearInterval(clock);clearInterval(demo);demo=null;cancelAnimationFrame(frame);cancelAnimationFrame(gframe);frame=0;gframe=0;clearDots();}
   return {
-    async enter(){leave();if(getState().view!=='topology'||!getState().me?.admin)return;visible=true;first=!data;clock=setInterval(live,1000);live();if(data){wires._html=null;renderAll();demoMotion();}await load();},
+    async enter(){leave();if(getState().view!=='topology'||!getState().me?.admin)return;visible=true;first=!data;clock=setInterval(live,1000);live();if(data){wires._html=null;renderAll();demoMotion();}
+      investigation.load().catch(()=>{});await load();},
     leave,
     resetSession(){leave();data=null;selected=null;reveal=false;lastEvent=0;first=true;prev.clear();events.clear();
       for(const n of ['modes','kpis','log','ports','you','entry','hosthead','host','hops','gate','tg','out','legend','pins'])put(n,'');

@@ -50,7 +50,7 @@ from .transport.burst import HANDSHAKES
 from .update_sequence import (CLOSED_MEANING, SEGMENT_LIMIT, SEQUENCE_MEANING, SequenceLog, VERSION as SEQUENCE_VERSION,
                               chat_of as sequence_chat)
 from .security import KeyLock
-from .workers import complete_in_thread
+from .workers import capture_in_thread, complete_in_thread
 from .store import RECEPTION, canonical, utcnow
 from .evidence import retain_checkpoint
 from .disk_space import disk_check
@@ -3042,22 +3042,49 @@ class Collector:
         log = getattr(self, "sequence_log", None)
         if log is None:
             return
+        if trigger == "size" and not log.retry_due(time.monotonic()):
+            return
         try:
             if self.buffer_overflow and getattr(self, "sequence_overflow", None) != self.run_id:
                 self.sequence_overflow = self.run_id
                 log.discard("startup_buffer_full")
-            sequences, closed = log.flush(lambda key: key == "account" or self.selected(sequence_chat(key)))
-            if sequences:
-                event = self.store.append("coverage.sequence", {
-                    "version": SEQUENCE_VERSION, "run_id": self.run_id, "trigger": trigger,
-                    "meaning": SEQUENCE_MEANING, "sequences": sequences})
-                log.written(event["seq"])
-            for chat_id, item in closed:
+            keep = lambda key: key == "account" or self.selected(sequence_chat(key))  # noqa: E731
+            while (batch := log.prepare(keep)) is not None:
+                batch.setdefault("trigger", trigger)
+                log.ack(batch, self.write_sequences(batch))
+        except Exception as exc:
+            log.failed(time.monotonic())
+            self.journal_write_failures = getattr(self, "journal_write_failures", 0) + 1
+            if not storage_failed(exc):
+                LOG.exception("Recording the update sequence failed; it is kept for the next attempt")
+                return
+            LOG.warning("The journal cannot record the update sequence; it is kept and written when the journal can")
+            if self.running:
+                self.storage_stopped(exc)
+            else:
+                self.begin_storage_outage(exc)
+
+    def write_sequences(self, batch):
+        """Writes a prepared batch: its coverage.sequence record and the closures of breaks it completes, in one
+        transaction, so the journal holds all of them or none. A batch whose earlier attempt reached the journal before
+        it failed is found by its ID and not written again. Returns the coverage.sequence record number."""
+        if batch["attempts"]:
+            found = self.store.sequence_batch(batch["id"])
+            if found is not False:
+                return found
+        with self.store.transaction():
+            record = None
+            if batch["sequences"]:
+                record = self.store.append("coverage.sequence", {
+                    "version": SEQUENCE_VERSION, "run_id": self.run_id, "trigger": batch["trigger"],
+                    "batch": batch["id"], "meaning": SEQUENCE_MEANING, "sequences": batch["sequences"]})["seq"]
+            for chat_id, item in batch["closed"]:
+                if item["gap_record"] is None and record is not None:
+                    item = {**item, "gap_record": record}
                 self.store.append("coverage.gap_closed", {
                     "version": SEQUENCE_VERSION, "scope": "account" if chat_id is None else "channel", **item,
-                    "run_id": self.run_id, "meaning": CLOSED_MEANING}, chat_id)
-        except Exception:
-            LOG.exception("Recording the update sequence failed")
+                    "batch": batch["id"], "run_id": self.run_id, "meaning": CLOSED_MEANING}, chat_id)
+        return record
 
     def connection_changed(self, client, state):
         if client is self.client:
@@ -4023,9 +4050,18 @@ class Collector:
         if self.handle_authorization_error(exc, context, client=client):
             return
         self.last_error = type(exc).__name__
+        # A journal that cannot be written stops observation as a storage outage for every operation, not only for a
+        # full disk: the interval is then signed as a gap and observation resumes on its own once writes succeed.
+        storage = storage_failed(exc) and (fatal or self.running)
+        if storage:
+            fatal = True
+            self.begin_storage_outage(exc)
+            if details:
+                self.storage_outage["lost"].append({"operation": context, "error_type": type(exc).__name__,
+                                                    **details})
         if fatal:
             self.dispatch_closing = True
-            self.running, self.phase = False, "collector_error"
+            self.running, self.phase = False, "storage_error" if storage else "collector_error"
         try:
             self.store.append("collector.error", {"operation": context, "error_type": type(exc).__name__,
                                                  "observation_stopped": fatal, "run_id": self.run_id,
@@ -4047,8 +4083,6 @@ class Collector:
                 except Exception as write_error:
                     self.phase = "storage_error"
                     self.begin_storage_outage(write_error)
-            if disk_full(exc):
-                self.begin_storage_outage(exc)
             if self.storage_outage:
                 self.watch_storage()
             if self.client and not (self.export_busy() or self.export_claim):
@@ -4182,8 +4216,8 @@ class Collector:
             event = self.commit_message(message, kind, chat_id, update, source, history_run_id, acquisition, sender)
         else:
             async with self.capture_lock:
-                event = await complete_in_thread(self.commit_message, message, kind, chat_id, update, source,
-                                                 history_run_id, acquisition, sender)
+                event = await capture_in_thread(self.commit_message, message, kind, chat_id, update, source,
+                                                history_run_id, acquisition, sender)
         self.message_committed(message, chat_id, event, sender)
         self.max_handler_ms = max(self.max_handler_ms, (time.perf_counter() - started) * 1000)
         return event

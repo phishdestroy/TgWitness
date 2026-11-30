@@ -223,6 +223,18 @@ class ArchiveReader:
         return entry["app"].state
 
     def read(self, query):
+        """The answer of one archive tool; every record source in it carries its portable evidence reference."""
+        result = self.answer(query)
+        if query.tool != "list_workspaces" and isinstance(result, dict):
+            from .evidence_refs import add_refs, journal_identity
+            from .verify import fingerprint
+            state = self.workspace(query, chat=query.chat_id is not None)
+            journal = journal_identity(state.store)
+            if journal:
+                add_refs(result, journal, fingerprint(state.vault.public_key))
+        return result
+
+    def answer(self, query):
         if query.tool == "list_workspaces":
             entries = [{"workspace": key, "name": entry["label"]} for key, entry in self.registry.entries.items()
                        if self.principal.opens(key)]

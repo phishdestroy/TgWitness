@@ -5,9 +5,10 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import ai
+from . import ai, operations
 from .access import Refused, check as access_check
-from .analysis import Analysis, Generate, Question, ReportEdit, prompt, report_from, retrieve, verified_claims, verify_sources
+from .analysis import (GENERATION_SETTINGS, Analysis, Generate, Question, Reanalysis, ReportEdit, compare, prompt,
+                       report_from, retrieve, revision_entry, saved_context, verified_claims, verify_sources)
 from .archive import ArchiveQuery, ArchiveReader
 from .store import utcnow
 from .workers import limited_in_thread
@@ -141,13 +142,16 @@ def register(app, authenticate):
                 await reauthorize(request)
                 await asyncio.to_thread(verify_sources, reader(request), selected + plan["coverage"]["events"])
                 state = workspace(request, plan["workspace"])
-                output, generation = await service.provider.complete(state,
-                    prompt(plan["question"], selected, plan["coverage"]), plan["provider_fingerprint"],
-                    plan["route_fingerprint"])
+                settings = ai.settings(state)
+                messages = prompt(plan["question"], selected, plan["coverage"])
+                with operations.running(state, "analysis", plan["workspace"], "AI analysis"):
+                    output, generation = await service.provider.complete(state, messages, plan["provider_fingerprint"],
+                                                                         plan["route_fingerprint"])
                 await reauthorize(request)
                 await asyncio.to_thread(verify_sources, reader(request), selected + plan["coverage"]["events"])
                 claims = verified_claims(output, selected)
-                plan["selected"] = selected
+                plan["selected"], plan["messages"] = selected, messages
+                plan["settings"] = {key: settings.get(key) for key in GENERATION_SETTINGS}
                 plan["answer"] = {"claims": claims, "generation": {**generation, "at": utcnow()},
                                   "not_found": not bool(claims), "sources": selected, "coverage": plan["coverage"]}
                 return plan["answer"]
@@ -177,9 +181,9 @@ def register(app, authenticate):
             entries = state.store.get_setting("analysis_reports", [])
             if len(entries) >= 100:
                 raise ValueError("The workspace report limit has been reached.")
-            report = report_from(plan)
+            report = report_from(plan, state.vault, plan.get("messages"))
             state.vault.save("analysis-report-" + report["id"], report)
-            entries.append({k: report[k] for k in ("id", "title", "created_at", "owner")})
+            entries.append({k: report[k] for k in ("id", "title", "created_at", "owner", "version", "previous", "lineage")})
             state.store.set_setting("analysis_reports", entries)
             plan["report_id"] = report["id"]
             return report
@@ -193,7 +197,10 @@ def register(app, authenticate):
             for entry in state.store.get_setting("analysis_reports", []):
                 try:
                     report = await asyncio.to_thread(get_report, request, state, entry["id"])
-                    result.append({k: report[k] for k in ("id", "title", "created_at")})
+                    result.append({"id": report["id"], "title": report["title"], "created_at": report["created_at"],
+                                   "version": report.get("version", 1), "previous": report.get("previous"),
+                                   "model": report["generation"].get("model"),
+                                   "review_state": (report.get("review") or {}).get("state", "unreviewed")})
                 except Refused:
                     pass
             return {"reports": result}
@@ -222,11 +229,56 @@ def register(app, authenticate):
                 if revision >= 100:
                     raise ValueError("The report revision limit has been reached.")
                 report["title"] = body.title
-                report["analyst_revisions"].append({**body.model_dump(exclude={"expected_revision"}), "at": utcnow(),
-                                                   "author": request.state.principal.label, "category": "analyst_note"})
+                entry = revision_entry(report, body, request.state.principal)
+                report["analyst_revisions"].append(entry)
+                if body.review_state:
+                    report["review"] = {"state": body.review_state, "by": request.state.principal.label, "at": entry["at"]}
                 state.vault.save("analysis-report-" + report_id, report)
                 return report
         return await execute(revise)
+
+    @app.post("/api/analysis/reports/{report_id}/reanalyze", dependencies=[Depends(authenticate)])
+    async def reanalyze(request: Request, report_id: str, body: Reanalysis, workspace_id: str = "default"):
+        """Sends the saved context of a report, unchanged, to the model configured now and saves the answer as a new
+        version that names the report it repeats. The earlier report is not changed."""
+        async def again():
+            if not body.consent:
+                raise ValueError("Review and explicitly approve the selected data before processing.")
+            state = workspace(request, workspace_id)
+            if not hasattr(state, "analysis_report_lock"):
+                state.analysis_report_lock = asyncio.Lock()
+            await reauthorize(request)
+            previous = await asyncio.to_thread(get_report, request, state, report_id)
+            plan = saved_context(previous)
+            settings = ai.settings(state)
+            messages = prompt(plan["question"], plan["selected"], plan["coverage"])
+            with operations.running(state, "analysis", workspace_id, "AI analysis"):
+                output, generation = await service.provider.complete(state, messages)
+            await reauthorize(request)
+            await asyncio.to_thread(verify_sources, reader(request), plan["selected"] + plan["coverage"]["events"])
+            claims = verified_claims(output, plan["selected"])
+            plan.update(owner=request.state.principal.owner, settings={key: settings.get(key) for key in GENERATION_SETTINGS},
+                        answer={"claims": claims, "generation": {**generation, "at": utcnow()}})
+            async with state.analysis_report_lock:
+                entries = state.store.get_setting("analysis_reports", [])
+                if len(entries) >= 100:
+                    raise ValueError("The workspace report limit has been reached.")
+                report = report_from(plan, state.vault, messages, previous)
+                state.vault.save("analysis-report-" + report["id"], report)
+                entries.append({k: report[k] for k in ("id", "title", "created_at", "owner", "version", "previous",
+                                                       "lineage")})
+                state.store.set_setting("analysis_reports", entries)
+            return report
+        return await execute(again)
+
+    @app.get("/api/analysis/reports/{report_id}/compare/{other_id}", dependencies=[Depends(authenticate)])
+    async def comparison(request: Request, report_id: str, other_id: str, workspace_id: str = "default"):
+        async def both():
+            state = workspace(request, workspace_id)
+            first = await asyncio.to_thread(get_report, request, state, report_id)
+            second = await asyncio.to_thread(get_report, request, state, other_id)
+            return compare(first, second)
+        return await execute(both)
 
     @app.get("/api/analysis/reports/{report_id}/download", dependencies=[Depends(authenticate)])
     async def download(request: Request, report_id: str, workspace_id: str = "default"):

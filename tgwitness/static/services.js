@@ -73,6 +73,30 @@
       node('pre','',kept.files.map(file=>file.kept_as+' · '+humanSize(file.bytes)).join('\n')+(kept.count>kept.files.length?'\n…':'')));
     for(const id of ['storage-copy','storage-test','storage-restore','storage-install'])$(id).disabled=data.busy||!!state.status?.demo;
   }
+  function renderSharing(data){
+    const usage=data.usage||{},choice=data.choice||{};
+    $('media-sharing-mode').value=choice.mode||'shared';$('media-sharing-domain').value=choice.domain||'';
+    show('media-sharing-domain-label',$('media-sharing-mode').value==='domain');
+    const stats=$('media-sharing-stats');stats.replaceChildren();
+    for(const [value,label] of [[usage.files||0,'Saved files'],[humanSize(usage.logical_bytes||0),'Size of saved files'],[humanSize(usage.physical_bytes||0),'Disk copies'],[humanSize(usage.shared_bytes||0),'Shared with other files']])
+      {const item=node('div');item.append(node('strong','',String(value)),node('small','',tr(label)));stats.append(item);}
+    $('media-sharing-summary').textContent=tr(choice.chosen?'Chosen for this workspace.':data.strict_default?'Default for a workspace set up for case evidence: no other workspace.':'Default: all workspaces of this server.');
+    for(const id of ['media-sharing-save','media-scrub'])$(id).disabled=!!state.status?.demo;
+  }
+  $('media-sharing-mode').addEventListener('change',()=>show('media-sharing-domain-label',$('media-sharing-mode').value==='domain'));
+  $('media-sharing-save').addEventListener('click',event=>busy(event.currentTarget,async()=>{
+    const expected=owner(),mode=$('media-sharing-mode').value,isolate=$('media-sharing-isolate').checked;
+    if(isolate&&!(await askConfirm(tr('Copy every file that shares bytes with another workspace? This needs free disk space for those files.'))))return;
+    if(expected!==owner())return;
+    const data=await json('storage/media-sharing',{mode,domain:mode==='domain'?$('media-sharing-domain').value.trim():null,isolate,join:mode!=='workspace'});
+    if(expected!==owner())return;
+    $('media-sharing-isolate').checked=false;renderSharing(data);toast(tr('Disk sharing saved.'));
+  }));
+  $('media-scrub').addEventListener('click',event=>busy(event.currentTarget,async()=>{
+    const expected=owner(),data=await json('storage/media-scrub',{});if(expected!==owner())return;
+    const bad=(data.corrupt||[]).length;
+    toast(tr('{n} shared copies checked; {bad} no longer match their SHA-256.',{n:data.objects||0,bad}),bad>0);
+  }));
   async function load(){
     if(state.view!=='witness'||!state.token)return;
     if(bound!==owner()){clear();bound=owner();}
@@ -80,7 +104,8 @@
     const expected=owner();loading=(async()=>{
       if(state.extra==='alerts'&&!catalog){try{catalog=await json('services/notifications');if(owner()!==expected)return;list();}catch(e){$('services-count').textContent=e.message;}}
       if(!state.me?.admin||state.status?.demo)return;
-      if(state.extra==='storage'){try{const data=await json('storage');if(owner()===expected)renderStorage(data);}catch(e){if(owner()===expected)$('storage-status').textContent=e.message;}}
+      if(state.extra==='storage'){try{const data=await json('storage');if(owner()===expected)renderStorage(data);}catch(e){if(owner()===expected)$('storage-status').textContent=e.message;}
+        try{const sharing=await json('storage/media-sharing');if(owner()===expected)renderSharing(sharing);}catch(e){if(owner()===expected)$('media-sharing-summary').textContent=e.message;}}
       if(state.extra==='alerts'){try{const data=await json('operator-bot');if(owner()!==expected)return;if(!botDirty){const s=data.settings;$('operator-bot-enabled').checked=s.enabled;$('operator-bot-chat').value=s.chat_id;$('operator-bot-users').value=s.user_ids.join(', ');$('operator-bot-commands').value=s.commands;}$('operator-bot-status').textContent=data.last?.error?tr('Bot connection unavailable: {error}',{error:data.last.error}):data.has_token?tr('Bot token saved. Only listed users can send commands.'):tr('Create your own bot with BotFather.');}catch(e){if(owner()===expected)$('operator-bot-status').textContent=e.message;}}
     })().finally(()=>{loading=null;});return loading;
   }

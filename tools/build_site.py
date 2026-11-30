@@ -93,7 +93,7 @@ MODES_PAGES = site_modes.FILES
 
 
 DEMO_STATIC = {"demo/" + name: "tgwitness/static/" + name
-               for name in ("style.css", "theme.js", "i18n.js", "dialogs.js", "app.js", "router.js", "integrations.js", "analysis.js", "media-analysis.js", "webhooks.js", "proxies.js", "fleet.js", "review.js", "live.js", "mark.svg", "guide.css", "guide.js",
+               for name in ("style.css", "theme.js", "i18n.js", "dialogs.js", "app.js", "router.js", "integrations.js", "analysis.js", "media-analysis.js", "webhooks.js", "operations.js", "proxies.js", "fleet.js", "review.js", "live.js", "mark.svg", "guide.css", "guide.js",
                             "cloud-capture-locales.js", "cloud-capture.js", "cloud-capture.css", "cloud-capture-story.js", "cloud-capture-story.css", "capture.html",
                             "services.js", "services.css", "services-icons.svg", "account-import.js", "account-import.css",
                             "independent-capture.js", "independent-capture.css", "investigate.js", "investigate.css",
@@ -117,6 +117,7 @@ DEMO_STATIC.update({"demo/views/" + name: "tgwitness/static/views/" + name for n
 DEMO_STATIC.update({"demo/views/" + name: "tgwitness/static/views/" + name
                     for name in ("system-map.js", "system-map-scene.js", "system-map.css")})
 DEMO_STATIC.update({"demo/views/topology.js": "tgwitness/static/views/topology.js",
+                    "demo/views/topology-links.js": "tgwitness/static/views/topology-links.js",
                     "demo/views/topology.css": "tgwitness/static/views/topology.css",
                     "demo/topology-data.js": "website/demo/topology-data.js"})
 DEMO_STATIC.update({"demo/views/" + name: "tgwitness/static/views/" + name

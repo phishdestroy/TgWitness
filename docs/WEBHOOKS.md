@@ -49,14 +49,30 @@ retry window; retain them longer if the receiver can reprocess stored events.
 Deliveries are queued durably before HTTP requests. They use at-least-once
 semantics: a lost acknowledgement or restart may deliver an event again with the
 same ID. There are eight attempts with exponential backoff, starting at 15
-seconds and capped at one hour. Success requires a 2xx response. A job that exhausts
-its retries stays visible with its error for review.
+seconds and capped at one hour. Success requires a 2xx response.
+
+A delivery that exhausts its retries, or whose destination is refused as an
+internal address, moves to **Failed deliveries**. Each entry keeps the event ID,
+destination, event type, journal sequence and hash, the number of attempts and
+retries, the first and last attempt, the time it failed and the last error.
+Choose entries and **Retry selected**, or **Retry all**: they are queued again
+with the same event ID, so a receiver that already processed one can drop it.
+A retry takes only as many entries as the delivery queue has room for; the rest
+stay listed. **Discard selected** removes entries for good. Failed deliveries are
+kept for 30 days and at most 10,000 per workspace; older ones are removed first
+and counted in the delivery status.
+
+For a journal event the queue stores the record's sequence and hash, not a copy
+of the message: the body is rebuilt from the signed journal when it is sent,
+with the same event ID. Synthetic tests and export completions, which have no
+journal record, keep their short body.
 
 The queue holds 1,000 deliveries. When full, scanning journal events pauses and
 resumes after space is available. A full-export completion that cannot be queued
 sets a visible queue error. Up to five deliveries are attempted per notification
 pass, and the latest 100 attempt records are retained. Removing a destination
-also removes its pending deliveries.
+also removes its pending and failed deliveries. Delivery runs in a worker thread
+beside the collector; a slow or unreachable receiver does not delay recording.
 
 ## n8n example
 

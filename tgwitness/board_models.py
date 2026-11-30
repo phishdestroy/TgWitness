@@ -138,5 +138,50 @@ class Remove(Model):
     card_id: ID
 
 
+ENDPOINT_KINDS = ("account", "chat", "message", "url", "domain", "media", "annotation", "finding")
+DOMAIN = r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+
+
+class Endpoint(Model):
+    """One end of an analyst's link: a Telegram account or chat by ID, a saved message version by its record hash,
+    a URL or domain, a saved file by SHA-256, a Case Board card or an analysis report."""
+    kind: Literal["account", "chat", "message", "url", "domain", "media", "annotation", "finding"]
+    value: str = Field(min_length=1, max_length=2048)
+
+    @model_validator(mode="after")
+    def valid(self):
+        import re
+        value = self.value.strip()
+        patterns = {"account": r"^-?\d{1,16}$", "chat": r"^-?\d{1,16}$", "message": r"^[a-f0-9]{64}$",
+                    "media": r"^[a-f0-9]{64}$", "annotation": r"^[a-f0-9]{32}$", "finding": r"^[a-f0-9]{32}$",
+                    "url": r"^https?://[^\s<>\"']{1,2040}$", "domain": DOMAIN}
+        if self.kind == "domain":
+            value = value.lower().rstrip(".")
+        if not re.fullmatch(patterns[self.kind], value):
+            raise ValueError("Enter a valid " + self.kind + " for this link")
+        self.value = value
+        return self
+
+
+class Link(Model):
+    id: ID | None = None
+    supersedes: Hash | None = None
+    relation: str = Field(min_length=1, max_length=60, pattern=r"^[\w][\w .:/-]{0,59}$")
+    from_entity: Endpoint
+    to_entity: Endpoint
+    references: list[Hash] = Field(default_factory=list, max_length=50)
+    confidence: Literal["low", "medium", "high"] = "low"
+    origin: Literal["observed", "extracted", "hypothesis"] = "hypothesis"
+    note: str = Field(default="", max_length=20000)
+    case_id: ID | None = None
+
+    @model_validator(mode="after")
+    def grounded(self):
+        if self.origin in ("observed", "extracted") and not self.references:
+            raise ValueError("An observed or extracted link needs at least one journal record as its source")
+        self.references = sorted(set(self.references))
+        return self
+
+
 MODELS = {"bookmark": Bookmark, "highlight": Highlight, "slice": Slice, "collection": Collection,
-          "comment": Comment, "status": Status, "move": Move, "remove": Remove}
+          "comment": Comment, "status": Status, "move": Move, "remove": Remove, "link": Link}

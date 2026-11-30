@@ -5,6 +5,7 @@ from . import forwarding as routes_forwarding
 from . import cloud as routes_cloud
 from . import documentation as routes_documentation
 from . import evidence as routes_evidence
+from . import operations as routes_operations
 from . import export as routes_export
 from . import network as routes_network
 from . import secret_chats as routes_secret_chats
@@ -612,6 +613,9 @@ def register(app, ctx):
     router.post("/api/chats/{chat_id}/image-attestation", dependencies=[Depends(authenticate)])(
         routes_chats.image_attestation
     )
+    router.post("/api/chats/{chat_id}/image-render", dependencies=[Depends(authenticate)])(
+        routes_chats.image_render
+    )
     router.post("/api/image-qr", dependencies=[Depends(authenticate)])(routes_chats.image_qr)
     router.get("/api/chats/{chat_id}/authors", dependencies=[Depends(authenticate)])(
         routes_chats.chat_authors
@@ -777,6 +781,21 @@ def register(app, ctx):
     router.post("/api/verify", dependencies=[Depends(authenticate)])(
         routes_evidence.verify
     )
+    router.get("/api/operations", dependencies=[Depends(authenticate)])(
+        routes_operations.list_operations
+    )
+    router.get("/api/observations/compare", dependencies=[Depends(authenticate)])(
+        routes_operations.compare_observations
+    )
+    router.get("/api/refs/resolve", dependencies=[Depends(authenticate)])(
+        routes_operations.resolve_reference
+    )
+    router.get("/api/refs/record/{seq}", dependencies=[Depends(authenticate)])(
+        routes_operations.record_reference
+    )
+    router.post("/api/timeline-export", dependencies=[Depends(authenticate)])(
+        routes_operations.timeline_export
+    )
     app.state.build_export = ctx.build_export
     app.state.export_delivered = ctx.export_delivered
     router.get("/api/export/{fmt}", dependencies=[Depends(authenticate)])(
@@ -790,6 +809,18 @@ def register(app, ctx):
     )
     router.get("/api/exports/history", dependencies=[Depends(authenticate)])(
         routes_export.prepared_exports
+    )
+    router.get("/api/exports/catalog", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_list
+    )
+    router.get("/api/exports/catalog/{first}/compare/{second}", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_compare
+    )
+    router.post("/api/exports/catalog/{export_id}/verify", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_verify
+    )
+    router.post("/api/exports/catalog/{export_id}/repeat", dependencies=[Depends(authenticate)])(
+        routes_operations.export_catalog_repeat
     )
     router.get("/api/exports/handover", dependencies=[Depends(authenticate)])(
         routes_export.handover_checklist

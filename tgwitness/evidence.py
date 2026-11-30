@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import __version__
 from . import asic
+from . import evidence_refs
 from . import indicators
 from . import pdf_report
 from . import report
@@ -311,6 +312,7 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                        "producer": producer(), "limits": LIMITS, "public_key": vault.public_key,
                        "fingerprint": result["fingerprint"], "event_count": result["events"],
                        "head_hash": result["head_hash"], "events_sha256": journal_bytes.hexdigest(),
+                       "journal_identity": evidence_refs.journal_identity(store),
                        "digest": summary, "anchors": [], "files": {},
                        "account": store.get_setting("account", None), "archive": fmt == "zip", "sign": vault.sign,
                        "events_again": snapshot.events, "journal_verified": True,

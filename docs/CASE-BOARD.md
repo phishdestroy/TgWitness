@@ -165,10 +165,16 @@ snapshot in which they were supplied, not to an invented action time.
 
 ## API and exports
 
-`GET /api/board` accepts collection/chat/author/label/state/from/to/q/kind/comments, offset/limit
-and newest/oldest order. `GET /api/board/card/{id}` returns a card, source preview, thread,
-status history and related cards. The participants subroute returns eligible mention choices.
-`POST /api/board/{bookmark|highlight|slice|collection|comment|status|move|remove}` appends a record.
+`GET /api/board` accepts collection/chat/author/label/state/from/to/q/kind/comments, limit and
+newest/oldest order. Pass `after` with the previous page's `next_cursor` to continue; `offset`
+remains for older clients. The feed is read from an indexed projection of the signed annotations,
+updated in the transaction that appends each annotation with the verifier's replay rules, so a
+page does not replay or load the whole board. When the projection is missing, of another version,
+behind the chain or has lost rows, it is rebuilt from the chain with every signature checked;
+`POST /api/board/projection/rebuild` (board.manage) rebuilds it on request. `GET /api/board/card/{id}`
+returns a card, source preview, thread, status history and related cards. The participants
+subroute returns eligible mention choices.
+`POST /api/board/{bookmark|highlight|slice|collection|comment|status|move|remove|link}` appends a record.
 `POST /api/board/slice-preview` calculates a query. Slice records are paged at
 `GET /api/board/slice/{id}/records`; recomputation always uses the current stable read snapshot.
 Live `/api/stream` emits payload-free `board` notifications, separately from journal cursors.
@@ -204,6 +210,25 @@ contain the same minimized material. Slice counts describe disclosed records onl
 snapshot/query actor details withheld. Free-text names not known to the minimizer still require
 review, as they do in ordinary handovers. The derivative carries its own signature;
 the original annotations keep theirs in the full archive.
+
+## Investigation links
+
+A `link` record joins two entities: a Telegram account or chat by ID, a saved message version by
+its record hash, a URL, a domain, a saved file by SHA-256, a Case Board card or an analysis
+report. It carries a relation type, the journal records it rests on, a confidence (low, medium,
+high), an origin and an analyst note, and may belong to a case (a collection). Its origin is
+**observed** or **extracted automatically**, each of which needs at least one cited record, or
+**analyst hypothesis**. The author and time come from the signed annotation. A link is visible
+only to accesses that open every chat it names or cites; a link without any chat only to accesses
+that see the whole workspace.
+
+`GET /api/board/graph?case=&relation=&origin=` returns the entities and relations of the links an
+access may see, and adds, for every cited message, the relations the journal records (the sender
+and the chat) and the URLs and domains in its text. Each edge names its provenance: an analyst,
+the journal or the text. Open **More tools → Network topology** and scroll to **Investigation
+links** to filter by case, relation and origin, choose an edge to read its grounds and cited
+records, and add a link. Exports keep links in `annotations.jsonl`; the verifier replays them
+with the other annotations.
 
 ## Operating limits
 

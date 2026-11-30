@@ -460,9 +460,13 @@ class Console:
         self.field("Account", str(result["account_id"]))
         self.field("Messages", self.number(result["counts"]["messages"]))
         self.field("Scope", str(coverage["tasks_done"]) + "/" + str(coverage["tasks_total"]))
-        for field in ("failed_pages", "failed_attachments"):
-            if coverage[field]:
-                self.check("warn", "Failed", field + ": " + str(coverage[field]))
+        steps, files = coverage.get("steps_not_reached", 0), coverage.get("files_not_reached", 0)
+        for field, count in (("failed_pages", coverage["failed_pages"] - steps),
+                             ("failed_attachments", coverage["failed_attachments"] - files)):
+            if count:
+                self.check("warn", "Failed", field + ": " + str(count))
+        if steps or files:
+            self.check("warn", "Not reached", "steps_not_reached: " + str(steps) + " · files_not_reached: " + str(files))
         for gap in coverage["gaps"]:
             self.check("warn", "Gap", str(gap))
 
@@ -518,6 +522,10 @@ class Console:
                            self.t("Entries outside the signed manifest (mimetype, META-INF): {n} · their CAdES "
                                   "signatures are not checked by this verifier",
                                   n=self.number(len(result["container"]["unchecked_members"]))))
+                for stamp in result["container"].get("archive_timestamps") or []:
+                    self.check("ok", "ASiC-E archive time stamp",
+                               self.t("{time} · covers {n} entries · RFC 3161 imprint and signature valid",
+                                      time=stamp["time"], n=self.number(stamp["files"])))
             if result.get("witness"):
                 witness = result["witness"]
                 self.check("ok" if witness["consistent"] else "warn", "Witness",
@@ -622,6 +630,7 @@ class Console:
         self.lines("Notes", [self.localized_note(note) for note in notes])
         self.case(result.get("case") or (result.get("report_seal") or {}).get("case") or {})
         self.conditions(result.get("evidence"))
+        self.verdict_checks(result.get("verdict"))
         self.verdict(True, evidence=result.get("evidence"))
         producer = result.get("producer")
         if producer:
@@ -655,6 +664,24 @@ class Console:
         self.say("  " + self.paint(evidence_line(evidence, self.t), "ok" if evidence["minimum_met"] else "warn"))
         for line in next_lines(evidence, self.t):
             self.say("  " + line)
+
+    def verdict_checks(self, result_verdict):
+        if not result_verdict:
+            return
+        from .verdict import VERDICT_LABELS
+        self.heading("Verdict")
+        marks = {"met": "ok", "partial": "warn", "unchecked": "warn", "missing": "warn", "failed": "fail",
+                 "not_applicable": "dot"}
+        for item in result_verdict["checks"]:
+            mark = marks[item["status"]]
+            self.say("  " + self.paint(self.glyph[mark], "dim" if mark == "dot" else mark) + " " + self.t(item["title"])
+                     + self.paint(" · " + self.t(VERDICT_LABELS[item["status"]]), "dim"))
+            self.say("    " + self.t(item["text"], **item["values"]))
+            if item["status"] not in ("met", "not_applicable"):
+                self.say("    " + self.paint("→ " + self.t(item["method"]), "dim"))
+            for limit in item["limitations"]:
+                self.say("    " + self.paint(self.t(limit), "dim"))
+        self.say()
 
     def localized_note(self, note):
         from .languages import VERIFIER_LANGUAGES

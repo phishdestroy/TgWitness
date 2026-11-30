@@ -66,9 +66,9 @@ function zip(files) {
   return new Blob([...parts, ...central, end], {type: 'application/zip'});
 }
 
-export function createMessageImage({tr, mask = value => String(value ?? ''), sign = null, qr = null}) {
+export function createMessageImage({tr, mask = value => String(value ?? ''), sign = null, qr = null, render = null}) {
   let dialog = null, canvas = null, pages = [], data = null, page = 0, theme = 'light', generation = 0, current = () => false, qrRows = null;
-  let save, signed, previous, next, position, notice, progress, transcript, opener, downloadUrl = null;
+  let save, signed, verified, previous, next, position, notice, progress, transcript, opener, downloadUrl = null;
   const make = (tag, text = '', cls = '') => {const el = document.createElement(tag);el.textContent = text;if (cls) el.className = cls;return el;};
   const font = (size, weight = 400, mono = false) => `${weight} ${size}px ${getComputedStyle(document.documentElement).getPropertyValue(mono ? '--mono' : '--font') || 'sans-serif'}`;
   const prefix = () => ['tgwitness', data.scope === 'chat' ? 'chat' : 'messages', String(data.chatId ?? '').replace(/[^0-9-]/g, ''), theme].filter(Boolean).join('-');
@@ -79,7 +79,7 @@ export function createMessageImage({tr, mask = value => String(value ?? ''), sig
     generation++;pages = [];data = null;current = () => false;qrRows = null;
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);downloadUrl = null;
     if (canvas) canvas.width = canvas.height = 0;
-    const old = dialog;dialog = canvas = transcript = save = signed = previous = next = position = notice = progress = null;
+    const old = dialog;dialog = canvas = transcript = save = signed = verified = previous = next = position = notice = progress = null;
     old?.replaceChildren();old?.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});opener = null;
   }
@@ -236,9 +236,9 @@ export function createMessageImage({tr, mask = value => String(value ?? ''), sig
       const encoder = new TextEncoder(), names = files.map(file => file.name).join(' ');
       files.push({name: SIGNATURE, bytes: encoder.encode(JSON.stringify(answer, null, 1) + '\n')});
       files.push({name: 'README.txt', bytes: encoder.encode([
-        'TgWitness rendered these PNG pages from signed journal records of chat ' + (data.chatId ?? '') + '.',
-        SIGNATURE + ' binds the SHA-256 of every page to the records it shows and is signed with the workspace key',
-        (answer.fingerprint || '') + '.', '',
+        'The panel drew these PNG pages in the browser from saved records of chat ' + (data.chatId ?? '') + '.',
+        SIGNATURE + ' binds the SHA-256 of every page to the records it lists and is signed with the workspace key',
+        (answer.fingerprint || '') + '. The server did not check what the pages show.', '',
         'Check the pages:', '  python verify.py ' + names + ' ' + SIGNATURE, '',
         'Add --fingerprint with the collector fingerprint you obtained from the sender through another channel,',
         'and --evidence with the evidence ZIP to confirm that every record is in the signed archive.',
@@ -249,6 +249,19 @@ export function createMessageImage({tr, mask = value => String(value ?? ''), sig
       if (!stale()) {progress.textContent = '';notice.textContent = error?.message || tr('Could not create the image. Try fewer messages.');}
     } finally {
       if (!stale() && dialog) {save.disabled = false;signed.disabled = false;}
+    }
+  }
+  async function downloadVerified() {
+    if (!dialog || !current() || !render) {close();return;}
+    const ticket = generation, choice = theme;
+    verified.disabled = true;notice.textContent = '';progress.textContent = tr('Signed') + '…';
+    try {
+      await render(data.chatId, {style: choice, message_ids: data.messages.map(message => message.id)}, prefix() + '-server.zip');
+      if (ticket === generation && dialog) progress.textContent = '';
+    } catch (error) {
+      if (ticket === generation && dialog) {progress.textContent = '';notice.textContent = error?.message || tr('Could not create the image. Try fewer messages.');}
+    } finally {
+      if (ticket === generation && dialog) verified.disabled = false;
     }
   }
   async function open(value, isCurrent) {
@@ -268,6 +281,7 @@ export function createMessageImage({tr, mask = value => String(value ?? ''), sig
     const exit = make('button', tr('Close'), 'quiet');exit.type = 'button';exit.addEventListener('click', close);head.append(title, exit);
     const description = make('p', [tr('Text and attachment labels only. Long selections are split into pages.'),
       sign ? tr('Each page names its journal records. The ZIP adds a signature file that verify.py checks.') : '',
+      render ? tr('The server can also draw the pages from the journal records and sign what it drew.') : '',
       value.limited ? tr('Only the latest {n} saved messages are included.', {n: count}) : ''].filter(Boolean).join(' '), 'hint');
     description.id = 'message-image-description';dialog.setAttribute('aria-describedby', description.id);
     const choices = make('div', '', 'message-image-choices');choices.setAttribute('role', 'group');choices.setAttribute('aria-label', tr('Appearance'));
@@ -286,11 +300,12 @@ export function createMessageImage({tr, mask = value => String(value ?? ''), sig
     previous = make('button', tr('Previous'), 'quiet');next = make('button', tr('Next'), 'quiet');
     position = make('span');position.setAttribute('role', 'status');position.setAttribute('aria-atomic', 'true');
     save = make('button', tr('Download') + ' · PNG', 'secondary');signed = make('button', tr('Download signed ZIP'), 'primary');
-    save.type = signed.type = previous.type = next.type = 'button';signed.hidden = !sign;save.hidden = !!sign;signed.dataset.imageSigned = '';
+    verified = make('button', tr('Draw on the server and sign'), 'secondary');verified.hidden = !render;verified.dataset.imageServer = '';
+    save.type = signed.type = verified.type = previous.type = next.type = 'button';signed.hidden = !sign;save.hidden = !!sign;signed.dataset.imageSigned = '';
     previous.disabled = next.disabled = save.disabled = signed.disabled = true;
     previous.addEventListener('click', () => {page--;paint();});next.addEventListener('click', () => {page++;paint();});
-    save.addEventListener('click', download);signed.addEventListener('click', downloadSigned);
-    footer.append(previous, position, next, save, signed);
+    save.addEventListener('click', download);signed.addEventListener('click', downloadSigned);verified.addEventListener('click', downloadVerified);
+    footer.append(previous, position, next, save, signed, verified);
     progress = make('p', '', 'hint message-image-progress');progress.setAttribute('role', 'status');
     notice = make('p', '', 'notice error');notice.setAttribute('role', 'alert');
     dialog.append(head, description, choices, preview, footer, progress, notice);document.body.append(dialog);

@@ -7,6 +7,16 @@ from .common import (
     strict_json,
     validate_server_hashes,
 )
+SECRET_MODULE_KINDS = ("secret_chat.module_installed", "secret_chat.module_provenance", "secret_chat.module_refused")
+SECRET_MODULE_FIELDS = ("name", "version", "commit", "sha256", "source", "state", "loaded_from", "verification",
+                        "module_digest", "digest_scope", "pinned_sha256", "policy", "runtime", "observation_run",
+                        "changed_during_run", "route")
+SECRET_MODULE_MEANING = ("Signed records of the pseudo-secret protocol module used by the collector, as the collector "
+                         "recorded them; the module itself is not needed to read them. verification "
+                         "pinned_sha256_matched means its code matched the digest fixed in that TgWitness release; "
+                         "unverified means it was loaded from the Python environment without that check.")
+
+
 class EventChain:
     def __init__(self, public_key, remember=None):
         self.public_key, self.remember, self.checks = public_key, remember, None
@@ -14,6 +24,7 @@ class EventChain:
         self.previous, self.count = "0" * 64, 0
         self.previous_time = self.previous_at = None
         self.chronology = {"regressions": 0, "unparseable": 0, "samples": []}
+        self.secret_modules = []
 
     def structure(self, event):
         count = self.count + 1
@@ -49,6 +60,10 @@ class EventChain:
             chronology["samples"].append(anomaly)
         if observed is not None:
             self.previous_time, self.previous_at = observed, event["observed_at"]
+        if event["kind"] in SECRET_MODULE_KINDS and isinstance(event["payload"], dict) and len(self.secret_modules) < 100:
+            payload = event["payload"]
+            self.secret_modules.append({"seq": count, "kind": event["kind"], "observed_at": event["observed_at"],
+                                        **{key: payload.get(key) for key in SECRET_MODULE_FIELDS if key in payload}})
         if event["kind"] == "media.hashed":
             payload = event["payload"]
             validate_server_hashes(payload.get("server_hashes"))
@@ -108,6 +123,8 @@ class EventChain:
                                           "order of the records, and timestamps, drand rounds and witness records fix "
                                           "them in time. These entries do not affect the signatures.")
             result["chronology"] = self.chronology
+        if self.secret_modules:
+            result["secret_chat_modules"] = {"records": self.secret_modules, "meaning": SECRET_MODULE_MEANING}
         return result
 
 

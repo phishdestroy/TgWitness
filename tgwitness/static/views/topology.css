@@ -335,3 +335,20 @@
   #view-topology .tp-prow em { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { #view-topology *, #view-topology *::before, #view-topology *::after { animation: none !important; transition: none !important; } }
+
+.tp-links { margin-top: 18px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.tp-links-head h2 { margin: 0 0 4px; font-size: 16px; }
+.tp-links-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 10px 0; }
+.tp-links-filters fieldset { display: flex; flex-wrap: wrap; gap: 10px; border: 0; padding: 0; margin: 0; }
+.tp-links-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+.tp-links-graph { width: 100%; min-height: 320px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface-2); }
+.tp-link-edge { stroke: var(--muted); stroke-width: 2; cursor: pointer; }
+.tp-link-edge:focus, .tp-link-edge:hover { stroke-width: 4; outline: none; }
+.tp-link-observed { stroke: var(--accent); }
+.tp-link-extracted { stroke: var(--text-2); stroke-dasharray: 4 3; }
+.tp-link-hypothesis { stroke: var(--warning, #b7791f); stroke-dasharray: 8 4; }
+.tp-link-node circle { fill: var(--surface); stroke: var(--text-2); stroke-width: 2; }
+.tp-link-node text { font-size: 11px; fill: var(--text); }
+.tp-links-detail { font-size: 13px; overflow-wrap: anywhere; }
+.tp-links-add { margin-top: 12px; }
+@media (max-width: 720px) { .tp-links-body { grid-template-columns: 1fr; } }

@@ -326,6 +326,18 @@ class Transport:
                 task.get("newest_message_id", 0) + 1 if cursor else 0, 0, 0)
         return await self.ranged(task)(request)
 
+    def before_period(self, messages):
+        """True when every message of this history page that was sent in the chat is older than the chosen period.
+        History is read from the newest message down, so the pages after it cannot hold messages of the period.
+        Imported history keeps its original dates under new message IDs; imported messages neither end the reading
+        nor are counted as sent in the chat."""
+        start = self.options.get("from_utc")
+        if not start:
+            return False
+        dates = [message.date for message in messages if not isinstance(message, t.MessageEmpty)
+                 and getattr(message, "date", None) and not getattr(getattr(message, "fwd_from", None), "imported", False)]
+        return bool(dates) and all(date.astimezone(timezone.utc).isoformat() < start for date in dates)
+
     async def page(self, task, cursor):
         category = task["category"]
         if task.get("source") == "top_peers":
@@ -379,7 +391,7 @@ class Transport:
                               text=getattr(message, "message", ""), outgoing=bool(getattr(message, "out", False)),
                               from_id=sender_id, sender=safe(entities.get(sender_id)))
                 output.append((record, attachments(getattr(message, "media", None))))
-            return output, next_cursor, not messages
+            return output, next_cursor, not messages or self.before_period(messages)
         if category == "avatars":
             return await self.avatar_page(cursor)
         if category == "profile":

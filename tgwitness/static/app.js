@@ -37,7 +37,7 @@ const workspaceSafetyReady=import('./core/workspace-safety.js?v=3').then(({creat
 });
 let accountState,accountActivity;
 let boardView;
-const boardReady=import('./views/board.js?v=8').then(({createCaseBoard})=>{
+const boardReady=import('./views/board.js?v=10').then(({createCaseBoard})=>{
   boardView=createCaseBoard({root:$('view-board'),state,json,tr,trn,node,toast,may,download,media:mediaNode,
     report:refs=>reportFor(null,null,null,refs),canReport:()=>viewAllowed('evidence'),
     openEvidence:async(event,range)=>{
@@ -224,7 +224,8 @@ async function loadPanelView(view){
   else if(view==='connection'){await loadProfiles(cachedProfiles());if(!state.status.demo)await loadPolicy();await connectionViewReady;await connectionView.enter();}
 }
 let routerTask=null;
-function routeSnapshot(){return {view:state.drawerSeq!==null?"observations":state.view,workspace:state.profile,
+function routeSnapshot(){const version=state.view==="chats"&&state.chatRevision!==null&&state.chatRevision!==undefined&&state.drawerSeq===state.chatRevision;
+  return {view:state.drawerSeq!==null&&!version?"observations":state.view,workspace:state.profile,
   ...chatListView?.snapshot(),
   tab:state.view==='sources'?sourcesView?.tab:state.view==='evidence'?exportsView?.tab:null,
   slice:state.boardSlice||null,added:!!state.boardAdded,
@@ -232,10 +233,26 @@ function routeSnapshot(){return {view:state.drawerSeq!==null?"observations":stat
   show:state.view==="chats"&&state.chat!==null&&state.chatFilter!=="all"?state.chatFilter:"",author:state.view==="chats"&&state.chat!==null?state.chatAuthor:null,seq:state.drawerSeq,kind:state.filter,source:state.source,q:state.search,
   since:state.eventSince,until:state.eventUntil,system:state.eventSystem,before:state.eventBefore,extra:state.extra||null,section:state.parameterSection||null,
   step:state.view==="first-run"?settingsHub?.step||null:null,group:state.view==="group"?state.groupId:null,
-  hub:state.view==="settings"?settingsHub?.section||null:null};}
+  hub:state.view==="settings"?settingsHub?.section||null:null,
+  message:state.view==="chats"&&state.chat!==null?state.chatMessage||null:null,revision:state.view==="chats"&&state.chat!==null?state.chatRevision||null:null,
+  card:state.view==="board"?boardView?.selected?.()||null:null,...(version?{seq:null}:{})};}
+function scrollMemory(){
+  // Reading positions of the open section: the page and every scrolled box with an id, at most 20.
+  const boxes={},root=document.querySelector("main");
+  for(const box of root?root.querySelectorAll("[id]"):[]){if(box.scrollTop>0)boxes[box.id]=box.scrollTop;if(Object.keys(boxes).length>=20)break;}
+  return {page:document.scrollingElement?.scrollTop||0,boxes};
+}
+function restoreScroll(saved){
+  let touched=false;const stop=()=>{touched=true;};
+  for(const name of ["wheel","touchstart","keydown","pointerdown"])window.addEventListener(name,stop,{once:true,capture:true,passive:true});
+  const apply=()=>{if(touched)return;for(const [id,top] of Object.entries(saved.boxes||{})){const box=document.getElementById(id);if(box&&box.scrollTop!==top)box.scrollTop=top;}
+    if(document.scrollingElement&&saved.page&&document.scrollingElement.scrollTop!==saved.page)document.scrollingElement.scrollTop=saved.page;};
+  requestAnimationFrame(apply);for(const delay of [150,400,800,1500])setTimeout(apply,delay);
+  setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
+}
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=13").then(({createRouter})=>{
-    window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,
+  if(!routerTask)routerTask=import("./router.js?v=14").then(({createRouter})=>{
+    window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
       apply:applyRouteToPanel});return window.TgWitnessRouter;
@@ -264,7 +281,7 @@ async function applyRouteToPanel(route,current){
   if(view==='topology'){await topologyReady;if(current())await topologyView.enter();return;}
   if(view==='swarm'){await swarmReady;if(current())await swarmView.enter();return;}
   if(view==='system-map'){await systemMapReady;if(current())await systemMapView.enter();return;}
-  if(view==='board'){await boardReady;await boardView.load();return;}
+  if(view==='board'){await boardReady;await boardView.load();if(current()&&route.card&&boardView.selected?.()!==route.card)await boardView.open(route.card);return;}
   if(view==='settings'||view==='first-run'){await settingsHubReady;await settingsHub.load(route.step,view==='settings'?route.hub:undefined);}
   else if(view==="chats"){
     await refreshChats(false,route.chatId);
@@ -276,6 +293,10 @@ async function applyRouteToPanel(route,current){
       const query={chatSearch:route.find||"",chatFilter:route.show||"all",chatAuthor:route.author??null};
       if(current()&&state.chat===route.chatId&&(query.chatSearch!==(state.chatSearch||"")||query.chatFilter!==state.chatFilter||query.chatAuthor!==state.chatAuthor))
         await setChatQuery(query,{history:false});
+      if(current()&&state.chat===route.chatId&&route.message){
+        state.chatMessage=route.message;state.chatRevision=route.revision||null;await jumpToMessageNumber(route.message);
+        if(current()&&route.revision)await openRecord(route.revision,{history:false});
+      }
     }
   }
   else if(view==="observations"){await refreshEvents();if(current()&&route.seq)await openRecord(route.seq,{history:false});}
@@ -2510,7 +2531,7 @@ async function refreshRanked(request,direction=false) {
   state.searchIndex=result.index;
   renderEvents();
 }
-const journalReady=import('./components/journal.js?v=layout8').then(({createJournal})=>{
+const journalReady=import('./components/journal.js?v=layout9').then(({createJournal})=>{
   window.TgWitnessJournal=createJournal({get:$,state,node,icon,tr,invalidate:()=>{state.request++;},error:message=>toast(message,true),
     request:(path,body)=>json(path,body),admin:()=>!!state.me?.admin,
     prepare:()=>{state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},
@@ -2606,10 +2627,16 @@ async function openDetail(e,options={}) {
     const copy=node("button","quiet small",tr(label));copy.type="button";copy.title=String(value);
     copy.addEventListener("click",()=>busy(copy,async()=>{await navigator.clipboard.writeText(String(value));toast(tr("Copied"));}));copies.append(copy);
   }
+  const reference=node("button","quiet small",tr("Evidence reference"));reference.type="button";
+  reference.title=tr("A portable reference: journal, record number and hash, signing key; no message text or access key.");
+  reference.addEventListener("click",()=>busy(reference,async()=>{const found=await json("refs/record/"+e.seq);await navigator.clipboard.writeText(found.text);toast(tr("Copied"));}));
+  copies.append(reference);
   content.append(copies);
   const tools=node("div","detail-actions"),message=e.chat_id!==null&&e.message_id!==null;
   if(may("board.write")&&boardView?.bookmarkOptions){const mark=node("button","secondary small",tr("Add to board"));mark.type="button";
     mark.addEventListener("click",()=>busy(mark,()=>boardView.bookmarkOptions(e)));tools.append(mark);}
+  if(message&&(state.profiles||[]).length>1){const compare=node("button","secondary small",tr("Compare across accounts"));compare.type="button";
+    compare.addEventListener("click",()=>busy(compare,()=>showComparison(e,content)));tools.append(compare);}
   if(message&&viewAllowed("evidence")){const report=node("button","secondary small",tr("Build report"));report.type="button";
     report.addEventListener("click",()=>busy(report,async()=>{const chat=e.chat_id,id=e.message_id;closeDetail({history:false});await reportFor(chat,null,[id]);}));tools.append(report);}
   if(tools.childElementCount)content.append(tools);
@@ -2667,7 +2694,7 @@ async function openDetail(e,options={}) {
     } catch(error) {if(state.drawerSeq===e.seq)lineage.append(node("p","hint",error.message));}
   }
 }
-function closeDetail(options={}){const opened=state.drawerSeq!==null;state.drawerSeq=null;window.TgWitnessJournal?.closeDetail();leave("detail-drawer");leave("drawer-backdrop");$("detail-content").replaceChildren();if(opened&&options.restoreFocus!==false&&previouslyFocused?.isConnected)previouslyFocused.focus();previouslyFocused=null;if(opened&&options.history!==false)window.TgWitnessRouter?.record({seq:null},{replace:true});}
+function closeDetail(options={}){const opened=state.drawerSeq!==null;if(opened&&state.drawerSeq===state.chatRevision)state.chatRevision=null;state.drawerSeq=null;window.TgWitnessJournal?.closeDetail();leave("detail-drawer");leave("drawer-backdrop");$("detail-content").replaceChildren();if(opened&&options.restoreFocus!==false&&previouslyFocused?.isConnected)previouslyFocused.focus();previouslyFocused=null;if(opened&&options.history!==false)window.TgWitnessRouter?.record({seq:null},{replace:true});}
 $("close-detail").addEventListener("click",closeDetail);$("drawer-backdrop").addEventListener("click",closeDetail);
 document.addEventListener("keydown",e=>{
   if($("detail-drawer").hidden)return;
@@ -3601,7 +3628,7 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=import('./views/exports.js?v=7').then(({createExports})=>{
+const exportsReady=import('./views/exports.js?v=9').then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
     onTab:tab=>{if(state.view==='evidence')window.TgWitnessRouter?.record({tab});},
     downloadAgain:entry=>download('exports/'+entry.id+'/download','tgwitness-'+entry.id.slice(0,8)+'.'+(entry.encrypted?(entry.encryption||'zip'):entry.format),true)});
@@ -5064,37 +5091,24 @@ function renderVerification(){
   if(v.profile!==state.profile||v.fingerprint!==state.status.fingerprint){clearVerification();return;}
   const head=state.status.stats.head;
   const newer=head&&(head.seq>v.events||(head.seq===v.events&&head.hash!==v.head_hash));
-  const c=v.conditions||{},box=$("verification-result"),last=Math.max(head?.seq||0,v.events);
-  const stamped=!c.stamped_through?"off":c.stamped_through>=last?"ok":"part";
-  const steps=[
-    ["ok",tr("1. Signed journal"),tr("Records cannot be changed unnoticed after they are saved. Enough for your own use."),
-      tr("Verified {n} event signatures and chain links through event #{n}.",{n:v.events})+
-        (newer?" "+tr("The journal has changed since this check; verify again to check newer records."):"")+" "+
-        tr("Attachments are checked when exporting a signed ZIP.")],
-    [stamped,tr("2. Independent time"),tr("A third party confirms the records existed by a given time. Needed for others to accept the record."),
-      (stamped==="ok"?tr("The latest timestamp receipt covers records 1–{n}.",{n:c.stamped_through})
-        :stamped==="part"?tr("The latest timestamp receipt covers records 1–{n} of {total}; the next timestamped checkpoint covers the later ones.",{n:c.stamped_through,total:last})
-        :c.timestamps&&c.timestamp_state?.reason==="route"?tr("Timestamps are on, but requests outside Telegram are turned off, so no timestamp can be requested.")
-        :c.timestamps?tr("Timestamps are on; no receipt covers the records yet. Waiting for the timestamp service to answer.")
-        :tr("Turn on: Timestamps, or a witness bot that posts to a public channel (Telegram sets the post date)."))+
-      (c.witness_at?" "+tr("A witness fetched the signed journal head at {time}.",{time:fmtFull(c.witness_at)}):"")],
-    ["step",tr("3. Attested collection"),tr("An attested server confirms the published code collected the records. For courts and disputes."),
-      tr("Turn on: Phala server or GitHub Actions capture.")],
-  ];
+  const box=$("verification-result"),checks=v.verdict?.checks||[];
+  const marks={met:"✓ ",partial:"◐ ",missing:"○ ",unchecked:"? ",failed:"✗ ",not_applicable:"– "};
+  const looks={met:"ok",partial:"part",missing:"off",unchecked:"off",failed:"off",not_applicable:"off"};
+  const labels={met:"met",partial:"partly met",missing:"not met",unchecked:"not checked",failed:"failed",not_applicable:"does not apply"};
   const rows=[node("div","verification-group",tr("How strong is this record")),
     node("div","hint",tr("TgWitness takes no side: the same checks apply to the operator, to PhishDestroy and to anyone else. Only what a third party or the math confirms counts.")),
-    ...steps.flatMap(([state,name,text,detail])=>{
-      const row=node("div","verification-line "+state);
-      row.append(node("strong","",({ok:"✓ ",off:"○ ",step:"→ ",part:"◐ "})[state]+name+": "),node("span","",text));
-      return [row,node("div","hint",detail)];}),
+    ...checks.flatMap(check=>{
+      const row=node("div","verification-line "+looks[check.status]);
+      row.dataset.check=check.id;row.dataset.status=check.status;
+      row.append(node("strong","",marks[check.status]+tr(check.title)+": "),node("span","",tr(labels[check.status])+" · "+tr(check.text,check.values||{})));
+      const out=[row];
+      if(check.status!=="met"&&check.status!=="not_applicable")out.push(node("div","hint","→ "+tr(check.method)));
+      for(const limit of check.limitations||[])out.push(node("div","hint",tr(limit)));
+      return out;}),
+    ...(newer?[node("div","hint",tr("The journal has changed since this check; verify again to check newer records."))]:[]),
     node("div","verification-line step",tr("For the recipient: the archive and your key fingerprint, sent separately."))];
-  box.dataset.level=stamped==="ok"?"ok":"basic";
-  box.replaceChildren(...rows,node("div","hint",stamped==="ok"
-    ?tr("With the collector fingerprint and the timestamp authority's root certificate (--tsa-ca), a recipient can meet the minimum for evidence.")
-    :stamped==="part"?tr("With the collector fingerprint and the timestamp authority's root certificate (--tsa-ca), the minimum covers records 1–{n}; later records need the next timestamp.",{n:c.stamped_through})
-    :c.witness_at?tr("With the collector fingerprint, the witness journal export and its public channel (--channel https://t.me/s/…), a recipient can meet the minimum when Telegram dated a witness post at the export head.")
-    :c.timestamps?tr("Integrity only until a timestamp receipt covers the last record.")
-    :tr("Integrity only: turn on Evidence mode or connect a witness bot that posts to a public channel.")));
+  box.dataset.level=checks.find(check=>check.id==="independent_timestamp")?.status==="met"?"ok":"basic";
+  box.replaceChildren(...rows);
 }
 $("verify-journal").addEventListener("click",e=>busy(e.currentTarget,async()=>{
   const profile=state.profile,revision=state.workspaceRevision;clearVerification();
@@ -6046,7 +6060,7 @@ function beginChat(id){
   $("chat-history-feedback")?.remove();
   messageImage?.close();historyForward?.close();closePersonCard();chatGeneration++;chatReady=false;chatPick=null;chatPickAnchor=null;chatShown=[];state.chat=id;state.chatInfo=null;state.chatMessages=[];
   clearTimeout(chatSearchTimer);state.chatSearch="";$("chat-message-search").value="";
-  state.chatNextBefore=null;state.chatNextAfter=null;state.chatAuthor=null;state.chatProfile=null;
+  state.chatNextBefore=null;state.chatNextAfter=null;state.chatAuthor=null;state.chatProfile=null;state.chatMessage=null;state.chatRevision=null;
   state.chatView="messages";
   renderComposer();renderChat();renderChatsList();
 }
@@ -6064,6 +6078,7 @@ const messageJump=/^#\s*(\d{1,12})$/;
 async function jumpToMessageNumber(id){
   const chat=state.chat,profile=state.profile;
   if(await showChatMessage(id)){
+    state.chatMessage=id;
     const bubble=$("msg-"+id)?.querySelector(".bubble");
     if(bubble){bubble.setAttribute("tabindex","-1");bubble.focus({preventScroll:true});}
     return;
@@ -7031,11 +7046,40 @@ async function openDossier(personId){
   content.append(show_,limits,node("p","detail-hash",tr("Built {time} from {n} journal records · signed with this workspace's key",{time:fmtFull(statement.built_at),n:Object.keys(statement.record_hashes).length})));
   show("drawer-backdrop",true);show("detail-drawer",true);$("close-detail").focus();
 }
+async function showComparison(e,content){
+  // How every account workspace open to this access observed this message: one line per saved version with the
+  // workspaces that saw it and how far apart, then the workspaces without a record. Nothing is merged.
+  const query="observations/compare?"+new URLSearchParams({chat_id:String(e.chat_id),message_id:String(e.message_id)});
+  const data=await json(query,undefined,{root:true}),box=node("details","detail-block comparison");box.open=true;
+  const label=id=>state.profiles.find(profile=>profile.id===id)?.label||id;
+  box.append(node("summary","",tr("Observations across accounts")),
+    node("p","hint",tr("Seen by {n} of {total} workspaces",{n:data.sources_with_records.length,total:data.sources})));
+  data.versions.forEach((version,index)=>{const line=node("p","");line.append(node("strong","",tr("Version {n}",{n:index+1})+": "),
+    document.createTextNode(version.seen_by.map(label).join(", ")+(version.not_seen_by.length?" · "+tr("not in {list}",{list:version.not_seen_by.map(label).join(", ")}):"")
+      +(version.seen_by.length>1?" · "+tr("received {n} s apart",{n:version.reception_spread_seconds}):"")));box.append(line);});
+  for(const item of data.absent)box.append(node("p","hint",label(item.workspace)+": "+tr(item.meaning)));
+  for(const entry of data.mapping)if(entry.deleted_notice||entry.missing_on_recheck)box.append(node("p","hint",label(entry.workspace)+": "+tr(entry.deleted_notice?"Telegram deletion notice recorded":"Missing on recheck")));
+  if(data.findings.ambiguous)box.append(node("p","notice",tr(data.findings.ambiguity)));
+  const limits=node("ul");data.limitations.forEach(item=>limits.append(node("li","",tr(item))));box.append(limits);
+  const actions=node("div","detail-actions"),save=node("button","secondary small",tr("Download signed comparison"));save.type="button";
+  save.addEventListener("click",()=>busy(save,()=>download(query+"&signed=true","tgwitness-observation-comparison.json",false,true)));actions.append(save);
+  if(may("board.write")){const keep=node("button","secondary small",tr("Add comparison to the Case Board"));keep.type="button";
+    keep.addEventListener("click",()=>busy(keep,async()=>{
+      const note=data.versions.map((version,index)=>tr("Version {n}",{n:index+1})+": "+version.seen_by.map(label).join(", ")+(version.not_seen_by.length?" · "+tr("not in {list}",{list:version.not_seen_by.map(label).join(", ")}):"")).join("\n")
+        +(data.absent.length?"\n"+data.absent.map(item=>label(item.workspace)+": "+tr(item.meaning)).join("\n"):"")+(data.findings.ambiguous?"\n"+tr(data.findings.ambiguity):"");
+      await json("board/bookmark",{target:{event_hash:e.hash},title:tr("Observations across accounts")+" · #"+e.message_id,labels:["comparison"],note});
+      toast(tr("Added to the Case Board; reports with board cards include it."));}));actions.append(keep);}
+  box.append(actions);content.querySelector(".comparison")?.remove();content.append(box);box.scrollIntoView({block:"nearest"});
+}
 function versionsNode(m){
-  const box=node("div","versions");box.append(node("div","versions-title",tr("Saved versions, oldest first")));
+  // On a narrow screen every earlier version folds into its own line, opened one at a time, instead of a shrunken
+  // desktop list; the displayed version stays open.
+  const box=node("div","versions"),compact=window.matchMedia?.("(max-width: 640px)").matches;box.append(node("div","versions-title",tr("Saved versions, oldest first")));
   const current=m.current_version||m.versions.at(-1);
-  m.versions.forEach((v,i)=>{const item=node("div","version"+(v.seq===current?.seq?" current":""));
-    item.append(node("small","",tr("Saved version {n}",{n:i+1})+" · "+tr("saved {time}",{time:fmtFull(v.observed_at)})));
+  m.versions.forEach((v,i)=>{const folded=compact&&v.seq!==current?.seq,item=node(folded?"details":"div","version"+(v.seq===current?.seq?" current":"")+(folded?" version-compact":""));
+    const heading=tr("Saved version {n}",{n:i+1})+" · "+tr("saved {time}",{time:fmtFull(v.observed_at)});
+    if(folded){const summary=node("summary","",heading);item.append(summary);item.addEventListener("toggle",()=>{if(item.open)for(const other of box.querySelectorAll("details.version-compact[open]"))if(other!==item)other.open=false;});}
+    else item.append(node("small","",heading));
     if(v.seq===current?.seq)item.append(node("small","",tr("Displayed version")));
     if(v.matches_search)item.append(node("small","",tr("Search match")));
     const sensitive=window.TgWitnessPrivacy.enabled&&(window.TgWitnessPrivacy.ranges(v.text).length||i&&window.TgWitnessPrivacy.ranges(m.versions[i-1].text).length);
@@ -7043,7 +7087,14 @@ function versionsNode(m){
     item.append(i&&!sensitive?window.TgWitnessReview.compare(presentation(m.versions[i-1]),presentation(v),tr):messageText(v.text||tr("(no text)"),m,"version-text"));
     if(v.buttons)item.append(buttonsNode(v.buttons));
     const record=node("button","text-link",tr("Journal record #{n}",{n:v.seq}));record.type="button";
-    record.addEventListener("click",()=>busy(record,()=>openRecord(v.seq)));item.append(record);box.append(item);});
+    record.addEventListener("click",()=>busy(record,()=>openRecord(v.seq)));item.append(record);
+    if(window.TgWitnessRouter&&state.chat!==null&&Number.isInteger(m.message_id)){
+      const link=node("button","text-link",tr("Copy link to this version"));link.type="button";
+      link.addEventListener("click",()=>busy(link,async()=>{await navigator.clipboard.writeText(window.TgWitnessRouter.href({view:"chats",chatId:state.chat,message:m.message_id,revision:v.seq}));
+        toast(tr("Link copied. It holds only the workspace, chat, message and record numbers."));}));
+      item.append(link);
+    }
+    box.append(item);});
   return box;
 }
 
@@ -7100,12 +7151,13 @@ function imageMessage(message) {
     text: message.captured ? message.text || '' : tr(message.deleted ? 'Deleted before TgWitness could save it — only the deletion notice was recorded.' : 'Content was not saved.')};
 }
 async function openMessageImage(value, chat, owner, generation) {
-  const {createMessageImage} = await import('./views/message-image.js?v=2');
+  const {createMessageImage} = await import('./views/message-image.js?v=3');
   const current = () => owner.current() && chat === state.chat && generation === chatGeneration;
   if (!current()) return;
   messageImage ||= createMessageImage({tr, mask: value => window.TgWitnessPrivacy.preview(value),
     sign: (id, body) => json('chats/' + encodeURIComponent(id) + '/image-attestation', body),
-    qr: text => json('image-qr', {text})});
+    qr: text => json('image-qr', {text}),
+    render: (id, body, name) => download('chats/' + encodeURIComponent(id) + '/image-render', name, false, false, body)});
   await messageImage.open({...value, chatId: chat, fingerprint: state.status?.fingerprint || ''}, current);
 }
 async function imageForSelection() {
@@ -7963,7 +8015,7 @@ function renderAccess(){
   placeChildren(sessions,sessionRows);
 }
 let topologyView=null;
-const topologyReady=import('./views/topology.js?v=7').then(({createTopology})=>{
+const topologyReady=import('./views/topology.js?v=8').then(({createTopology})=>{
   topologyView=createTopology({root:$('view-topology'),tr,json,getState:()=>state,options:()=>viewOptions('topology'),toast,
     openSettings:async (profile,card)=>{
       if(profile&&state.profile!==profile&&await switchProfile(profile)===false)return;
