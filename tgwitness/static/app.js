@@ -260,7 +260,7 @@ function restoreScroll(saved){
   setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
 }
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=14").then(({createRouter})=>{
+  if(!routerTask)routerTask=import("./router.js?v=15").then(({createRouter})=>{
     window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
@@ -669,7 +669,6 @@ const formsReady=import('./components/forms.js').then(({createFormControls})=>{
       ['replica-form',value=>state.replicaDirty=value],['alerts-form',value=>state.alertsDirty=value],
       ['github-form',value=>state.githubDirty=value]].map(([id,setDirty])=>({form:$(id),setDirty,
         onDiscard:id==='report-form'?discardReportDraft:undefined}))});
-  $("report-form").querySelector('.form-draft-bar').append($("report-open-downloads"));
 });
 function fmtTime(value,options){return panelTime?.fmtTime(value,options)??tr("No data");}
 function formatTime(value){return fmtTime(value);}
@@ -1108,54 +1107,44 @@ function accountSignedIn(){
 }
 function selectExportTask(task){
   state.exportTask=task==='account'&&state.me?.admin&&viewAllowed('evidence')?'account':'journal';
+  if(exportsView&&(state.exportTask==='account')!==(exportsView.tab==='account'))exportsView.select(state.exportTask==='account'?'account':'downloads',false,{history:false});
+  else renderExportsScenario();
+}
+function renderExportsScenario(){
   if(state.view!=='evidence')return;
-  show('export-account-panel',state.exportTask==='account');
-  show('export-journal-panel',state.exportTask==='journal');
-  show('verify-journal',state.exportTask==='journal');
-  show('verification-result',state.exportTask==='journal');
-  show('verification-details',state.exportTask==='journal');
-  viewQueries('evidence','.export-goals [data-export-task]').forEach(button=>
-    button.setAttribute('aria-pressed',String(button.dataset.exportTask===state.exportTask)));
-  renderExportJobLink();renderExportGoalBar();
+  const canUse=!!state.me?.admin&&viewAllowed('evidence');
+  show('export-task-account',canUse);
+  if(!canUse&&exportsView?.tab==='account'){exportsView.select('downloads',false,{history:false});return;}
+  renderExportJobLink();renderAccountExportConfigure();renderJournalCheck();
 }
-const exportGoalSeen=new Set();
-function exportGoalAction(){
-  const account=state.exportTask==='account';
-  const card=$(account?'export-goal-history':'export-goal-archive');
-  return card&&!card.closest('[hidden],[data-mode-locked]')&&!(account&&$('export-task-account').hidden)?card:null;
-}
-function renderExportGoalBar(){
-  const action=exportGoalAction(),bar=$('export-goal-bar');
-  if(!bar)return;
-  if(!action||state.view!=='evidence'){bar.hidden=true;return;}
-  $('export-goal-bar-label').textContent=tr(state.exportTask==='account'?'Telegram account history':'Signed archive');
-  $('export-goal-bar-action').textContent=action.textContent.trim();
-  bar.hidden=exportGoalSeen.has(action.id);
-}
-if('IntersectionObserver' in window){
-  const watcher=new IntersectionObserver(entries=>{
-    for(const entry of entries){if(entry.isIntersecting)exportGoalSeen.add(entry.target.id);else exportGoalSeen.delete(entry.target.id);}
-    renderExportGoalBar();
-  });
-  watcher.observe($('export-goal-archive'));watcher.observe($('export-goal-history'));
-}
-function runExportGoal(goal){
-  if(goal==='history'){$('export-task-account').click();$('account-export-configure').click();return;}
-  $('export-task-journal').click();document.querySelector('#view-evidence .evidence-hero [data-export]')?.click();
-}
-$('export-goal-archive').addEventListener('click',()=>runExportGoal('archive'));
-$('export-goal-history').addEventListener('click',()=>runExportGoal('history'));
-$('export-goal-bar-action').addEventListener('click',()=>runExportGoal(state.exportTask==='account'?'history':'archive'));
 function renderExportJobLink(){
   if(state.view!=='evidence')return;
-  const jobs=state.accountExportJobs||[],canUse=!!state.me?.admin&&viewAllowed('evidence');
-  show('exports-job-link',canUse&&state.exportTask!=='account'&&jobs.length>0);
+  const jobs=state.accountExportJobs||[];
   const active=jobs.filter(job=>['preparing','running','waiting','packaging'].includes(job.phase)&&job.active!==false).length;
-  const flagged=jobs.filter(job=>['failed','partial','paused'].includes(job.phase)||job.phase==='waiting'&&job.active===false),attention=flagged.length;
-  const phases={failed:'Failed',partial:'Partly saved',paused:'Paused',waiting:'Waiting'};
-  const why=flagged.slice(0,2).map(job=>tr(phases[job.phase]||job.phase)+(job.error?': '+(errorName(job.error)||tr(job.error)):job.reason?': '+tr(job.reason):'')).join(' · ');
-  $('exports-job-summary').textContent=tr('Account exports: {total} · in progress: {active} · ready: {ready} · review: {attention}',
-    {total:jobs.length,active,ready:jobs.filter(job=>job.ready).length,attention})+(why?' — '+why:'');
+  const attention=jobs.filter(job=>['failed','partial','paused'].includes(job.phase)||job.phase==='waiting'&&job.active===false).length;
+  $('exports-job-summary').textContent=jobs.length?tr('Account exports: {total} · in progress: {active} · ready: {ready} · review: {attention}',
+    {total:jobs.length,active,ready:jobs.filter(job=>job.ready).length,attention}):'';
+}
+function renderAccountExportConfigure(){
+  const jobs=state.accountExportJobs||[],ready=jobs.filter(job=>job.ready);
+  if(!ready.some(job=>job.id===state.accountExportViewed))state.accountExportViewed=ready[0]?.id||null;
+  for(const card of $('account-export-jobs').querySelectorAll('article.account-export-job')){
+    const download=card.querySelector('[data-account-export-action="download"]'),viewed=!!download&&download.dataset.jobId===state.accountExportViewed;
+    if(viewed)card.setAttribute('aria-current','true');else card.removeAttribute('aria-current');
+    if(download){download.classList.toggle('primary',viewed);download.classList.toggle('secondary',!viewed);}
+  }
+  const configure=$('account-export-configure'),info=state.status&&accountState?accountState(state.status):null;
+  configure.textContent=tr(info&&!state.status.demo&&!accountSignedIn()?(info.needsSignIn?'Sign in again':'Connect account →'):jobs.length?'New export':'Configure account export');
+  configure.classList.toggle('primary',!ready.length);configure.classList.toggle('secondary',!!ready.length);
+  $('account-export-card').toggleAttribute('data-has-jobs',jobs.length>0);
+}
+for(const type of ['focusin','pointerdown'])$('account-export-jobs').addEventListener(type,event=>{
+  const id=event.target.closest('article.account-export-job')?.querySelector('[data-account-export-action="download"]')?.dataset.jobId;
+  if(id&&id!==state.accountExportViewed){state.accountExportViewed=id;renderAccountExportConfigure();}
+});
+function renderJournalCheck(){
+  const box=$('exports-journal-state'),now=integrityState&&state.status?integrityState(tr,formatTime,state.status.collector?.journal_integrity,state.status.stats?.head?.seq):null;
+  box.dataset.state=now?.state||'none';box.textContent=now?.text||'';
 }
 function renderWorkflowControls(){
   if(!state.status||!accountState)return;
@@ -1195,13 +1184,7 @@ function renderWorkflowControls(){
     'Continue to export your account, then choose chats, dates and files.':watching?'Observation is on. New activity will appear here when Telegram delivers it.':
     ready?'Your sources are ready. Start observation to save new activity.':'Choose the groups and channels to observe.');
   }
-  if(state.view==='evidence'){
-  show('export-task-account',canExport);
-  selectExportTask(state.exportTask);
-  $('account-export-configure').textContent=tr(!state.status.demo&&!accountSignedIn()?
-    info.needsSignIn?'Sign in again':'Connect account →':'Configure account export');
-  $('export-goal-history').textContent=$('account-export-configure').textContent;renderExportGoalBar();
-  }
+  if(state.view==='evidence')renderExportsScenario();
 }
 import("./components/glow.js?v=4").then(({createGlow})=>createGlow()).catch(error=>toast(error.message,true));
 let chatGaps=null;
@@ -1299,7 +1282,7 @@ async function exportEverything(){
     +(observing?' '+tr("Observation continues while the account archive is prepared."):'');
   if(!(await askConfirm(message,{confirmText:tr("Export everything")})))return;
   await json("account-export/start",accountExportFallback);
-  selectExportTask('account');await navigate('evidence');exportsView?.select('downloads');await loadAccountExport();
+  selectExportTask('account');await navigate('evidence');await loadAccountExport();
   toast(tr("Account export started. Progress and omissions appear here; you can leave this page and return."));
 }
 async function openAccountWorkflow(){
@@ -1310,7 +1293,7 @@ async function openAccountWorkflow(){
     await openWorkflowSignIn();return;
   }
   selectExportTask('account');await navigate('evidence');
-  if(current()&&state.view==='evidence'){exportsView?.select('downloads');$('account-export-configure').click();}
+  if(current()&&state.view==='evidence')$('account-export-configure').click();
 }
 panelQueries('[data-workflow]').forEach(button=>button.addEventListener('click',()=>busy(button,async()=>{
   if(button.dataset.workflow==='account'){await openAccountWorkflow();return;}
@@ -1322,9 +1305,6 @@ panelQueries('[data-workflow]').forEach(button=>button.addEventListener('click',
 })));
 $('workflow-continue').addEventListener('click',e=>busy(e.currentTarget,openAccountWorkflow));
 $('collector-sign-in').addEventListener('click',()=>{navigate('connection');setAuthStep('credentials');});
-viewQueries('evidence','[data-export-task]').forEach(button=>button.addEventListener('click',()=>{
-  selectExportTask(button.dataset.exportTask);exportsView?.select('downloads');
-}));
 
 const quickDialog=$("quick-dialog"),quickSearch=$("quick-search"),quickResults=$("quick-results");
 const quickCatalogHint=node('p','hint');quickCatalogHint.hidden=true;quickCatalogHint.setAttribute('role','status');quickResults.after(quickCatalogHint);
@@ -1741,7 +1721,7 @@ modesReady.catch(error=>toast(error.message,true));
 const takeoverRiskNames={login_email:tr("Login email"),recovery_email:tr("Recovery email"),two_step_password:tr("Two-step password"),
   app_id_mismatch:tr("Session key made by another app")};
 let integrityState=null;
-const trustCardReady=import("./components/trust-card.js?v=2").then(module=>{integrityState=module.integrityState;if(state.view==="evidence")renderVerification();return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind),canStamp:()=>may("settings")});});
+const trustCardReady=import("./components/trust-card.js?v=2").then(module=>{integrityState=module.integrityState;if(state.view==="evidence"){renderVerification();renderJournalCheck();}return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind),canStamp:()=>may("settings")});});
 async function renderExportsTrust(){
   const host=$("exports-trust"),profile=state.profile,revision=state.workspaceRevision,card=await trustCardReady;let live=null;
   try{live=state.status?.demo?null:await json("overview/live");}catch{}
@@ -3432,7 +3412,7 @@ function renderAccountExportJobs(){
   const openDetails=new Set([...box.querySelectorAll('details[open]')].map(el=>el.dataset.exportDetail));
   const selection=focused?.tagName==='TEXTAREA'?[focused.selectionStart,focused.selectionEnd]:null;
   box.replaceChildren();
-  if(!jobs.length){box.append(node("p","account-export-empty",tr("No account exports yet. Configure one to save the history this account can currently read.")));return;}
+  if(!jobs.length){box.append(node("p","account-export-empty",tr("No account exports yet. Configure one to save the history this account can currently read.")));renderAccountExportConfigure();return;}
   const identify=(element,job,kind,disclosure)=>{
     element.dataset.accountExportAction=kind;element.dataset.jobId=job.id;
     if(disclosure)element.dataset.disclosureId=disclosure.id;return element;
@@ -3598,6 +3578,7 @@ function renderAccountExportJobs(){
   if(action&&jobId){const replacement=[...box.querySelectorAll("[data-account-export-action]")].find(n=>
     n.dataset.accountExportAction===action&&n.dataset.jobId===jobId&&n.dataset.disclosureId===disclosureId);
     replacement?.focus({preventScroll:true});if(selection&&replacement?.tagName==='TEXTAREA')replacement.setSelectionRange(...selection);}
+  renderAccountExportConfigure();
 }
 async function loadAccountExport(silent=false){
   if(!state.me?.admin||!viewAllowed("evidence"))return;
@@ -3796,10 +3777,12 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=import('./views/exports.js?v=9').then(({createExports})=>{
+const exportsReady=import('./views/exports.js?v=10').then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
-    onTab:tab=>{if(state.view==='evidence')window.TgWitnessRouter?.record({tab});},
+    canAccount:()=>!!state.me?.admin&&viewAllowed('evidence'),
+    onTab:(tab,{history}={})=>{state.exportTask=tab==='account'?'account':'journal';renderExportsScenario();if(history&&state.view==='evidence')window.TgWitnessRouter?.record({tab});},
     downloadAgain:entry=>download('exports/'+entry.id+'/download','tgwitness-'+entry.id.slice(0,8)+'.'+(entry.encrypted?(entry.encryption||'zip'):entry.format),true)});
+  exportsView.select(state.exportTask==='account'?'account':'downloads',false,{history:false});
   return exportsView;
 });
 async function loadExports(){fillExportLanguage();return (await exportsReady).enter(viewOptions('evidence'));}
@@ -4214,9 +4197,6 @@ $("report-form").addEventListener("submit",e=>{e.preventDefault();busy(e.submitt
     reportDirty=formControls?.changed(draft)||false;formControls?.accepted(draft,reportDirty);$("report-status").textContent=tr(reportDirty?"Saved. New edits have not been saved.":"Saved. The next export uses these settings.");toast(tr("Report settings saved."));
   }finally{if(reportOwner===owner&&reportKey()===owner){reportSaving=false;reportControls();}}
 });});
-$("report-open-downloads").addEventListener("click",async()=>{
-  (await exportsReady).select('downloads');$("exports-downloads").scrollIntoView({block:"start"});
-});
 panelQueries("[data-go-reports]").forEach(link=>link.addEventListener("click",event=>{
   event.preventDefault();
   Promise.resolve(navigate("evidence")).then(()=>exportsReady).then(view=>{view.select("settings");
@@ -5266,8 +5246,7 @@ function renderVerification(){
   const marks={met:"✓ ",partial:"◐ ",missing:"○ ",unchecked:"? ",failed:"✗ ",not_applicable:"– "};
   const looks={met:"ok",partial:"part",missing:"off",unchecked:"off",failed:"off",not_applicable:"off"};
   const labels={met:"met",partial:"partly met",missing:"not met",unchecked:"not checked",failed:"failed",not_applicable:"does not apply"};
-  const rows=[node("div","verification-group",tr("How strong is this record")),
-    node("div","hint",tr("TgWitness takes no side: the same checks apply to the operator, to PhishDestroy and to anyone else. Only what a third party or the math confirms counts.")),
+  const rows=[node("div","hint",tr("TgWitness takes no side: the same checks apply to the operator, to PhishDestroy and to anyone else. Only what a third party or the math confirms counts.")),
     ...checks.map(check=>{
       const now=check.id==="journal_integrity"&&integrityState?integrityState(tr,formatTime,state.status.collector?.journal_integrity,head?.seq):null;
       const status=!now||now.state==="ok"?check.status:{warn:"partial",fail:"failed",none:"unchecked"}[now.state];

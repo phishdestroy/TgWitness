@@ -11531,5 +11531,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match ان کی حمایت کرتا ہے: \"فقرہ\", -لفظ (خارج کرنے کے لیے), OR, #tag, @username, from:, chat:, since:, until:۔",
   "Main tasks": "اہم کام",
   "Individual parameters": "الگ الگ پیرامیٹر",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "کوئی چھوٹا یا زیادہ عام لفظ آزمائیں، جیسے پراکسی، اطلاعات یا ایکسپورٹ۔"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "کوئی چھوٹا یا زیادہ عام لفظ آزمائیں، جیسے پراکسی، اطلاعات یا ایکسپورٹ۔",
+  "Journal archive": "جرنل آرکائیو",
+  "Report from selected records": "منتخب ریکارڈز سے رپورٹ",
+  "Account history from Telegram": "Telegram سے اکاؤنٹ کی ہسٹری",
+  "Journal check": "جرنل کی جانچ",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "جانچ کا موضوع: اس ورک اسپیس کا جرنل۔ ڈاؤن لوڈ کیے گئے آرکائیو اور شیئرنگ کاپیاں الگ سے جانچی جاتی ہیں۔",
+  "Object of the check: the saved copy of this archive file, not the journal.": "جانچ کا موضوع: اس آرکائیو فائل کی محفوظ کاپی، جرنل نہیں۔",
+  "New export": "نیا ایکسپورٹ",
+  "Preview cover": "سرورق کا پیش منظر",
+  "Preview charts": "چارٹس کا پیش منظر",
+  "Preview guidance": "رہنمائی کا پیش منظر"
 }

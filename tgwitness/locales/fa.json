@@ -11531,5 +11531,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«بهترین تطابق» از \"عبارت\", -واژه برای حذف, OR, #tag, @username, from:, chat:, since:, until: پشتیبانی می‌کند.",
   "Main tasks": "کارهای اصلی",
   "Individual parameters": "پارامترهای جداگانه",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "واژه‌ای کوتاه‌تر یا کلی‌تر را امتحان کنید، مانند پراکسی، اخطاریه‌ها یا خروجی."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "واژه‌ای کوتاه‌تر یا کلی‌تر را امتحان کنید، مانند پراکسی، اخطاریه‌ها یا خروجی.",
+  "Journal archive": "آرشیو ژورنال",
+  "Report from selected records": "گزارش از رکوردهای انتخاب‌شده",
+  "Account history from Telegram": "تاریخچه حساب از Telegram",
+  "Journal check": "بررسی ژورنال",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "موضوع بررسی: ژورنال این فضای کاری. آرشیوهای دانلودشده و نسخه‌های اشتراک‌گذاری جداگانه بررسی می‌شوند.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "موضوع بررسی: نسخه ذخیره‌شده این فایل آرشیو، نه ژورنال.",
+  "New export": "خروجی جدید",
+  "Preview cover": "پیش‌نمایش جلد",
+  "Preview charts": "پیش‌نمایش نمودارها",
+  "Preview guidance": "پیش‌نمایش راهنمایی"
 }

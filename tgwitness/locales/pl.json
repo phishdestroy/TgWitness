@@ -11633,5 +11633,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Najlepsze dopasowanie obsługuje \"fraza\", -słowo do wykluczenia, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Główne zadania",
   "Individual parameters": "Pojedyncze parametry",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Spróbuj krótszego lub bardziej ogólnego słowa, np. proxy, powiadomienia lub eksport."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Spróbuj krótszego lub bardziej ogólnego słowa, np. proxy, powiadomienia lub eksport.",
+  "Journal archive": "Archiwum dziennika",
+  "Report from selected records": "Raport z wybranych rekordów",
+  "Account history from Telegram": "Historia konta z Telegrama",
+  "Journal check": "Kontrola dziennika",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Przedmiot kontroli: dziennik tego obszaru roboczego. Pobrane archiwa i kopie do udostępnienia są sprawdzane osobno.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Przedmiot kontroli: zapisana kopia tego pliku archiwum, nie dziennik.",
+  "New export": "Nowy eksport",
+  "Preview cover": "Podgląd okładki",
+  "Preview charts": "Podgląd wykresów",
+  "Preview guidance": "Podgląd wskazówek"
 }

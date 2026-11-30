@@ -11618,5 +11618,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«Лучшее совпадение» поддерживает \"фраза\", -слово для исключения, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Основные задачи",
   "Individual parameters": "Отдельные параметры",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Попробуйте более короткое или общее слово, например прокси, уведомления или экспорт."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Попробуйте более короткое или общее слово, например прокси, уведомления или экспорт.",
+  "Journal archive": "Архив журнала",
+  "Report from selected records": "Отчёт по выбранным записям",
+  "Account history from Telegram": "История аккаунта из Telegram",
+  "Journal check": "Проверка журнала",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Объект проверки: журнал этого рабочего пространства. Скачанные архивы и копии для обмена проверяются отдельно.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Объект проверки: сохранённая копия этого файла архива, а не журнал.",
+  "New export": "Новый экспорт",
+  "Preview cover": "Просмотр обложки",
+  "Preview charts": "Просмотр диаграмм",
+  "Preview guidance": "Просмотр рекомендаций"
 }

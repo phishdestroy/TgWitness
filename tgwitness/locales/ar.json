@@ -11735,5 +11735,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "يدعم «أفضل تطابق» \"عبارة\", -كلمة للاستبعاد, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "المهام الرئيسية",
   "Individual parameters": "معلمات فردية",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "جرّب كلمة أقصر أو أعم، مثل الوكيل أو الإشعارات أو التصدير."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "جرّب كلمة أقصر أو أعم، مثل الوكيل أو الإشعارات أو التصدير.",
+  "Journal archive": "أرشيف السجل",
+  "Report from selected records": "تقرير من سجلات مختارة",
+  "Account history from Telegram": "سجل الحساب من Telegram",
+  "Journal check": "فحص السجل",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "موضوع الفحص: سجل مساحة العمل هذه. تُفحص الأرشيفات التي تم تنزيلها ونسخ المشاركة بشكل منفصل.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "موضوع الفحص: النسخة المحفوظة من ملف الأرشيف هذا، وليس السجل.",
+  "New export": "تصدير جديد",
+  "Preview cover": "معاينة الغلاف",
+  "Preview charts": "معاينة المخططات",
+  "Preview guidance": "معاينة الإرشادات"
 }

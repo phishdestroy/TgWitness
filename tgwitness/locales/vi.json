@@ -11480,5 +11480,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Khớp nhất hỗ trợ \"cụm từ\", -từ để loại trừ, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Tác vụ chính",
   "Individual parameters": "Tham số riêng lẻ",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Hãy thử một từ ngắn hơn hoặc chung hơn, ví dụ proxy, thông báo hoặc xuất dữ liệu."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Hãy thử một từ ngắn hơn hoặc chung hơn, ví dụ proxy, thông báo hoặc xuất dữ liệu.",
+  "Journal archive": "Kho lưu trữ sổ nhật ký",
+  "Report from selected records": "Báo cáo từ các bản ghi đã chọn",
+  "Account history from Telegram": "Lịch sử tài khoản từ Telegram",
+  "Journal check": "Kiểm tra sổ nhật ký",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Đối tượng kiểm tra: sổ nhật ký của không gian làm việc này. Các tập tin lưu trữ đã tải xuống và bản sao để chia sẻ được kiểm tra riêng.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Đối tượng kiểm tra: bản sao đã lưu của tập tin lưu trữ này, không phải sổ nhật ký.",
+  "New export": "Xuất mới",
+  "Preview cover": "Xem trước trang bìa",
+  "Preview charts": "Xem trước biểu đồ",
+  "Preview guidance": "Xem trước hướng dẫn"
 }

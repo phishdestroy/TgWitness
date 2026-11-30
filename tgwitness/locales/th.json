@@ -11480,5 +11480,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match รองรับ \"วลี\", -คำ เพื่อยกเว้น, OR, #tag, @username, from:, chat:, since:, until:",
   "Main tasks": "งานหลัก",
   "Individual parameters": "พารามิเตอร์แต่ละรายการ",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "ลองใช้คำที่สั้นลงหรือกว้างขึ้น เช่น พร็อกซี การแจ้งเตือน หรือการส่งออก"
+  "Try a shorter or more general word, such as proxy, notifications or export.": "ลองใช้คำที่สั้นลงหรือกว้างขึ้น เช่น พร็อกซี การแจ้งเตือน หรือการส่งออก",
+  "Journal archive": "ไฟล์เก็บถาวรของบันทึก",
+  "Report from selected records": "รายงานจากระเบียนที่เลือก",
+  "Account history from Telegram": "ประวัติบัญชีจาก Telegram",
+  "Journal check": "การตรวจสอบบันทึก",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "สิ่งที่ตรวจสอบ: บันทึกของพื้นที่ทำงานนี้ ไฟล์เก็บถาวรที่ดาวน์โหลดและสำเนาเพื่อแบ่งปันจะตรวจสอบแยกกัน",
+  "Object of the check: the saved copy of this archive file, not the journal.": "สิ่งที่ตรวจสอบ: สำเนาที่บันทึกไว้ของไฟล์เก็บถาวรนี้ ไม่ใช่บันทึก",
+  "New export": "การส่งออกใหม่",
+  "Preview cover": "ดูตัวอย่างหน้าปก",
+  "Preview charts": "ดูตัวอย่างแผนภูมิ",
+  "Preview guidance": "ดูตัวอย่างคำแนะนำ"
 }

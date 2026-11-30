@@ -11541,5 +11541,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Meilleure correspondance prend en charge \"expression\", -mot pour exclure, OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Tâches principales",
   "Individual parameters": "Paramètres individuels",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Essayez un mot plus court ou plus général, par exemple proxy, notifications ou export."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Essayez un mot plus court ou plus général, par exemple proxy, notifications ou export.",
+  "Journal archive": "Archive du journal",
+  "Report from selected records": "Rapport à partir d’enregistrements choisis",
+  "Account history from Telegram": "Historique du compte depuis Telegram",
+  "Journal check": "Contrôle du journal",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Objet du contrôle : le journal de cet espace de travail. Les archives téléchargées et les copies de partage sont contrôlées séparément.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Objet du contrôle : la copie enregistrée de ce fichier d’archive, pas le journal.",
+  "New export": "Nouvelle exportation",
+  "Preview cover": "Aperçu de la couverture",
+  "Preview charts": "Aperçu des graphiques",
+  "Preview guidance": "Aperçu des recommandations"
 }

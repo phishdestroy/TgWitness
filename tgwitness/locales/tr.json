@@ -11531,5 +11531,15 @@
   "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "En iyi eşleşme şunları destekler: \"ifade\", -kelime (hariç tutmak için), OR, #tag, @username, from:, chat:, since:, until:.",
   "Main tasks": "Ana görevler",
   "Individual parameters": "Tek tek parametreler",
-  "Try a shorter or more general word, such as proxy, notifications or export.": "Proxy, bildirimler veya dışa aktarma gibi daha kısa ya da daha genel bir sözcük deneyin."
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Proxy, bildirimler veya dışa aktarma gibi daha kısa ya da daha genel bir sözcük deneyin.",
+  "Journal archive": "Günlük arşivi",
+  "Report from selected records": "Seçilen kayıtlardan rapor",
+  "Account history from Telegram": "Telegram'dan hesap geçmişi",
+  "Journal check": "Günlük denetimi",
+  "Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.": "Denetimin konusu: bu çalışma alanının günlüğü. İndirilen arşivler ve paylaşım kopyaları ayrıca denetlenir.",
+  "Object of the check: the saved copy of this archive file, not the journal.": "Denetimin konusu: bu arşiv dosyasının kayıtlı kopyası, günlük değil.",
+  "New export": "Yeni dışa aktarma",
+  "Preview cover": "Kapak önizlemesi",
+  "Preview charts": "Grafik önizlemesi",
+  "Preview guidance": "Yönlendirme önizlemesi"
 }
