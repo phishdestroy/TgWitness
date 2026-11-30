@@ -11,6 +11,7 @@ from ..collector import ProtectedSession
 from ..collector import loss_text
 from ..evidence import LIMITS
 from ..failures import describe, unexpected
+from ..journal_index import search_hit
 from ..middleware import CONTENT_SECURITY_POLICY
 from ..middleware import SECURITY_HEADERS
 from ..middleware import refusal
@@ -96,6 +97,31 @@ async def overview_activity(days: int = 60, *, ctx=Depends(current_context)):
     return {"since": since, "days": days, "series": [series[day] for day in sorted(series)]}
 
 
+SOURCE_KINDS = {"messages": ("message.new", "message.snapshot", "message.recovered", "secret_chat.message"),
+                "edits": ("message.edited",), "deletions": ("message.deleted", "message.missing_on_recheck")}
+
+
+def archive_summary(jobs):
+    completed = [job for job in jobs if job.get("ready")]
+    known = []
+    for job in completed:
+        counts = [value for value in ((job.get("counts") or {}).get("messages_exported"),
+                                      (job.get("acquisition") or {}).get("messages_preserved"))
+                  if isinstance(value, int) and not isinstance(value, bool)]
+        known.append(max(counts) if counts else None)
+    return {"completed": len(completed), "messages": sum(value for value in known if value is not None),
+            "messages_unknown": sum(1 for value in known if value is None), "unfinished": len(jobs) - len(completed)}
+
+
+async def overview_sources(request: Request, *, ctx=Depends(current_context)):
+    counts = (await complete_in_thread(ctx.app.state.store.stats))["counts"]
+    journal = {name: sum(counts.get(kind, 0) for kind in kinds) for name, kinds in SOURCE_KINDS.items()}
+    archives = None
+    if request.state.principal.admin and getattr(ctx.app.state, "account_export", None) is not None:
+        archives = archive_summary(await complete_in_thread(ctx.app.state.account_export.list_jobs))
+    return {"journal": journal, "account_archives": archives}
+
+
 LIVE_MESSAGES = ("message.new", "message.edited", "message.deleted")
 OBSERVATION_KINDS = ("observation.started", "observation.stopped", "process.started", "process.stopped")
 
@@ -148,7 +174,7 @@ async def overview_live(*, ctx=Depends(current_context)):
     last_change, messages, media, waited, latest, active, quiet, anchor, gaps, last_gap = await complete_in_thread(read)
     status = collector.status()
     court = await complete_in_thread(lambda: court_readiness.assess(store, evidence_settings(store)))
-    witnesses = None
+    witnesses, anchoring_status = None, getattr(ctx.app.state, "anchor_status", None) or {}
     if anchor:
         payload = json.loads(anchor[2]) if isinstance(anchor[2], str) else {}
         results = payload.get("results") or []
@@ -167,9 +193,12 @@ async def overview_live(*, ctx=Depends(current_context)):
         "quiet_chats": [{"chat_id": row[0], "title": row[1], "last_at": row[2]} for row in quiet],
         "court_readiness": court,
         "trust": {"integrity": store.get_setting("journal_integrity", None),
+                  "check": getattr(ctx.app.state, "integrity_progress", None),
                   "fingerprint": fingerprint(ctx.app.state.vault.public_key), "gaps_24h": gaps,
                   "last_gap": {"seq": last_gap[0], "kind": last_gap[1], "at": last_gap[2], "reason": last_gap[3]}
                   if last_gap else None},
+        "timestamps": {"next_at": anchoring_status.get("next_at"), "busy": bool(anchoring_status.get("busy"))}
+        if evidence_settings(store)["enabled"] and not store.get_setting("demo", False) else None,
         "witnesses": witnesses, "evidence_enabled": bool(evidence_settings(store)["enabled"]),
         "generated_at": stamp(now),
     }
@@ -281,6 +310,7 @@ async def get_events(
     include_count: bool = False,
     slice_id: str | None = None,
     added_since: bool = False,
+    kind_counts: str | None = None,
     *,
     ctx=Depends(current_context),
 ):
@@ -288,7 +318,10 @@ async def get_events(
         raise HTTPException(
             422, "Limit must be 1–500; search must be at most 200 characters."
         )
-    if kind and (len(kind) > 300 or len(kind.split(",")) > 16):
+    if any(
+        value and (len(value) > 300 or len(value.split(",")) > 16)
+        for value in (kind, kind_counts)
+    ):
         raise HTTPException(422, "Choose at most 16 event types.")
     if (
         before is not None
@@ -385,13 +418,33 @@ async def get_events(
                 matched = store.count_events(**filters, timeout_s=2)
             except TimeoutError:
                 pass
-        return {
+        result = {
             "events": records,
             "next_before": older,
             "next_after": newer,
             "matched": matched,
             "count_exact": matched is not None,
         }
+        if kind_counts:
+            visible = filters["chat_ids"]
+            if chat_id is not None:
+                visible = {chat_id}
+            result["kind_counts"] = (
+                None
+                if search or since or until or message_id is not None
+                else store.group_counts(
+                    [value.strip() for value in kind_counts.split(",") if value.strip()],
+                    chat_ids=visible,
+                    hide_system=hide_system,
+                    hide_admin=filters["hide_admin"],
+                )
+            )
+        if search:
+            result["matches"] = {
+                str(record["seq"]): search_hit(record["payload"], search)
+                for record in records
+            }
+        return result
 
     try:
         return await complete_in_thread(read_window)

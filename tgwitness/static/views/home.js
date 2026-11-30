@@ -1,4 +1,4 @@
-import {createTrustCard} from '../components/trust-card.js?v=1';
+import {createTrustCard} from '../components/trust-card.js?v=2';
 const TASKS = {
   observation: ['Observing live updates', 'Connection changes and signing out', 'Background history, account archives, reading saved messages, search and reports', 'Pause observation', 'collector/stop'],
   starting_observation: ['Starting observation', 'Other Telegram tasks until observation has started', 'Reading saved messages and reports', null, null],
@@ -23,9 +23,9 @@ export function taskInfo(activity) {
 
 const STOP_REASONS = {operator: 'Stopped from the panel', shutdown: 'TgWitness was shut down'};
 
-export function createHome({root, tr, node, getState, accountState, switchProfile, navigate, json, refresh, formatTime, busy, toast, humanSize, openChatIn, signInText, openJournal}) {
+export function createHome({root, tr, node, getState, accountState, switchProfile, navigate, json, refresh, formatTime, busy, toast, humanSize, openChatIn, signInText, openJournal, openArchives}) {
   let session = null;
-  const resources = {activity: {interval: 60000}, live: {interval: 10000}};
+  const resources = {activity: {interval: 60000}, live: {interval: 10000}, sources: {interval: 60000}};
   const sessionKey = () => getState().workspaceRevision + ':' + getState().profile;
   window.addEventListener('tgwitness:lock', () => resetSession(null));
 
@@ -146,7 +146,8 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     return box;
   }
 
-  const trustCard = createTrustCard({tr, node, json, busy, toast, formatTime, openJournal});
+  const trustCard = createTrustCard({tr, node, json, busy, toast, formatTime, openJournal,
+    canStamp: () => !!(getState().me?.admin || getState().me?.permissions?.includes('settings'))});
   function courtLine() {
     const collector = getState().status?.collector || {};
     if (!collector.has_session && !collector.account) return null;
@@ -167,7 +168,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     const head = node('div', 'home-hero-head'), title = node('h2', 'home-hero-title');
     title.append(node('span', 'home-hero-dot'), document.createTextNode(unchosen ? tr('Connected · no chats chosen')
       : reconnecting ? tr('Reconnecting') : running ? tr('Observing') : starting ? tr('Starting observation')
-      : none ? tr('No Telegram account connected') : tr('Observation off')));
+      : none ? tr('No Telegram account connected') : tr(collector.has_session && !accountState(state.status).needsSignIn ? 'Connected · observation off' : 'Observation off')));
     if (observation.since && !starting && !none && !unchosen) title.append(node('span', 'home-hero-since', ' · '), clock(observation.since, 'lasting'));
     head.append(title);
     if (unchosen && (state.me?.admin || state.me?.permissions?.includes('sources'))) {
@@ -278,6 +279,40 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     }
     return box;
   }
+  function sourcesCard() {
+    const data = resources.sources.value, box = node('section', 'home-card home-sources'), head = node('div', 'home-heading');
+    head.append(node('h2', '', tr('Data sources')));
+    box.append(head);
+    const pending = readState('sources');
+    if (pending) box.append(pending);
+    if (!data) return box;
+    const count = value => Number(value).toLocaleString(document.documentElement.lang || undefined), grid = node('div', 'home-source-grid');
+    const block = (key, title, caption) => {
+      const item = node('div', 'home-source');
+      item.dataset.source = key; item.append(node('h3', '', tr(title)), node('p', 'home-note', tr(caption)));
+      grid.append(item);
+      return item;
+    };
+    const journal = data.journal, archives = data.account_archives;
+    block('journal', 'Observation journal', 'Events, edits and deletions recorded while observation runs.').append(node('p', 'home-source-value',
+      [tr('Messages: {n}', {n: count(journal.messages)}), tr('Edits') + ': ' + count(journal.edits), tr('Deletions') + ': ' + count(journal.deletions)].join(' · ')));
+    const item = block('archives', 'Account archives', 'History obtained by separate account export jobs.');
+    if (!archives) item.append(node('p', 'home-empty', tr('Not available for this access.')));
+    else {
+      const messages = archives.messages_unknown ? (archives.messages ? count(archives.messages) + ' + ' : '') + tr('Unknown') : count(archives.messages);
+      item.append(node('p', 'home-source-value', archives.completed ? tr('Completed exports: {n}', {n: count(archives.completed)}) + ' · ' + tr('Messages: {n}', {n: messages})
+        : tr('No finished account export is available.')));
+      if (archives.unfinished) item.append(node('p', 'home-note', tr('Unfinished jobs: {n}', {n: count(archives.unfinished)})));
+      if (openArchives) {
+        const open = node('button', 'secondary small', tr('Open account exports'));
+        open.type = 'button';
+        open.addEventListener('click', () => busy(open, openArchives));
+        item.append(open);
+      }
+    }
+    box.append(grid);
+    return box;
+  }
   const svgNS = 'http://www.w3.org/2000/svg';
   const svgNode = (tag, attributes) => {
     const element = document.createElementNS(svgNS, tag);
@@ -303,7 +338,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     });
     const total = values.reduce((sum, v) => sum + v.messages + v.edits + v.deletions, 0);
     if (!total) {
-      box.append(node('p', 'home-empty', tr('Nothing saved in this period yet. Start observation, load history or run an export; saved messages, edits and deletions appear here by day.')));
+      box.append(node('p', 'home-empty', tr('Nothing saved in this period yet. Start observation or load history; saved messages, edits and deletions appear here by day.')));
       return box;
     }
     const first = values.findIndex(v => v.messages + v.edits + v.deletions > 0);
@@ -534,6 +569,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       const control = !focused && root.contains(document.activeElement) && document.activeElement.matches('button, a[href], [tabindex]') ? focusMark(document.activeElement) : null;
       if (!document.hidden && state.view === 'start') loadResource('activity');
       if (!document.hidden && state.view === 'start') loadResource('live');
+      if (!document.hidden && state.view === 'start') loadResource('sources');
       if (!ticker) ticker = setInterval(tick, 1000);
       const profiles = (state.profiles && state.profiles.length) ? state.profiles.map(profile => profile.id === state.profile ? {...profile, collector: state.status.collector} : profile)
         : [{id: state.profile, label: tr('Main workspace'), collector: state.status.collector, health: state.status.health}];
@@ -551,7 +587,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       const side = node('div', 'home-side');
       side.append(...[running(profiles), witnessesCard(), system(state)].filter(Boolean));
       const main = node('div', 'home-main');
-      main.append(...[accounts, chatsCard(state), chart()].filter(Boolean));
+      main.append(...[accounts, sourcesCard(), chatsCard(state), chart()].filter(Boolean));
       const layout = node('div', 'home-layout');
       layout.append(main, side);
       const more = node('button', 'secondary home-more', tr('Show more'));
@@ -561,7 +597,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       root.replaceChildren(...[summary(state), courtLine(), hero(state), layout, more].filter(Boolean));
       if (focused) {
         const button = root.querySelector('[data-overview-retry="' + focused + '"]');
-        const target = button && !button.disabled ? button : root.querySelector(focused === 'activity' ? '.home-chart h2' : '.home-hero h2');
+        const target = button && !button.disabled ? button : root.querySelector(focused === 'activity' ? '.home-chart h2' : focused === 'sources' ? '.home-sources h2' : '.home-hero h2');
         if (target) {target.dataset.overviewFocus = focused; target.tabIndex = target.tagName === 'BUTTON' ? 0 : -1; target.focus({preventScroll: true});}
       } else if (control && document.activeElement === document.body) {
         const same = [...root.querySelectorAll(control.selector)].filter(item => focusLabel(item) === control.label);

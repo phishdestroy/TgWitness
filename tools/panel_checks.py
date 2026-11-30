@@ -872,12 +872,12 @@ def settings_chats_summary(root, port=18979):
                 held.pop().fulfill(json={"dialogs": SIX_CHATS, "folders": [], "limit": 500, "may_be_truncated": False})
             page.wait_for_selector(".hub-sheet >> text=6 chats loaded", timeout=20000)
             close_chats(page)
-            seen["all, six loaded"] = settled(page, "All available chats · Now: 6")
+            seen["all, six loaded"] = settled(page, "All available chats · Now: 6 · Paused")
             page.evaluate("navigate('chats')")
             page.wait_for_timeout(1000)
             page.evaluate("navigate('settings')")
             page.wait_for_selector('.hub-summary[data-section="chats"]', timeout=20000)
-            seen["back from another view"] = settled(page, "All available chats · Now: 6")
+            seen["back from another view"] = settled(page, "All available chats · Now: 6 · Paused")
             scenario["account"] = 7002
             page.evaluate("refreshStatus()")
             seen["other account"] = settled(page, "All available chats")
@@ -895,7 +895,7 @@ def settings_chats_summary(root, port=18979):
             seen["chosen, six loaded"] = settled(page, "Chosen chats · Chosen: 3 of 6 · Paused")
             scenario.update(mode="account", targets=[])
             page.evaluate("refreshStatus()")
-            seen["all again, explicit empty"] = settled(page, "All available chats · Now: 6")
+            seen["all again, explicit empty"] = settled(page, "All available chats · Now: 6 · Paused")
             browser.close()
         scope_after = store.get_setting("scope", None)
     except Exception as exc:
@@ -904,12 +904,13 @@ def settings_chats_summary(root, port=18979):
         server.should_exit = True
         time.sleep(2)
     expected = {"all, nothing loaded": "All available chats", "loading": "All available chats · Loading the chat list…",
-                "all, six loaded": "All available chats · Now: 6", "back from another view": "All available chats · Now: 6",
+                "all, six loaded": "All available chats · Now: 6 · Paused",
+                "back from another view": "All available chats · Now: 6 · Paused",
                 "other account": "All available chats",
                 "list failed": "All available chats · The chat list could not be loaded",
                 "chosen, list unknown": "Chosen chats · Chosen: 3 · Paused",
                 "chosen, six loaded": "Chosen chats · Chosen: 3 of 6 · Paused",
-                "all again, explicit empty": "All available chats · Now: 6"}
+                "all again, explicit empty": "All available chats · Now: 6 · Paused"}
     check("in All mode with no explicit selection the chats summary names the mode, then the loading state, then the "
           "number of available chats, and keeps it on return from another view",
           all(seen.get(key) == expected[key] for key in ("all, nothing loaded", "loading", "all, six loaded",
@@ -1144,7 +1145,7 @@ def settings_protection_split(root, port=18983):
             seen["search beacon"] = search(page, "Recording time confirmation")
             seen["search reads"] = search(page, "Read receipts")
             search(page, "Invisible")
-            page.locator(".hub-results .hub-result", has_text="Block all activity marks").first.click()
+            page.locator(".hub-results .hub-result", has=page.locator("strong", has_text=re.compile("^Block all activity marks$"))).first.click()
             for _ in range(100):
                 focused = page.evaluate("() => document.activeElement?.closest('[data-setting]')?.dataset.setting || null")
                 if focused:
@@ -2102,7 +2103,7 @@ def journal_first_page(root, port=18993):
     page = seen.get("page") or {}
     check("the journal asks for its first 50 records without counting them and counts the matches in a separate request; "
           "the page keeps under 2,000 elements",
-          lists and lists[0].get("limit") == "50" and lists[0].get("include_count") == "false" and counts
+          lists and lists[0].get("limit") == "50" and lists[0].get("include_count", "false") == "false" and counts
           and page.get("rows", 99) <= 50 and page.get("nodes", 99999) < 2000 and page.get("counted"),
           {"first rows ms": seen.get("first rows ms"), "page": page, "lists": lists[:2], "counts": counts[:1],
            "stopped": seen.get("stopped")})

@@ -11,6 +11,8 @@
   background:var(--surface-2);color:var(--text);border-left:1px solid var(--border-strong,var(--border));
   box-shadow:-18px 0 40px -18px rgba(0,0,0,.35);font-size:14px;line-height:1.45}
 .doc-drawer.wide{width:min(920px,100vw)}
+.doc-drawer:focus{outline:none}
+body:has(.doc-drawer:not([hidden])):has(#workspace [aria-describedby~="ui-tooltip"]):not(:has(.action-menu-panel [aria-describedby~="ui-tooltip"])) .ui-tooltip{z-index:38}
 .doc-drawer *{box-sizing:border-box}
 .doc-drawer label{margin:0}
 .doc-drawer p{margin:0}
@@ -504,4 +506,3 @@
   .doc-toolbar .primary{grid-column:1/-1}
   .doc-toggle{right:12px;bottom:12px}
 }
-html.doc-open .ui-tooltip{display:none!important}

@@ -13,6 +13,8 @@ export function createAccounts(context) {
   const warnings=p=>[p.collector?.journal_rollback?'rollback':'',p.collector?.takeover_risk?.risks?.length?'takeover':''].filter(Boolean);
   const problem=p=>!!p.error_type||accountState(p).needsSignIn||issues(p).length>0||warnings(p).length>0;
   const collecting=p=>accountState(p).kind==='collecting';
+  const fold=value=>String(value??'').normalize('NFKC').toUpperCase().toLowerCase().normalize('NFKC');
+  const searchText=p=>{const a=p.collector?.account;return [a?.name,a?.username,a?.username?'@'+a.username:'',a?.id,p.label,p.id].filter(v=>v!=null&&v!=='').map(fold).join('\n');};
   const eligible=(p,action)=>!p.error_type&&!!p.collector&&(action==='stop'?p.collector.running:
     accountState(p).canStart);
   on(find('account-add-open'),'click',()=>{
@@ -117,8 +119,8 @@ export function createAccounts(context) {
     if(!recovered&&allowed())void recover();
     const list=profiles(), known=new Set(list.map(p=>p.id));for(const id of selected)if(!known.has(id))selected.delete(id);
     summary();
-    const query=find('accounts-search').value.trim().toLowerCase(),filter=find('accounts-filter').value,sort=find('accounts-sort').value;
-    const filtered=list.filter(p=>(!query||[p.label,p.collector?.account?.username,p.collector?.account?.id].join(' ').toLowerCase().includes(query))&&
+    const terms=fold(find('accounts-search').value).split(/\s+/).filter(Boolean),filter=find('accounts-filter').value,sort=find('accounts-sort').value;
+    const filtered=list.filter(p=>(!terms.length||(text=>terms.every(term=>text.includes(term)))(searchText(p)))&&
       (filter==='all'||filter==='attention'&&problem(p)||filter==='collecting'&&collecting(p)||filter==='offline'&&!collecting(p)||filter==='empty'&&empty(p)||
         filter==='sign_in'&&accountState(p).needsSignIn||filter==='paused'&&accountState(p).kind==='paused'));
     filtered.sort((a,b)=>(sort==='attention'?Number(problem(b))-Number(problem(a)):sort==='events'?(b.stats?.total||0)-(a.stats?.total||0):sort==='pending'?(b.collector?.media_pending||0)-(a.collector?.media_pending||0):0)||a.label.localeCompare(b.label));

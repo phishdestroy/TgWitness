@@ -4,9 +4,9 @@
 
 # Jurisdiction guidance in Report Studio
 
-Open **Exports → Build report → Jurisdiction guidance · optional**. Select the
+Open **Exports → Report from selected records → Jurisdiction guidance · optional**. Select the
 intended court's jurisdiction and procedure, review the source links, then save
-report settings. The Guidance tab previews the appendix using the current draft.
+report settings. **Preview guidance** previews the appendix using the current draft.
 Previewing or changing the country does not save it. Existing report designs,
 themes, language settings, scope filters and examination notes continue to apply.
 

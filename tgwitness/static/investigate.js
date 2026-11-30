@@ -82,11 +82,10 @@
   const thumbnails = new Map();
   const analysisState = {chat: null, zone: null, data: null};
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
+  const blankDraft = () => ({title: '', purpose: '', chosen: false, chats: []});
+  let opener = null, openedIn = null, startDraft = blankDraft(), pushed = false;
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
-  let opener = null, openedView = null, pushed = false, startDraft = {title: '', purpose: ''};
-  const narrow = () => matchMedia('(max-width: 767px)').matches;
-  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
   let cover = null, presence = null, watchPattern = null, watchlists = null, watchHits = null, appearanceSaves = Promise.resolve();
   const ENTRY_KINDS = [['term', 'Word or phrase'], ['regex', 'Pattern'], ['wallet', 'Wallet'], ['username', 'Username'],
@@ -130,15 +129,15 @@
     return b;
   }
 
-  const copy = value => Promise.resolve().then(() => navigator.clipboard.writeText(value)).then(() => toast(tr('Copied')));
+  const copy = (value, label) => window.TgWitnessDialogs.copyText(value, label);
 
   function copyChip(item) {
     const tag = chip(item.kind + ' · ' + item.value, 'ioc', 'search', tr('Copy'));
     tag.tabIndex = 0; tag.setAttribute('role', 'button');
     tag.setAttribute('aria-label', tr('Copy') + ': ' + item.value);
-    tag.addEventListener('click', () => copy(item.value).catch(() => {}));
+    tag.addEventListener('click', () => copy(item.value, tr('Value')));
     tag.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); copy(item.value).catch(() => {});}
+      if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); copy(item.value, tr('Value'));}
     });
     return tag;
   }
@@ -218,11 +217,11 @@
     cover = presence = watchPattern = watchlists = watchHits = null;
     clearInterval(timer); timer = null;
     Object.assign(assist, {intent: '', goal: '', preview: null, result: null}); planTab = 'work';
-    accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}; accountReport = null; openExceptions.clear();
+    accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}; accountReport = null; openExceptions.clear(); startDraft = blankDraft();
     if (avatarUrl) {URL.revokeObjectURL(avatarUrl); avatarUrl = null;}
     for (const url of thumbnails.values()) URL.revokeObjectURL(url);
     thumbnails.clear();
-    modules = null; homeTab = 'documents'; sessionTab = 'timeline'; startDraft = {title: '', purpose: ''};
+    modules = null; homeTab = 'documents'; sessionTab = 'timeline';
     Object.assign(analysisState, {chat: null, data: null});
     if (drawer) {drawer.hidden = true; drawer.replaceChildren();}
     if (toggle) {toggle.hidden = !allowed(); updateToggle();}
@@ -233,41 +232,26 @@
     toggle = el('button', 'nav doc-toggle', icon('eye'), node('span', '', tr('Investigation')), node('span', 'doc-live-dot'));
     toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false');
     drawer = node('aside', 'doc-drawer' + (wide ? ' wide' : '')); drawer.hidden = true;
-    drawer.setAttribute('aria-label', tr('Investigation'));
+    drawer.setAttribute('aria-label', tr('Investigation')); drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true'); drawer.setAttribute('aria-labelledby', 'doc-drawer-title'); drawer.tabIndex = -1;
     toggle.addEventListener('click', () => (open() ? hide() : show()));
     const anchor = document.querySelector('.sidebar nav .nav[data-view="secret-chats"]');
     if (anchor) anchor.after(toggle); else document.querySelector('.sidebar nav').append(toggle);
     document.body.append(drawer);
-    new MutationObserver(() => {
-      const heading = drawer.querySelector('.doc-top h2');
-      if (heading && heading.id !== 'doc-drawer-title') {drawer.querySelector('#doc-drawer-title')?.removeAttribute('id'); heading.id = 'doc-drawer-title';}
-      if (heading) drawer.setAttribute('aria-labelledby', 'doc-drawer-title'); else drawer.removeAttribute('aria-labelledby');
-    }).observe(drawer, {childList: true, subtree: true});
-    drawer.addEventListener('keydown', event => {
-      if (event.key !== 'Tab' || drawer.getAttribute('aria-modal') !== 'true') return;
-      const items = [...drawer.querySelectorAll(FOCUSABLE)].filter(item => item.getClientRects().length);
-      if (!items.length) return;
-      const first = items[0], last = items[items.length - 1];
-      if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {event.preventDefault(); last.focus();}
-      else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {event.preventDefault(); first.focus();}
-    });
-    document.addEventListener('focusin', event => {
-      if (open() && drawer.getAttribute('aria-modal') === 'true' && !drawer.contains(event.target)
-        && !event.target.closest?.('dialog[open]')) (drawer.querySelector(FOCUSABLE) || drawer).focus();
-    });
-    window.addEventListener('tgwitness:route', event => {
-      if (open() && event.detail?.view && event.detail.view !== openedView) hide({focus: false, history: false});
-    });
-    window.addEventListener('popstate', () => {if (open() && pushed && !history.state?.investigation) {pushed = false; hide({history: false});}});
-    window.addEventListener('tgwitness:lock', () => {if (open()) hide({focus: false, history: false});});
+    const leave = () => {if (open()) hide(false);}, workspace = document.getElementById('workspace');
+    window.addEventListener('popstate', leave);
+    window.addEventListener('tgwitness:route', event => {if (event.detail?.view !== openedIn) leave();});
+    window.addEventListener('tgwitness:lock', () => {startDraft = blankDraft();});
+    if (workspace) new MutationObserver(leave).observe(workspace, {attributeFilter: ['data-current-view']});
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && open()) {
         const composer = drawer.querySelector('.doc-mark');
         if (composer && composer.contains(document.activeElement)) {composer.remove(); editing = null; return;}
-        if ([...document.querySelectorAll('dialog[open]')].some(dialog => !drawer.contains(dialog))) return;
-        event.preventDefault(); hide();
+        if (!event.defaultPrevented && !document.querySelector('dialog:modal')) {event.preventDefault(); hide();}
         return;
       }
+      if (event.key === 'Tab' && open() && !event.defaultPrevented && !document.querySelector('dialog:modal')
+        && (drawer.contains(document.activeElement) || document.activeElement === document.body)) {trap(event); return;}
       if (event.ctrlKey || event.metaKey || event.altKey || !['m', 'M', 'ь', 'Ь'].includes(event.key)) return;
       if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (!current || current.fixed || !state.token) return;
@@ -279,13 +263,11 @@
   async function show() {
     if (owner !== key()) {owner = key(); reset();}
     const active = document.activeElement;
-    if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : toggle;
-    openedView = state.view;
-    if (narrow()) {drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-modal', 'true');}
-    else {drawer.removeAttribute('role'); drawer.removeAttribute('aria-modal');}
+    if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : null;
+    openedIn = document.getElementById('workspace')?.dataset.currentView || null;
     if (!open() && !history.state?.investigation) {history.pushState({...(history.state || {}), investigation: true}, '', location.href); pushed = true;}
-    drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true'); document.documentElement.classList.add('doc-open');
-    if (drawer.getAttribute('aria-modal') === 'true') setTimeout(() => {if (open() && !drawer.contains(document.activeElement)) (drawer.querySelector(FOCUSABLE) || drawer).focus();}, 0);
+    drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+    if (!drawer.contains(document.activeElement)) drawer.focus({preventScroll: true});
     if (!modules) modules = await json('extensions').catch(() => ({loaded: [], goal: null}));
     if (may('sources') && !state.status?.demo) scopeInfo = await json('scope').catch(() => scopeInfo);
     clearInterval(timer);
@@ -298,18 +280,24 @@
     return !!drawer.querySelector('.doc-mark') || (drawer.contains(active) && active.matches('input, textarea, select'));
   }
 
-  function hide({focus = true, history: back = true} = {}) {
-    drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null;
-    document.documentElement.classList.remove('doc-open'); drawer.removeAttribute('aria-modal');
-    if (back && pushed && history.state?.investigation) {pushed = false; history.back();}
-    pushed = back ? false : pushed;
-    const target = opener; opener = null;
-    if (!focus) return;
-    if (target && target.isConnected && (target.checkVisibility ? target.checkVisibility() : target.getClientRects().length)) {
-      target.focus(); if (document.activeElement === target) return;
-    }
+  function trap(event) {
+    const controls = [...drawer.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')]
+      .filter(control => !control.disabled && control.tabIndex >= 0 && !control.matches('[type="radio"]:not(:checked)') && control.checkVisibility());
+    const first = controls[0], last = controls.at(-1), active = document.activeElement;
+    if (!first) {event.preventDefault(); drawer.focus(); return;}
+    if (event.shiftKey && (active === first || active === drawer || !drawer.contains(active))) {event.preventDefault(); last.focus();}
+    else if (!event.shiftKey && (active === last || !drawer.contains(active))) {event.preventDefault(); first.focus();}
+  }
+
+  function hide(restore = true) {
+    const inside = drawer.contains(document.activeElement), back = opener;
+    drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null; opener = null;
+    if (restore && pushed && history.state?.investigation) history.back();
+    pushed = false;
+    if (!restore && !inside) return;
+    if (back?.isConnected && !back.closest('[inert]') && back.checkVisibility()) {back.focus(); return;}
     const rail = document.querySelector('.rail-item[data-rail-view="investigation"]');
-    if (narrow()) document.getElementById('navigation-toggle')?.focus();
+    if (matchMedia('(max-width: 767px)').matches) document.getElementById('navigation-toggle')?.focus();
     else (rail && !rail.hidden ? rail : toggle).focus();
   }
 
@@ -321,7 +309,8 @@
   function topRow(back, title, extra) {
     const row = node('div', 'doc-top');
     if (back) row.append(button('', 'ghost doc-icon-btn', back, 'back', 'Back'));
-    row.append(el('div', 'doc-title', node('h2', '', title), extra || ''));
+    const heading = node('h2', '', title); heading.id = 'doc-drawer-title';
+    row.append(el('div', 'doc-title', heading, extra || ''));
     const size = button('', 'ghost doc-icon-btn doc-wide-btn', async () => setWide(!wide), wide ? 'collapse' : 'expand',
       wide ? 'Narrow panel' : 'Wide panel');
     size.dataset.key = 'wide';
@@ -426,32 +415,35 @@
     const purpose = node('textarea'); purpose.maxLength = 2000; purpose.rows = 2; purpose.placeholder = tr('Purpose (optional)');
     purpose.setAttribute('aria-label', tr('Purpose (optional)'));
     title.value = startDraft.title; purpose.value = startDraft.purpose;
-    title.addEventListener('input', () => {startDraft.title = title.value;});
-    purpose.addEventListener('input', () => {startDraft.purpose = purpose.value;});
     const start = el('button', 'primary', icon('play'), node('span', '', tr('Start documenting'))); start.type = 'submit';
     const picks = (state.status?.targets || []).map(target => {
-      const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id);
+      const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id); box.checked = startDraft.chats.includes(box.value);
       return el('label', 'doc-chat-pick', box, node('span', '', target.title || String(target.chat_id)));
     });
     // All chats or chosen chats is an explicit choice: an empty selection no longer stands for the widest scope.
     const choice = (value, label) => {
-      const box = node('input'); box.type = 'radio'; box.name = 'doc-scope-mode'; box.value = value; box.checked = value === 'all';
+      const box = node('input'); box.type = 'radio'; box.name = 'doc-scope-mode'; box.value = value;
+      box.checked = value === (startDraft.chosen ? 'chosen' : 'all');
       return el('label', 'doc-scope-choice', box, node('span', '', label));
     };
     const allChats = choice('all', tr('All chats')), someChats = choice('chosen', tr('Chosen chats'));
-    const pickList = el('div', 'doc-chat-picks', ...picks); pickList.hidden = true;
+    const pickList = el('div', 'doc-chat-picks', ...picks); pickList.hidden = !startDraft.chosen;
     const chosen = () => someChats.querySelector('input').checked;
     const boxes = () => picks.map(pick => pick.querySelector('input'));
     const validate = () => boxes()[0]?.setCustomValidity(chosen() && !boxes().some(box => box.checked) ? tr('Choose at least one chat.') : '');
     const scope = el('fieldset', 'doc-scope', node('legend', '', tr('Which chats?')),
       el('div', 'doc-scope-choices', allChats, someChats), pickList);
     scope.addEventListener('change', () => {pickList.hidden = !chosen(); validate();});
+    validate();
+    const keep = () => {startDraft = {title: title.value, purpose: purpose.value, chosen: chosen(),
+      chats: boxes().filter(box => box.checked).map(box => box.value)};};
+    form.addEventListener('input', keep); form.addEventListener('change', keep);
     form.append(title, purpose, ...(picks.length ? [scope] : []), start,
       node('p', 'hint', tr('A draft can be paused, restarted or deleted. Only a fixed document is signed.')));
     form.addEventListener('submit', event => {event.preventDefault(); busy(start, async () => {
       const session = await json('documentation', {title: title.value, purpose: purpose.value,
         chat_ids: chosen() ? boxes().filter(box => box.checked).map(box => Number(box.value)) : []});
-      current = session; sessionTab = 'timeline'; startDraft = {title: '', purpose: ''};
+      current = session; sessionTab = 'timeline'; startDraft = blankDraft();
       for (const chat of session.chat_ids || []) await snapshot(chat, true).catch(error => toast(error.message, true));
       await refresh();
     });});
@@ -896,7 +888,7 @@
       if (secret) {
         const code = node('code', 'doc-secret', secret);
         result.replaceChildren(el('div', 'doc-callout warn', icon('alert'), node('p', '', tr('Write this passphrase down and keep it apart from the drive. It is shown only now; without it the package cannot be opened.'))),
-          el('div', 'doc-secret-row', code, button('Copy', 'secondary', () => copy(secret), 'key')));
+          el('div', 'doc-secret-row', code, button('Copy', 'secondary', () => copy(secret, tr('Passphrase')), 'key')));
       } else result.replaceChildren(el('div', 'doc-callout good', icon('check'), node('p', '', tr('Saved. Open it with any ZIP tool; 7-Zip or WinRAR also open encrypted packages.'))));
     }, 'download');
     box.append(mode, go, own, where, draft, result);
@@ -2010,7 +2002,7 @@
       const kind = (STEP_KINDS.find(k => k[0] === step.kind) || [step.kind, step.kind])[1];
       const tools = el('div', 'doc-row-actions');
       if (!step.sent && step.state !== 'skipped' && may('interact')) tools.append(button('Send', 'primary', () => sendStep(step), 'send'));
-      tools.append(button('', 'ghost doc-icon-btn', () => copy(step.text), 'copy', 'Copy'));
+      tools.append(button('', 'ghost doc-icon-btn', () => copy(step.text, tr('Text')), 'copy', 'Copy'));
       if (!step.sent) {
         tools.append(button('', 'ghost doc-icon-btn', async () => item.replaceWith(stepEditor(step)), 'edit', 'Edit'),
           button('', 'ghost doc-icon-btn', () => planCall(['steps', step.id], {...stepBody(step),
@@ -2179,7 +2171,7 @@
           await planCall(['steps'], {text: draft.text, kind: 'question', goal: assist.goal || null, draft: result.event});
           toast(tr('Added to the plan.'));
         }, 'note'),
-        button('', 'ghost doc-icon-btn', () => copy(draft.text), 'copy', 'Copy'))));
+        button('', 'ghost doc-icon-btn', () => copy(draft.text, tr('Text')), 'copy', 'Copy'))));
     return el('div', 'doc-ai-card',
       traits.length || found.slang?.length || found.emoji?.length ? el('div', 'doc-style-line',
         ...traits.map(text => node('span', 'doc-tag', text)), ...(found.slang || []).map(text => node('span', 'doc-tag l-question', text)),

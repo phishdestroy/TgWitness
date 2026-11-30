@@ -109,6 +109,15 @@ separate states. **Retry** repeats the failed read; if the server requests a wai
 the next attempt time appears. A failed refresh keeps the last successful data for
 the same workspace and labels it with its last update time.
 
+**Data sources** lists two separate stores: the **Observation journal** (events, edits
+and deletions recorded while observation runs) and **Account archives** (history obtained
+by separate account export jobs, with the number of completed jobs and their message
+totals from the job records). Their counts are never added together, and opening either
+starts no collection.
+
+An account with a session and observation off reads **Connected · observation off**;
+**Observing** means observation is running.
+
 Each connected account shows **Collector heartbeat** and **Last event received**
 separately. The first is collector activity; the second is the latest Telegram
 update received. A quiet source can leave the second time unchanged while the
@@ -403,14 +412,21 @@ Every record the workspace has signed, newest first.
 
 - **Overview** counts observed messages, recorded edits, deletion notices and
   selected sources.
-- **Event timeline** filters by event type (all, edits, deletions, reactions,
-  membership, coverage), by text and by source. **Load earlier events** pages back.
+- **Event timeline** filters by event type (all, messages, edits, deletions, reactions,
+  membership and more; several types can be selected together, and each type shows its
+  record count while no search or period is set), by text and by source. The search finds
+  the exact text anywhere in a record, ignoring letter case, and each result shows the
+  matched text and the field it was found in. The newest 50 records load first and more
+  load as you scroll; **Older records** and **Newer records** page through the journal.
 - Open a record to see its details, hash and payload. **Link to this record** is an
   address that opens the same record. Possible secrets are masked in this preview;
   exports keep the original.
 - The journal is append-only: nothing in the panel edits or deletes a record. Check it
-  with **Exports → Verify journal** or `python -m tgwitness.verify`; see
-  [export and verify](EVIDENCE.md).
+  with **Exports → Journal archive → Verify journal** or `python -m tgwitness.verify`; see
+  [export and verify](EVIDENCE.md). The panel checks new records in the background against
+  the last checked one; a full check runs ten minutes after start, every six hours and on
+  **Check now**. Until a check covers the last record, the overview and Exports show
+  **Checked X of Y** instead of a pass.
 
 ## Sources
 
@@ -487,7 +503,11 @@ Progress survives a restart; attachments follow your media settings. See
 
 ## Exports
 
-**Downloads** prepares files; **Build report** chooses how reports look.
+Choose one of three tasks; the page then shows only that task's settings, results and actions, and the address keeps the choice
+(`/exports?tab=downloads`, `settings` or `account`), so reload and Back return to it.
+**Journal archive** prepares the signed ZIP and other journal files; its **Journal check** line checks the journal of this
+workspace, not a downloaded file, and **How strong is this record** expands the full list of conditions.
+**Report from selected records** opens the report studio. **Account history from Telegram** lists account export jobs first.
 
 | What | Use it for | Guide |
 | --- | --- | --- |
@@ -516,7 +536,8 @@ Progress survives a restart; attachments follow your media settings. See
   repeat downloads, each with its SHA-256 for the recipient to compare. Each card names what the file holds:
   **Signed archive** (complete journal and its record count), **Report**, **Journal records** or **Handover
   extract**, the case title and ID, and the report selection it was built with (chats, chosen messages, dates).
-  **Show** narrows the list to one kind when it holds more than one.
+  Each task lists only its own files: archives, journal records and handover extracts under **Journal archive**, reports
+  under **Report from selected records**. **Show** narrows the list to one kind when it holds more than one.
 - **Evidence catalog** keeps a row for every package this workspace made, beyond the 20 saved
   copies: its time, workspace, case, scope, the SHA-256 of the file and of its signed manifest, its
   format, the number of journal records inside, where the file is, its last check and the package

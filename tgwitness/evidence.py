@@ -49,6 +49,7 @@ LIMITS = [
 ]
 SET_ASIDE = re.compile(r"-?[0-9]+\.set-aside-([0-9]{8}T[0-9]{12})")
 SET_ASIDE_DAYS = 7
+INTEGRITY_BATCH = 2000
 COMPACT_OMITTED = ("events.csv", "report.html", "report.json", "report.pdf", "media-repeats.json", "forward-sources.json",
                    "observed-sources.gexf", "viewer/")
 ABSENCE_NAMES = {"excluded": "excluded on purpose", "dependency_unavailable": "a dependency was unavailable",
@@ -140,17 +141,51 @@ INTEGRITY_MEANING = ("A record in the signed journal no longer matches its hash,
 
 def check_journal(store, vault):
     try:
-        result = store.verify(vault.public_key)
-    except Exception as exc:
-        return note_integrity_failure(store, type(exc).__name__)
-    note_integrity_ok(store, result.get("events"))
+        verify_journal(store, vault)
+    except Exception:
+        return store.get_setting("journal_integrity", None)
     return None
 
 
-def note_integrity_ok(store, events):
+def verify_journal(store, vault, progress=None):
+    with checkpoint_lock(store.root / "integrity"):
+        try:
+            result = store.verify(vault.public_key, progress)
+        except Exception as exc:
+            note_integrity_failure(store, type(exc).__name__)
+            raise
+        note_integrity_ok(store, result.get("events"), result.get("head_hash"))
+        return result
+
+
+def check_new_records(store, vault, limit=INTEGRITY_BATCH):
+    with checkpoint_lock(store.root / "integrity"):
+        known = store.get_setting("journal_integrity", None) or {}
+        if known.get("state") != "ok" or type(known.get("events")) is not int or not known.get("head_hash"):
+            return False
+        with store.snapshot() as snapshot:
+            rows = snapshot.connection.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?",
+                                               (known["events"], limit)).fetchall()
+            if not rows:
+                return False
+            chain = EventChain(vault.public_key)
+            chain.count, chain.previous = known["events"], known["head_hash"]
+            try:
+                result = chain.run(store.decode(row) for row in rows)
+            except Exception as exc:
+                note_integrity_failure(store, type(exc).__name__)
+                return False
+        store.set_setting("journal_integrity", {**known, "checked_at": utcnow(), "events": result["events"],
+                                                "head_hash": result["head_hash"]})
+        return len(rows) == limit
+
+
+def note_integrity_ok(store, events, head_hash=None):
     known = store.get_setting("journal_integrity", None) or {}
     previous = known.get("previous_failure") if known.get("state") == "ok" else known.get("detected_at")
-    store.set_setting("journal_integrity", {"state": "ok", "checked_at": utcnow(), "events": events,
+    at = utcnow()
+    store.set_setting("journal_integrity", {"state": "ok", "checked_at": at, "full_checked_at": at, "events": events,
+                                            **({"head_hash": head_hash} if head_hash else {}),
                                             **({"previous_failure": previous} if previous else {})})
 
 

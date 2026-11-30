@@ -2,7 +2,7 @@ import {accountState} from "./account-state.js";
 import {describeWorkspace} from "./workspaces.js?v=2";
 
 const TONES = {demo: "info", collecting: "ok", reconnecting: "warn", paused: "off", sign_in: "bad", failed: "bad", empty: "off", unavailable: "off"};
-const WORDS = {demo: "Demo", collecting: "Observing", reconnecting: "Reconnecting", paused: "Observation off", sign_in: "Sign-in required",
+const WORDS = {demo: "Demo", reconnecting: "Reconnecting", sign_in: "Sign-in required",
   failed: "Needs attention", empty: "Account not connected", unavailable: "Unavailable"};
 
 export function createAccountSwitch({node, icon, tr, avatar, profiles, current, status, choose, add, canAdd, manage, canManage}) {
@@ -27,7 +27,7 @@ export function createAccountSwitch({node, icon, tr, avatar, profiles, current, 
     const title = account?.name || handle || profile.label || profile.id;
     const problems = describeWorkspace(live, tr).problems;
     return {id: profile.id, account, kind, handle, title, label: profile.label || profile.id, problems,
-      disabled: Boolean(profile.error_type), word: tr(WORDS[kind] || "Unavailable"), tone: TONES[kind] || "off"};
+      disabled: Boolean(profile.error_type), word: ["collecting", "paused"].includes(kind) ? tr(info.label) : tr(WORDS[kind] || "Unavailable"), tone: TONES[kind] || "off"};
   }
   function chip(item) {
     const mark = node("span", "account-chip");
@@ -40,8 +40,11 @@ export function createAccountSwitch({node, icon, tr, avatar, profiles, current, 
     if (item.problems) {const count = node("b", "account-face-alert", String(item.problems)); count.setAttribute("aria-hidden", "true"); wrap.append(count);}
     return wrap;
   }
+  function identity(item) {
+    return [item.label !== item.title ? item.label : "", item.handle && item.handle !== item.title ? item.handle : "", item.account?.id != null ? "ID " + item.account.id : ""].filter(Boolean);
+  }
   function describe(item) {
-    return [item.title, item.handle && item.handle !== item.title ? item.handle : "", item.label !== item.title ? item.label : "", item.word,
+    return [item.title, ...identity(item), item.word,
       item.problems ? tr("Health checks needing attention: {n}", {n: item.problems}) : ""].filter(Boolean).join(" · ");
   }
   function update() {
@@ -66,7 +69,7 @@ export function createAccountSwitch({node, icon, tr, avatar, profiles, current, 
       row.type = "button"; row.dataset.account = item.id; row.setAttribute("role", "menuitemradio");
       row.setAttribute("aria-checked", String(item.id === current())); row.disabled = item.disabled; row.setAttribute("aria-label", describe(item));
       sub.append(chip(item));
-      const extra = [item.handle && item.handle !== item.title ? item.handle : "", item.label !== item.title ? item.label : ""].filter(Boolean).join(" · ");
+      const extra = identity(item).join(" · ");
       if (extra) sub.append(node("span", "account-menu-extra", extra));
       body.append(node("span", "account-menu-name", item.title), sub);
       row.append(picture(item, ""), body);

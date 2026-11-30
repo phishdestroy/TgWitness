@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <title>TgWitness · Observation workspace</title>
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
-<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals3">
+<link rel="stylesheet" href="/style.css?v=0.9.3-workflows10-goals3m">
 <link rel="stylesheet" href="/components/shell.css?v=3">
 <link rel="stylesheet" href="/components/health.css?v=3">
 <link rel="stylesheet" href="/components/collection.css?v=2">
@@ -15,20 +15,20 @@
 <link rel="stylesheet" href="/components/modes.css?v=1">
 <link rel="stylesheet" href="/components/session-warnings.css?v=1">
 <link rel="stylesheet" href="/views/sources.css?v=30">
-<link rel="stylesheet" href="/views/parameters.css?v=21">
-<link rel="stylesheet" href="/views/accounts.css?v=34">
+<link rel="stylesheet" href="/views/parameters.css?v=21m">
+<link rel="stylesheet" href="/views/accounts.css?v=34m">
 <link rel="stylesheet" href="/views/group.css?v=1">
 <link rel="stylesheet" href="/views/setup.css?v=4">
-<link rel="stylesheet" href="/views/settings-hub.css?v=21">
+<link rel="stylesheet" href="/views/settings-hub.css?v=21m">
 <link rel="stylesheet" href="/views/connection.css?v=3">
 <link rel="stylesheet" href="/views/system-map.css?v=3">
 <link rel="stylesheet" href="/services.css?v=1">
 <link rel="stylesheet" href="/independent-capture.css?v=1">
-<link rel="stylesheet" href="/investigate.css?v=11">
+<link rel="stylesheet" href="/investigate.css?v=11m">
 <link rel="stylesheet" href="/workspace-safety.css?v=1">
 <link rel="stylesheet" href="/account-import.css?v=3">
 <link rel="stylesheet" href="/views/access.css?v=30">
-<link rel="stylesheet" href="/components/journal.css?v=11">
+<link rel="stylesheet" href="/components/journal.css?v=11m">
 <link rel="stylesheet" href="/views/chats.css?v=28">
 <link rel="stylesheet" href="/views/mini-apps.css?v=1">
 <link rel="stylesheet" href="/views/chat-list.css?v=24">
@@ -40,30 +40,30 @@
 <script src="/theme.js?v=0.7.1"></script>
 <script src="/guide-locale.js" data-scope="panel"></script>
 <script defer src="/i18n.js?v=0.7.1"></script>
-<script defer src="/dialogs.js?v=3"></script>
+<script defer src="/dialogs.js?v=3m"></script>
 <script defer src="/privacy.js?v=4"></script>
 <script defer src="/chat-safety.js?v=2"></script>
-<script defer src="/app.js?v=0.9.3-alike9"></script>
+<script defer src="/app.js?v=0.9.3-alike10"></script>
 <script defer src="/services.js?v=1-m"></script>
 <script defer src="/independent-capture.js?v=2"></script>
-<script defer src="/investigate.js?v=20"></script>
+<script defer src="/investigate.js?v=21"></script>
 <script defer src="/account-import.js?v=6"></script>
-<script defer src="/integrations.js?v=6"></script>
+<script defer src="/integrations.js?v=6m"></script>
 <script defer src="/analysis.js?v=7"></script>
 <script defer src="/media-analysis.js?v=3"></script>
-<script defer src="/webhooks.js?v=3"></script>
+<script defer src="/webhooks.js?v=3m"></script>
 <script defer src="/operations.js?v=1"></script>
 <script defer src="/proxies.js?v=5"></script>
 <script defer src="/fleet.js?v=9"></script>
 <script defer src="/review.js?v=1"></script>
 <script defer src="/live.js?v=6"></script>
-<link href="/views/exports.css?v=41" rel="stylesheet">
-<link href="/views/workflows.css?v=18" rel="stylesheet">
+<link href="/views/exports.css?v=42" rel="stylesheet">
+<link href="/views/workflows.css?v=20" rel="stylesheet">
 <link href="/views/disclosure-preview.css?v=1" rel="stylesheet">
 <link href="/components/forms.css?v=36" rel="stylesheet">
 <link href="/components/feedback.css?v=38" rel="stylesheet">
 <link href="/components/layout.css?v=23" rel="stylesheet">
-<link href="/components/polish.css?v=11" rel="stylesheet">
+<link href="/components/polish.css?v=11m" rel="stylesheet">
 <link href="/views/pulse.css?v=3" rel="stylesheet">
 <link href="/components/account-switch.css?v=4" rel="stylesheet">
 </head>
@@ -251,7 +251,7 @@
     <div class="demo-actions">
       <button class="secondary" data-demo-filter="deleted" type="button"><svg aria-hidden="true" class="icon"><use href="#i-journal"/></svg> Review deletions</button>
       <button class="secondary" data-demo-filter="edited" type="button"><svg aria-hidden="true" class="icon"><use href="#i-clock"/></svg> Compare edits</button>
-      <button class="primary" data-export="zip" data-mode-feature="signed_exports" type="button"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Export signed ZIP</button>
+      <button class="secondary" data-export="zip" data-mode-feature="signed_exports" type="button"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Export signed ZIP</button>
       <a class="text-link" id="demo-report-preview" href="#" hidden>Read a sample report</a>
     </div>
   </div>
@@ -497,31 +497,13 @@
 <section class="view" hidden id="view-evidence">
   <div class="page-heading">
     <div><h1>Export records</h1><p class="page-description">Choose a fresh Telegram snapshot or the observations already saved here.</p></div>
-    <button class="secondary" data-mode-feature="signed_exports" id="verify-journal"><svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg> Verify journal</button>
   </div>
-  <div id="verification-result" role="status"></div>
-  <h2 class="export-goals-title" id="export-goals-title">What do you want to get?</h2>
-  <div class="export-goals" role="group" aria-labelledby="export-goals-title">
-    <div class="export-goal" data-goal="archive" data-mode-feature="signed_exports">
-      <button class="export-goal-pick" id="export-task-journal" type="button" data-export-task="journal" aria-pressed="true" aria-controls="export-journal-panel"><strong>Signed archive</strong><span>One file with the saved observations, a readable report, attachments and verify.py. It covers every source up to a fixed journal record, whatever filters are set.</span></button>
-      <button class="primary" id="export-goal-archive" type="button" data-ux07="archive-action"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download signed archive</button>
-    </div>
-    <div class="export-goal" data-goal="report">
-      <div class="export-goal-pick"><strong>Readable report</strong><span>HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.</span></div>
-      <button class="secondary" id="export-goal-report" type="button" data-go-reports="data" data-ux07="report-action">Choose records for the report</button>
-    </div>
-    <div class="export-goal" data-goal="history">
-      <button class="export-goal-pick" id="export-task-account" type="button" data-export-task="account" aria-pressed="false" aria-controls="export-account-panel"><strong>Telegram account history</strong><span>A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.</span></button>
-      <button class="secondary" id="export-goal-history" type="button" data-ux07="history-action">Configure account export</button>
-    </div>
-  </div>
-  <div id="exports-trust"></div>
-  <div class="exports-tabs" role="tablist" aria-label="Export options">
-    <button type="button" role="tab" id="exports-tab-downloads" data-export-tab="downloads" aria-controls="exports-downloads" aria-selected="true">Downloads</button>
-    <button type="button" role="tab" id="exports-tab-settings" data-export-tab="settings" aria-controls="report-form" aria-selected="false" tabindex="-1">Build report</button>
+  <div class="exports-tabs" role="tablist" aria-label="What do you want to get?">
+    <button type="button" role="tab" id="exports-tab-downloads" data-export-tab="downloads" aria-controls="exports-downloads" aria-selected="true"><strong>Journal archive</strong><span class="exports-tab-copy">Journal, report, attachments and verification tools.</span></button>
+    <button type="button" role="tab" id="exports-tab-settings" data-export-tab="settings" aria-controls="report-form" aria-selected="false" tabindex="-1"><strong>Report from selected records</strong><span class="exports-tab-copy">HTML to read, PDF to print or JSON for case systems, from the chats, authors and dates you choose. Each file carries its own signature.</span></button>
+    <button type="button" role="tab" id="export-task-account" data-export-tab="account" aria-controls="export-account-panel" aria-selected="false" tabindex="-1" hidden><strong>Account history from Telegram</strong><span class="exports-tab-copy">A separate signed archive of the history Telegram returns now. Earlier versions and deletion notices exist only in saved observations.</span><span class="exports-tab-status" id="exports-job-summary"></span></button>
   </div>
   <p class="notice error" id="exports-account-error" hidden role="alert"></p>
-  <div id="exports-downloads" role="tabpanel" aria-labelledby="exports-tab-downloads">
   <button class="secondary exports-more" id="exports-more" type="button" aria-expanded="false">Show more</button>
   <details class="collection-methods" id="collection-methods">
     <summary>Compare collection methods</summary>
@@ -534,15 +516,14 @@
     </dl>
     <p class="hint">Collection uses the connection configured for the selected account or recorder.</p>
   </details>
-  <div class="exports-job-link" id="exports-job-link" hidden><span id="exports-job-summary"></span><button type="button" class="quiet" data-export-task="account">Open account exports</button></div>
-  <div id="export-account-panel" hidden>
+  <div id="exports-progress" class="card padded" hidden role="status" aria-live="polite"><strong id="exports-progress-label"></strong><progress id="exports-progress-bar" aria-label="Download progress"></progress><span id="exports-progress-bytes" class="hint"></span><div id="exports-next" class="exports-next" hidden><strong>Review before handoff</strong><p id="exports-next-copy"></p><p id="exports-next-encrypted" hidden>Open the outer ZIP with your password first. Send the password through a separate channel.</p></div></div>
+  <div id="export-account-panel" role="tabpanel" aria-labelledby="export-task-account" hidden>
   <section class="card account-export-card" id="account-export-card" hidden aria-labelledby="account-export-title">
     <div class="account-export-head">
       <div><span class="eyebrow">TELEGRAM ACCOUNT SNAPSHOT</span><h2 id="account-export-title">Export this account</h2>
         <p>Save the chats this account can read, including Saved Messages and archived chats, with optional media and account data. TgWitness signs this archive with the collector key. It reads the history Telegram returns now; live recording keeps earlier versions and deletion notices.</p></div>
-      <button class="primary" id="account-export-configure" type="button"><svg aria-hidden="true" class="icon"><use href="#i-archive"/></svg> Configure account export</button>
     </div>
-    <div class="account-export-toolbar"><div><strong>Account export jobs</strong><span class="hint">Jobs remain available after a restart. A finished archive can be downloaded again until you delete it.</span></div><button class="quiet" id="account-export-refresh" type="button">Refresh jobs</button></div>
+    <div class="account-export-toolbar"><div><strong>Account export jobs</strong><span class="hint">Jobs remain available after a restart. A finished archive can be downloaded again until you delete it.</span></div><div class="account-export-toolbar-actions"><button class="quiet" id="account-export-refresh" type="button">Refresh jobs</button><button class="primary" id="account-export-configure" type="button"><svg aria-hidden="true" class="icon"><use href="#i-archive"/></svg> Configure account export</button></div></div>
     <p class="hint" id="account-export-status" role="status"></p><div class="account-export-jobs" id="account-export-jobs"></div>
   </section>
   </div>
@@ -614,8 +595,7 @@
       <div class="account-export-dialog-actions"><button class="quiet" id="account-disclosure-dismiss" type="button">Close</button><button class="secondary" id="account-disclosure-check" type="button">Preview sharing copy</button><button class="primary" disabled id="account-disclosure-create" type="submit">Create signed sharing copy</button></div>
     </form>
   </dialog>
-  <div id="export-journal-panel">
-  <div id="exports-progress" class="card padded" hidden role="status" aria-live="polite"><strong id="exports-progress-label"></strong><progress id="exports-progress-bar" aria-label="Download progress"></progress><span id="exports-progress-bytes" class="hint"></span><div id="exports-next" class="exports-next" hidden><strong>Review before handoff</strong><p id="exports-next-copy"></p><p id="exports-next-encrypted" hidden>Open the outer ZIP with your password first. Send the password through a separate channel.</p></div></div>
+  <div id="exports-downloads" role="tabpanel" aria-labelledby="exports-tab-downloads">
   <details class="export-preferences"><summary>Report language and settings</summary>
   <div class="export-language">
     <label for="export-language">Report language</label><select data-no-translate id="export-language"></select>
@@ -627,27 +607,41 @@
     <div class="evidence-body">
       <h2>Signed archive</h2>
       <p>Journal, report, attachments and verification tools.</p>
-      <p class="hint"><a data-go-reports="settings" href="#">Choose report language &amp; case details</a></p>
       <button class="primary" data-export="zip"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download signed ZIP</button>
       <small>Includes all sources through a fixed journal boundary, regardless of filters. Streaming export · ZIP limit: 4 GiB uncompressed unless changed in Parameters.</small>
       <p class="hint" hidden id="export-browser-limit">This browser cannot write a download to disk as it arrives. A file over 2 GiB is not kept for a second download: download such a file in Chrome or Edge, or with the command line under Large downloads &amp; verification.</p>
+      <div class="exports-check" id="exports-journal-check" data-mode-feature="signed_exports">
+        <div class="exports-check-line"><strong>Journal check</strong> <span id="exports-journal-state" data-state="none"></span><button class="secondary small" id="verify-journal" type="button"><svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg> Verify journal</button></div>
+        <div class="exports-check-object">Object of the check: the journal of this workspace. Downloaded archives and sharing copies are checked separately.</div>
+        <details class="exports-strength" id="exports-strength"><summary>How strong is this record</summary><div id="exports-trust"></div><div id="verification-result" role="status"></div></details>
+      </div>
     </div>
   </div>
-  <section class="card padded report-card report-download-card" id="export-readable-report">
-    <div class="card-heading"><div><h2>Readable report</h2><p>Choose chats, authors and dates. Review activity, saved changes and missing message IDs before downloading.</p></div><button class="primary" type="button" data-go-reports="data"><svg aria-hidden="true" class="icon"><use href="#i-report"/></svg> Configure and preview</button></div>
-    <p>The sealed report on its own: HTML to read, PDF to print and file, JSON for case systems and scripts. Each file carries its own signature.</p>
-    <div class="report-formats"><button class="secondary" data-export="html" data-no-translate type="button">HTML</button><button class="secondary" data-export="pdf" data-no-translate type="button">PDF</button><button class="secondary" data-export="json" data-no-translate type="button">JSON</button></div>
-    <p class="hint">Downloads use your saved report choices. Save changes in Build report before downloading.</p>
-  </section>
   <details class="export-options" id="export-more-formats"><summary>Other formats &amp; capture tools</summary>
   <div class="export-grid">
     <button class="card export-card" data-export="jsonl"><span class="file-icon"><svg aria-hidden="true" class="icon"><use href="#i-braces"/></svg></span><h3>JSONL journal</h3><p>Original event records and individual signatures. One event per line.</p><span>Download .jsonl</span></button>
     <button class="card export-card" data-export="csv"><span class="file-icon"><svg aria-hidden="true" class="icon"><use href="#i-table"/></svg></span><h3>Spreadsheet</h3><p>Review observations in your analysis tools. Formula-safe cells.</p><span>Download .csv</span></button>
   </div>
+  <details id="timeline-export" class="exports-catalog"><summary>Investigation timeline for Timesketch</summary>
+      <p class="hint">JSONL and CSV with one row per kind of time of each record: Telegram's time, when the collector received it, when it was written to the journal, independent time stamps and analyst notes. Each row carries its evidence reference; a signed manifest covers both files.</p>
+      <form id="timeline-form"><div class="two-columns"><div><label for="timeline-chats">Chats</label><select id="timeline-chats" multiple size="5"></select></div>
+        <div><label for="timeline-case">Case</label><select id="timeline-case"><option value="">No case</option></select>
+          <label for="timeline-case-scope">Case scope</label><select id="timeline-case-scope" aria-describedby="timeline-case-scope-hint" disabled><option value="linked_chats">Whole chats linked to the case</option><option value="case_board">Only the records pinned on the case’s cards</option></select>
+          <p class="hint" id="timeline-case-scope-hint">Records of the chats chosen under Chats are always included.</p></div></div>
+        <div class="two-columns"><div><label for="timeline-since">From</label><input id="timeline-since" type="datetime-local"></div><div><label for="timeline-until">To</label><input id="timeline-until" type="datetime-local"></div></div>
+        <fieldset class="access-group"><legend>Kinds of time</legend>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="source" checked> Telegram source time</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="observation" checked> Received by the collector</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="commit" checked> Written to the journal</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="independent" checked> Independent time stamp</label>
+          <label class="check-label"><input type="checkbox" name="timeline-time" value="annotation" checked> Analyst annotation</label></fieldset>
+        <label class="check-label"><input id="timeline-all" type="checkbox"> All records of these chats, not only messages</label>
+        <label class="check-label"><input id="timeline-text" type="checkbox"> Include up to 200 characters of message text</label>
+        <button class="secondary" type="submit">Download timeline</button></form></details>
   <section class="card padded" data-mode-anchor data-mode-feature="github_capture" id="sealed-capture-option">
     <h2>GitHub Actions capture (preview)</h2>
     <p>A fresh Telegram login, selected chats or account data, an encrypted archive and GitHub provenance.</p>
-    <button class="primary" id="export-sealed" data-open="sealed" type="button">Open capture helper</button>
+    <button class="secondary" id="export-sealed" data-open="sealed" type="button">Open capture helper</button>
   </section>
   </details>
   <details aria-labelledby="handover-title" class="card padded handover-card" data-mode-anchor data-mode-feature="handover" id="handover-card">
@@ -680,48 +674,17 @@
       <label class="check-label"><input id="handover-contacts" type="checkbox"> Mask phone numbers and e-mail addresses in texts</label>
       <label for="handover-board">Case Board in this handover<select id="handover-board"><option value="off">Do not include</option><option value="bookmarks">Bookmarks and slices, without comments</option><option value="comments">Cards and team comments</option></select></label>
       <label class="check-label"><input id="handover-board-aliases" type="checkbox" checked> Replace investigator names with R01, R02…</label>
-      <div class="chat-export-actions"><button class="primary" type="submit"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download handover extract</button></div>
+      <div class="chat-export-actions"><button class="secondary" type="submit"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download handover extract</button></div>
       <p class="hint">Records shown unchanged are verified in full by verify.py; minimised records by the signature over the original record. The password option below applies to this download too.</p>
     </form>
     </div>
   </details>
-  <div class="card padded" id="export-encrypt">
-    <label class="check-label"><input id="export-encrypt-on" type="checkbox"> Encrypt the downloads above with a password</label>
-    <div hidden id="export-password-field"><label for="export-password">Password, at least 12 characters</label><input autocomplete="new-password" id="export-password" maxlength="256" spellcheck="false" type="password"></div>
-    <p class="hint">Encryption wraps the unchanged signed file. The password is not stored; without it the file cannot be opened.</p>
-  </div>
   <details class="source-options" id="export-chat-tools"><summary>Capture or export one chat</summary>
     <form class="card padded" id="snapshot-form"><div class="eyebrow">History snapshot</div><h2>Start with visible context</h2><p class="muted">Save the latest visible messages as a labeled snapshot. This cannot reconstruct deleted messages or changes missed while offline.</p><label for="snapshot-source">Selected source</label><select id="snapshot-source" required></select><label for="snapshot-limit">Most recent messages</label><input id="snapshot-limit" max="500" min="1" required step="1" type="number" value="100"><p class="hint" id="snapshot-limit-hint"></p><button class="secondary" type="submit">Capture history snapshot</button></form>  <form class="card padded" id="chat-export-form"><div class="eyebrow">Full chat export</div><h2>Export a whole chat, signed</h2><p class="muted">Download the entire visible history of one chat as a signed bundle: <code>chat.json</code> (Telegram-style) and a readable <code>chat.html</code>, with an Ed25519 signature so a copy can be checked for changes against your key. Private chats work when the account is a member. A current snapshot only: deleted or past-edited messages are not reconstructed. Large chats can take a long time and depend on Telegram's rate limits.</p><label for="chat-export-source">Selected source</label><select id="chat-export-source" required></select><label for="chat-export-files">Files</label><select id="chat-export-files"><option value="">As in Sources → Recording</option><option value="download">Download files</option><option value="hashes">Only file fingerprints (fast)</option><option value="skip">Messages only, no files</option></select><p class="hint">Messages are read first; files follow in a second stage with their own progress.</p><div class="chat-export-actions"><button class="secondary" type="submit">Export full chat</button><button class="quiet" hidden id="chat-export-cancel" type="button">Cancel</button><button class="secondary" hidden id="chat-export-live" type="button"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download messages read so far</button><button class="primary" hidden id="chat-export-download" type="button"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download signed bundle</button><button class="primary" hidden id="chat-export-partial-download" type="button"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg> Download partial export</button></div><p id="chat-export-progress" role="status"></p><p class="hint" hidden id="chat-export-live-info"></p><div hidden id="chat-export-partial"><p class="hint" id="chat-export-partial-info"></p><div class="chat-export-actions"><button class="secondary" id="chat-export-resume" type="button">Resume export</button><button class="quiet" id="chat-export-restart" type="button">Start over</button></div></div><p class="hint">Language and case details of <code>chat.html</code>: <a data-go-reports="settings" href="#">Exports → Report settings</a>.</p><p class="hint">Attachments follow Sources → Recording: with downloads on, files within those limits are saved into the export by their SHA-256; for any other file the export names the reason.</p></form>
   </details>
-  <section class="card padded exports-history" aria-labelledby="exports-history-title">
-    <div class="card-heading compact"><div><h2 id="exports-history-title">Prepared exports</h2><p id="exports-last" class="hint"></p></div><button class="quiet" type="button" id="exports-history-refresh">Refresh</button></div>
-    <p class="hint">Prepared files stay on this machine for repeat downloads: up to 20 files within 2 GiB, always including the latest file if it fits in 2 GiB. A larger file is not kept: save it during its first download. SHA-256 identifies the exact file.</p>
-    <div id="exports-history-list"></div><p id="exports-history-status" class="hint" role="status"></p>
-    <details id="exports-catalog" class="exports-catalog"><summary>Evidence catalog</summary>
-      <p class="hint">Every evidence package made in this workspace, with its digests, what it covers, its last check and the package it repeats. A check reads the saved copy and never changes the signed package.</p>
-      <div id="exports-catalog-list"></div><div id="exports-catalog-compare"></div><p id="exports-catalog-status" class="hint" role="status"></p></details>
-    <details id="timeline-export" class="exports-catalog"><summary>Investigation timeline for Timesketch</summary>
-      <p class="hint">JSONL and CSV with one row per kind of time of each record: Telegram's time, when the collector received it, when it was written to the journal, independent time stamps and analyst notes. Each row carries its evidence reference; a signed manifest covers both files.</p>
-      <form id="timeline-form"><div class="two-columns"><div><label for="timeline-chats">Chats</label><select id="timeline-chats" multiple size="5"></select></div>
-        <div><label for="timeline-case">Case</label><select id="timeline-case"><option value="">No case</option></select>
-          <label for="timeline-case-scope">Case scope</label><select id="timeline-case-scope" aria-describedby="timeline-case-scope-hint" disabled><option value="linked_chats">Whole chats linked to the case</option><option value="case_board">Only the records pinned on the case’s cards</option></select>
-          <p class="hint" id="timeline-case-scope-hint">Records of the chats chosen under Chats are always included.</p></div></div>
-        <div class="two-columns"><div><label for="timeline-since">From</label><input id="timeline-since" type="datetime-local"></div><div><label for="timeline-until">To</label><input id="timeline-until" type="datetime-local"></div></div>
-        <fieldset class="access-group"><legend>Kinds of time</legend>
-          <label class="check-label"><input type="checkbox" name="timeline-time" value="source" checked> Telegram source time</label>
-          <label class="check-label"><input type="checkbox" name="timeline-time" value="observation" checked> Received by the collector</label>
-          <label class="check-label"><input type="checkbox" name="timeline-time" value="commit" checked> Written to the journal</label>
-          <label class="check-label"><input type="checkbox" name="timeline-time" value="independent" checked> Independent time stamp</label>
-          <label class="check-label"><input type="checkbox" name="timeline-time" value="annotation" checked> Analyst annotation</label></fieldset>
-        <label class="check-label"><input id="timeline-all" type="checkbox"> All records of these chats, not only messages</label>
-        <label class="check-label"><input id="timeline-text" type="checkbox"> Include up to 200 characters of message text</label>
-        <button class="secondary" type="submit">Download timeline</button></form></details>
-  </section>
-  </div>
-  <div class="export-goal-bar" id="export-goal-bar" role="region" aria-labelledby="export-goal-bar-label" hidden><span id="export-goal-bar-label"></span><button class="primary" id="export-goal-bar-action" type="button" data-ux07="bar-action"></button></div>
   </div>
   <form class="card padded report-settings" id="report-form" role="tabpanel" aria-labelledby="exports-tab-settings" hidden>
-    <div class="studio-heading"><div><div class="eyebrow">FROM RECORDS TO A READABLE STORY</div><h2>Report studio</h2><p class="muted">Choose a design. Select the information. Review the result.</p></div><span class="studio-badge">HTML · PDF · JSON</span></div>
+    <div class="studio-heading"><div><div class="eyebrow">FROM RECORDS TO A READABLE STORY</div><h2>Report studio</h2><p class="muted">Choose a design. Select the information. Review the result.</p><p class="report-source" id="report-source" data-no-translate></p><div class="report-source-note" id="report-source-note" role="status" data-no-translate hidden></div></div><span class="studio-badge">HTML · PDF · JSON</span></div>
     <p class="hint">Design and charts apply to new journal, chat, account and sharing exports. Case details apply to journal and single-chat reports; record and change-history switches apply to the journal. Account and sharing exports keep their own language and privacy settings.</p>
     <fieldset class="report-fields" id="report-fields" disabled>
     <details id="report-profiles" class="report-manual" data-form-ignore>
@@ -975,11 +938,11 @@
       <div class="report-part-size"><label for="report-part-size">Maximum records or messages per data file</label><input id="report-part-size" required max="100000" min="500" step="1" type="number"><p class="hint">Also sets the PDF transcript limit. Larger transcripts remain in the HTML viewer and signed source files. Large data files may be split earlier.</p></div>
     </fieldset>
     <p class="studio-fixed">Trust assessment, coverage and verification instructions stay in every report. Display choices do not remove signed source records.</p>
-    </div><aside class="studio-stage" aria-label="Report preview"><div class="studio-stage-bar"><div><strong>Preview</strong><span>Cover & charts · current journal</span></div><button class="secondary" id="report-preview-refresh" type="button">Update preview</button></div><div class="studio-preview-tabs" role="group" aria-label="Preview section"><button type="button" data-preview-section="cover" aria-pressed="true">Cover</button><button type="button" data-preview-section="analytics" aria-pressed="false">Charts</button><button type="button" data-preview-section="guidance" aria-pressed="false" hidden>Guidance</button></div><p class="hint" id="report-design-preview-status" role="status">Preview uses your draft. Save settings before exporting.</p><iframe id="report-preview-frame" title="Draft report preview" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe><div id="report-preview-empty" class="studio-preview-empty"><span aria-hidden="true">Aa</span><strong>Your report, before you export</strong><p>Review the cover and real chart data here. The preview is unsigned and does not save your edits.</p></div><p class="hint">Design preview uses up to 50,000 source records. Build the data preview below for the complete selection. PDF has a separate print layout.</p></aside></div>
+    </div><aside class="studio-stage" aria-label="Report preview"><div class="studio-stage-bar"><div><strong>Preview</strong><span>Cover & charts · current journal</span></div><button class="secondary" id="report-preview-refresh" type="button">Update preview</button></div><div class="studio-preview-tabs" role="group" aria-label="Preview section"><button type="button" data-preview-section="cover" aria-pressed="true">Preview cover</button><button type="button" data-preview-section="analytics" aria-pressed="false">Preview charts</button><button type="button" data-preview-section="guidance" aria-pressed="false" hidden>Preview guidance</button></div><p class="hint" id="report-design-preview-status" role="status">Preview uses your draft. Save settings before exporting.</p><iframe id="report-preview-frame" title="Draft report preview" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe><div id="report-preview-empty" class="studio-preview-empty"><span aria-hidden="true">Aa</span><strong>Your report, before you export</strong><p>Review the cover and real chart data here. The preview is unsigned and does not save your edits.</p></div><p class="hint">Design preview uses up to 50,000 source records. Build the data preview below for the complete selection. PDF has a separate print layout.</p></aside></div>
     </section>
     <section class="report-preview" id="report-preview" aria-labelledby="report-preview-title" hidden>
       <div class="report-section-heading"><span aria-hidden="true">03</span><div><h3 id="report-preview-title" tabindex="-1">Inspect the actual data</h3><p class="hint">This preview uses your current choices. It does not save them or create a signed export.</p></div></div>
-      <div class="report-preview-toolbar"><button class="primary" type="button" id="report-preview-run">Build preview</button><button class="secondary" type="button" id="report-preview-retry" hidden>Retry preview</button><span id="report-preview-stale" class="report-preview-stale" hidden>Choices changed. Rebuild the preview.</span></div>
+      <div class="report-preview-toolbar"><button class="secondary" type="button" id="report-preview-run">Build preview</button><button class="secondary" type="button" id="report-preview-retry" hidden>Retry preview</button><span id="report-preview-stale" class="report-preview-stale" hidden>Choices changed. Rebuild the preview.</span></div>
       <p id="report-preview-status" class="hint" role="status" data-no-translate></p>
       <div id="report-preview-result" data-no-translate></div>
     </section>
@@ -990,13 +953,26 @@
       <p class="hint" id="report-outcome-empty">No file built yet. Build a PDF, HTML or JSON report in the Preview step.</p>
     </section>
     <div class="report-flow-actions"><button class="secondary" type="button" id="report-step-back" hidden>Back</button><span id="report-step-position" aria-live="polite"></span><button class="primary" type="button" id="report-step-next">Next</button><div class="report-formats" id="report-draft-downloads" hidden><button class="primary" data-export="pdf" data-report-download data-no-translate type="button">PDF</button><button class="secondary" data-export="html" data-report-download data-no-translate type="button">HTML</button><button class="secondary" data-export="json" data-report-download data-no-translate type="button">JSON</button></div></div>
-    <div class="report-actions studio-save"><div><strong>Ready for the next export</strong><p class="hint">Saved settings apply to newly prepared files.</p></div><button class="secondary" type="submit">Save report settings</button><button class="secondary" type="button" id="report-open-downloads">Go to downloads</button></div>
+    <div class="report-actions studio-save"><div><strong>Ready for the next export</strong><p class="hint">Saved settings apply to newly prepared files.</p></div><button class="secondary" type="submit">Save report settings</button></div>
     <p class="hint">Save your choices, then download HTML, PDF or the signed ZIP. A preview can become outdated as new records arrive.</p>
     </fieldset>
     <p class="hint" id="report-status" role="status"></p>
     <p class="hint">Each report is sealed with the workspace key. HTML: the seal covers every byte; drop the file onto its Report tab or run <code>python verify.py report.html --fingerprint TRUSTED_SHA256</code>. JSON: the seal covers the canonical content of the report, not its formatting; run the same command with <code>report.json</code>. PDF: it also carries a PDF signature over its signed byte range; check it with <code>verify.py</code> or a PDF reader. To prove the exact bytes of a delivered file, compare its SHA-256 with the receipt or the signed manifest. The archive also carries <code>custody.json</code> and <code>SHA256SUMS</code>.</p>
   </form>
-  <details class="verification-details" data-mode-anchor data-mode-feature="verification" id="verification-details"><summary>Verification and evidence</summary>
+  <div class="card padded" id="export-encrypt" data-export-for="downloads settings">
+    <label class="check-label"><input id="export-encrypt-on" type="checkbox"> Encrypt the downloads above with a password</label>
+    <div hidden id="export-password-field"><label for="export-password">Password, at least 12 characters</label><input autocomplete="new-password" id="export-password" maxlength="256" spellcheck="false" type="password"></div>
+    <p class="hint">Encryption wraps the unchanged signed file. The password is not stored; without it the file cannot be opened.</p>
+  </div>
+  <section class="card padded exports-history" id="exports-history" data-export-for="downloads settings" aria-labelledby="exports-history-title">
+    <div class="card-heading compact"><div><h2 id="exports-history-title">Prepared exports</h2><p id="exports-last" class="hint"></p></div><button class="quiet" type="button" id="exports-history-refresh">Refresh</button></div>
+    <p class="hint">Prepared files stay on this machine for repeat downloads: up to 20 files within 2 GiB, always including the latest file if it fits in 2 GiB. A larger file is not kept: save it during its first download. SHA-256 identifies the exact file.</p>
+    <div id="exports-history-list"></div><p id="exports-history-status" class="hint" role="status"></p>
+    <details data-export-for="downloads" id="exports-catalog" class="exports-catalog"><summary>Evidence catalog</summary>
+      <p class="hint">Every evidence package made in this workspace, with its digests, what it covers, its last check and the package it repeats. A check reads the saved copy and never changes the signed package.</p>
+      <div id="exports-catalog-list"></div><div id="exports-catalog-compare"></div><p id="exports-catalog-status" class="hint" role="status"></p></details>
+  </section>
+  <details class="verification-details" data-mode-anchor data-mode-feature="verification" id="verification-details" data-export-for="downloads"><summary>Verification and evidence</summary>
     <p class="hint">Automatic timestamps and an encrypted off-site copy: <a data-go-extra="evidence" href="#">Extras → Evidence that holds up</a>.</p>
     <p class="hint">Workspace ID: <code id="export-profile-id">default</code> · <a href="/guide.html#export" rel="noopener" target="_blank">Large downloads &amp; verification</a></p>
     <div class="card padded">

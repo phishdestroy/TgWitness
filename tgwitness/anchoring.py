@@ -2,6 +2,7 @@ import asyncio
 import calendar
 import hashlib
 import json
+import logging
 import re
 import time
 import uuid
@@ -40,6 +41,9 @@ OTS_UPGRADE_AGE = 3600
 OTS_UPGRADE_FILES = 8
 OTS_TREE_LIMIT = 1024 * 1024
 REVOCATION_LIMITS = {"ocsp": 64 * 1024, "crl": 4 * 1024 * 1024}
+UNREACHABLE_SECONDS = BACKOFF_LIMIT
+OWN_KINDS = ("anchor.completed", "anchor.upgraded", "anchor.unreachable")
+LOG = logging.getLogger("tgwitness.timestamps")
 
 
 class OTSReader:
@@ -331,6 +335,14 @@ def backoff_entry(entry, exc, interval):
     return {"failures": failures, "until": time.time() + delay - LOOP_SECONDS, "retry_at": next_at(delay)}
 
 
+def attempt_log(kind, url, started, exc=None):
+    elapsed = round((time.monotonic() - started) * 1000)
+    if exc is None:
+        LOG.info("Timestamp %s %s: answered in %d ms", kind, url, elapsed)
+    else:
+        LOG.warning("Timestamp %s %s: %s after %d ms", kind, url, problem(exc), elapsed)
+
+
 def latest_checkpoint(store):
     directory = store.root / "checkpoints"
     latest = directory / "latest.json"
@@ -353,7 +365,7 @@ async def ots_stamp(digest: bytes, calendars, folder, name: str, network) -> lis
             ots_summary(target.read_bytes(), digest)
             results.append({"service": url, "kind": "opentimestamps", "covered": True})
             continue
-        received = False
+        received, started = False, time.monotonic()
         try:
             answer = await post(url + "/digest", digest, {"Accept": "application/vnd.opentimestamps.v1"},
                                 network, limit=10000)
@@ -361,8 +373,10 @@ async def ots_stamp(digest: bytes, calendars, folder, name: str, network) -> lis
             proof = OTS_MAGIC + b"\x01\x08" + digest + answer
             summary = ots_summary(proof, digest)
             private_write(target, proof)
+            attempt_log("OpenTimestamps", url, started)
             results.append({"service": url, "kind": "opentimestamps", "ok": True, "status": summary["status"]})
         except Exception as exc:
+            attempt_log("OpenTimestamps", url, started, exc)
             results.append({"service": url, "kind": "opentimestamps", "ok": False, "received": received,
                             "error": problem(exc)})
     return results
@@ -431,7 +445,7 @@ async def anchor_latest(store, network, settings):
             deferred.append({"service": url, "kind": "rfc3161", "failures": backoff[url]["failures"],
                              "retry_at": backoff[url]["retry_at"]})
             continue
-        received = False
+        received, started = False, time.monotonic()
         try:
             query = timestamp_request(data)
             reply = await post(url, query, {"Content-Type": "application/timestamp-query",
@@ -439,6 +453,7 @@ async def anchor_latest(store, network, settings):
             received = True
             summary = timestamp_reply_summary(reply, digest, query)
             signed = timestamp_signature(reply, trusted_roots())
+            attempt_log("RFC 3161", url, started)
             private_write(folder / (name + "." + service_name(url) + ".tsq"), query)
             private_write(target, reply)
             revocation = await revocation_evidence(reply, target, network)
@@ -446,6 +461,7 @@ async def anchor_latest(store, network, settings):
                             "revocation": revocation})
             backoff.pop(url, None)
         except Exception as exc:
+            attempt_log("RFC 3161", url, started, exc)
             result = {"service": url, "kind": "rfc3161", "ok": False, "received": received, "error": problem(exc)}
             if getattr(network, "kind", None) != "none":
                 backoff[url] = backoff_entry(backoff.get(url), exc, settings["interval_minutes"] * 60)
@@ -453,6 +469,12 @@ async def anchor_latest(store, network, settings):
             results.append(result)
     if backoff != saved:
         store.set_setting("evidence_backoff", backoff)
+    stamped = [r["ok"] for r in results if r["kind"] == "rfc3161"]
+    outage = store.get_setting("evidence_outage", None)
+    if any(stamped) and outage:
+        store.set_setting("evidence_outage", None)
+    elif stamped and not any(stamped) and not outage:
+        store.set_setting("evidence_outage", {"since": time.time(), "at": utcnow()})
     for outcome in await ots_stamp(digest, settings["ots_calendars"], folder, name, network):
         if outcome.pop("covered", False):
             covered.append(outcome)
@@ -648,14 +670,16 @@ async def evidence_record_stamp(store, network, settings, name, value):
                 errors.append({"service": url, "deferred": True, "failures": backoff[url]["failures"],
                                "retry_at": backoff[url]["retry_at"]})
                 continue
-            received = False
+            received, started = False, time.monotonic()
             try:
                 asked = query(name, value)
                 reply = await post(url, asked, {"Content-Type": "application/timestamp-query",
                                                 "Accept": "application/timestamp-reply"}, network)
                 received = True
                 token, stamped = accept(reply, name, value, asked, trusted_roots())
+                attempt_log("RFC 4998", url, started)
             except Exception as exc:
+                attempt_log("RFC 4998", url, started, exc)
                 backoff[url] = backoff_entry(backoff.get(url), exc, settings["interval_minutes"] * 60)
                 errors.append({"service": url, "received": received, "error": problem(exc),
                                "failures": backoff[url]["failures"], "retry_at": backoff[url]["retry_at"]})
@@ -729,6 +753,30 @@ async def evidence_records(store, network, settings):
         return None
 
 
+def head_moved(store):
+    found = latest_checkpoint(store)
+    with store.reading() as db:
+        return db.execute("SELECT 1 FROM events WHERE seq>? AND kind NOT IN (" + ",".join("?" * len(OWN_KINDS)) + ") "
+                          "AND kind NOT GLOB 'evidence_record.*' LIMIT 1",
+                          (found[2]["event_count"] if found else 0, *OWN_KINDS)).fetchone() is not None
+
+
+def warn_unreachable(store, settings):
+    outage = store.get_setting("evidence_outage", None)
+    if (not outage or outage.get("warned") or not settings["tsa_urls"]
+            or time.time() - outage["since"] < UNREACHABLE_SECONDS):
+        return None
+    errors = (store.get_setting("evidence_failure", None) or {}).get("errors") or []
+    with store.transaction():
+        event = store.append("anchor.unreachable", {
+            "since": outage["at"], "hours": int((time.time() - outage["since"]) // 3600),
+            "services": settings["tsa_urls"], "errors": [e for e in errors if e.get("kind") == "rfc3161"][:8],
+            "meaning": "No RFC 3161 timestamp authority answered since this time; records after the last timestamp "
+                       "have no independent time until one answers."})
+        store.set_setting("evidence_outage", {**outage, "warned": event["seq"]})
+    return event
+
+
 def request_anchor(store, vault, wakeup):
     retain_checkpoint(store, vault)
     wakeup.set()
@@ -755,7 +803,10 @@ async def anchor_loop(store, network_config, wakeup, status, devices=None, gatew
             if blocked:
                 status["outcome"] = "no_route"
                 continue
+            if store.signer is not None and await asyncio.to_thread(head_moved, store):
+                await asyncio.to_thread(retain_checkpoint, store, store.signer)
             record = await anchor_latest(store, network, settings)
+            warn_unreachable(store, settings)
             await upgrade_pending_ots(store, network, settings)
             await record_extras(store, network, settings, devices, gateway() if gateway else None)
             await evidence_records(store, network, settings)

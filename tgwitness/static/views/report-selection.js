@@ -1,6 +1,6 @@
 import {createReportEditor} from './report-editor.js?v=3';
 
-export function createReportSelection({root,tr,json,getOwner,ready,options,active,titles=()=>new Map()}) {
+export function createReportSelection({root,tr,json,getOwner,ready,options,active,titles=()=>new Map(),openArchives}) {
   const people=new Map();
   let peopleKey='';
   function loadPeople(){
@@ -17,13 +17,36 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
   const make=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=String(text??'');if(cls)el.className=cls;return el;};
   const mask=text=>window.TgWitnessPrivacy?.preview(String(text??''))??tr('Message preview unavailable');
   let catalog={chats:[],senders:[]}, response=null, request=0, revision=0, pending=false, controller=null, stamp=null;
-  let step=0,previewTimer=null,picked=[],outcome='';
+  let step=0,previewTimer=null,picked=[],held=null,outcome='';
   const steps=['report-data','report-content','report-preview','report-outcome'];
   const pages=[find('report-data'),find('report-content-step'),find('report-preview'),find('report-outcome')];
   const STAGES=['build','result','verify'],OUTCOME={build:['current','todo','todo'],failed:['failed','todo','todo'],
     cancelled:['cancelled','todo','todo'],result:['done','current','todo'],verify:['done','done','current']};
   const editor=createReportEditor({root,tr,onEdit:()=>{if(step!==1)selectStep(1);}});
   const count=value=>Number(value||0).toLocaleString(document.documentElement.lang||undefined);
+  let sources=null,sourcesOwner=null,sourcesAt=0,sourcesRequest=0;
+  const sourceLine=find('report-source'),sourceNote=find('report-source-note');
+  sourceLine.replaceChildren(make('strong',tr('Report source')+': '+tr('Observation journal')),document.createTextNode(' — '+tr('Events, edits and deletions recorded while observation runs.')));
+  const emptyText=()=>tr('The observation journal has no messages, so a report built here has none. Account archives are separate: each completed export contains its own readable report, which you can download or turn into a sharing copy. Report studio does not build reports from account archives.');
+  const journalEmpty=()=>sources?.journal?.messages===0&&sources.account_archives?.completed>0;
+  function explanation(){
+    const box=make('div','','report-source-explain'),archives=sources.account_archives;
+    box.append(make('p',emptyText()),
+      make('p',tr('Account archives')+': '+tr('Completed exports: {n}',{n:count(archives.completed)})+' · '+tr('Messages: {n}',{n:archives.messages_unknown?(archives.messages?count(archives.messages)+' + ':'')+tr('Unknown'):count(archives.messages)})));
+    if(openArchives){const open=make('button',tr('Open account exports'),'secondary small');open.type='button';open.addEventListener('click',()=>openArchives());box.append(open);}
+    return box;
+  }
+  function renderSources(){
+    sourceNote.hidden=!journalEmpty();
+    sourceNote.replaceChildren(...(journalEmpty()?[explanation()]:[]));
+    if(journalEmpty()&&response)find('report-data-overview').replaceChildren(make('p',tr('The observation journal has no messages.'),'report-source-empty'));
+  }
+  async function loadSources(owner){
+    const mine=++sourcesRequest;sourcesOwner=owner;sourcesAt=Date.now();
+    try{const data=await json('overview/sources');if(mine!==sourcesRequest||owner!==getOwner())return;sources=data;}
+    catch{if(mine!==sourcesRequest)return;sources=null;}
+    renderSources();
+  }
   const fields={chats:find('report-selection-chats'),senders:find('report-selection-senders')};
   const secretField=make('input');secretField.type='hidden';secretField.id='report-selection-secret-chats';fields.chats.after(secretField);
   const messagesField=make('input');messagesField.type='hidden';messagesField.id='report-selection-messages';messagesField.value='[]';secretField.after(messagesField);
@@ -72,6 +95,15 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
       date_from:from,date_to:to,kinds:selected,id_gaps:find('report-selection-gaps').checked,context_before,context_after};
   }
   function controls(){
+    const focused=document.activeElement;
+    update();
+    if(focused?.disabled&&root.contains(focused)){held=focused;return;}
+    if(!held)return;
+    const away=!!document.activeElement&&document.activeElement!==document.body;
+    if(!away&&!held.disabled&&!document.querySelector('dialog:modal'))held.focus({preventScroll:true});
+    if(away||!held.disabled)held=null;
+  }
+  function update(){
     find('report-selection-options').disabled=!find('report-selection-chosen').checked;
     find('report-selection-options').hidden=!find('report-selection-chosen').checked;
     find('report-preview-run').disabled=pending;
@@ -287,12 +319,13 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
     return section;
   }
   function render(data){
-    editor.summary(data);
+    editor.summary(data);if(journalEmpty())renderSources();
     const target=find('report-preview-result'),source=data.source||{},counts=data.counts||{},stats=make('dl','','report-preview-counts');
     for(const [name,value] of [[tr('Selected records'),counts.selected_records],[tr('Message observations'),counts.message_observations],
       [tr('Observed message senders'),counts.participants],[tr('Chats'),counts.chats]]){const entry=make('div');entry.append(make('dt',name),make('dd',count(value)));stats.append(entry);}
     const provenance=make('p',tr('Calculated from {n} journal records, through record #{last}.',{n:count(source.records),last:source.last_seq??'—'}),'hint');
     target.replaceChildren(stats,provenance,limits(data));
+    if(journalEmpty())target.prepend(make('p',emptyText(),'report-source-empty'));
     const anchor=make('details','','report-advanced'),summary=make('summary',tr('Journal head'));anchor.append(summary,make('code',source.journal_head||'—'));target.append(anchor);
     if(!counts.selected_records)target.append(make('p',tr('No records match these choices. Change the filters and build the preview again.'),'report-preview-empty'));
     if(data.messages_not_found?.length)target.append(make('p',tr('Selected messages without a journal record')+': '
@@ -350,6 +383,7 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
     if(!ready()||pending)return;
     const body=options();if(!(reveal?root.reportValidity():root.checkValidity()))return;
     const mine=++request,owner=getOwner(),version=revision;
+    if(owner!==sourcesOwner||Date.now()-sourcesAt>60000)void loadSources(owner);
     controller?.abort();controller=new AbortController();pending=true;controls();
     find('report-preview-status').textContent=tr('Reading the selected journal records…');
     find('report-data-status').textContent=tr('Reading the selected journal records…');
@@ -396,7 +430,7 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
   find('report-load-catalog').addEventListener('click',()=>preview(false));
   function leave(){request++;clearTimeout(previewTimer);controller?.abort();controller=null;pending=false;controls();}
   function reset(){
-    leave();revision++;response=null;stamp=null;catalog={chats:[],senders:[]};people.clear();peopleKey='';picked=[];renderPicked();
+    leave();revision++;response=null;stamp=null;sources=null;sourcesOwner=null;sourcesRequest++;renderSources();catalog={chats:[],senders:[]};people.clear();peopleKey='';picked=[];renderPicked();
     for(const field of Object.values(searches))field.value='';
     for(const field of [fields.chats,fields.senders,find('report-selection-to'),kinds[0]])field.setCustomValidity('');
     find('report-preview-result').replaceChildren();delete find('report-preview-result').dataset.stale;

@@ -34,7 +34,7 @@ export function parseRoute(value,{workspace="default",staticDemo=false}={}){
     message:query.has('message')?integer(query.get('message')):null,revision:query.has('revision')?integer(query.get('revision')):null,
     card:query.has('card')?(cardPattern.test(query.get('card'))?query.get('card'):undefined):null};
   if(route.card===undefined||query.has('message')&&(route.message===null||route.message<=0)||query.has('revision')&&(route.revision===null||route.revision<=0))route.error="Record is unavailable to this access.";
-  const tabs={sources:['scope','chats','recording'],evidence:['downloads','settings']};
+  const tabs={sources:['scope','chats','recording'],evidence:['downloads','settings','account']};
   if(route.tab&&!tabs[route.view]?.includes(route.tab))route.error="Record is unavailable to this access.";
   if(!workspacePattern.test(route.workspace))route.error="Unknown workspace.";
   if(parts[0]==="chats"&&parts.length>1){route.chatId=integer(parts[1]);if(route.chatId===null||parts.length>2)route.error="Record is unavailable to this access.";}
@@ -101,7 +101,7 @@ export function createRouter(context){
     const route={...context.snapshot(),...patch},url=routeURL(route,{staticDemo});
     const method=options.replace||url.href===location.href?"replaceState":"pushState";
     // The page being left keeps its reading position, so Back returns to the same place.
-    if(method==="pushState"&&history.state?.tgwitness)history.replaceState({tgwitness:{...history.state.tgwitness,scroll:context.scroll?.()}},"",location.href);
+    if(method==="pushState"&&history.state?.tgwitness)history.replaceState({tgwitness:{...history.state.tgwitness,scroll:options.scroll||context.scroll?.()}},"",location.href);
     history[method]({tgwitness:{route}},"",url);
     lastReplay=location.href;
     emit(route,options.replace?"replace":"navigate");

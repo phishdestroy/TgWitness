@@ -58,6 +58,47 @@ def search_text(value):
     return unicodedata.normalize("NFC", value.casefold())
 
 
+def search_hit(payload, query, context=48):
+    needle = search_text(query)
+    found = {}
+
+    def scan(value, path):
+        if "value" in found:
+            return
+        if isinstance(value, dict):
+            for key, item in value.items():
+                name = path + "." + str(key) if path else str(key)
+                if "key" not in found and needle in search_text(str(key)):
+                    found["key"] = (name, str(key))
+                scan(item, name)
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                scan(item, path + "[" + str(index) + "]")
+        else:
+            text = value if isinstance(value, str) else json.dumps(value)
+            if needle in search_text(text):
+                found["value"] = (path, text)
+
+    if needle:
+        scan(payload, "")
+    if not found:
+        return {"field": None}
+    path, text = found.get("value") or found["key"]
+    folded, origin = [], []
+    for position, char in enumerate(text):
+        piece = char.casefold()
+        folded.append(piece)
+        origin.extend([position] * len(piece))
+    start = "".join(folded).find(needle)
+    hit = {"field": path or None, "in_key": "value" not in found}
+    if start < 0:
+        return {**hit, "before": text[:context * 2], "match": "", "after": ""}
+    begin, end = origin[start], origin[start + len(needle) - 1] + 1
+    return {**hit, "before": ("…" if begin > context else "") + text[max(0, begin - context):begin],
+            "match": text[begin:end],
+            "after": text[end:end + context * 2] + ("…" if len(text) > end + context * 2 else "")}
+
+
 def nul_text(payload):
     value = json.loads(payload).get("text")
     return value if isinstance(value, str) else ""
