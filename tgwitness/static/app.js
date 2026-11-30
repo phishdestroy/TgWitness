@@ -3807,7 +3807,7 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=import('./views/exports.js?v=12').then(({createExports})=>{
+const exportsReady=import('./views/exports.js?v=13').then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
     canAccount:()=>!!state.me?.admin&&viewAllowed('evidence'),
     fingerprint:()=>state.status?.fingerprint||"",

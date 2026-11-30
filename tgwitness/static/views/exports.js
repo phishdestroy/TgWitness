@@ -491,7 +491,7 @@ export function createExports({root, tr, trn, json, getSession, fmtTime, toast,d
       const command='python verify.py '+name+' --fingerprint '+(key||'TRUSTED_SHA256'),code=make('code',command,'exports-command');
       code.id='exports-verify-command';code.dataset.noTranslate='';
       const copy=make('button',tr('Copy command'),'quiet small');copy.type='button';
-      copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(command);toast(tr('Copied.'));}catch{toast(command);}});
+      copy.addEventListener('click',()=>window.TgWitnessDialogs.copyText(command,tr('Copy command'),{done:tr('Copied.')}));
       verifyBox.append(make('p',tr('Run a verify.py obtained independently of this panel, with the signing-key fingerprint received through a separate channel:')),code,copy);
     }
     const facts=make('dl','','exports-verify-facts');facts.dataset.noTranslate='';
