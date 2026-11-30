@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.1.1 · 30 November 2026](#111--30-november-2026)
 - [1.1.0 · 30 November 2026](#110--30-november-2026)
 - [1.0.2 · 26 November 2026](#102--26-november-2026)
 - [1.0.1 · 23 November 2026](#101--23-november-2026)
@@ -26,7 +27,7 @@
 
 </details>
 
-## Unreleased
+## 1.1.1 · 30 November 2026
 
 - A journal that cannot be written stops observation as a storage outage for any write error, not only a full disk: the interval is signed as a `storage_error` or `disk_full` gap and observation resumes on its own once writes succeed. Before, an I/O error in the connection monitor stopped observation as a collector error until the panel was restarted, and messages that could not be written were passed over while observation continued.
 - An account export of a period stops reading a chat at the first history page whose messages sent in the chat are all older than the period, instead of reading the whole history. Imported history with older dates does not end the reading.
