@@ -31,6 +31,7 @@ snapshots; current implementation and qualification are recorded separately.
 
 | Latest evidence | Result | Scope |
 | --- | --- | --- |
+| [1.1.0 features on live workspaces](#110-features-on-live-workspaces--30-november-2026) · 30 Nov | Evidence 23 of 23, investigation and operations 10 of 10, panel 7 of 7 checks on three live workspaces; renewed PDF and ASiC-E files accepted by the standalone verifier; Case Board feed 9–26 ms per page at 10,000 cards | Linux CPU server, 1.0.2 installation with the changes of #897; `tools/fault_injection.py` 136 checks |
 | [External timestamps against the key holder](#external-timestamps-against-the-key-holder--30-november-2026) · 30 Nov | 95 altered and re-signed copies of RFC 3161, OpenTimestamps and checkpoint members, 6 of a handover package: a stored request for another hash is now refused; no altered signed content accepted | Linux CPU server, synthetic workspace, three RFC 3161 authorities and four OpenTimestamps calendars |
 | [Chat search, panel state and the OS keyring](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026) · 30 Nov | Search inside a chat of a million-record journal 3,430 → 10 ms per page with the same results; a chat search and a message filter survive a jump and a reload; keyring mode without a backend stops cleanly | Linux CPU server, synthetic journals of 100,000 and 1,000,200 records; Chromium at 1366 and 390 px |
 | [Distributed export with one, four and eight accounts](EXPORT-BENCHMARK-2026-11-29.md) · 29 Nov | 85.3, 336.2 and 679.0 messages/s for the same 231,990 messages; every archive verified; 805,465 exported messages identical to an independent traversal | Linux CPU server, eight test accounts; text and metadata through WARP |
@@ -51,6 +52,7 @@ snapshots; current implementation and qualification are recorded separately.
 <details>
 <summary>On this page</summary>
 
+- [1.1.0 features on live workspaces · 30 November 2026](#110-features-on-live-workspaces--30-november-2026)
 - [External timestamps against the key holder · 30 November 2026](#external-timestamps-against-the-key-holder--30-november-2026)
 - [Chat search on a million records, panel state and the OS keyring · 30 November 2026](#chat-search-on-a-million-records-panel-state-and-the-os-keyring--30-november-2026)
 - [Storage, session and route faults · 29 November 2026](#storage-session-and-route-faults--29-november-2026)
@@ -73,6 +75,23 @@ snapshots; current implementation and qualification are recorded separately.
 - [Qualification status](#qualification-status)
 
 </details>
+
+## 1.1.0 features on live workspaces · 30 November 2026
+
+Revision: the changes merged in #897 (`1347af6b`), installed over the 1.0.2 installation on the Linux CPU server. The
+panel kept observing with three account workspaces of 65,440, 11,482 and 3,174 journal records, and every check used
+their live records. Case Board cards and links made by the checks were removed afterwards; their annotations stay in the
+signed Case Board chain.
+
+| Area | Checks | Result |
+| --- | --- | --- |
+| Evidence | 23 of 23 | The four journal WAL files stayed below 7 MB during observation. Server-drawn chat pages downloaded with `pages.sig.json` at `server_rendered`, verified offline by `verify.py`, and a changed page image was refused. The storage scrub found no damaged object among 55 (6.8 MB). The pseudo-secret module loaded from the pinned archive with a matching SHA-256 in a watch and an evidence workspace. The panel and `verify.py` gave `tgwitness-evidence-verdict-v1` for the live journal and a live export. A live PDF report and a 92 MB ASiC-E container were renewed twice with freetsa.org time stamps; the PDF kept its earlier revision, and the standalone verifier accepted each renewed and twice-renewed file. |
+| Investigation and operations | 10 of 10 | The Case Board feed came from the projection in 5 ms, and the projection was rebuilt from the chain. A signed investigation link showed in the graph next to observed relations. The webhook overview and failure list answered. The operations list showed a running journal check and saved exports. One message was compared across 12 workspaces: one held records, eleven did not. The catalog compared two packages (65,448 records the same, 70 added) and verified one. An evidence reference resolved in the panel and offline in the exported package. A timeline of 51,133 rows with four kinds of time was made for one chat. |
+| Panel in Chromium | 7 of 7 | Running work showed in the top bar during a journal check. A Case Board card and a message version opened from their address. Back returned to the chat list at the same position. The catalog and the timeline form showed in Exports, and the topology showed investigation links with their grounds. Exports fit a 390 px phone screen without sideways scrolling. |
+
+The Case Board feed of 10,000 synthetic cards took 9–26 ms per page from the projection, against 0.86 s for a replay of
+the signed chain. `tools/fault_injection.py` passed 136 checks, with a section for each new feature, and
+`tools/evidence_roundtrip.py` passed.
 
 ## External timestamps against the key holder · 30 November 2026
 
