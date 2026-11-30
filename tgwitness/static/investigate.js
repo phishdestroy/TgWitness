@@ -82,7 +82,8 @@
   const thumbnails = new Map();
   const analysisState = {chat: null, zone: null, data: null};
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
-  let opener = null, openedIn = null;
+  const blankDraft = () => ({title: '', purpose: '', chosen: false, chats: []});
+  let opener = null, openedIn = null, startDraft = blankDraft();
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
@@ -216,7 +217,7 @@
     cover = presence = watchPattern = watchlists = watchHits = null;
     clearInterval(timer); timer = null;
     Object.assign(assist, {intent: '', goal: '', preview: null, result: null}); planTab = 'work';
-    accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}; accountReport = null; openExceptions.clear();
+    accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}; accountReport = null; openExceptions.clear(); startDraft = blankDraft();
     if (avatarUrl) {URL.revokeObjectURL(avatarUrl); avatarUrl = null;}
     for (const url of thumbnails.values()) URL.revokeObjectURL(url);
     thumbnails.clear();
@@ -240,6 +241,7 @@
     const leave = () => {if (open()) hide(false);}, workspace = document.getElementById('workspace');
     window.addEventListener('popstate', leave);
     window.addEventListener('tgwitness:route', event => {if (event.detail?.view !== openedIn) leave();});
+    window.addEventListener('tgwitness:lock', () => {startDraft = blankDraft();});
     if (workspace) new MutationObserver(leave).observe(workspace, {attributeFilter: ['data-current-view']});
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && open()) {
@@ -409,30 +411,36 @@
     title.setAttribute('aria-label', tr('What are you documenting?'));
     const purpose = node('textarea'); purpose.maxLength = 2000; purpose.rows = 2; purpose.placeholder = tr('Purpose (optional)');
     purpose.setAttribute('aria-label', tr('Purpose (optional)'));
+    title.value = startDraft.title; purpose.value = startDraft.purpose;
     const start = el('button', 'primary', icon('play'), node('span', '', tr('Start documenting'))); start.type = 'submit';
     const picks = (state.status?.targets || []).map(target => {
-      const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id);
+      const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id); box.checked = startDraft.chats.includes(box.value);
       return el('label', 'doc-chat-pick', box, node('span', '', target.title || String(target.chat_id)));
     });
     // All chats or chosen chats is an explicit choice: an empty selection no longer stands for the widest scope.
     const choice = (value, label) => {
-      const box = node('input'); box.type = 'radio'; box.name = 'doc-scope-mode'; box.value = value; box.checked = value === 'all';
+      const box = node('input'); box.type = 'radio'; box.name = 'doc-scope-mode'; box.value = value;
+      box.checked = value === (startDraft.chosen ? 'chosen' : 'all');
       return el('label', 'doc-scope-choice', box, node('span', '', label));
     };
     const allChats = choice('all', tr('All chats')), someChats = choice('chosen', tr('Chosen chats'));
-    const pickList = el('div', 'doc-chat-picks', ...picks); pickList.hidden = true;
+    const pickList = el('div', 'doc-chat-picks', ...picks); pickList.hidden = !startDraft.chosen;
     const chosen = () => someChats.querySelector('input').checked;
     const boxes = () => picks.map(pick => pick.querySelector('input'));
     const validate = () => boxes()[0]?.setCustomValidity(chosen() && !boxes().some(box => box.checked) ? tr('Choose at least one chat.') : '');
     const scope = el('fieldset', 'doc-scope', node('legend', '', tr('Which chats?')),
       el('div', 'doc-scope-choices', allChats, someChats), pickList);
     scope.addEventListener('change', () => {pickList.hidden = !chosen(); validate();});
+    validate();
+    const keep = () => {startDraft = {title: title.value, purpose: purpose.value, chosen: chosen(),
+      chats: boxes().filter(box => box.checked).map(box => box.value)};};
+    form.addEventListener('input', keep); form.addEventListener('change', keep);
     form.append(title, purpose, ...(picks.length ? [scope] : []), start,
       node('p', 'hint', tr('A draft can be paused, restarted or deleted. Only a fixed document is signed.')));
     form.addEventListener('submit', event => {event.preventDefault(); busy(start, async () => {
       const session = await json('documentation', {title: title.value, purpose: purpose.value,
         chat_ids: chosen() ? boxes().filter(box => box.checked).map(box => Number(box.value)) : []});
-      current = session; sessionTab = 'timeline';
+      current = session; sessionTab = 'timeline'; startDraft = blankDraft();
       for (const chat of session.chat_ids || []) await snapshot(chat, true).catch(error => toast(error.message, true));
       await refresh();
     });});
