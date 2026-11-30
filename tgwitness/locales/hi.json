@@ -11482,5 +11482,7 @@
   "Same number, different record": "एक ही संख्या, अलग रिकॉर्ड",
   "The journal record of this event is missing.": "इस घटना का जर्नल रिकॉर्ड अनुपस्थित है।",
   "Export verification": "निर्यात सत्यापन",
-  "Only the controls the work supports are offered.": "केवल वे नियंत्रण ही प्रदान किए जाते हैं जिन्हें कार्य समर्थित करता है।"
+  "Only the controls the work supports are offered.": "केवल वे नियंत्रण ही प्रदान किए जाते हैं जिन्हें कार्य समर्थित करता है।",
+  "Checked {checked} of {total}": "{total} में से {checked} जाँचे गए",
+  "last full check {time}": "अंतिम पूरी जाँच {time}"
 }

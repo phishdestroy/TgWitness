@@ -11584,5 +11584,7 @@
   "Same number, different record": "Один і той самий номер, інший запис",
   "The journal record of this event is missing.": "Запис про цю подію у журналі відсутній.",
   "Export verification": "Перевірка експорту",
-  "Only the controls the work supports are offered.": "Пропонуються лише ті елементи керування, які підтримує ця програма."
+  "Only the controls the work supports are offered.": "Пропонуються лише ті елементи керування, які підтримує ця програма.",
+  "Checked {checked} of {total}": "Перевірено {checked} з {total}",
+  "last full check {time}": "остання повна перевірка {time}"
 }

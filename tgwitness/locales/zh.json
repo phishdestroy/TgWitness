@@ -11431,5 +11431,7 @@
   "Same number, different record": "同一号码，不同记录",
   "The journal record of this event is missing.": "该事件的日志记录已丢失。",
   "Export verification": "导出验证",
-  "Only the controls the work supports are offered.": "仅提供该工具支持的操作控件。"
+  "Only the controls the work supports are offered.": "仅提供该工具支持的操作控件。",
+  "Checked {checked} of {total}": "已检查 {checked} / {total}",
+  "last full check {time}": "上次完整检查 {time}"
 }

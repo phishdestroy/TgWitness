@@ -11492,5 +11492,7 @@
   "Same number, different record": "Même numéro, enregistrement différent",
   "The journal record of this event is missing.": "L'entrée du journal correspondant à cet événement est manquante.",
   "Export verification": "Vérification de l'exportation",
-  "Only the controls the work supports are offered.": "Seules les commandes prises en charge par l'application sont proposées."
+  "Only the controls the work supports are offered.": "Seules les commandes prises en charge par l'application sont proposées.",
+  "Checked {checked} of {total}": "{checked} sur {total} vérifiés",
+  "last full check {time}": "dernière vérification complète {time}"
 }

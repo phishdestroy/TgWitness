@@ -11482,5 +11482,7 @@
   "Same number, different record": "Gleiche Nummer, anderer Datensatz",
   "The journal record of this event is missing.": "Der Protokolleintrag zu diesem Ereignis fehlt.",
   "Export verification": "Überprüfung des Exports",
-  "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden."
+  "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden.",
+  "Checked {checked} of {total}": "{checked} von {total} geprüft",
+  "last full check {time}": "letzte vollständige Prüfung {time}"
 }

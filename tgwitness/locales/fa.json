@@ -11482,5 +11482,7 @@
   "The journal record of this event is missing.": "سوابق این رویداد در مجله ثبت نشده است.",
   "Export verification": "تأیید خروجی",
   "Only the controls the work supports are offered.": "فقط کنترل‌هایی که توسط کار پشتیبانی می‌شوند ارائه شده‌اند.",
-  "Kept for {days} days, at most {limit}. A retry sends the same event ID, so the receiver can drop duplicates.": "حداکثر {days} روز نگهداری می‌شود. حداکثر {limit}. یک تلاش مجدد همان شناسه رویداد را ارسال می‌کند تا گیرنده موارد تکراری را حذف کند."
+  "Kept for {days} days, at most {limit}. A retry sends the same event ID, so the receiver can drop duplicates.": "حداکثر {days} روز نگهداری می‌شود. حداکثر {limit}. یک تلاش مجدد همان شناسه رویداد را ارسال می‌کند تا گیرنده موارد تکراری را حذف کند.",
+  "Checked {checked} of {total}": "{checked} از {total} بررسی شد",
+  "last full check {time}": "آخرین بررسی کامل {time}"
 }

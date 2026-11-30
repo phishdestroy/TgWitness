@@ -859,11 +859,15 @@ class Store:
             connection.rollback()
             connection.close()
 
-    def verify(self, public_key):
+    def verify(self, public_key, progress=None):
         from .verify import verify_events, verify_checkpoint
         retained = self.retained_checkpoint()
         with self.snapshot() as snapshot:
-            result = verify_events(snapshot.events(), public_key)
+            events = snapshot.events()
+            if progress is not None:
+                progress.update(checked=0, total=snapshot.head["seq"] if snapshot.head else 0)
+                events = (progress.update(checked=event["seq"]) or event for event in events)
+            result = verify_events(events, public_key)
             if retained:
                 verify_checkpoint(retained, public_key, result["events"], snapshot.hash_at)
             return result

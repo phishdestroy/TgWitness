@@ -410,7 +410,10 @@ Every record the workspace has signed, newest first.
   exports keep the original.
 - The journal is append-only: nothing in the panel edits or deletes a record. Check it
   with **Exports → Verify journal** or `python -m tgwitness.verify`; see
-  [export and verify](EVIDENCE.md).
+  [export and verify](EVIDENCE.md). The panel checks new records in the background against
+  the last checked one; a full check runs ten minutes after start, every six hours and on
+  **Check now**. Until a check covers the last record, the overview and Exports show
+  **Checked X of Y** instead of a pass.
 
 ## Sources
 

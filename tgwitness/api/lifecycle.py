@@ -19,7 +19,7 @@ from ..distributed_export import DistributedExport
 from ..swarm.bulk_actions import BulkActions
 from ..swarm.exports import SwarmExports
 from ..evidence import cleanup_exports
-from ..evidence import check_journal, retain_checkpoint
+from ..evidence import check_journal, check_new_records, retain_checkpoint
 from ..export.live_export import repair as repair_live_exports
 from ..media.cas import MediaLibrary, library_root, libraries as media_libraries, sharing as media_sharing
 from ..obs.flight_recorder import RECORDER
@@ -34,13 +34,14 @@ from ..storage import Storage, remote_media
 from ..store import Store
 from ..store import version_key
 from ..workers import complete_in_thread
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 import asyncio
 import logging
 import os
 import secrets
 import threading
+import time
 
 LOG = logging.getLogger("tgwitness.lifecycle")
 
@@ -48,16 +49,25 @@ LOG = logging.getLogger("tgwitness.lifecycle")
 
 JOURNAL_CHECK_DELAY = 600
 JOURNAL_CHECK_SECONDS = 6 * 3600
+NEW_RECORDS_SECONDS = 300
+NEW_RECORDS_PAUSE = 5
 
 
-async def journal_check_loop(store, vault):
-    await asyncio.sleep(JOURNAL_CHECK_DELAY)
+async def journal_check_loop(store, vault, wakeup):
+    full_at = time.monotonic() + JOURNAL_CHECK_DELAY
     while True:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(wakeup.wait(), min(NEW_RECORDS_SECONDS, max(0, full_at - time.monotonic())))
+        wakeup.clear()
         try:
-            await asyncio.to_thread(check_journal, store, vault)
+            if time.monotonic() >= full_at:
+                full_at = time.monotonic() + JOURNAL_CHECK_SECONDS
+                await asyncio.to_thread(check_journal, store, vault)
+            while await asyncio.to_thread(check_new_records, store, vault):
+                await asyncio.sleep(0)
         except Exception:
             LOG.exception("Background journal check could not run")
-        await asyncio.sleep(JOURNAL_CHECK_SECONDS)
+        await asyncio.sleep(NEW_RECORDS_PAUSE)
 
 class LifecycleOperations:
     @asynccontextmanager
@@ -253,6 +263,9 @@ class LifecycleOperations:
 
             app.state.capture = CaptureConnections(store, vault, collector.outside_route)
             app.state.operator_bot = OperatorBot(app.state)
+            integrity_wakeup, loop = asyncio.Event(), asyncio.get_running_loop()
+            store.listeners.append(lambda event: loop.is_closed() or loop.call_soon_threadsafe(integrity_wakeup.set))
+            integrity_task = asyncio.create_task(journal_check_loop(store, vault, integrity_wakeup))
             if not store.get_setting("demo", False):
                 storage_task = asyncio.create_task(app.state.storage.loop())
                 operator_bot_task = asyncio.create_task(app.state.operator_bot.loop())
@@ -265,7 +278,6 @@ class LifecycleOperations:
                         self.profile_id,
                     )
                 )
-                integrity_task = asyncio.create_task(journal_check_loop(store, vault))
                 anchor_task = asyncio.create_task(
                     anchor_loop(
                         store,

@@ -11492,5 +11492,7 @@
   "Same number, different record": "Stesso numero, registrazione diversa",
   "The journal record of this event is missing.": "Manca la registrazione nel registro di questo evento.",
   "Export verification": "Verifica dell’esportazione",
-  "Only the controls the work supports are offered.": "Vengono offerti solo i comandi supportati dal programma."
+  "Only the controls the work supports are offered.": "Vengono offerti solo i comandi supportati dal programma.",
+  "Checked {checked} of {total}": "Controllati {checked} su {total}",
+  "last full check {time}": "ultimo controllo completo {time}"
 }

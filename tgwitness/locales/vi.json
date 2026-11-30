@@ -11431,5 +11431,7 @@
   "Same number, different record": "Cùng một số, nhưng bản ghi khác nhau",
   "The journal record of this event is missing.": "Bản ghi nhật ký của sự kiện này bị thiếu.",
   "Export verification": "Xuất bản xác minh",
-  "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp."
+  "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp.",
+  "Checked {checked} of {total}": "Đã kiểm tra {checked} trên {total}",
+  "last full check {time}": "lần kiểm tra đầy đủ gần nhất {time}"
 }

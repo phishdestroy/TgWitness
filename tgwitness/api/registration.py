@@ -781,6 +781,9 @@ def register(app, ctx):
     router.post("/api/verify", dependencies=[Depends(authenticate)])(
         routes_evidence.verify
     )
+    router.get("/api/verify", dependencies=[Depends(authenticate)])(
+        routes_evidence.verify_state
+    )
     router.get("/api/operations", dependencies=[Depends(authenticate)])(
         routes_operations.list_operations
     )

@@ -167,6 +167,7 @@ async def overview_live(*, ctx=Depends(current_context)):
         "quiet_chats": [{"chat_id": row[0], "title": row[1], "last_at": row[2]} for row in quiet],
         "court_readiness": court,
         "trust": {"integrity": store.get_setting("journal_integrity", None),
+                  "check": getattr(ctx.app.state, "integrity_progress", None),
                   "fingerprint": fingerprint(ctx.app.state.vault.public_key), "gaps_24h": gaps,
                   "last_gap": {"seq": last_gap[0], "kind": last_gap[1], "at": last_gap[2], "reason": last_gap[3]}
                   if last_gap else None},
