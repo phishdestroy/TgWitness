@@ -239,3 +239,9 @@ html[data-ui-level=simple] .home-court { display: grid; gap: 4px; }
 .home-empty + button { margin-top: 12px; }
 #view-evidence p.hint + .card, #view-evidence .two-columns + .card { margin-top: 14px; }
 #access-submit, #access-cancel { margin-top: 14px; }
+.home-source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.home-source h3 { margin: 0; font-size: 14px; }
+.home-source .home-note { margin: 4px 0 8px; }
+.home-source-value { margin: 0; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.home-source > button { margin-top: 10px; }
+@media (max-width: 640px) { .home-source-grid { grid-template-columns: 1fr; } }

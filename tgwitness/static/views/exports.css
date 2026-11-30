@@ -54,3 +54,9 @@ div.export-goal-pick { cursor: default; }
 .handover-steps > li > strong { display: block; }
 .handover-steps > li p { margin: 2px 0; }
 .handover-steps code.fingerprint { display: inline-block; margin: 2px 8px 2px 0; word-break: break-all; }
+.report-source { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.report-source strong { color: var(--text); }
+.report-source-note { margin: 10px 0 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2, var(--surface)); font-size: 13px; line-height: 1.5; }
+.report-source-note p { margin: 0 0 6px; }
+.report-source-note button { margin-top: 4px; }
+.report-source-empty { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text-2, var(--text)); }

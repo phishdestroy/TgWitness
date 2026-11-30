@@ -116,14 +116,14 @@ let connectionView;
 const connectionViewReady=import('./views/connection.js?v=5').then(({createConnectionView})=>{
   connectionView=createConnectionView({root:$('connect-guide'),tr,json,state,refreshStatus,askConfirm,formatTime});
 });
-const accountStateReady=import('./components/account-state.js?v=4').then(module=>{
+const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([import('./views/home.js?v=20'),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([import('./views/home.js?v=21'),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
-    openChatIn:(profile,chat)=>openChatIn(profile,chat)});
+    openChatIn:(profile,chat)=>openChatIn(profile,chat),openArchives:openAccountArchives});
 });
 function busyExplanation(detail,profile){
   if(typeof detail!=='string'||!detail.startsWith('This account is busy'))return null;
@@ -1301,6 +1301,9 @@ async function exportEverything(){
   await json("account-export/start",accountExportFallback);
   selectExportTask('account');await navigate('evidence');exportsView?.select('downloads');await loadAccountExport();
   toast(tr("Account export started. Progress and omissions appear here; you can leave this page and return."));
+}
+async function openAccountArchives(){
+  selectExportTask('account');await navigate('evidence');exportsView?.select('downloads');await loadAccountExport();
 }
 async function openAccountWorkflow(){
   if(!state.me?.admin||!viewAllowed('evidence'))return;
@@ -3955,11 +3958,11 @@ const reportGuidanceReady=import('./views/report-guidance.js?v=1').then(({create
   reportGuidance=createReportGuidance({root:$("report-guidance"),tr});
   return reportGuidance;
 });
-const reportSelectionReady=import('./views/report-selection.js?v=12').then(({createReportSelection})=>{
+const reportSelectionReady=import('./views/report-selection.js?v=13').then(({createReportSelection})=>{
   reportSelection=createReportSelection({root:$("report-form"),tr,json,titles:()=>new Map([...(state.status?.targets||[]),...(state.chats||[])].map(chat=>[chat.chat_id,chat.title])),
     getOwner:()=>state.workspaceRevision+":"+state.profile,
     ready:()=>reportReady&&reportOwner===reportKey()&&!reportSaving&&state.view==='evidence',
-    options:reportDraft,active:()=>state.view==='evidence'});
+    options:reportDraft,active:()=>state.view==='evidence',openArchives:openAccountArchives});
   return reportSelection;
 });
 const reportTemplate=()=>$("report-form").querySelector('[name="report-template"]:checked')?.value||"custom";

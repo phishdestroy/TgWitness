@@ -109,6 +109,15 @@ separate states. **Retry** repeats the failed read; if the server requests a wai
 the next attempt time appears. A failed refresh keeps the last successful data for
 the same workspace and labels it with its last update time.
 
+**Data sources** lists two separate stores: the **Observation journal** (events, edits
+and deletions recorded while observation runs) and **Account archives** (history obtained
+by separate account export jobs, with the number of completed jobs and their message
+totals from the job records). Their counts are never added together, and opening either
+starts no collection.
+
+An account with a session and observation off reads **Connected · observation off**;
+**Observing** means observation is running.
+
 Each connected account shows **Collector heartbeat** and **Last event received**
 separately. The first is collector activity; the second is the latest Telegram
 update received. A quiet source can leave the second time unchanged while the
