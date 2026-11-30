@@ -215,10 +215,17 @@ result. Read receipts are sent only as chosen under
 
 ## What the other side sees
 
-**What the other side sees**, in Settings and behind the eye icon of a chat, chooses
-what this account shows to the other side of a chat. **Invisible** is the default: no
-read receipts, no notices that one-time media were opened, no story views and no typing
-status are sent, and a request for one is refused before anything reaches Telegram.
+**What the other side sees**, under Settings → **Activity visible in Telegram** and
+behind the eye icon of a chat, chooses which activity marks this account sends to the
+other side of a chat. By default none is sent: no read receipts, no notices that one-time
+media were opened, no story views and no typing status, and a request for one is refused
+before anything reaches Telegram. Online status and chat membership follow Telegram's own
+rules.
+
+The preset **Send no activity marks** fills in these values, and the values are what is
+saved. **Block all activity marks**, while on, takes precedence over them and over the
+settings of each chat, and sets the account offline after each panel action; turning it
+off applies the saved values again. **In effect now** lists the resulting rules.
 
 | Signal | Choices |
 | --- | --- |
@@ -226,7 +233,7 @@ status are sent, and a request for one is refused before anything reaches Telegr
 | Opened one-time media and played voice messages | Never; with the **Mark as opened** button |
 | Story views | Never; with the **Mark stories as viewed** button |
 | Typing | Hidden; shown while the operator types; shown before a message is sent, for a time that follows the length of the text |
-| Sending without sound | Never; while invisible; always |
+| Sending without sound | Never; while activity marks and online status are hidden; always |
 
 The choice is made for the workspace and can differ for one chat, also in
 **Pseudo-secret**. Every request is a journal record with the operator, followed by a

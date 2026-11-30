@@ -10,13 +10,16 @@ export function createVisibility(deps) {
   const CONTENTS = [['never', 'Never'], ['manual', 'Only with the Mark as opened button']];
   const STORIES = [['never', 'Never'], ['manual', 'Only with the Mark stories as viewed button']];
   const TYPINGS = [['hidden', 'Hidden'], ['shown', 'While I type in the panel'], ['before_send', 'Before each sent message']];
-  const SILENCE = [['never', 'Never'], ['while_invisible', 'While this account is invisible'], ['always', 'Always']];
+  const SILENCE = [['never', 'Never'], ['while_invisible', 'While activity marks and online status are hidden'], ['always', 'Always']];
   const FIELDS = [
     ['read_receipts', 'Read receipts', READS], ['content_opened', 'Opened one-time media and played voice messages', CONTENTS],
     ['story_read', 'Viewed stories', STORIES], ['typing', 'Typing status', TYPINGS],
     ['silent_send', 'Send without sound', SILENCE],
     ['show_peer_typing', 'Show when the other side is typing'], ['record_peer_typing', 'Record the other side’s typing in the journal']];
-  const PRESET = [['invisible', 'Invisible'], ['visible', 'Visible like a regular app'], ['custom', 'Custom']];
+  const PRESET = [['invisible', 'Send no activity marks'], ['visible', 'Visible like a regular app'], ['custom', 'Custom']];
+  const BLOCK = 'Block all activity marks';
+  const TECHNICAL = ['silent_send', 'show_peer_typing', 'record_peer_typing'];
+  const OVERRIDDEN = 'Not applied while all activity marks are blocked. Now: {value}';
   const SCHEDULED = 'Scheduled sending is not offered: such messages carry a from_scheduled mark that the other side can see through the Telegram API.';
   const SECRET_WARNING = 'Marking a Secret Chat as read or its messages as opened starts the self-destruct timers on the other side. TgWitness keeps its own copies.';
   const DELIVERY = 'Telegram decides when the other side receives a read receipt: at once, or only with this account’s next message in the chat.';
@@ -24,6 +27,22 @@ export function createVisibility(deps) {
   const label = (list, value) => tr((list.find(([key]) => key === value) || [value, String(value)])[1]);
   const visible = fields => fields.read_receipts === 'on_open' || fields.read_receipts === 'on_reply' || fields.typing !== 'hidden'
     || fields.content_opened !== 'never' || fields.story_read !== 'never';
+
+  function effectText(fields) {
+    return [{never: 'Read receipts are not sent.', manual: 'Read receipts are sent only with the Mark as read button.',
+      on_reply: 'Read receipts are sent after you send a message in the chat from the panel.',
+      on_open: 'Read receipts are sent when you open a chat in the panel.'}[fields.read_receipts],
+    {never: 'Opened-media notices are not sent.', manual: 'Opened-media notices are sent only with the Mark as opened button.'}[fields.content_opened],
+    {never: 'Story views are not sent.', manual: 'Story views are sent only with the Mark stories as viewed button.'}[fields.story_read],
+    {hidden: 'Typing status is hidden.', shown: 'Typing status is shown while you type in the panel.',
+      before_send: 'Typing status is shown before each sent message.'}[fields.typing],
+    fields.offline_after_action ? 'The account goes offline after each panel action.' : 'Going offline after panel actions is off.']
+      .filter(Boolean).map(text => tr(text));
+  }
+
+  function presetOf(fields, presets) {
+    return Object.entries(presets).find(([, values]) => Object.entries(values).every(([key, value]) => fields[key] === value))?.[0] || 'custom';
+  }
 
   function openingText(fields) {
     return tr({never: 'Opening this chat does not send a read receipt. The other side does not see that its messages were read here.',
@@ -64,26 +83,41 @@ export function createVisibility(deps) {
       box.replaceChildren();
       const title = node('h3', 'vis-title');
       title.append(icon('eye'), node('span', '', tr('What the other side sees')));
-      box.append(title, node('p', 'hint', tr('Chooses what this account lets the other side of a chat see. Everything is invisible unless you choose otherwise here; each read receipt, opened-media notice, story view and typing status sent from the panel is recorded in the journal.')));
+      box.append(title, node('p', 'hint', tr('Chooses which activity marks this account sends to the other side of a chat. By default no read receipts, opened-media notices, story views or typing status are sent from the panel, and each one sent is recorded in the journal. Online status and chat membership follow Telegram’s own rules.')));
       box.append(node('p', 'hint', tr(DELIVERY)));
+      const effect = node('div', 'vis-effect'), lines = node('ul', 'vis-effect-list');
+      for (const text of effectText(fields)) lines.append(node('li', '', text));
+      effect.append(node('strong', '', tr('In effect now')), lines);
+      const own = Object.keys(data.overrides?.chats || {}).length + Object.keys(data.overrides?.secret_chats || {}).length;
+      if (own && !chosen.invisible) effect.append(node('p', 'hint', tr('Chats with their own settings: {n}. Each of them shows its own summary.', {n: own})));
+      box.append(effect, node('p', 'hint', tr('How these settings combine: a preset fills in the fields below, and the fields are what is saved. While on, Block all activity marks takes precedence over the fields and over the settings of each chat.')));
       const save = async (patch, input) => {
         const next = {...chosen, ...patch};
         await run(input, async () => {data = await json('visibility', {workspace: next}); draw(); toast(tr('Saved.'));});
       };
-      box.append(check('Invisible', chosen.invisible, (value, input) => save({invisible: value}, input)));
-      box.append(node('p', 'hint', tr('While Invisible is on, read receipts, opened-media notices, story views and typing are never sent, and the account goes offline after each panel action, whatever is chosen below.')));
-      box.append(select('Preset', PRESET.filter(([key]) => key !== 'custom' || data.preset === 'custom'), data.preset,
+      box.append(check(BLOCK, chosen.invisible, (value, input) => save({invisible: value}, input)));
+      box.lastChild.dataset.setting = 'visibility:invisible';
+      box.append(node('p', 'hint', tr('While this is on, read receipts, opened-media notices, story views and typing status are not sent, and the account goes offline after each panel action, whatever is chosen below. Turning it off applies the values below again.')));
+      const shown = presetOf(chosen, data.presets);
+      box.append(select('Preset', PRESET.filter(([key]) => key !== 'custom' || shown === 'custom'), shown,
         (value, input) => value !== 'custom' && save(data.presets[value], input)));
-      const list = node('div', 'vis-fields');
+      box.lastChild.dataset.setting = 'visibility:preset';
+      if (chosen.invisible) box.lastChild.append(node('small', 'vis-forced', tr('Not applied while all activity marks are blocked.')));
+      const list = node('div', 'vis-fields'), extra = node('details', 'vis-more'), extraFields = node('div', 'vis-fields');
+      extra.append(node('summary', '', tr('Sending without sound and the other side’s typing')), extraFields);
       for (const [key, name, options] of FIELDS) {
-        list.append(options ? select(name, options, chosen[key], (value, input) => save({[key]: value}, input))
+        const target = TECHNICAL.includes(key) ? extraFields : list;
+        target.append(options ? select(name, options, chosen[key], (value, input) => save({[key]: value}, input))
           : check(name, chosen[key], (value, input) => save({[key]: value}, input)));
-        if (chosen.invisible && key in data.forced) list.lastChild.append(node('small', 'vis-forced', tr('Now: {value}', {value: label(options, fields[key])})));
+        target.lastChild.dataset.setting = 'visibility:' + key;
+        if (chosen.invisible && key in data.forced) target.lastChild.append(node('small', 'vis-forced', tr(OVERRIDDEN, {value: label(options, fields[key])})));
       }
       list.append(check('Go offline right after each panel action', chosen.offline_after_action,
         (value, input) => save({offline_after_action: value}, input)));
+      list.lastChild.dataset.setting = 'visibility:offline_after_action';
+      if (chosen.invisible) list.lastChild.append(node('small', 'vis-forced', tr(OVERRIDDEN, {value: tr('On')})));
       list.append(node('p', 'hint', tr('This is the same switch as in Protection. One offline request follows each panel action and its result is recorded; no periodic status is sent.')));
-      box.append(list, node('p', 'hint', tr(SCHEDULED)), status);
+      box.append(list, extra, node('p', 'hint', tr(SCHEDULED)), status);
       if (!editable) {lockAll(box, true); status.textContent = tr('Changing these settings needs the Settings permission.');}
       if (data.interaction_problem) box.append(node('p', 'notice warning', tr(data.interaction_problem)));
     };
@@ -136,7 +170,7 @@ export function createVisibility(deps) {
       const acting = may('interact') && !data.interaction_problem;
       panel.append(node('strong', '', tr('What the other side sees')), node('p', 'vis-opening', openingText(fields)));
       if (fields.read_receipts !== 'never') panel.append(node('p', 'hint', tr(DELIVERY)));
-      if (data.workspace.invisible) panel.append(node('p', 'notice', tr('Invisible is on for this workspace: nothing below is sent until it is turned off.')));
+      if (data.workspace.invisible) panel.append(node('p', 'notice', tr('All activity marks are blocked for this workspace: nothing below is sent until Block all activity marks is turned off in the workspace settings.')));
       const save = async (next, input) => run(input, async () => {
         data = await json('visibility', {chat_id: chatId, secret, override: next}); draw(); toast(tr('Saved.'));
       });

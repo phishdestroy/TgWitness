@@ -74,7 +74,7 @@ const boardReady=import('./views/board.js?v=11').then(({createCaseBoard})=>{
   const slice=node('button','quiet small',tr('Slice by time'));slice.type='button';slice.id='chat-to-slice';slice.addEventListener('click',()=>boardView.sliceDialog({chat_id:state.chat}));viewQuery('chats','.chat-toolbar').append(slice);
 });
 let settingsHub;
-const settingsHubReady=import('./views/settings-hub.js?v=layout21').then(({createSettingsHub})=>{
+const settingsHubReady=import('./views/settings-hub.js?v=layout23').then(({createSettingsHub})=>{
   const authCard=$('credentials-form').closest('.auth-card');
   const catalog=()=>panelQueries('input[id],select[id],textarea[id]').filter(el=>!el.closest('#gate,#view-settings,#view-first-run,.hub-sheet')).map(el=>{
     const root=[...panelRoots].find(([,r])=>r.contains(el));
@@ -251,7 +251,7 @@ function restoreScroll(saved){
   setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
 }
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=14").then(({createRouter})=>{
+  if(!routerTask)routerTask=import("./router.js?v=15").then(({createRouter})=>{
     window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
@@ -856,8 +856,21 @@ function lock() {
   state.token=""; sessionStorage.removeItem("tgwitness-token"); closeDetail({history:false});
   $("export-dialog").close("cancel");stopExportPoll();clearTimeout(multiPoll);multiPoll=null;state.multiChecked=false;
   clearSecrets();resetWitnessSetup();selectExtra(null);
-  $("panel-token").value=""; show("workspace",false); show("gate",true);
+  $("panel-token").value=""; $("panel-token").removeAttribute("aria-invalid"); revealToken(false);
+  show("workspace",false); show("gate",true); document.documentElement.dataset.session="none";
 }
+function revealToken(visible){
+  const field=$("panel-token"),toggle=$("panel-token-reveal");field.type=visible?"text":"password";
+  toggle.setAttribute("aria-pressed",String(visible));toggle.setAttribute("aria-label",tr(visible?"Hide token":"Show token"));toggle.title=tr(visible?"Hide token":"Show token");
+}
+$("panel-token-reveal").addEventListener("click",()=>{revealToken($("panel-token").type==="password");$("panel-token").focus();});
+$("panel-token").addEventListener("input",()=>$("panel-token").removeAttribute("aria-invalid"));
+$("panel-token").addEventListener("paste",event=>{
+  const field=event.currentTarget,text=event.clipboardData?.getData("text");
+  if(!text||text===text.trim())return;
+  event.preventDefault();field.setRangeText(text.trim(),field.selectionStart??field.value.length,field.selectionEnd??field.value.length,"end");
+  field.dispatchEvent(new Event("input",{bubbles:true}));
+});
 async function bootstrapSettings(options={}) {
   const revision=state.workspaceRevision,token=state.token,initialRoute=location.href;
   await settingsHubReady;
@@ -865,11 +878,14 @@ async function bootstrapSettings(options={}) {
   try { await settingsHub.bootstrap({...options,openFirstRun:options.openFirstRun!==false&&location.href===initialRoute}); }
   catch(error) { if(!(error instanceof StaleView))toast(error.message,true); }
 }
-function unlockFailed(error) {
+function unlockFailed(error,entered=null) {
   if(error instanceof StaleView)return;
   if(error.status===401||error.status===403){
-    lock();$('login-error').textContent=error.message;return;
+    lock();$('login-error').textContent=error.message;
+    if(entered){const field=$('panel-token');field.value=entered;field.setAttribute('aria-invalid','true');field.focus();field.select();}
+    return;
   }
+  document.documentElement.dataset.session='none';
   const message=$('login-error');message.textContent=error.message||tr('Panel connection unavailable');
   if(!state.token)return;
   sessionStorage.setItem('tgwitness-token',state.token);
@@ -919,7 +935,7 @@ async function unlock(prefetched=null,languageChoice=null) {
   if(!viewAllowed(state.view)){analysisOff(state.view);state.view="chats";}
   state.opened=true;
   sessionStorage.setItem("tgwitness-token", state.token);
-  show("gate",false); show("workspace",true); $("panel-token").value="";
+  show("gate",false); show("workspace",true); $("panel-token").value=""; document.documentElement.dataset.session="ready";
   bootstrapProfiles={profiles:state.profiles};
   try{
     await navigate(state.view,{history:false,...(requested.explicit&&!requested.error?{load:async()=>{}}:{})});
@@ -933,13 +949,12 @@ async function unlock(prefetched=null,languageChoice=null) {
 }
 $("unlock-form").addEventListener("submit", async event => {
   event.preventDefault(); $("login-error").textContent="";
-  const button = event.submitter; button.disabled=true;
+  const button = event.submitter||$("unlock-form").querySelector('button[type="submit"]'); button.disabled=true; button.setAttribute("aria-busy","true");
+  const entered=$("panel-token").value.trim();
   try {
-
-    const entered=$("panel-token").value.trim();
     state.token=(await json("access/login",{token:entered},{root:true,token:""})).session;
     await unlock();
-  } catch (e) { unlockFailed(e); } finally { button.disabled=false; }
+  } catch (e) { unlockFailed(e,entered); } finally { button.disabled=false; button.removeAttribute("aria-busy"); }
 });
 function may(permission){return !!state.me&&(state.me.admin||state.me.permissions.includes(permission));}
 
@@ -1976,7 +1991,7 @@ function accountIdentity(p){
   return (a.username?"@"+a.username+" · ":"")+"ID "+a.id;
 }
 let accountsView=null;
-import("./views/accounts.js?v=warnings1").then(({createAccounts})=>{
+import("./views/accounts.js?v=bulk1").then(({createAccounts})=>{
   accountsView=createAccounts({root:$("view-accounts"),tr,getState:()=>state,getSession:()=>state.workspaceRevision+":"+state.profile,
     json,loadProfiles,refreshStatus,toast,switchProfile,navigate,diagnose:openDiagnostics});
   window.TgWitnessAccounts=accountsView;
@@ -2740,7 +2755,7 @@ async function showSecretChats(visible){
     if(source&&!$('view-secret-chats').querySelector('[data-secret-demo-open]'))$('secret-thread').append(source.cloneNode(true));
     $('secret-refresh').hidden=$('secret-report').hidden=true;return;
   }
-  secretChatsLoading??=import("./views/secret-chats.js?v=16").then(({createSecretChats})=>secretChatsView=createSecretChats({
+  secretChatsLoading??=import("./views/secret-chats.js?v=17").then(({createSecretChats})=>secretChatsView=createSecretChats({
     root:$("view-secret-chats"),tr,trn,json,toast,busy,node,icon,avatar:avatarNode,formatTime,download,confirm:(message,options)=>askConfirm(message,options),
     getSession:()=>state.workspaceRevision+":"+state.profile,may:permission=>may(permission)&&!state.status?.demo,isAdmin:()=>!!state.me?.admin,humanSize,actionText:secretActionText,
     preview:path=>api(path).then(r=>r.ok?r.blob():null).then(b=>b&&URL.createObjectURL(b)),
@@ -2748,7 +2763,7 @@ async function showSecretChats(visible){
       (await exportsReady).select('settings');reportSelection?.selectSecrets(id===null?[]:[id]);}}));
   await (await secretChatsLoading).enter();
 }
-import("./views/visibility.js?v=3").then(({createVisibility})=>createVisibility({json,tr,node,icon,toast,busy,may:permission=>may(permission)&&!state.status?.demo}).attachChat({
+import("./views/visibility.js?v=5").then(({createVisibility})=>createVisibility({json,tr,node,icon,toast,busy,may:permission=>may(permission)&&!state.status?.demo}).attachChat({
   chat:()=>state.view==="chats"&&!window.TGW_ONLINE_DEMO&&!state.status?.demo&&!$("chat-main").hidden&&state.chat!==null?state.chat:null,
   header:document.querySelector("#chat-main .chat-actions"),title:$("chat-sub"),composer:$("chat-message"),feed:$("chat-feed")})).catch(()=>{});
 function renderTargets() { sourcesView?.renderTargets(); }
@@ -6111,7 +6126,14 @@ async function openChat(id,options={}){
   }
   return loaded;
 }
-let pinnedGeneration=-1;
+let pinnedGeneration=-1,pinnedFailed=false,pendingChatRetry=null;
+function renderChatPinnedError(chat,generation){
+  const box=$("chat-pinned"),retry=node("button","quiet small",tr("Retry"));retry.type="button";
+  retry.addEventListener("click",()=>busy(retry,async()=>{if(chat===state.chat&&generation===chatGeneration)await loadChatPinned(true);}));
+  $("chat-pinned-title").textContent=tr("Pinned messages");
+  $("chat-pinned-body").replaceChildren(node("p","hint",tr("The pinned messages could not be loaded.")),retry);
+  box.hidden=false;box.open=true;
+}
 function renderChatPinned(data){
   const box=$("chat-pinned"),items=data?.items||[],snap=data?.snapshot;
   if(!snap||!items.length){box.hidden=true;return;}
@@ -6140,14 +6162,37 @@ function renderChatPinned(data){
   body.replaceChildren(...notes.map(text=>node("p","hint",text)),list);
   box.hidden=false;box.open=open;
 }
-async function loadChatPinned(){
+async function loadChatPinned(keep=false){
   const chat=state.chat,generation=chatGeneration;
-  renderChatPinned(null);
+  pinnedGeneration=generation;pinnedFailed=false;
+  if(!keep)renderChatPinned(null);
   let data=null;
-  try{data=await json("chats/"+chat+"/pinned");}catch{return;}
+  try{data=await json("chats/"+chat+"/pinned");}
+  catch(error){
+    if(error instanceof StaleView||chat!==state.chat||generation!==chatGeneration)return;
+    pinnedFailed=true;renderChatPinnedError(chat,generation);return;
+  }
   if(chat!==state.chat||generation!==chatGeneration)return;
   renderChatPinned(data);
 }
+function chatLoadContext(mode,target){
+  return {profile:state.profile,revision:state.workspaceRevision,chat:state.chat,generation:chatGeneration,mode,target,
+    filter:state.chatFilter,search:state.chatSearch,author:state.chatAuthor};
+}
+async function retryChatLoad(context){
+  if(context.profile!==state.profile||context.revision!==state.workspaceRevision||context.chat!==state.chat
+    ||context.generation!==chatGeneration||state.view!=="chats")return false;
+  if(state.chatFilter!==context.filter||state.chatSearch!==context.search||state.chatAuthor!==context.author){
+    clearTimeout(chatSearchTimer);state.chatFilter=context.filter;state.chatSearch=context.search;state.chatAuthor=context.author;
+    $("chat-message-search").value=context.search;state.chatView="messages";renderChatStatus();
+  }
+  if(context.mode!=="around"||context.target===null)return loadChatMessages(context.mode,context.target);
+  if(!await loadChatMessages("around",context.target))return false;
+  const el=$("msg-"+context.target);
+  if(el){el.scrollIntoView({block:"center"});el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1600);}
+  return true;
+}
+window.addEventListener("online",()=>{const context=pendingChatRetry;if(context)retryChatLoad(context).catch(()=>{});});
 const chatPositions=new Map();let replyReturn=null,chatPositionFrame=0;
 function chatQuery(){
   return state.chatFilter!=="all"||state.chatAuthor!==null||state.chatSearch?{chatSearch:state.chatSearch,chatFilter:state.chatFilter,chatAuthor:state.chatAuthor}:null;
@@ -6239,8 +6284,8 @@ function fmtDuration(seconds){
   return tr("~{h} h {m} min",{h:Math.floor(seconds/3600),m:Math.round(seconds%3600/60)});
 }
 async function loadChatMessages(mode,target=null){
-  const id=state.chat,revision=state.workspaceRevision,generation=chatGeneration,feed=$("chat-feed");
-  if(pinnedGeneration!==generation&&state.chatView==="messages"){pinnedGeneration=generation;loadChatPinned().catch(()=>{});}
+  const id=state.chat,revision=state.workspaceRevision,generation=chatGeneration,feed=$("chat-feed"),context=chatLoadContext(mode,target);
+  if(state.chatView==="messages"&&(pinnedGeneration!==generation||pinnedFailed&&mode!=="refresh"))loadChatPinned().catch(()=>{});
   const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
   if(mode==='refresh'&&(chatPagePending?.generation===generation||state.chatNextAfter!==null||(state.chatView==='messages'&&!atBottom))){renderChat();return true;}
   if((mode==='older'&&state.chatNextBefore===null)||(mode==='newer'&&state.chatNextAfter===null))return true;
@@ -6257,13 +6302,15 @@ async function loadChatMessages(mode,target=null){
   catch(error){
     if(error instanceof StaleView||error.name==='AbortError'||request!==chatPageRequest||state.view!=='chats'||revision!==state.workspaceRevision||id!==state.chat||generation!==chatGeneration)return;
     feed.querySelector(".refresh-notice")?.remove();
-    const notice=viewState("error",tr("Could not load data"),tr("Saved content remains available. Try loading again."),tr("Retry"),()=>loadChatMessages(mode));
+    pendingChatRetry=context;
+    const notice=viewState("error",tr("Could not load data"),tr("Saved content remains available. Try loading again."),tr("Retry"),()=>retryChatLoad(context));
     if($("chat-main").hidden)renderChat();
     if(state.chatMessages.length){notice.classList.add("refresh-notice");feed.prepend(notice);}else feed.replaceChildren(notice);
     return false;
   }
   finally{if(chatPagePending?.request===request)chatPagePending=null;}
   if(request!==chatPageRequest||state.view!=='chats'||revision!==state.workspaceRevision||id!==state.chat||generation!==chatGeneration)return;
+  if(pendingChatRetry?.chat===id&&pendingChatRetry.generation===generation)pendingChatRetry=null;
   if(mode!=="open")feed.classList.remove("entering");
   const known=state.chatMessages.reduce((last,m)=>Math.max(last,m.message_id),0);
   const bounds=feed.getBoundingClientRect(),visible=[...feed.querySelectorAll('.msg,.chat-service[id]')].find(row=>{const r=row.getBoundingClientRect();return r.bottom>bounds.top&&r.top<bounds.bottom;});
@@ -6465,7 +6512,7 @@ function renderChatStatus(){
   if(focusedView)box.querySelector('[data-chat-view="'+focusedView+'"]')?.focus({preventScroll:true});
 }
 let peopleTimeline;
-const peopleTimelineReady=import('./views/people-timeline.js?v=7').then(({createPeopleTimeline})=>{
+const peopleTimelineReady=import('./views/people-timeline.js?v=8').then(({createPeopleTimeline})=>{
   peopleTimeline=createPeopleTimeline({root:$("chat-info-body"),json,tr,
     owner:()=>state.workspaceRevision+':'+state.profile+':'+state.chat,
     active:()=>state.view==='chats'&&state.chatPanel==='activity'&&state.chat!==null&&!$("chat-info").hidden,
@@ -6477,7 +6524,7 @@ $('chat-feed').after(personCardHost);
 let personCard=null;
 function closePersonCard(){personCardHost.hidden=true;personCard?.reset();personCardHost.replaceChildren();}
 async function openPersonCard(userId){
-  const {createPeopleTimeline}=await import('./views/people-timeline.js?v=7');
+  const {createPeopleTimeline}=await import('./views/people-timeline.js?v=8');
   personCard||=createPeopleTimeline({root:personCardHost,json,tr,
     owner:()=>state.workspaceRevision+':'+state.profile+':'+state.chat,
     active:()=>state.view==='chats'&&state.chat!==null&&!personCardHost.hidden,

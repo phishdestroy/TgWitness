@@ -1,19 +1,23 @@
 import copy
 import json
 import os
+import re
 import shutil
+import socket
 import stat
 import sys
 import tempfile
 import threading
 import time
 import types as types_module
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fault_injection as fi  # noqa: E402
-from fault_injection import CHAT, Panel, ROOT, analysis_answers, analysis_first_report, analysis_panel, check, module_timeline, standalone_timeline  # noqa: E402
+from fault_injection import CHAT, bulk_collectors, Panel, ROOT, analysis_answers, analysis_first_report, analysis_panel, check, module_timeline, standalone_timeline  # noqa: E402
 from tgwitness import ai  # noqa: E402
 
 
@@ -773,6 +777,1157 @@ def board_panel_ui(root, shots, port=18977):
     print("page errors", results)
 
 
+SIX_CHATS = [{"chat_id": -1009000000000 - number, "title": "Chat %d" % number, "kind": "supergroup", "archived": False}
+             for number in range(1, 7)]
+
+
+def settings_chats_summary(root, port=18979):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    scope_before = store.get_setting("scope", None)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    scenario = {"account": 7001, "mode": "account", "targets": [], "dialogs": "ok"}
+    held, saved, errors = [], [], []
+
+    def patched(status):
+        collector = status.setdefault("collector", {})
+        collector.update(has_session=True, authorization_required=False, running=False, connected=False,
+                         account={"id": scenario["account"], "first_name": "Test %d" % scenario["account"]})
+        status["scope"] = {**(status.get("scope") or {}), "mode": scenario["mode"]}
+        collector["scope"] = status["scope"]
+        status["targets"] = [{"chat_id": chat["chat_id"], "title": chat["title"], "kind": chat["kind"], "enabled": True,
+                              "origin": "manual", "priority": 0} for chat in scenario["targets"]]
+
+    def on_status(route):
+        response = route.fetch()
+        body = response.json()
+        if isinstance(body.get("status"), dict):
+            patched(body["status"])
+        elif "collector" in body:
+            patched(body)
+        route.fulfill(response=response, json=body)
+
+    def on_dialogs(route):
+        if scenario["dialogs"] == "hold":
+            held.append(route)
+        elif scenario["dialogs"] == "fail":
+            route.fulfill(status=502, json={"detail": "Telegram did not return the chat list."})
+        else:
+            route.fulfill(json={"dialogs": SIX_CHATS, "folders": [], "limit": 500, "may_be_truncated": False})
+
+    def summary(page):
+        return page.evaluate("() => document.querySelector('.hub-summary[data-section=\"chats\"] .hub-summary-value')"
+                             "?.textContent || null")
+
+    def settled(page, wanted, seconds=20):
+        deadline, text = time.monotonic() + seconds, None
+        while time.monotonic() < deadline:
+            text = summary(page)
+            if text == wanted:
+                return text
+            page.wait_for_timeout(200)
+        return text
+
+    def open_chats(page):
+        page.locator('.hub-summary[data-section="chats"]').click()
+
+    def close_chats(page):
+        page.locator(".hub-sheet .hub-close").click()
+        page.wait_for_timeout(500)
+
+    seen, scope_after = {}, "not read"
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.on("request", lambda request: saved.append(request.url) if request.url.endswith("/settings/scope") else None)
+            page.route("**/api/status", on_status)
+            page.route("**/api/bootstrap*", on_status)
+            page.route("**/api/dialogs", on_dialogs)
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/settings?ws=default")
+            page.wait_for_selector('.hub-summary[data-section="chats"]', timeout=30000)
+            seen["all, nothing loaded"] = settled(page, "All available chats")
+            scenario["dialogs"] = "hold"
+            open_chats(page)
+            for _ in range(100):
+                if held:
+                    break
+                page.wait_for_timeout(100)
+            seen["loading"] = settled(page, "All available chats · Loading the chat list…")
+            scenario["dialogs"] = "ok"
+            if held:
+                held.pop().fulfill(json={"dialogs": SIX_CHATS, "folders": [], "limit": 500, "may_be_truncated": False})
+            page.wait_for_selector(".hub-sheet >> text=6 chats loaded", timeout=20000)
+            close_chats(page)
+            seen["all, six loaded"] = settled(page, "All available chats · Now: 6")
+            page.evaluate("navigate('chats')")
+            page.wait_for_timeout(1000)
+            page.evaluate("navigate('settings')")
+            page.wait_for_selector('.hub-summary[data-section="chats"]', timeout=20000)
+            seen["back from another view"] = settled(page, "All available chats · Now: 6")
+            scenario["account"] = 7002
+            page.evaluate("refreshStatus()")
+            seen["other account"] = settled(page, "All available chats")
+            scenario["dialogs"] = "fail"
+            open_chats(page)
+            page.wait_for_selector(".hub-sheet >> text=Telegram did not return the chat list.", timeout=20000)
+            close_chats(page)
+            seen["list failed"] = settled(page, "All available chats · The chat list could not be loaded")
+            scenario.update(mode="selected", targets=SIX_CHATS[:3], dialogs="ok")
+            page.evaluate("refreshStatus()")
+            seen["chosen, list unknown"] = settled(page, "Chosen chats · Chosen: 3 · Paused")
+            open_chats(page)
+            page.wait_for_selector(".hub-sheet >> text=6 chats loaded", timeout=20000)
+            close_chats(page)
+            seen["chosen, six loaded"] = settled(page, "Chosen chats · Chosen: 3 of 6 · Paused")
+            scenario.update(mode="account", targets=[])
+            page.evaluate("refreshStatus()")
+            seen["all again, explicit empty"] = settled(page, "All available chats · Now: 6")
+            browser.close()
+        scope_after = store.get_setting("scope", None)
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    expected = {"all, nothing loaded": "All available chats", "loading": "All available chats · Loading the chat list…",
+                "all, six loaded": "All available chats · Now: 6", "back from another view": "All available chats · Now: 6",
+                "other account": "All available chats",
+                "list failed": "All available chats · The chat list could not be loaded",
+                "chosen, list unknown": "Chosen chats · Chosen: 3 · Paused",
+                "chosen, six loaded": "Chosen chats · Chosen: 3 of 6 · Paused",
+                "all again, explicit empty": "All available chats · Now: 6"}
+    check("in All mode with no explicit selection the chats summary names the mode, then the loading state, then the "
+          "number of available chats, and keeps it on return from another view",
+          all(seen.get(key) == expected[key] for key in ("all, nothing loaded", "loading", "all, six loaded",
+                                                         "back from another view", "all again, explicit empty")), seen)
+    check("a chat list of another account is not shown after an account change, and a failed list is named, "
+          "not counted as 0 chats",
+          seen.get("other account") == expected["other account"] and seen.get("list failed") == expected["list failed"]
+          and not any(" 0 " in (text or "") + " " or "0 chats" in (text or "") for text in seen.values()), seen)
+    check("an explicit selection is shown as chosen of available chats only in the chosen-chats mode",
+          seen.get("chosen, list unknown") == expected["chosen, list unknown"]
+          and seen.get("chosen, six loaded") == expected["chosen, six loaded"], seen)
+    check("showing the chats summary saves no chat selection and leaves the collection scope unchanged",
+          not saved and scope_after == scope_before and not errors,
+          {"saved": saved, "scope": scope_after, "errors": errors})
+
+
+MARKS_STATE = """() => { const box = document.querySelector('.hub-visibility');
+  if (!box || !box.querySelector('.vis-effect')) return null;
+  const field = name => [...box.querySelectorAll('label.vis-field')].find(l => l.firstChild.textContent === name);
+  const preset = field('Preset').querySelector('select'), reads = field('Read receipts');
+  return {checks: [...box.querySelectorAll('label.vis-check')].map(l => [l.querySelector('span').textContent,
+            l.querySelector('input').checked, l.querySelector('.vis-forced')?.textContent || '']),
+          preset: preset.options[preset.selectedIndex].text, preset_note: field('Preset').querySelector('.vis-forced')?.textContent || '',
+          reads: reads.querySelector('select').value, reads_note: reads.querySelector('.vis-forced')?.textContent || '',
+          effect: [...box.querySelectorAll('.vis-effect li')].map(li => li.textContent),
+          text: box.textContent}; }"""
+MARKS_FIELD = """([name, value]) => { const l = [...document.querySelectorAll('.hub-visibility label.vis-field')]
+  .find(l => l.firstChild.textContent === name); const s = l.querySelector('select'); s.value = value;
+  s.dispatchEvent(new Event('change')); }"""
+MARKS_CHECK = """(name) => [...document.querySelectorAll('.hub-visibility label.vis-check')]
+  .find(l => l.querySelector('span').textContent === name).querySelector('input').click()"""
+NONE_SENT = ["Read receipts are not sent.", "Opened-media notices are not sent.", "Story views are not sent.",
+             "Typing status is hidden."]
+
+
+def settings_activity_marks(root, port=18981):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness import visibility
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    saved_before = (store.get_setting(visibility.SETTING, None), store.get_setting(visibility.OFFLINE, None))
+    posts, errors, seen, stored = [], [], {}, {}
+
+    def stored_now():
+        current = store.get_setting(visibility.SETTING, None) or {}
+        return {"workspace": dict(current.get("workspace") or {}), "offline_before": current.get("offline_before"),
+                "offline": store.get_setting(visibility.OFFLINE, None)}
+
+    def opened(page):
+        page.goto(base + "/settings?ws=default")
+        page.wait_for_selector('.hub-summary[data-section="activity"]', timeout=30000)
+        page.locator('.hub-summary[data-section="activity"]').click()
+        return until(page, lambda state: state is not None)
+
+    def until(page, done, seconds=20):
+        deadline, state = time.monotonic() + seconds, None
+        while time.monotonic() < deadline:
+            state = page.evaluate(MARKS_STATE)
+            if done(state):
+                return state
+            page.wait_for_timeout(200)
+        return state
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 1000})
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.on("request", lambda request: posts.append(request.url)
+                    if request.method == "POST" and request.url.endswith("/api/visibility") else None)
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            seen["loaded"] = opened(page)
+            stored["loaded"] = (store.get_setting(visibility.SETTING, None), store.get_setting(visibility.OFFLINE, None))
+            seen["posts on load"] = list(posts)
+            page.evaluate(MARKS_FIELD, ["Read receipts", "on_open"])
+            seen["custom"] = until(page, lambda state: state and state["reads"] == "on_open" and state["preset"] == "Custom")
+            stored["custom"] = stored_now()
+            page.evaluate(MARKS_CHECK, "Block all activity marks")
+            seen["blocked"] = until(page, lambda state: state and state["checks"] and state["checks"][0][1]
+                                    and "The account goes offline after each panel action." in state["effect"])
+            stored["blocked"] = stored_now()
+            page.evaluate(MARKS_CHECK, "Block all activity marks")
+            seen["unblocked"] = until(page, lambda state: state and state["checks"] and not state["checks"][0][1]
+                                      and state["effect"] == (seen.get("custom") or {}).get("effect"))
+            stored["unblocked"] = stored_now()
+            page.reload()
+            seen["reloaded"] = opened(page)
+            browser.close()
+        stored["journal"] = [event["kind"] for event in store.events(limit=1000)
+                             if event["kind"].endswith(("_requested", "_result"))]
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    loaded, custom, blocked = seen.get("loaded") or {}, seen.get("custom") or {}, seen.get("blocked") or {}
+    unblocked, reloaded = seen.get("unblocked") or {}, seen.get("reloaded") or {}
+    read_on_open = "Read receipts are sent when you open a chat in the panel."
+    brief = {key: {k: v for k, v in (value or {}).items() if k != "text"} if isinstance(value, dict) else value
+             for key, value in seen.items()}
+    check("the activity marks override and the preset have different names, and no control is called Invisible",
+          [name for name, _, _ in loaded.get("checks", [])][:1] == ["Block all activity marks"]
+          and loaded.get("preset") == "Send no activity marks"
+          and "Invisible" not in [name for name, _, _ in loaded.get("checks", [])] and loaded.get("checks", [[0, True]])[0][1] is False,
+          brief.get("loaded"))
+    check("the summary states the rules in effect, not only the preset name, and promises no full invisibility",
+          loaded.get("effect") == NONE_SENT + ["Going offline after panel actions is off."]
+          and custom.get("effect") == [read_on_open] + NONE_SENT[1:] + ["Going offline after panel actions is off."]
+          and "invisible" not in (loaded.get("text") or "x").lower(), {"loaded": loaded.get("effect"), "custom": custom.get("effect")})
+    check("while all activity marks are blocked, the saved field values stay and are marked as not applied; turning the "
+          "block off applies them again",
+          blocked.get("effect") == NONE_SENT + ["The account goes offline after each panel action."]
+          and blocked.get("reads") == "on_open" and blocked.get("reads_note") == "Not applied while all activity marks are blocked. Now: Never"
+          and blocked.get("preset") == "Custom" and blocked.get("preset_note") == "Not applied while all activity marks are blocked."
+          and stored.get("blocked", {}).get("workspace", {}).get("read_receipts") == "on_open"
+          and stored.get("blocked", {}).get("offline") is True and stored.get("blocked", {}).get("offline_before") is False
+          and unblocked.get("effect") == custom.get("effect") and stored.get("unblocked", {}).get("offline") is False,
+          {"blocked": brief.get("blocked"), "unblocked": brief.get("unblocked"), "stored": stored})
+    check("opening the settings saves nothing; saved values and the summary are the same after a reload",
+          not seen.get("posts on load") and stored.get("loaded") == saved_before and len(posts) == 3
+          and reloaded.get("effect") == custom.get("effect") and reloaded.get("reads") == "on_open"
+          and reloaded.get("checks", [[0, True]])[0][1] is False,
+          {"posts": posts, "before": saved_before, "loaded": stored.get("loaded"), "reloaded": brief.get("reloaded")})
+    check("changing these settings sent nothing to Telegram and raised no page error",
+          stored.get("journal") == [] and not errors and "stopped" not in seen,
+          {"journal": stored.get("journal"), "errors": errors, "stopped": seen.get("stopped")})
+
+
+HUB_STATE = """() => { const rows = Object.fromEntries([...document.querySelectorAll('.hub-summary[data-section]')]
+    .map(b => [b.dataset.section, [b.querySelector('strong')?.textContent, b.querySelector('.hub-summary-value')?.textContent]]));
+  const sheet = document.querySelector('dialog.hub-sheet[open]');
+  const terms = sheet ? [...sheet.querySelectorAll('.hub-evidence-state dt')].map(dt => [dt.textContent, dt.nextElementSibling?.textContent]) : [];
+  return {rows, open: !!sheet, title: sheet?.querySelector('#hub-sheet-title')?.textContent || null,
+    visibility: !!sheet?.querySelector('.hub-visibility'), state: terms,
+    more: sheet ? [...sheet.querySelectorAll('.hub-more-options > summary')].map(s => s.textContent) : [],
+    moved: sheet?.querySelector('.hub-moved')?.textContent || '', path: location.pathname,
+    text: document.body.textContent.includes('Show 1 more setting') || document.body.textContent.includes('Record protection')}; }"""
+
+
+def settings_protection_split(root, port=18983):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness import visibility
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    keys = ("evidence", visibility.SETTING, visibility.OFFLINE, "drand", "timestamps")
+    before = {key: store.get_setting(key, None) for key in keys}
+    health = {"mode": "working"}
+    posts, errors, seen = [], [], {}
+
+    def on_evidence(route):
+        if route.request.method != "GET":
+            route.continue_()
+            return
+        body = route.fetch().json()
+        if health["mode"] == "working":
+            body["settings"] = {**body.get("settings", {}), "enabled": True}
+            body["health"] = {**body.get("health", {}), "state": "working", "reason": "stamped",
+                              "last_attempt_at": "2026-11-30T10:00:00+00:00", "last_success_at": "2026-11-30T10:00:00+00:00",
+                              "checkpoint": {"file": "checkpoint-000120.json", "event_count": 120}}
+        else:
+            body["settings"] = {**body.get("settings", {}), "enabled": True}
+            body["health"] = {**body.get("health", {}), "state": "failed", "reason": "no_answer",
+                              "last_attempt_at": "2026-11-30T10:00:00+00:00", "last_success_at": None,
+                              "checkpoint": {"file": "checkpoint-000120.json", "event_count": 120}}
+        route.fulfill(json=body)
+
+    def state(page, done=lambda value: True, seconds=20):
+        deadline, value = time.monotonic() + seconds, None
+        while time.monotonic() < deadline:
+            value = page.evaluate(HUB_STATE)
+            if done(value):
+                return value
+            page.wait_for_timeout(200)
+        return value
+
+    def search(page, words):
+        field = page.locator(".hub-search")
+        field.fill(words)
+        page.wait_for_timeout(400)
+        return page.evaluate("() => [...document.querySelectorAll('.hub-results .hub-result strong')].map(s => s.textContent)")
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 1000})
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.on("request", lambda request: posts.append(request.url) if request.method == "POST" else None)
+            page.route("**/api/evidence", on_evidence)
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/settings?ws=default")
+            page.wait_for_selector('.hub-summary[data-section="activity"]', timeout=30000)
+            seen["hub"] = state(page, lambda value: (value["rows"].get("activity") or [None, ""])[1] == "Send no activity marks")
+            page.evaluate("() => { const s = document.querySelector('select[data-ui-level]'); s.value = 'standard';"
+                          " s.dispatchEvent(new Event('change')); }")
+            page.wait_for_timeout(1500)
+            page.goto(base + "/settings/protection?ws=default")
+            seen["old link"] = state(page, lambda value: value["open"] and len(value["state"]) == 3)
+            page.locator(".hub-moved button").click()
+            seen["moved"] = state(page, lambda value: value["visibility"])
+            page.goto(base + "/settings/activity?ws=default")
+            seen["activity link"] = state(page, lambda value: value["visibility"])
+            health["mode"] = "failed"
+            page.goto(base + "/settings/protection?ws=default")
+            seen["failed"] = state(page, lambda value: value["open"] and len(value["state"]) == 3
+                                   and value["state"][1][1].startswith("Not working"))
+            page.goto(base + "/settings?ws=default")
+            page.wait_for_selector(".hub-search", timeout=20000)
+            seen["search old section"] = search(page, "Record protection")
+            seen["search invisible"] = search(page, "Invisible")
+            seen["search beacon"] = search(page, "Recording time confirmation")
+            seen["search reads"] = search(page, "Read receipts")
+            search(page, "Invisible")
+            page.locator(".hub-results .hub-result", has_text="Block all activity marks").first.click()
+            for _ in range(100):
+                focused = page.evaluate("() => document.activeElement?.closest('[data-setting]')?.dataset.setting || null")
+                if focused:
+                    break
+                page.wait_for_timeout(200)
+            seen["search focus"] = focused
+            browser.close()
+        seen["after"] = {key: store.get_setting(key, None) for key in keys}
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    hub, old, failed = seen.get("hub") or {"rows": {}}, seen.get("old link") or {}, seen.get("failed") or {}
+    rows = hub["rows"]
+    brief = {key: {k: v for k, v in value.items() if k != "rows"} if isinstance(value, dict) and key != "after" else value
+             for key, value in seen.items()}
+    check("Settings lists evidence and verification apart from activity visible in Telegram, each with a summary of "
+          "its current settings, and no longer shows Record protection",
+          (rows.get("protection") or [None])[0] == "Evidence and verification"
+          and str((rows.get("protection") or [None, ""])[1]).startswith("Independent timestamps: ")
+          and rows.get("activity") == ["Activity visible in Telegram", "Send no activity marks"]
+          and hub.get("text") is False, rows)
+    check("the evidence section tells the setting, whether it works and which records the result covers apart, and "
+          "names its further setting instead of counting it",
+          old.get("title") == "Evidence and verification" and not old.get("visibility")
+          and old.get("state") == [["Setting", "Independent timestamps are on."], ["Status", "Working: the latest pass succeeded."],
+                                   ["Covered records", (old.get("state") or [[], [], [None, ""]])[2][1]]]
+          and str((old.get("state") or [[], [], [None, ""]])[2][1]).startswith("Records covered by the latest answered checkpoint: 120 (from the start of the journal). Time: ")
+          and old.get("more") == ["Recording time confirmation"]
+          and failed.get("state", [[], [], [None, None]])[2][1] == "No record is covered by an independent timestamp yet.",
+          {"old": brief.get("old link"), "failed": brief.get("failed")})
+    check("the old protection link opens evidence and verification and leads to the moved activity settings; the new "
+          "section has its own link",
+          old.get("path") == "/settings/protection" and "now under Activity visible in Telegram" in (old.get("moved") or "")
+          and (seen.get("moved") or {}).get("title") == "Activity visible in Telegram"
+          and (seen.get("activity link") or {}).get("visibility") is True
+          and (seen.get("activity link") or {}).get("path") == "/settings/activity", brief)
+    check("settings search finds the sections and fields by their old and new names and opens the field it found",
+          {"Evidence and verification", "Activity visible in Telegram"} <= set(seen.get("search old section") or [])
+          and "Block all activity marks" in (seen.get("search invisible") or [])
+          and "Proof of live recording" in (seen.get("search beacon") or [])
+          and "Read receipts" in (seen.get("search reads") or [])
+          and seen.get("search focus") == "visibility:invisible",
+          {key: seen.get(key) for key in ("search old section", "search invisible", "search beacon", "search reads",
+                                          "search focus")})
+    check("splitting the sections changes no saved setting and raises no page error",
+          seen.get("after") == before and not [url for url in posts if not url.endswith("/api/preferences")]
+          and not errors and "stopped" not in seen,
+          {"before": before, "after": seen.get("after"), "posts": posts, "errors": errors, "stopped": seen.get("stopped")})
+
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def call(base, token, method, path, body=None):
+    request = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), method=method,
+                                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", "replace")
+
+
+def secret_view(available, enabled):
+    return {"available": available, "settings": {"enabled": enabled, "accept_incoming": False, "module_policy": "pinned"},
+            "connected": False, "error": None, "has_session": False, "interaction_problem": None, "interaction_goal": False,
+            "module": {"name": "telethon-secret-chat", "version": "1.0.0", "author": "Example author", "license": "MIT",
+                       "source": "https://example.invalid/module", "state": "checked" if available else None,
+                       "sha256": "ab" * 32, "commit": "c0ffee"},
+            "install_route": None, "chats": [], "people": {}, "records": [], "next_before": None, "next_after": None,
+            "pending_files": 0, "unavailable_reason": None if available else "Pseudo-secret needs its protocol module."}
+
+
+def soft(work):
+    try:
+        work()
+        return True
+    except Exception as exc:
+        print("  step did not complete: %s %s" % (type(exc).__name__, str(exc).splitlines()[0][:200]), flush=True)
+        return False
+
+
+def attempt(name, work):
+    try:
+        work()
+    except Exception as exc:
+        check(name, False, "%s: %s" % (type(exc).__name__, str(exc)[:300]))
+
+
+def browser_page(browser, token, width, height=860, mobile=False):
+    context = browser.new_context(viewport={"width": width, "height": height}, timezone_id="UTC", locale="en-US",
+                                  is_mobile=mobile)
+    context.set_default_timeout(20000)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)[:300]))
+    page.add_init_script("sessionStorage.setItem('tgwitness-token', %s);" % json.dumps(token))
+    return context, page, errors
+
+
+def switch_workspace(page, target):
+    page.evaluate("id => { const s = document.getElementById('profile-select'); s.value = id; s.dispatchEvent(new Event('change')); }", target)
+    page.wait_for_function("id => document.getElementById('profile-select').value === id && !document.getElementById('workspace').inert",
+                           arg=target, timeout=30000)
+    page.wait_for_timeout(1500)
+
+
+def panel_people_rhythm(browser, base, token, shots, results):
+    calls = []
+
+    def rhythm(route):
+        calls.append(route.request.url)
+        if len(calls) == 1:
+            route.abort("internetdisconnected")
+        else:
+            route.continue_()
+
+    for width, label in ((1280, "desktop"), (390, "mobile")):
+        calls.clear()
+        context, page, errors = browser_page(browser, token, width, mobile=width < 500)
+        page.route(re.compile(r".*/people/7001/rhythm$"), rhythm)
+        page.goto(base + "/chats/%d?ws=default" % CHAT)
+        page.wait_for_selector("#chat-info-toggle", state="visible", timeout=60000)
+        if page.locator("#chat-info").is_hidden():
+            page.click("#chat-info-toggle")
+        page.click('#chat-info-tabs [data-panel="activity"]', timeout=30000)
+        page.click('#chat-info-body [data-person-id="7001"]', timeout=30000)
+        page.wait_for_selector("#chat-info-body .person-rhythm summary", timeout=30000)
+        page.locator("#chat-info-body .person-rhythm summary").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(1500)
+        failed = page.evaluate("""() => { const d = document.querySelector('#chat-info-body .person-rhythm');
+            return {state: d.dataset.state || '', retry: !!d.querySelector('.person-rhythm-error button'), text: d.innerText}; }""")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        page.keyboard.press("Enter")
+        soft(lambda: page.wait_for_selector("#chat-info-body .person-rhythm table"))
+        ready = page.evaluate("""() => { const d = document.querySelector('#chat-info-body .person-rhythm'), t = d.querySelector('table');
+            return {state: d.dataset.state || '', role: t?.getAttribute('role') || '', labelled: !!t && [...t.querySelectorAll('td')].every(c => /Messages: \\d/.test(c.getAttribute('aria-label') || '')),
+              focusable: t ? t.querySelectorAll('td[tabindex="0"]').length : 0}; }""")
+        check("people %s: a failed rhythm load shows a retry, and opening the block again loads it" % label,
+              failed["state"] == "error" and failed["retry"] and len(calls) == 2 and ready["state"] == "ready",
+              {"failed": failed, "calls": len(calls), "ready": ready["state"]})
+        for _ in range(8):
+            page.keyboard.press("Tab")
+            if page.evaluate("document.activeElement.matches('#chat-info-body .person-rhythm-mode')"):
+                page.keyboard.press("Enter")
+                break
+        page.keyboard.press("Tab")
+        start = page.evaluate("[document.activeElement.tagName, document.activeElement.dataset.day, document.activeElement.dataset.hour]")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowDown")
+        moved = page.evaluate("""() => { const c = document.activeElement, v = c.querySelector('.person-rhythm-value');
+            return {day: c.dataset.day, hour: c.dataset.hour, readout: document.querySelector('#chat-info-body .person-rhythm-readout')?.textContent || '',
+              shown: !!v && v.getBoundingClientRect().width > 4, pressed: document.querySelector('#chat-info-body .person-rhythm-mode')?.getAttribute('aria-pressed')}; }""")
+        check("people %s: the rhythm table is a keyboard grid with every value readable as text, not only as colour" % label,
+              ready["role"] == "grid" and ready["labelled"] and ready["focusable"] == 1 and start[0] == "TD"
+              and moved["day"] == str(min(6, int(start[1] or 0) + 1)) and moved["hour"] == str(min(23, int(start[2] or 0) + 1))
+              and "Messages:" in moved["readout"] and moved["shown"] and moved["pressed"] == "true",
+              {"ready": ready, "start": start, "moved": moved})
+        page.evaluate("""() => { const h = document.querySelector('#chat-info-body .profile-history'); if (h) h.open = true; }""")
+        page.wait_for_timeout(300)
+        page.evaluate("document.getElementById('chat-info-body').scrollTop = 260")
+        before = page.evaluate("document.getElementById('chat-info-body').scrollTop")
+        page.click('#chat-info-tabs [data-panel="profile"]')
+        page.wait_for_timeout(1200)
+        page.click('#chat-info-tabs [data-panel="activity"]')
+        soft(lambda: page.wait_for_selector("#chat-info-body .person-rhythm"))
+        page.wait_for_timeout(1500)
+        after = page.evaluate("""() => { const d = document.querySelector('#chat-info-body .person-rhythm');
+            return {open: !!d?.open, state: d?.dataset.state || '', numbers: !!d?.querySelector('table.numbers'),
+              history: !!document.querySelector('#chat-info-body .profile-history')?.open, top: document.getElementById('chat-info-body').scrollTop,
+              list: !!document.querySelector('#chat-info-body [data-person-id]')}; }""")
+        check("people %s: leaving and reopening the People tab keeps the chosen person, the open blocks and the scroll position" % label,
+              after["open"] and after["state"] == "ready" and after["numbers"] and after["history"] and abs(after["top"] - before) <= 2
+              and not after["list"] and len(calls) == 2,
+              {"before": before, "after": after, "calls": len(calls)})
+        if width == 390:
+            wide = page.evaluate("document.documentElement.scrollWidth")
+            check("people 390px: the rhythm block fits a phone screen without page overflow or script errors",
+                  wide <= 392 and after["state"] == "ready" and not errors, {"width": wide, "errors": errors})
+        soft(lambda: page.locator("#chat-info-body .person-rhythm").scroll_into_view_if_needed())
+        page.screenshot(path=str(shots / ("people-rhythm-%s.png" % label)))
+        results["people_" + label] = errors
+        context.close()
+
+
+def panel_secret(browser, base, token, other, shots, results):
+    world = {"available": False, "enabled": {"default": False, other: False}}
+    calls, held, plan = [], [], {"hold": True, "settings": []}
+
+    def workspace(url):
+        found = re.search(r"/profiles/([a-f0-9]{32})/api/", url)
+        return found.group(1) if found else "default"
+
+    def handler(route):
+        request, ws = route.request, workspace(route.request.url)
+        path = re.sub(r"^.*/api/", "", route.request.url.split("?")[0])
+        body = json.loads(request.post_data or "null") if request.method == "POST" else None
+        calls.append((request.method, ws, path, body))
+        if request.method == "GET" and path == "secret-chats":
+            route.fulfill(json=secret_view(world["available"], world["enabled"][ws]))
+        elif path == "secret-chats/install":
+            world["available"] = True
+            if plan["hold"]:
+                held.append((route, ws))
+            else:
+                route.fulfill(json=secret_view(True, world["enabled"][ws]))
+        elif path == "secret-chats/settings":
+            outcome = plan["settings"].pop(0) if plan["settings"] else "ok"
+            if outcome == "abort":
+                route.abort("internetdisconnected")
+            else:
+                world["enabled"][ws] = bool(body.get("enabled"))
+                route.fulfill(json=secret_view(world["available"], world["enabled"][ws]))
+        else:
+            route.continue_()
+
+    def posts(path, ws=None):
+        return [entry for entry in calls if entry[0] == "POST" and entry[2] == path and (ws is None or entry[1] == ws)]
+
+    context, page, errors = browser_page(browser, token, 1280, 900)
+    page.route(re.compile(r".*/api/secret-chats(/install|/settings)?(\?.*)?$"), handler)
+    page.goto(base + "/secret-chats?ws=default")
+    page.wait_for_selector("#secret-install-run", state="visible", timeout=60000)
+    page.wait_for_timeout(800)
+    reason = page.evaluate("""() => { const r = document.querySelector('#view-secret-chats .secret-settings-reason');
+        return r ? {shown: !r.hidden, text: r.innerText, button: r.querySelector('button:not([hidden])')?.textContent || '',
+          described: document.getElementById('secret-accept').getAttribute('aria-describedby')} : null; }""")
+    check("pseudo-secret: disabled switches state why and offer the next action",
+          bool(reason) and reason["shown"] and "Install the protocol module first" in reason["text"]
+          and reason["button"] == "Install and turn on" and reason["described"] == "secret-settings-reason", reason)
+    page.screenshot(path=str(shots / "secret-reason-desktop.png"))
+    if not soft(lambda: page.locator("#view-secret-chats .secret-settings-reason button").click(timeout=5000)):
+        page.click("#secret-install-run")
+    deadline = time.time() + 20
+    while not held and time.time() < deadline:
+        page.wait_for_timeout(100)
+    switch_workspace(page, other)
+    for route, _ in held:
+        route.fulfill(json=secret_view(True, False))
+    page.wait_for_timeout(2500)
+    after_switch = posts("secret-chats/settings")
+    switch_workspace(page, "default")
+    soft(lambda: page.wait_for_selector("#view-secret-chats .secret-setup:not([hidden])"))
+    partial = page.evaluate("""() => { const b = document.querySelector('#view-secret-chats .secret-setup');
+        return {state: b?.dataset.state || '', text: b?.innerText || '', finish: !!b && [...b.querySelectorAll('button')].some(x => !x.hidden && x.textContent === 'Finish turning on'),
+          install: !document.getElementById('secret-install').hidden,
+          reason: document.querySelector('#view-secret-chats .secret-settings-reason')?.innerText || ''}; }""")
+    page.screenshot(path=str(shots / "secret-partial-desktop.png"))
+    check("pseudo-secret: switching workspace during the install sends no further step to either workspace, and back in the "
+          "workspace the installed module is offered to finish turning on without reinstalling",
+          len(held) == 1 and held[0][1] == "default" and after_switch == []
+          and partial["state"] == "partial" and partial["finish"] and not partial["install"]
+          and "Automatic acceptance becomes available" in partial["reason"],
+          {"held": [ws for _, ws in held], "settings": after_switch, "partial": partial})
+    installs = len(posts("secret-chats/install"))
+    before = len(posts("secret-chats/settings"))
+    if soft(lambda: page.locator("#view-secret-chats .secret-setup button", has_text="Finish turning on").focus(timeout=5000)):
+        page.keyboard.press("Enter")
+    soft(lambda: page.wait_for_function("() => document.querySelector('#view-secret-chats .secret-setup')?.dataset.state === 'done'"))
+    settings = posts("secret-chats/settings")[before:]
+    check("pseudo-secret: finishing sends only the turn-on step, to the original workspace, by keyboard",
+          installs == 1 and len(posts("secret-chats/install")) == 1 and before == 0
+          and [(ws, (body or {}).get("workspace"), (body or {}).get("enabled")) for _, ws, _, body in settings] == [("default", "default", True)],
+          {"installs": installs, "before": before, "settings": settings})
+    world["available"] = False
+    plan.update(hold=False, settings=["abort"])
+    switch_workspace(page, other)
+    mark = len(calls)
+    page.wait_for_selector("#secret-install-run", state="visible")
+    page.click("#secret-install-run")
+    soft(lambda: page.wait_for_selector("#view-secret-chats .secret-setup[data-state=partial]"))
+    lost = page.evaluate("""() => { const b = document.querySelector('#view-secret-chats .secret-setup');
+        return {text: b?.innerText || '', error: !!b && !b.querySelector('.secret-setup-error').hidden}; }""")
+    soft(lambda: page.locator("#view-secret-chats .secret-setup button", has_text="Finish turning on").click(timeout=5000))
+    soft(lambda: page.wait_for_function("() => document.querySelector('#view-secret-chats .secret-setup')?.dataset.state === 'done'"))
+    page.wait_for_timeout(1000)
+    mine = [(method, path) for method, ws, path, _ in calls[mark:] if ws == other and method == "POST"]
+    check("pseudo-secret: after a lost connection the turn-on step is retried alone and the module is not downloaded again",
+          lost["error"] and mine == [("POST", "secret-chats/install"), ("POST", "secret-chats/settings"), ("POST", "secret-chats/settings")],
+          {"lost": lost, "calls": mine})
+    results["secret"] = errors
+    context.close()
+    context, page, errors = browser_page(browser, token, 390, 844, mobile=True)
+    world.update(available=True)
+    world["enabled"]["default"] = False
+    page.route(re.compile(r".*/api/secret-chats(/install|/settings)?(\?.*)?$"), handler)
+    page.goto(base + "/secret-chats?ws=default")
+    page.wait_for_selector("#secret-enabled", timeout=60000)
+    shown = soft(lambda: page.wait_for_selector("#view-secret-chats .secret-settings-reason:not([hidden])"))
+    page.wait_for_timeout(1500)
+    wide = page.evaluate("document.documentElement.scrollWidth")
+    page.screenshot(path=str(shots / "secret-reason-mobile.png"))
+    check("pseudo-secret 390px: the reason line fits a phone screen and the view raised no script errors",
+          shown and wide <= 392 and not errors and not results["secret"], {"shown": shown, "width": wide, "errors": errors + results["secret"]})
+    context.close()
+
+
+def panel_accounts(app, browser, base, token, shots, results):
+    outcomes, gates = {}, {}
+    entries = app.state.profiles.entries
+    ids = sorted(entries, key=lambda key: entries[key]["label"])
+    for key in ids:
+        if entries[key]["label"] in ("Workspace 03", "Workspace 17"):
+            outcomes[key] = "fail"
+    hanging = next(key for key in ids if entries[key]["label"] == "Workspace 21")
+    gates[hanging] = threading.Event()
+    bulk_collectors(app, outcomes, gates)
+    lost = {"on": False}
+
+    def profiles(route):
+        response = route.fetch()
+        data = response.json()
+        listing = data.get("profiles", {}) if "me" in data else data
+        for item in listing.get("profiles", []) if isinstance(listing, dict) else []:
+            if item.get("collector"):
+                item["collector"]["has_session"] = True
+                item["collector"]["authorization_required"] = False
+            item["sources_enabled"] = max(1, item.get("sources_enabled") or 0)
+        route.fulfill(response=response, json=data)
+
+    def bulk(route):
+        if lost["on"] and route.request.method == "GET":
+            route.abort("internetdisconnected")
+        else:
+            route.continue_()
+
+    def opened(width):
+        context, page, errors = browser_page(browser, token, width, 900, mobile=width < 500)
+        page.route(re.compile(r".*/api/(profiles|bootstrap)(\?.*)?$"), profiles)
+        page.route(re.compile(r".*/api/accounts/bulk/[0-9a-f]+$"), bulk)
+        page.goto(base + "/accounts?ws=default")
+        page.wait_for_selector("#view-accounts .account-card", timeout=60000)
+        page.wait_for_timeout(1500)
+        return context, page, errors
+
+    def select_all(page):
+        for _ in range(5):
+            box = page.locator("#accounts-select-page")
+            if not box.is_checked():
+                box.check()
+            if page.locator("#accounts-next").is_disabled():
+                break
+            page.click("#accounts-next")
+            page.wait_for_timeout(300)
+
+    def text(page, selector):
+        return page.evaluate("s => document.querySelector(s)?.textContent || ''", selector)
+
+    context, page, errors = opened(1280)
+    total = page.evaluate("document.querySelectorAll('#view-accounts .account-card').length")
+    select_all(page)
+    chosen = text(page, "#accounts-selected")
+    page.locator("#accounts-resume").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector("dialog.panel-dialog[open]")
+    page.keyboard.press("Enter")
+    soft(lambda: page.wait_for_function("n => document.querySelector('#view-accounts .accounts-operation-counts')?.textContent.startsWith('Done: ' + n + ' ')",
+                                        arg=str(total - 3)))
+    running = text(page, "#view-accounts .accounts-operation-title")
+    page.screenshot(path=str(shots / "accounts-running-desktop.png"))
+    page.reload()
+    page.wait_for_selector("#view-accounts .account-card", timeout=60000)
+    soft(lambda: page.wait_for_selector("#view-accounts .accounts-operation:not([hidden])"))
+    recovered = text(page, "#view-accounts .accounts-operation-title")
+    check("accounts: a bulk resume of every page runs on the server and is found again after reloading the tab",
+          total >= 23 and chosen.startswith(str(total)) and "Resuming workspaces: %d" % total in running and "Resuming workspaces: %d" % total in recovered,
+          {"total": total, "chosen": chosen, "running": running, "recovered": recovered})
+    lost["on"] = True
+    soft(lambda: page.wait_for_selector("#view-accounts .accounts-operation-notice:not([hidden])", timeout=30000))
+    notice = page.evaluate("document.querySelector('#view-accounts .accounts-operation-notice')?.innerText || ''")
+    gates[hanging].set()
+    lost["on"] = False
+    soft(lambda: page.locator("#view-accounts .accounts-operation-notice button").click(timeout=5000))
+    soft(lambda: page.wait_for_function("() => document.querySelector('#view-accounts .accounts-operation-title')?.textContent === 'Resume finished'", timeout=60000))
+    finished = page.evaluate("""() => ({counts: document.querySelector('#view-accounts .accounts-operation-counts')?.textContent || '',
+        notice: !!document.querySelector('#view-accounts .accounts-operation-notice')?.hidden,
+        failed: [...document.querySelectorAll('#view-accounts .accounts-operation-item[data-state=failed]')].map(n => n.textContent),
+        retry: document.querySelector('#view-accounts .accounts-operation-actions button')?.textContent || ''})""")
+    check("accounts: a lost connection is shown and the state is recovered from the server, with failures listed per workspace",
+          "Lost contact" in notice and finished["notice"] and "failed: 2" in finished["counts"] and len(finished["failed"]) == 2
+          and all("Select at least one group" in item for item in finished["failed"]) and finished["retry"] == "Retry failed (2)",
+          {"notice": notice, "finished": finished})
+    page.screenshot(path=str(shots / "accounts-failed-desktop.png"))
+    outcomes.clear()
+    for _ in range(80):
+        page.keyboard.press("Tab")
+        if page.evaluate("document.activeElement.textContent === 'Retry failed (2)'"):
+            page.keyboard.press("Enter")
+            break
+    soft(lambda: page.wait_for_function("n => document.querySelector('#view-accounts .accounts-operation-counts')?.textContent.startsWith('Done: ' + n + ' ')",
+                                        arg=str(total), timeout=60000))
+    retried = text(page, "#view-accounts .accounts-operation-counts")
+    jobs = list(app.state.account_bulk.jobs.values()) if getattr(app.state, "account_bulk", None) else []
+    attempts = [item["attempts"] for job in jobs for item in job["items"]]
+    check("accounts: retrying from the keyboard repeats only the two failed workspaces",
+          retried.startswith("Done: %d " % total) and sorted(attempts).count(2) == 2 and set(attempts) == {1, 2},
+          {"counts": retried, "attempts": sorted(set(attempts))})
+    switch_workspace(page, next(key for key in ids if key != "default"))
+    page.wait_for_timeout(1000)
+    after_switch = text(page, "#view-accounts .accounts-operation-counts")
+    check("accounts: switching workspace keeps showing the server's bulk operation", after_switch.startswith("Done: %d " % total), after_switch)
+    results["accounts"] = errors
+    context.close()
+
+    for key in ids:
+        entries[key]["app"].state.collector.running = True
+        gates[key] = threading.Event()
+    context, page, errors = opened(390)
+    select_all(page)
+    page.click("#accounts-pause")
+    page.wait_for_selector("dialog.panel-dialog[open]")
+    page.locator("dialog.panel-dialog[open] button[type=submit]").click()
+    soft(lambda: page.wait_for_function("() => document.querySelector('#view-accounts .accounts-operation-title')?.textContent.startsWith('Pausing')"))
+    soft(lambda: page.locator("#view-accounts .accounts-operation-actions button", has_text="Cancel remaining").click(timeout=5000))
+    for gate in gates.values():
+        gate.set()
+    soft(lambda: page.wait_for_function("() => document.querySelector('#view-accounts .accounts-operation-title')?.textContent === 'Bulk operation cancelled'", timeout=60000))
+    page.evaluate("() => { const d = document.querySelector('#view-accounts .accounts-operation-items'); if (d) d.open = true; }")
+    cancelled = page.evaluate("""() => ({counts: document.querySelector('#view-accounts .accounts-operation-counts')?.textContent || '',
+        skipped: document.querySelectorAll('#view-accounts .accounts-operation-item[data-state=skipped]').length,
+        reasons: [...new Set([...document.querySelectorAll('#view-accounts .accounts-operation-item[data-state=skipped] .accounts-operation-reason')].map(n => n.textContent))],
+        wide: document.documentElement.scrollWidth})""")
+    soft(lambda: page.locator("#view-accounts .accounts-operation").scroll_into_view_if_needed(timeout=5000))
+    page.screenshot(path=str(shots / "accounts-cancelled-mobile.png"))
+    check("accounts 390px: cancelling a bulk pause skips the actions not yet started, fits the phone screen and raises no script errors",
+          cancelled["skipped"] > 0 and cancelled["reasons"] == ["Cancelled before it ran"] and cancelled["wide"] <= 392
+          and not errors and not results["accounts"], {**cancelled, "errors": errors + results["accounts"]})
+    context.close()
+    for key in ids:
+        gates[key].set()
+        entries[key]["app"].state.collector.running = False
+
+
+def panel2_ui(root, shots):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    shots.mkdir(parents=True, exist_ok=True)
+    app = create_app(data_dir=root)
+    port = free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(600):
+        if server.started:
+            break
+        time.sleep(0.1)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    store = app.state.store
+    store.set_target(CHAT, "Rhythm chat", "supergroup", True)
+    number = 0
+    for day in range(7):
+        for hour in (2, 9, 14, 14, 21):
+            number += 1
+            store.append("message.new", {"text": "rhythm %d" % number, "sender_id": 7001,
+                                         "sent_at": "2026-11-%02dT%02d:%02d:00+00:00" % (9 + day, hour, number % 60),
+                                         "sender_observation": {"id": 7001, "display_name": "Rhythm Person"}}, CHAT, number)
+    for index in range(1, 23):
+        call(base, token, "POST", "/api/profiles", {"label": "Workspace %02d" % index})
+    for entry in app.state.profiles.entries.values():
+        entry["app"].state.store.set_setting("first_run", {"skipped": True})
+    other = sorted(key for key in app.state.profiles.entries if key != "default")[0]
+    results = {"secret": [], "accounts": []}
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            attempt("people rhythm panel ran", lambda: panel_people_rhythm(browser, base, token, shots, results))
+            attempt("pseudo-secret panel ran", lambda: panel_secret(browser, base, token, other, shots, results))
+            attempt("accounts panel ran", lambda: panel_accounts(app, browser, base, token, shots, results))
+            browser.close()
+    finally:
+        for entry in app.state.profiles.entries.values():
+            entry["app"].state.collector.running = False
+        server.should_exit = True
+        thread.join(60)
+
+def chats_retry_target(root, port=18985):
+    import urllib.parse
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Retry chat", "supergroup", True)
+    for number in range(1, 201):
+        store.append("message.new", {"text": "retry message %d" % number, "source": "live_update"}, CHAT, number)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    failing = {"messages": None, "pinned": True}
+    asked, seen, errors = [], {}, []
+    pinned = {"items": [{"message_id": 5, "saved": True, "text": "retry message 5", "sent_at": "2026-11-30T05:00:00+00:00"}],
+              "snapshot": {"observed_at": "2026-11-30T06:00:00+00:00", "listed": 1, "pinned_total": 1}}
+
+    def on_messages(route):
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(route.request.url).query))
+        asked.append(query)
+        if failing["messages"] and failing["messages"](query):
+            route.abort()
+        else:
+            route.continue_()
+
+    def on_pinned(route):
+        if failing["pinned"]:
+            route.fulfill(status=503, json={"detail": "Service unavailable"})
+        else:
+            route.fulfill(json=pinned)
+
+    def visible(page, message_id):
+        return page.evaluate("""(id) => { const el = document.getElementById('msg-' + id), feed = document.getElementById('chat-feed');
+          if (!el || !feed) return false; const a = el.getBoundingClientRect(), b = feed.getBoundingClientRect();
+          return a.bottom > b.top && a.top < b.bottom; }""", message_id)
+
+    def wait(page, done, seconds=20):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if done():
+                return True
+            page.wait_for_timeout(200)
+        return False
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.route("**/api/chats/*/messages*", on_messages)
+            page.route("**/api/chats/*/pinned", on_pinned)
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/chats?ws=default")
+            wait(page, lambda: page.evaluate("() => typeof openChat === 'function'"), 30)
+            page.evaluate("(id) => openChat(id)", CHAT)
+            page.wait_for_selector("#msg-200", timeout=30000)
+            seen["pinned failed"] = wait(page, lambda: page.evaluate(
+                "() => !document.getElementById('chat-pinned').hidden && document.getElementById('chat-pinned-body').textContent"
+                ".includes('The pinned messages could not be loaded.')"))
+            failing["pinned"] = False
+            page.locator("#chat-pinned-body button").click()
+            seen["pinned after retry"] = wait(page, lambda: page.evaluate(
+                "() => document.getElementById('chat-pinned-title').textContent === 'Pinned messages (1)'"))
+            failing["messages"] = lambda query: query.get("before_id") == "68"
+            before = len(asked)
+            page.evaluate("(id) => showChatMessage(id)", 37)
+            seen["error shown"] = wait(page, lambda: page.locator("#chat-feed .refresh-notice button, #chat-feed button",
+                                                                 has_text="Retry").count() > 0)
+            failed = [query for query in asked[before:] if query.get("before_id") == "68"]
+            failing["messages"] = None
+            before = len(asked)
+            page.locator("#chat-feed button", has_text="Retry").first.click()
+            seen["retried"] = wait(page, lambda: visible(page, 37))
+            seen["retry query"] = asked[before:]
+            seen["same query"] = bool(failed) and failed[0] in asked[before:]
+            failing["messages"] = lambda query: query.get("before_id") == "121"
+            page.evaluate("(id) => showChatMessage(id)", 90)
+            wait(page, lambda: page.locator("#chat-feed button", has_text="Retry").count() > 0)
+            failing["messages"] = None
+            before = len(asked)
+            page.evaluate("() => window.dispatchEvent(new Event('online'))")
+            seen["online retry"] = wait(page, lambda: visible(page, 90))
+            seen["online query"] = asked[before:]
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("a failed jump to a message is retried for the same message, filters and range, and the message is shown",
+          seen.get("error shown") and seen.get("same query") and seen.get("retried")
+          and all(query.get("before_id") == "68" for query in seen.get("retry query") or [{}]), seen)
+    check("when the connection returns, the failed jump is repeated for the original message",
+          seen.get("online retry") and any(query.get("before_id") == "121" for query in seen.get("online query") or []), seen)
+    check("a failed load of pinned messages is shown with a retry that loads them without reopening the chat",
+          seen.get("pinned failed") and seen.get("pinned after retry") and not errors and "stopped" not in seen,
+          {"pinned failed": seen.get("pinned failed"), "after": seen.get("pinned after retry"), "errors": errors,
+           "stopped": seen.get("stopped")})
+
+
+GATE_WATCH = """window.__gateSeen = false; window.__splashSeen = false;
+  const tick = () => { const gate = document.getElementById('gate'), splash = document.getElementById('boot-splash');
+    if (gate && !gate.hidden && getComputedStyle(gate).display !== 'none' && gate.getClientRects().length) window.__gateSeen = true;
+    if (splash && getComputedStyle(splash).display !== 'none') window.__splashSeen = true;
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);"""
+DRAWER_STATE = """() => { const d = document.querySelector('.doc-drawer'); if (!d) return null;
+  const heading = d.getAttribute('aria-labelledby') && document.getElementById(d.getAttribute('aria-labelledby'));
+  const box = d.getBoundingClientRect(), points = [[box.left + 20, box.top + 20], [box.left + box.width / 2, box.top + 40],
+    [box.left + box.width / 2, box.bottom - 30], [box.right - 20, box.bottom - 20]];
+  return {open: !d.hidden, role: d.getAttribute('role'), modal: d.getAttribute('aria-modal'), titled: !!heading && d.contains(heading),
+    covered: d.hidden ? [] : points.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); return hit && !d.contains(hit); }).length,
+    focus_inside: d.contains(document.activeElement), path: location.pathname,
+    draft: d.querySelector('.doc-start input')?.value ?? null}; }"""
+
+
+def gate_and_investigation(root, port=18987):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Gate chat", "supergroup", True)
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    seen, errors, logins, held = {}, [], [], []
+
+    def on_login(route):
+        logins.append(json.loads(route.request.post_data or "{}").get("token"))
+        held.append(route)
+
+    def release():
+        for _ in range(50):
+            if held:
+                held.pop().continue_()
+                return True
+            time.sleep(0.1)
+        return False
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.route("**/api/access/login", on_login)
+            page.goto(base + "/chats?ws=default")
+            page.wait_for_selector("#panel-token", state="visible", timeout=30000)
+            page.evaluate("""() => { const field = document.getElementById('panel-token'); field.focus();
+              const data = new DataTransfer(); data.setData('text/plain', '  wrong-token \\n');
+              field.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); }""")
+            seen["pasted"] = page.evaluate("() => document.getElementById('panel-token').value")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(300)
+            seen["while sending"] = page.evaluate("""() => { const b = document.querySelector('#unlock-form button[type=submit]');
+              return {busy: b.getAttribute('aria-busy'), disabled: b.disabled}; }""")
+            release()
+            for _ in range(100):
+                if page.evaluate("() => document.getElementById('login-error').textContent.length > 0"):
+                    break
+                page.wait_for_timeout(200)
+            seen["after error"] = page.evaluate("""() => { const f = document.getElementById('panel-token');
+              return {value: f.value, start: f.selectionStart, end: f.selectionEnd, focused: document.activeElement === f,
+                invalid: f.getAttribute('aria-invalid'), described: f.getAttribute('aria-describedby'),
+                alert: document.getElementById('login-error').getAttribute('role')}; }""")
+            page.locator("#panel-token-reveal").click()
+            seen["revealed"] = page.evaluate("""() => [document.getElementById('panel-token').type,
+              document.getElementById('panel-token-reveal').getAttribute('aria-pressed')]""")
+            page.locator("#panel-token").press("Enter")
+            release()
+            page.wait_for_timeout(1500)
+            seen["second attempt"] = logins[-1:]
+            page.locator("#panel-token").fill(token)
+            page.locator("#panel-token").press("Enter")
+            release()
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            context.close()
+
+            def splash_run(stored, wait_ms):
+                context = browser.new_context(viewport={"width": 1280, "height": 900})
+                context.add_init_script("sessionStorage.setItem('tgwitness-token', %s);" % json.dumps(stored) + GATE_WATCH)
+                page = context.new_page()
+                page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+                boots = []
+                page.route("**/api/bootstrap*", lambda route: boots.append(route))
+                page.goto(base + "/board?ws=default")
+                for _ in range(100):
+                    if boots:
+                        break
+                    page.wait_for_timeout(100)
+                page.wait_for_timeout(wait_ms)
+                during = page.evaluate("() => ({gate: window.__gateSeen, splash: window.__splashSeen, session: document.documentElement.dataset.session})")
+                for route in boots:
+                    route.continue_()
+                page.route("**/api/bootstrap*", lambda route: route.continue_())
+                return context, page, during
+
+            context, page, during = splash_run(token, 1500)
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            page.wait_for_timeout(500)
+            seen["live session"] = {**during, "gate after": page.evaluate("() => window.__gateSeen"),
+                                    "session after": page.evaluate("() => document.documentElement.dataset.session")}
+            context.close()
+            context, page, during = splash_run("tgws_" + "0" * 40, 300)
+            page.wait_for_selector("#panel-token", state="visible", timeout=30000)
+            seen["refused session"] = {**during, "splash after": page.evaluate(
+                "() => getComputedStyle(document.getElementById('boot-splash')).display")}
+            context.close()
+
+            context = browser.new_context(viewport={"width": 375, "height": 800}, is_mobile=True, has_touch=True)
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s);" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.goto(base + "/board?ws=default")
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            def open_panel():
+                page.locator("#navigation-toggle").click()
+                page.locator(".sidebar .doc-toggle").click(timeout=10000)
+                page.wait_for_selector(".doc-drawer:not([hidden]) .doc-start input", timeout=30000)
+
+            page.wait_for_selector("#navigation-toggle", state="visible", timeout=30000)
+            open_panel()
+            seen["opened"] = page.evaluate(DRAWER_STATE)
+            page.locator(".doc-drawer .doc-start input").first.fill("Draft A")
+            for _ in range(30):
+                page.keyboard.press("Tab")
+            seen["after tabbing"] = page.evaluate(DRAWER_STATE)
+            page.evaluate("() => document.activeElement.blur()")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(400)
+            seen["escape"] = page.evaluate(DRAWER_STATE)
+            seen["focus back"] = page.evaluate("""() => { const a = document.activeElement;
+              return !!a && a !== document.body && !a.closest('.doc-drawer') && a.getClientRects().length > 0; }""")
+            open_panel()
+            seen["reopened"] = page.evaluate(DRAWER_STATE)
+            page.keyboard.press("Control+k")
+            page.wait_for_selector("#quick-dialog[open]", timeout=10000)
+            page.keyboard.type("Settings")
+            page.wait_for_timeout(500)
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(1500)
+            seen["after quick navigation"] = page.evaluate(DRAWER_STATE)
+            open_panel()
+            before = page.evaluate("() => location.href")
+            page.go_back()
+            page.wait_for_timeout(800)
+            seen["after back"] = {**page.evaluate(DRAWER_STATE), "same page": page.evaluate("() => location.href") == before}
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    after = seen.get("after error") or {}
+    check("a refused token stays in the field, selected and marked invalid, can be shown, and Enter sends the same value; "
+          "pasted spaces and line breaks are trimmed and the button is busy while the request runs",
+          seen.get("pasted") == "wrong-token" and (seen.get("while sending") or {}).get("busy") == "true"
+          and (seen.get("while sending") or {}).get("disabled") is True
+          and after.get("value") == "wrong-token" and after.get("start") == 0 and after.get("end") == len("wrong-token")
+          and after.get("focused") and after.get("invalid") == "true" and "login-error" in (after.get("described") or "")
+          and after.get("alert") == "alert" and seen.get("revealed") == ["text", "true"]
+          and seen.get("second attempt") == ["wrong-token"], {k: seen.get(k) for k in ("pasted", "while sending", "after error",
+                                                                                         "revealed", "second attempt", "stopped")})
+    live, refused = seen.get("live session") or {}, seen.get("refused session") or {}
+    check("with a live session a reload shows a neutral splash, never the token form, until the workspace opens; a refused "
+          "session shows the form",
+          live.get("splash") is True and live.get("gate") is False and live.get("gate after") is False
+          and live.get("session after") == "ready" and refused.get("splash after") == "none",
+          {"live": live, "refused": refused})
+    opened, tabbing, escape = seen.get("opened") or {}, seen.get("after tabbing") or {}, seen.get("escape") or {}
+    check("on a narrow screen the Investigation panel is a labelled modal dialog above everything else and keeps Tab inside",
+          opened.get("open") and opened.get("role") == "dialog" and opened.get("modal") == "true" and opened.get("titled")
+          and opened.get("covered") == 0 and tabbing.get("focus_inside"), {"opened": opened, "tabbing": tabbing})
+    check("Esc closes the Investigation panel, returns focus to its button and keeps the draft for the next opening",
+          escape.get("open") is False and seen.get("focus back") and (seen.get("reopened") or {}).get("draft") == "Draft A",
+          {"escape": escape, "focus back": seen.get("focus back"), "reopened": seen.get("reopened")})
+    quick, back = seen.get("after quick navigation") or {}, seen.get("after back") or {}
+    check("moving to another section closes the Investigation panel, and Back closes it without leaving the page",
+          quick.get("open") is False and quick.get("path") == "/settings" and back.get("open") is False
+          and back.get("same page") and not errors and "stopped" not in seen,
+          {"quick": quick, "back": back, "errors": errors, "stopped": seen.get("stopped")})
+
+
 def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         print("-- analysis_panel_view", flush=True)
@@ -787,6 +1942,18 @@ def main():
             base_written_artifacts(os.environ["TIME_LEGACY"])
         print("-- board_panel_ui", flush=True)
         board_panel_ui(Path(folder) / "board_panel_ui", Path(os.environ.get("TGWITNESS_SHOTS") or Path(folder) / "shots"))
+        print("-- settings_chats_summary", flush=True)
+        settings_chats_summary(Path(folder) / "settings_chats_summary")
+        print("-- settings_activity_marks", flush=True)
+        settings_activity_marks(Path(folder) / "settings_activity_marks")
+        print("-- settings_protection_split", flush=True)
+        settings_protection_split(Path(folder) / "settings_protection_split")
+        print("-- chats_retry_target", flush=True)
+        chats_retry_target(Path(folder) / "chats_retry_target")
+        print("-- gate_and_investigation", flush=True)
+        gate_and_investigation(Path(folder) / "gate_and_investigation")
+        print("-- panel2_ui", flush=True)
+        panel2_ui(Path(folder) / "panel2_ui", Path(os.environ.get("TGWITNESS_SHOTS") or Path(folder) / "shots") / "panel2")
     print("FAILED %d" % len(fi.failures) if fi.failures else "ALL PASSED")
     return 1 if fi.failures else 0
 

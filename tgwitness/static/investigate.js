@@ -84,6 +84,9 @@
   let toggle = null, drawer = null, current = null, data = null, timer = null, owner = '', editing = null, refreshes = 0;
   let modules = null, homeList = null, shieldInfo = null, scopeInfo = null, homeTab = 'documents', sessionTab = 'timeline';
   let wide = false, accountInfo = null, plans = null, plan = null, planTab = 'work';
+  let opener = null, openedView = null, pushed = false, startDraft = {title: '', purpose: ''};
+  const narrow = () => matchMedia('(max-width: 767px)').matches;
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   let accountDraft = {profile: {}, privacy: {}, global: {}, errors: {}}, avatarUrl = null, accountReport = null;
   let cover = null, presence = null, watchPattern = null, watchlists = null, watchHits = null, appearanceSaves = Promise.resolve();
   const ENTRY_KINDS = [['term', 'Word or phrase'], ['regex', 'Pattern'], ['wallet', 'Wallet'], ['username', 'Username'],
@@ -219,7 +222,7 @@
     if (avatarUrl) {URL.revokeObjectURL(avatarUrl); avatarUrl = null;}
     for (const url of thumbnails.values()) URL.revokeObjectURL(url);
     thumbnails.clear();
-    modules = null; homeTab = 'documents'; sessionTab = 'timeline';
+    modules = null; homeTab = 'documents'; sessionTab = 'timeline'; startDraft = {title: '', purpose: ''};
     Object.assign(analysisState, {chat: null, data: null});
     if (drawer) {drawer.hidden = true; drawer.replaceChildren();}
     if (toggle) {toggle.hidden = !allowed(); updateToggle();}
@@ -235,11 +238,34 @@
     const anchor = document.querySelector('.sidebar nav .nav[data-view="secret-chats"]');
     if (anchor) anchor.after(toggle); else document.querySelector('.sidebar nav').append(toggle);
     document.body.append(drawer);
+    new MutationObserver(() => {
+      const heading = drawer.querySelector('.doc-top h2');
+      if (heading && heading.id !== 'doc-drawer-title') {drawer.querySelector('#doc-drawer-title')?.removeAttribute('id'); heading.id = 'doc-drawer-title';}
+      if (heading) drawer.setAttribute('aria-labelledby', 'doc-drawer-title'); else drawer.removeAttribute('aria-labelledby');
+    }).observe(drawer, {childList: true, subtree: true});
+    drawer.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || drawer.getAttribute('aria-modal') !== 'true') return;
+      const items = [...drawer.querySelectorAll(FOCUSABLE)].filter(item => item.getClientRects().length);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {event.preventDefault(); last.focus();}
+      else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {event.preventDefault(); first.focus();}
+    });
+    document.addEventListener('focusin', event => {
+      if (open() && drawer.getAttribute('aria-modal') === 'true' && !drawer.contains(event.target)
+        && !event.target.closest?.('dialog[open]')) (drawer.querySelector(FOCUSABLE) || drawer).focus();
+    });
+    window.addEventListener('tgwitness:route', event => {
+      if (open() && event.detail?.view && event.detail.view !== openedView) hide({focus: false, history: false});
+    });
+    window.addEventListener('popstate', () => {if (open() && pushed && !history.state?.investigation) {pushed = false; hide({history: false});}});
+    window.addEventListener('tgwitness:lock', () => {if (open()) hide({focus: false, history: false});});
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && open()) {
         const composer = drawer.querySelector('.doc-mark');
         if (composer && composer.contains(document.activeElement)) {composer.remove(); editing = null; return;}
-        if (drawer.contains(document.activeElement)) hide();
+        if ([...document.querySelectorAll('dialog[open]')].some(dialog => !drawer.contains(dialog))) return;
+        event.preventDefault(); hide();
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey || !['m', 'M', 'ь', 'Ь'].includes(event.key)) return;
@@ -252,7 +278,14 @@
 
   async function show() {
     if (owner !== key()) {owner = key(); reset();}
-    drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+    const active = document.activeElement;
+    if (!open()) opener = active && active !== document.body && !drawer.contains(active) ? active : toggle;
+    openedView = state.view;
+    if (narrow()) {drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-modal', 'true');}
+    else {drawer.removeAttribute('role'); drawer.removeAttribute('aria-modal');}
+    if (!open() && !history.state?.investigation) {history.pushState({...(history.state || {}), investigation: true}, '', location.href); pushed = true;}
+    drawer.hidden = false; toggle.setAttribute('aria-expanded', 'true'); document.documentElement.classList.add('doc-open');
+    if (drawer.getAttribute('aria-modal') === 'true') setTimeout(() => {if (open() && !drawer.contains(document.activeElement)) (drawer.querySelector(FOCUSABLE) || drawer).focus();}, 0);
     if (!modules) modules = await json('extensions').catch(() => ({loaded: [], goal: null}));
     if (may('sources') && !state.status?.demo) scopeInfo = await json('scope').catch(() => scopeInfo);
     clearInterval(timer);
@@ -265,10 +298,18 @@
     return !!drawer.querySelector('.doc-mark') || (drawer.contains(active) && active.matches('input, textarea, select'));
   }
 
-  function hide() {
+  function hide({focus = true, history: back = true} = {}) {
     drawer.hidden = true; toggle.setAttribute('aria-expanded', 'false'); clearInterval(timer); timer = null;
+    document.documentElement.classList.remove('doc-open'); drawer.removeAttribute('aria-modal');
+    if (back && pushed && history.state?.investigation) {pushed = false; history.back();}
+    pushed = back ? false : pushed;
+    const target = opener; opener = null;
+    if (!focus) return;
+    if (target && target.isConnected && (target.checkVisibility ? target.checkVisibility() : target.getClientRects().length)) {
+      target.focus(); if (document.activeElement === target) return;
+    }
     const rail = document.querySelector('.rail-item[data-rail-view="investigation"]');
-    if (matchMedia('(max-width: 767px)').matches) document.getElementById('navigation-toggle')?.focus();
+    if (narrow()) document.getElementById('navigation-toggle')?.focus();
     else (rail && !rail.hidden ? rail : toggle).focus();
   }
 
@@ -384,6 +425,9 @@
     title.setAttribute('aria-label', tr('What are you documenting?'));
     const purpose = node('textarea'); purpose.maxLength = 2000; purpose.rows = 2; purpose.placeholder = tr('Purpose (optional)');
     purpose.setAttribute('aria-label', tr('Purpose (optional)'));
+    title.value = startDraft.title; purpose.value = startDraft.purpose;
+    title.addEventListener('input', () => {startDraft.title = title.value;});
+    purpose.addEventListener('input', () => {startDraft.purpose = purpose.value;});
     const start = el('button', 'primary', icon('play'), node('span', '', tr('Start documenting'))); start.type = 'submit';
     const picks = (state.status?.targets || []).map(target => {
       const box = node('input'); box.type = 'checkbox'; box.value = String(target.chat_id);
@@ -407,7 +451,7 @@
     form.addEventListener('submit', event => {event.preventDefault(); busy(start, async () => {
       const session = await json('documentation', {title: title.value, purpose: purpose.value,
         chat_ids: chosen() ? boxes().filter(box => box.checked).map(box => Number(box.value)) : []});
-      current = session; sessionTab = 'timeline';
+      current = session; sessionTab = 'timeline'; startDraft = {title: '', purpose: ''};
       for (const chat of session.chat_ids || []) await snapshot(chat, true).catch(error => toast(error.message, true));
       await refresh();
     });});

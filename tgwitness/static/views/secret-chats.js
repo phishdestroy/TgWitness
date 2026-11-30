@@ -1,4 +1,4 @@
-import {createVisibility} from "./visibility.js?v=3";
+import {createVisibility} from "./visibility.js?v=5";
 
 export function createSecretChats(context) {
   const {root, tr, trn, json, toast, busy, node, icon, avatar, formatTime, download, confirm, getSession, may, isAdmin, humanSize, actionText,
@@ -12,6 +12,19 @@ export function createSecretChats(context) {
   const drafts = new Map(), sending = new Set();
   const startDetails = node('details', 'secret-new'), startSummary = node('summary', '', tr('Start chat'));
   find('secret-start').before(startDetails);startDetails.append(startSummary, find('secret-start'));
+  const setups = new Map(), workspaceOf = owner => String(owner).slice(String(owner).indexOf(':') + 1);
+  const reasonLine = node('div', 'secret-settings-reason'), reasonText = node('p', 'hint'), reasonAction = node('button', 'secondary small');
+  let reasonRun = null;
+  reasonText.id = 'secret-settings-reason';reasonAction.type = 'button';reasonLine.hidden = true;reasonLine.append(reasonText, reasonAction);
+  reasonAction.addEventListener('click', () => reasonRun?.());
+  root.querySelector('.secret-settings').append(reasonLine);
+  for (const id of ['secret-enabled', 'secret-accept', 'secret-pinned']) find(id).setAttribute('aria-describedby', 'secret-settings-reason');
+  const setupBox = node('div', 'secret-setup'), setupTitle = node('p', 'secret-setup-title'), setupSteps = node('ol', 'secret-steps');
+  const setupError = node('p', 'notice warning secret-setup-error'), setupActions = node('div', 'route-actions');
+  const setupFinish = node('button', 'primary', tr('Finish turning on')), setupClose = node('button', 'quiet', tr('Close'));
+  setupBox.hidden = true;setupTitle.setAttribute('role', 'status');setupError.setAttribute('role', 'alert');
+  setupFinish.type = setupClose.type = 'button';setupActions.append(setupFinish, setupClose);
+  setupBox.append(setupTitle, setupSteps, setupError, setupActions);find('secret-install').after(setupBox);
 
 
   const threadSearches = new Map();
@@ -189,6 +202,59 @@ export function createSecretChats(context) {
       tr("Not connected yet: Telegram keeps new messages until this account connects.") + (view.error ? " " + tr("Last error: {error}", {error: view.error}) : "");
     const start = find("secret-start");
     for (const field of start.querySelectorAll("input, button")) field.disabled = settingsBusy || !settings.enabled || !view.connected || !may("interact") || !!view.interaction_problem;
+    explain(settingsReason(settings, editable, installable));
+    renderSetup();
+  }
+
+  function settingsReason(settings, editable, installable) {
+    if (settingsBusy) return null;
+    if (!editable) return {text: tr('This access cannot change pseudo-secret settings in this workspace. Ask the workspace administrator for the Settings permission.')};
+    if (!view.available) {
+      if (!installable) return {text: tr('Pseudo-secret needs its protocol module, which is not installed yet.')};
+      const run = find(find('secret-install-run').hidden ? 'secret-install-direct' : 'secret-install-run');
+      return {text: tr('Install the protocol module first. The switches become available after it passes its check.'), action: run.textContent.trim(), run: () => run.click()};
+    }
+    if (!settings.enabled) return {text: tr('Automatic acceptance becomes available after pseudo-secret is turned on.')};
+    if (!view.has_session) {
+      const text = tr('No Telegram account is connected to this workspace, so no pseudo-secret chats can arrive.');
+      if (!may('account')) return {text: text + ' ' + tr('Ask the workspace administrator to connect one.')};
+      return find('secret-recovery').hidden ? {text, action: tr('Connect account'), run: () => find('secret-connect').click()} : {text};
+    }
+    return null;
+  }
+
+  function explain(reason) {
+    reasonLine.hidden = !reason;reasonText.textContent = reason?.text || '';
+    reasonAction.hidden = !reason?.action;reasonAction.textContent = reason?.action || '';reasonRun = reason?.run || null;
+  }
+
+  const stepNames = {install: 'Download and check the module', check: 'Module check', enable: 'Turn on for this account', connect: 'Connect to Telegram'};
+  const stepStates = {waiting: 'Waiting', active: 'In progress…', done: 'Done', failed: 'Failed', skipped: 'Not needed', stopped: 'Stopped'};
+
+  function renderSetup() {
+    const setup = setups.get(workspaceOf(getSession()));
+    setupBox.hidden = !setup;
+    if (!setup) return;
+    if (!setup.running && view) {
+      if (view.available) setup.steps.install = setup.steps.check = 'done';
+      if (view.settings.enabled && setup.steps.enable !== 'done') {setup.steps.enable = 'done'; setup.error = null;}
+      if (setup.steps.enable === 'done') setup.steps.connect = view.connected ? 'done' : view.has_session ? 'active' : 'skipped';
+    }
+    const steps = setup.steps, partial = !setup.running && steps.check === 'done' && steps.enable !== 'done';
+    setupBox.dataset.state = setup.running ? 'running' : steps.enable === 'done' ? 'done' : partial ? 'partial' : 'failed';
+    setupTitle.textContent = setup.running ? tr('Setting up pseudo-secret…') : steps.enable === 'done' ? (steps.connect === 'done' ?
+      tr('Pseudo-secret is on and connected.') : steps.connect === 'skipped' ? tr('Pseudo-secret is on. Connect a Telegram account to receive chats.') :
+      tr('Pseudo-secret is on. Waiting for the connection to Telegram.')) : partial ?
+      tr('The module is installed and checked, but pseudo-secret is not on for this account yet.') : tr('The module was not installed. Nothing was turned on.');
+    setupSteps.replaceChildren(...['install', 'check', 'enable', 'connect'].map(step => {
+      const item = node('li', 'secret-step');item.dataset.state = steps[step];
+      if (steps[step] === 'active') item.setAttribute('aria-current', 'step');
+      item.append(node('span', 'secret-step-name', tr(stepNames[step])), node('span', 'secret-step-state', tr(stepStates[steps[step]])));
+      return item;
+    }));
+    setupError.hidden = !setup.error;setupError.textContent = setup.error || '';
+    setupFinish.hidden = !partial || !view?.available || !may('settings');setupFinish.disabled = settingsBusy;
+    setupClose.hidden = setup.running;
   }
 
   function renderList(items) {
@@ -421,7 +487,7 @@ export function createSecretChats(context) {
       session = owner; view = null; selected = null; renderedChat = null; threadStamp = null;
       olderRequest++; loadingOlder = false;
       drafts.clear(); sending.clear(); threadSearches.clear(); searchInput.value = ''; find("secret-user").value = "";
-      find("secret-list").replaceChildren(); find("secret-thread").replaceChildren();
+      find("secret-list").replaceChildren(); find("secret-thread").replaceChildren(); explain(null); setupBox.hidden = true;
     }
     const cursor = view ? view.records.at(-1)?.seq || 0 : null;
     const result = await json("secret-chats" + (cursor === null ? "" : "?after=" + encodeURIComponent(cursor)));
@@ -464,17 +530,18 @@ export function createSecretChats(context) {
 
   async function saveSettings() {
     if (!view || settingsBusy) return;
-    const current = actionOwner();
+    const current = actionOwner(), workspace = workspaceOf(getSession());
+    if (!may('settings')) return;
     const body = {enabled: find("secret-enabled").checked, accept_incoming: find("secret-accept").checked,
-      module_policy: find("secret-pinned").checked ? 'pinned' : 'any'};
+      module_policy: find("secret-pinned").checked ? 'pinned' : 'any', workspace};
     if (body.accept_incoming && !view.settings.accept_incoming &&
         !(await confirm(tr("Accept every incoming request in TgWitness? Accepted chats do not reach this account's other devices.")))) {
       if (current()) find("secret-accept").checked = false; return;
     }
-    if (!current()) return;
+    if (!current() || !may('settings')) return;
     let result; settingsBusy = true; request++; render();
-    try {result = await json("secret-chats/settings", body);}
-    finally {if (current(false)) {settingsBusy = false; if (!result && active) render();}}
+    try {result = await json("secret-chats/settings", body, {profile: workspace});}
+    finally {settingsBusy = false; if (active && (!result || !current(false))) render();}
     if (!current(false)) return;
     view = {...result, records: view.records, next_before: view.next_before};
     if (active) render();
@@ -482,22 +549,80 @@ export function createSecretChats(context) {
     if (current()) toast(tr("Pseudo-secret settings saved."));
   }
 
+  function keepView(result) {
+    return {...result, records: view?.records || [], next_before: view?.next_before ?? null};
+  }
+
+  function stopped(setup, current, permitted) {
+    if (!current(false)) {setup.error = tr('You switched to another workspace, so the remaining steps were not run there or here.'); return true;}
+    if (!permitted()) {setup.error = tr('This access can no longer change this workspace, so the remaining steps were not run.'); return true;}
+    return false;
+  }
+
+  async function enableStep(setup, current) {
+    const permitted = () => may('settings');
+    if (stopped(setup, current, permitted)) {setup.steps.enable = 'stopped'; return false;}
+    setup.steps.enable = 'active';setup.error = null;
+    if (active) render();
+    let result;
+    try {
+      result = await json("secret-chats/settings", {enabled: true, accept_incoming: !!view?.settings?.accept_incoming, workspace: setup.workspace},
+        {profile: setup.workspace});
+    } catch (error) {
+      setup.steps.enable = error?.name === 'StaleView' ? 'stopped' : 'failed';
+      if (!stopped(setup, current, permitted)) setup.error = error.message;
+      return false;
+    }
+    setup.steps.enable = 'done';
+    setup.steps.connect = result.connected ? 'done' : result.has_session ? 'active' : 'skipped';
+    if (current(false)) view = keepView(result);
+    return true;
+  }
+
   async function install(direct = false) {
     if (!view || settingsBusy) return;
+    const current = actionOwner(), workspace = workspaceOf(getSession()), permitted = () => isAdmin() && may('settings');
+    if (!permitted()) return;
     if (direct && !(await confirm(tr('Download the pseudo-secret module from GitHub directly from this computer? GitHub sees this computer\'s IP address for this one download. The workspace route and Telegram traffic stay as they are.')))) return;
-    const current = actionOwner(), keep = result => ({...result, records: view.records, next_before: view.next_before});
-    let failure = null; settingsBusy = installing = true; request++; render();
+    if (!current() || !permitted() || settingsBusy) return;
+    const setup = {workspace, running: true, error: null, steps: {install: 'active', check: 'waiting', enable: 'waiting', connect: 'waiting'}};
+    setups.set(workspace, setup);settingsBusy = installing = true;request++;render();
+    let done = false;
     try {
-      let result = await json("secret-chats/install", direct ? {direct_once: true} : {});
-      if (current(false)) view = keep(result);
-      result = await json("secret-chats/settings", {enabled: true, accept_incoming: result.settings.accept_incoming});
-      if (current(false)) view = keep(result);
-    } catch (error) {failure = error;}
-    if (current(false)) {settingsBusy = installing = false; if (active) render();}
-    if (failure) throw failure;
-    if (!current(false)) return;
+      let result;
+      try {result = await json("secret-chats/install", {...(direct ? {direct_once: true} : {}), workspace}, {profile: workspace});}
+      catch (error) {
+        setup.steps.install = error?.name === 'StaleView' ? 'stopped' : 'failed';
+        if (!stopped(setup, current, permitted)) setup.error = error.message;
+        return;
+      }
+      setup.steps.install = 'done';installing = false;
+      if (stopped(setup, current, permitted)) return;
+      view = keepView(result);
+      setup.steps.check = 'active';render();
+      if (!result.available) {setup.steps.check = 'failed';setup.error = tr('The module was downloaded but did not load. Nothing was turned on.');return;}
+      setup.steps.check = 'done';
+      done = await enableStep(setup, current);
+    } finally {
+      setup.running = false;settingsBusy = installing = false;
+      if (active) render();
+    }
+    if (!done || !current(false)) return;
     await load();
     if (current()) toast(tr("Module installed. Pseudo-secret is on for this account."));
+  }
+
+  async function finishSetup() {
+    const workspace = workspaceOf(getSession()), setup = setups.get(workspace);
+    if (!view?.available || settingsBusy || !setup || setup.running || !may('settings')) return;
+    const current = actionOwner();
+    setup.running = true;settingsBusy = true;request++;
+    let done = false;
+    try {done = await enableStep(setup, current);}
+    finally {setup.running = false;settingsBusy = false;if (active) render();}
+    if (!done || !current(false)) return;
+    await load();
+    if (current()) toast(tr("Pseudo-secret settings saved."));
   }
 
   for (const id of ['secret-enabled', 'secret-accept', 'secret-pinned']) find(id).addEventListener('change', event => {
@@ -508,6 +633,9 @@ export function createSecretChats(context) {
   find('secret-search').addEventListener('input', () => {if (view) renderList(threads());});
   find('secret-install-run').addEventListener('click', event => busy(event.currentTarget, () => install(false)));
   find('secret-install-direct').addEventListener('click', event => busy(event.currentTarget, () => install(true)));
+  setupFinish.addEventListener('click', () => busy(setupFinish, finishSetup));
+  setupClose.addEventListener('click', () => {setups.delete(workspaceOf(getSession()));if (view) renderSettings();});
+  window.addEventListener('tgwitness:lock', () => setups.clear());
   find('secret-reconnect').addEventListener('click', event => busy(event.currentTarget, saveSettings));
   find('secret-report').addEventListener('click', event => busy(event.currentTarget, () => context.openReport(selected)));
   find("secret-start").addEventListener("submit", event => {event.preventDefault(); busy(event.submitter, async () => {
@@ -536,11 +664,15 @@ export function createSecretChats(context) {
     },
     async enter() {
       active = true; activation++;
-      try {await load();} finally {schedule();}
+      try {await load();}
+      catch (error) {
+        if (!view && active && error?.name !== 'StaleView') explain({text: tr('Could not load data') + ' · ' + error.message, action: tr('Retry'), run: () => find('secret-refresh').click()});
+        throw error;
+      } finally {schedule();}
     },
     leave() {active = false; activation++; request++; clearTimeout(timer); threadStamp = null; sight.set(null);},
     reset() {active = false; activation++; clearTimeout(timer); view = null; selected = null; request++; sight.set(null);
-      olderRequest++; loadingOlder = false; settingsBusy = installing = false;
+      olderRequest++; loadingOlder = false; settingsBusy = installing = false; setupBox.hidden = true; explain(null);
       renderedChat = null; threadStamp = null; drafts.clear(); sending.clear(); threadSearches.clear(); searchInput.value = ''; find("secret-user").value = "";
       find('secret-search').value='';delete startDetails.dataset.ready;find('secret-sync').hidden=true;
       find("secret-list").replaceChildren(); find("secret-thread").replaceChildren();},

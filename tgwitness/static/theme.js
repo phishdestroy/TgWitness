@@ -4,6 +4,7 @@
 
 (()=>{
   const KEY="tgwitness-theme",MOTION="tgwitness-motion",root=document.documentElement;
+  try{root.dataset.session=sessionStorage.getItem("tgwitness-token")?"pending":"none";}catch{root.dataset.session="none";}
   const systemDark=matchMedia("(prefers-color-scheme: dark)"),systemStill=matchMedia("(prefers-reduced-motion: reduce)");
   const read=(key,fallback)=>{try{return localStorage.getItem(key)||fallback;}catch{return fallback;}};
   const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{}};

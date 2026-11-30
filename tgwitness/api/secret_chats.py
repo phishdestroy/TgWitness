@@ -18,8 +18,10 @@ class SecretChatSettings(BaseModel):
     enabled: bool
     accept_incoming: bool = False
     module_policy: Literal["pinned", "any"] | None = None
+    workspace: str | None = Field(default=None, max_length=64)
 
 
+OTHER_WORKSPACE = "This step belongs to another workspace. Nothing was changed."
 MODULE_INSTALLED_MEANING = ("The pseudo-secret protocol module was downloaded from GitHub, matched the SHA-256 fixed "
                             "in this release and was loaded. route: how the download left this computer; direct_once "
                             "means the administrator allowed this one download without the workspace's proxy.")
@@ -28,6 +30,7 @@ MODULE_INSTALLED_MEANING = ("The pseudo-secret protocol module was downloaded fr
 class SecretModuleInstall(BaseModel):
     model_config = ConfigDict(extra="forbid")
     direct_once: bool = False
+    workspace: str | None = Field(default=None, max_length=64)
 
 
 class SecretChatCreate(BaseModel):
@@ -37,6 +40,11 @@ class SecretChatCreate(BaseModel):
 class SecretChatText(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     text: str = Field(min_length=1, max_length=4096)
+
+
+def same_workspace(ctx, body):
+    if body is not None and body.workspace is not None and body.workspace != ctx.profile_id:
+        raise HTTPException(409, OTHER_WORKSPACE)
 
 
 def chats_of(ctx):
@@ -66,10 +74,11 @@ async def view(*, before: int | None = Query(default=None, ge=1, le=2**63 - 1),
 
 async def update_settings(body: SecretChatSettings, *, ctx=Depends(current_context)):
     ctx.require_live()
+    same_workspace(ctx, body)
     if body.enabled and not secret.available():
         raise HTTPException(400, secret.UNAVAILABLE)
     store, collector = ctx.app.state.store, ctx.app.state.collector
-    chosen = body.model_dump()
+    chosen = body.model_dump(exclude={"workspace"})
     if chosen["module_policy"] is None:
         chosen["module_policy"] = secret.settings(store)["module_policy"]
     with store.transaction():
@@ -92,6 +101,7 @@ async def install(request: Request, body: SecretModuleInstall | None = None, *, 
     ctx.require_live()
     if not request.state.principal.admin:
         raise HTTPException(403, "Only the main administrator can install the pseudo-secret module.")
+    same_workspace(ctx, body)
     collector = ctx.app.state.collector
     direct = bool(body and body.direct_once)
     route = NetworkConfig(kind="direct") if direct else collector.outside_route()

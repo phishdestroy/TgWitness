@@ -2560,3 +2560,14 @@ button.primary[aria-busy=true]::after { color: #fff; }
 .bubble-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .reaction-chip { padding: 1px 8px; border: 1px solid var(--accent-border); border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 13px; }
 .views-count { margin-inline-start: auto; color: var(--text-2); font-size: 12px; }
+.boot-splash { display: none; }
+html[data-session="pending"] .boot-splash { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg); color: var(--muted); }
+html[data-session="pending"] #gate { display: none !important; }
+.boot-splash-spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: boot-spin .8s linear infinite; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .boot-splash-spinner { animation: none; } }
+.token-field { position: relative; display: flex; align-items: stretch; }
+.token-field input { flex: 1; min-width: 0; padding-inline-end: 52px; }
+.token-reveal { position: absolute; inset-block: 0; inset-inline-end: 0; width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.token-reveal[aria-pressed="true"] { color: var(--accent); }
+#panel-token[aria-invalid="true"] { border-color: var(--danger); }

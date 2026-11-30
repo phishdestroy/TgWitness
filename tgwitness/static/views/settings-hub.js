@@ -13,12 +13,13 @@ export function createSettingsHub(ctx) {
     board:'standard',accounts:'standard',access:'standard',sources:'standard',connection:'expert',witness:'expert',analysis:'expert',
     parameters:'expert','system-log':'expert',integrations:'expert',sealed:'expert'};
   let data=null, prefs=null, draft=null, section=null, generation=0, connectionBusy=false, checkTimer=null, statusTimer=null, rerollTimer=null;
-  let dialogs=null, moved=[], query='', reveal=new Set(), editing=false;
+  let dialogs=null, dialogsFor=null, dialogsState=null, moved=[], query='', reveal=new Set(), editing=false;
   let autoTried=false, routeDirty=false, checkFailure=null;
   let live=null, liveTimer=null, visited=0, recordedStep=null, shownSession=null, methodShown=false;
   let shownStep=null, shownStage=null, levelChosen=false, moreOpen=false, moreConnection=false, scopeOpen=null;
   let groupScope=null, scopeDirty=false, history=null, historyFor=null, historyLoading=null, undo=null, undoTimer=null, proxyField=null;
   let sheet=null, sheetFor=null, pressed=false, focusHint=null, shownForm=null, historyFocus=false;
+  let activity=null, activityFocus=null;
   const formSection=id=>id==='evidence-form'?'protection':'notifications';
   const tools=[['sources','sources:green','Recording rules'],['parameters','settings:slate','Parameters'],['access','users:blue','Access'],
     ['integrations','link:violet','Integrations / MCP'],['system-log','table:slate','System log'],['sealed','braces:indigo','GitHub Actions']];
@@ -29,10 +30,26 @@ export function createSettingsHub(ctx) {
     notifications:'Sends a message when recording stops or needs attention.',
     replica:'Keeps a copy of the journal in storage you choose.',
     outside:'Timestamps, notifications and off-site copies contact services outside Telegram.'};
-  const sections=['appearance','level','goal','connection','telegram','chats','collection','protection','notifications','group'];
+  const sections=['appearance','level','goal','connection','telegram','chats','collection','protection','activity','notifications','group'];
+  const ACTIVITY_FIELDS=[['invisible','Block all activity marks',['Invisible']],['preset','Preset',['Send no activity marks','Invisible']],
+    ['read_receipts','Read receipts',[]],['content_opened','Opened one-time media and played voice messages',[]],['story_read','Viewed stories',[]],
+    ['typing','Typing status',[]],['offline_after_action','Go offline right after each panel action',[]],['silent_send','Send without sound',[]],
+    ['show_peer_typing','Show when the other side is typing',[]],['record_peer_typing','Record the other side’s typing in the journal',[]]];
+  const FIELD_ALIASES={drand:['Recording time confirmation','Randomness beacon'],timestamps:['Record protection']};
   let preferencesQueue=createSaveQueue(), draftQueue=createSaveQueue(), preferencesSequence=0, draftSequence=0, checkSequence=0;
   const owner=()=>({generation,profile:state.profile,token:state.token,revision:state.workspaceRevision});
   const signedIn=()=>{const account=accountState(state.status||{});return account.hasSession&&!account.needsSignIn&&!state.authorizing;};
+  const accountId=()=>state.status?.collector?.account?.id??null;
+  function chatList(){
+    if(dialogsFor!==accountId()){dialogs=null;dialogsFor=null;dialogsState=null;}
+    return dialogs;
+  }
+  async function loadDialogs(who){
+    const account=accountId();dialogs=null;dialogsFor=account;dialogsState='loading';paintChats();
+    try{const list=await request(who,'dialogs');requireOwner(who);if(dialogsFor===account){dialogs=list;dialogsState=null;}return list;}
+    catch(e){if(dialogsFor===account)dialogsState=e.name==='StaleView'?null:'failed';throw e;}
+    finally{paintChats();}
+  }
   const number=value=>Number(value).toLocaleString(document.documentElement.lang||undefined);
   const current=who=>who.generation===generation&&who.profile===state.profile&&who.token===state.token&&who.revision===state.workspaceRevision;
   function requireOwner(who){
@@ -251,6 +268,7 @@ export function createSettingsHub(ctx) {
     if(!state.me?.admin){closed('Only the workspace administrator can change collection settings.');return;}
     if(!prefs){const result=await shared(who,'preferences');prefs=result.saved||{language:ctx.language,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',theme:'system',level:lastLevel(),...(prefs||{})};applyPresentation();}
     data=await shared(who,'settings');draft={...data.wizard};
+    if(state.view==='settings')void loadActivity(who);
     visited=Math.max(visited,draft.step);
     if(state.view==='first-run'&&wanted&&wanted>visited&&!live&&!(wanted<4&&visited<4))toast(tr('Complete the earlier steps first.'));
     if(state.view==='first-run'&&wanted&&wanted!==draft.step&&!(wanted<4&&draft.step<4)&&wanted<=visited&&!live){
@@ -430,6 +448,7 @@ export function createSettingsHub(ctx) {
     if(shownForm&&$(shownForm)?.dataset.dirty==='true'&&!await confirm(owner(),tr('Leave without saving the changes in this form?')))return;
     const who=owner(),from=section;draft={...data.wizard};editing=false;scopeDirty=false;section=null;shownForm=null;render();ctx.record?.();
     (root.querySelector('.hub-summary[data-section="'+from+'"]')||root.querySelector('.hub-summary[data-section]'))?.focus({preventScroll:true});
+    if(from==='activity')void loadActivity(who);
     const before=JSON.stringify(data);data=await request(who,'settings');
     if(!section){draft={...data.wizard};if(state.view==='settings'&&JSON.stringify(data)!==before)render();}
   }
@@ -460,18 +479,33 @@ export function createSettingsHub(ctx) {
     const host=document.documentElement.dataset.uiLevel==='expert'&&kind==='mtproxy_auto'?state.status?.collector?.network?.current?.host:'';
     return [name,place,host].filter(Boolean).join(' · ');
   }
+  function chatsSummary(scope,chats,collecting){
+    const list=chatList(),available=list?list.dialogs.length:null;
+    const parts=[tr({account:'All available chats',selected:'Chosen chats'}[scope]||label(scope))];
+    if(scope==='selected'){if(state.status)parts.push(available===null?tr('Chosen: {n}',{n:number(chats)}):tr('Chosen: {n} of {m}',{n:number(chats),m:number(available)}));}
+    else{
+      const folder=scope==='folder'&&list?list.folders.find(f=>f.id===(state.status?.scope?.folder_id??data.wizard.folder_id)):null;
+      if(folder)parts.push(folder.title);
+      if(dialogsState==='failed')parts.push(tr('The chat list could not be loaded'));
+      else if(dialogsState==='loading')parts.push(tr('Loading the chat list…'));
+      else if(scope==='account'&&available!==null)parts.push(tr('Now: {n}',{n:number(available)}));
+    }
+    if(chats)parts.push(tr({collecting:'Observing',reconnecting:'Reconnecting',paused:'Paused',sign_in:'Sign-in required',
+      failed:'Needs attention',unavailable:'Unavailable',empty:'Offline'}[collecting]));
+    return parts.join(' · ');
+  }
   function summaryRows(){
     const inheritance=data.inheritance,connected=fresh(data.connection);
     const scope=state.status?.scope?.mode||data.wizard.scope||'account',chats=(state.status?.targets||[]).filter(t=>t.enabled).length,collecting=accountState(state.status||{}).kind;
     const rows=[['telegram','Telegram account',tr(accountState(state.status||{}).needsSignIn?'Sign in again':state.status?.collector?.connected?'Connected':signedIn()?'Session found':'Not connected'),state.status?.collector?.connected?'ok':'warn','account:blue'],
-      ['chats','Which chats?',label(scope)+' · '+ctx.trn('{n} chat','{n} chats',chats)+(chats?' · '+tr({collecting:'Observing',reconnecting:'Reconnecting',paused:'Paused',sign_in:'Sign-in required',
-        failed:'Needs attention',unavailable:'Unavailable',empty:'Offline'}[collecting]):''),
+      ['chats','Which chats?',chatsSummary(scope,chats,collecting),
         chats?collecting==='collecting'?'ok':['paused','empty','unavailable'].includes(collecting)?'off':'warn':scope==='selected'?'warn':'off','message:green'],
       ['connection','Connection',routeSummary(data.connection)+(connected?' · '+tr('Working · {n} ms',{n:number(data.connection.check.latency_ms)}):''),connected?'ok':'warn','shield:teal'],
       ['appearance','Language, time and appearance',ctx.languages[prefs.language]+' · '+prefs.timezone+' · '+label(prefs.level),'none','sun:orange'],
       ['goal','Goal',data.goal?label(data.goal):tr('Not chosen'),'none','star:pink'],
       ['collection','Collection and files',label(data.values.files),'none','archive:indigo'],
-      ['protection','Record protection',tr(data.values.timestamps?'On':'Off'),data.values.timestamps?'ok':'off','lock:violet'],
+      ['protection','Evidence and verification',protectionSummary(),data.values.timestamps?'ok':'off','lock:violet'],
+      ['activity','Activity visible in Telegram',activitySummary(),'none','eye:blue'],
       ['notifications','Notifications and off-site copy',tr(data.values.notifications?'On':'Off'),data.values.notifications?'ok':'off','bell:red'],
       ['level','Interface level',label(prefs.level),'none','settings:slate']];
     if(inheritance){
@@ -479,6 +513,45 @@ export function createSettingsHub(ctx) {
       rows.push(['group','Shared with the group',inheritance.group.label+' · '+(own?ctx.trn('{n} own value','{n} own values',own):tr('follows the group')),'none','link:teal']);
     }
     return rows;
+  }
+  function paintRow(id){
+    const row=state.view==='settings'&&data&&prefs&&!groupScope&&root.querySelector('.hub-summary[data-section="'+id+'"]');
+    if(!row)return;
+    const [,,text,tone]=summaryRows().find(entry=>entry[0]===id),value=row.querySelector('.hub-summary-value');
+    row.dataset.tone=tone;if(value&&value.lastChild.textContent!==text)value.lastChild.textContent=text;
+  }
+  function paintChats(){paintRow('chats');}
+  async function loadActivity(who=owner()){
+    try{const value=await request(who,'visibility');requireOwner(who);activity=value;}
+    catch(e){if(e.name==='StaleView')return;activity=null;}
+    paintRow('activity');
+  }
+  function activitySummary(){
+    if(!activity)return tr('Read receipts, typing and going offline');
+    const chosen=activity.workspace;if(chosen.invisible)return tr('All activity marks blocked');
+    const shown=Object.entries(activity.presets||{}).find(([,values])=>Object.entries(values).every(([key,value])=>chosen[key]===value))?.[0]||'custom';
+    return [tr({invisible:'Send no activity marks',visible:'Visible like a regular app',custom:'Custom'}[shown]),
+      activity.effective?.offline_after_action?tr('Goes offline after each panel action'):null].filter(Boolean).join(' · ');
+  }
+  function protectionSummary(){
+    return [tr('Independent timestamps')+': '+tr(data.values.timestamps?'On':'Off'),data.values.drand?tr('Recording time confirmation')+': '+tr('On'):null].filter(Boolean).join(' · ');
+  }
+  function evidenceState(box,who){
+    const list=node('dl','hub-evidence-state');box.append(list);
+    const row=(name,text)=>{list.append(node('dt','',tr(name)),node('dd','',text));};
+    request(who,'evidence').then(found=>{
+      requireOwner(who);if(!list.isConnected)return;
+      const health=found.health||{},point=health.checkpoint,stamp=health.last_attempt_at||health.last_success_at;
+      row('Setting',tr(found.settings?.enabled?'Independent timestamps are on.':'Independent timestamps are off.'));
+      row('Status',tr({off:'Not running: independent timestamps are off.',configured:'Waiting for the first checkpoint to be stamped.',
+        running:'Sending the latest checkpoint now.',working:'Working: the latest pass succeeded.',
+        degraded:'Partly working: some services did not answer or could not be checked.',failed:'Not working: the latest pass failed.',
+        unknown:'No recent pass, so the current state is unknown.'}[health.state]||'The state is unknown.'));
+      row('Covered records',['working','degraded'].includes(health.state)&&point?.event_count&&stamp
+        ?tr('Records covered by the latest answered checkpoint: {n} (from the start of the journal). Time: {time}.',{n:number(point.event_count),time:when(stamp)+' '+prefs.timezone})
+        :health.last_success_at?tr('Last confirmed: {time}.',{time:when(health.last_success_at)+' '+prefs.timezone})
+        :tr('No record is covered by an independent timestamp yet.'));
+    }).catch(error=>{if(error.name!=='StaleView'&&list.isConnected)list.replaceWith(message('The current state of independent timestamps could not be loaded.','hint'));});
   }
   function arrow(){const el=node('span','hub-arrow');el.append(ctx.icon('chevron'));return el;}
   function listGroup(box,caption){
@@ -541,7 +614,7 @@ export function createSettingsHub(ctx) {
     const search=node('input','hub-search');search.type='search';search.placeholder=tr('Search all settings, including hidden ones');search.setAttribute('aria-label',search.placeholder);search.value=query;
     const results=node('div','hub-results hub-list'),groups=node('div','hub-groups');
     search.oninput=()=>{query=search.value;renderResults(results);};lists.append(search,results,groups);
-    for(const [caption,ids] of [[tr('Account'),['chats','connection']],[tr('Recording'),['goal','collection','protection','notifications','group']],[tr('Panel'),['appearance']]]){
+    for(const [caption,ids] of [[tr('Account'),['chats','connection']],[tr('Recording'),['goal','collection','protection','activity','notifications','group']],[tr('Panel'),['appearance']]]){
       const list=listGroup(groups,caption);
       for(const id of ids)if(entry(id))summaryRow(list,entry(id));
     }
@@ -592,15 +665,27 @@ export function createSettingsHub(ctx) {
     const fields=section==='connection'?[]:data.fields.filter(f=>f.section===section);
     const above=fields.filter(f=>rank[f.level]>rank[prefs.level]&&!reveal.has(section)),hidden=above.length<fields.length?above:[];
     for(const f of fields.filter(f=>!hidden.includes(f)))detail.append(fieldRow(f));
-    if(hidden.length){const more=node('details','hub-more-options');more.append(node('summary','',trn('Show {n} more setting','Show {n} more settings',hidden.length)));
+    if(hidden.length){const more=node('details','hub-more-options');
+      more.append(node('summary','',hidden.length===1&&hidden[0].key==='drand'?tr('Recording time confirmation'):hidden.length===1?tr(hidden[0].label)
+        :tr('More settings: {names}',{names:hidden.map(f=>tr(f.label)).join(', ')})));
       for(const f of hidden)more.append(fieldRow(f));detail.append(more);}
     if(section==='notifications'){
       if(data.needs_notification_destination)detail.append(message('Notifications are enabled. Add a destination to receive them.','notice warning'));
       const actions=node('div','hub-actions');actions.append(button('Notification destinations',()=>openForm('alerts-form')),button('Off-site copy',()=>openForm('replica-form')));detail.append(actions);
     }
-    if(section==='protection'){const actions=node('div','hub-actions');actions.append(button('Advanced protection settings',()=>openForm('evidence-form')));detail.append(actions);
+    if(section==='protection'){
+      detail.prepend(message('Confirms when records existed so that others can check the journal later: independent timestamps, signed checkpoints and a public randomness beacon.'));
+      evidenceState(detail,owner());
+      const actions=node('div','hub-actions');actions.append(button('Timestamp services, witnesses and checkpoints',()=>openForm('evidence-form')));detail.append(actions);
+      const moved=node('div','notice hub-moved');moved.append(node('span','',tr('Read receipts, typing and going offline after actions are now under Activity visible in Telegram.')),
+        button('Activity visible in Telegram',()=>openSection('activity'),'text-link'));detail.append(moved);}
+    if(section==='activity'){
+      detail.append(message('Chooses which signs of this account’s activity the other side of a chat can see in Telegram: read receipts, opened media, story views, typing and going offline after actions.'));
       const seen=node('div','hub-visibility');detail.append(seen);
-      import('./visibility.js?v=3').then(({createVisibility})=>createVisibility({json,tr,node,icon:ctx.icon,toast,may:ctx.may||(()=>true)}).workspace(seen)).catch(error=>toast(error.message,true));}
+      import('./visibility.js?v=5').then(({createVisibility})=>createVisibility({json,tr,node,icon:ctx.icon,toast,may:ctx.may||(()=>true)}).workspace(seen))
+        .then(()=>{const wanted=activityFocus;activityFocus=null;if(!wanted)return;const row=seen.querySelector('[data-setting="'+wanted+'"]');
+          row?.scrollIntoView({block:'center'});row?.querySelector('input,select')?.focus({preventScroll:true});})
+        .catch(error=>toast(error.message,true));}
     if(data.collection_problem&&section==='collection')detail.append(message('Collection could not start. Check the connection and selected chats.','notice warning'));
     if(data.outside_problem&&['connection','protection','notifications'].includes(section))detail.append(message('External services need a working SOCKS5 or WARP route.','notice warning'));
     if(shownForm&&formSection(shownForm)===section)move($(shownForm),detail);
@@ -614,8 +699,12 @@ export function createSettingsHub(ctx) {
     const q=query.trim().toLocaleLowerCase();
     const own=[['language','Language','[data-setting="language"]'],['theme','Theme','[data-setting="theme"]'],['timezone','Time zone','[data-setting="timezone"]'],
       ['level','Interface level','[data-answer]']].map(([key,label,find])=>({key,label,find,section:'appearance',level:'simple'}));
-    const all=[...own,...data.fields,...data.parameters,...[...ctx.catalog()].map(f=>({...f,label:tr(f.label)}))];
-    const matches=all.filter(f=>(tr(f.label)+' '+f.key).toLocaleLowerCase().includes(q));
+    const places=[{key:'section:protection',label:'Evidence and verification',aliases:['Record protection'],section:'protection',level:'simple',place:true},
+      {key:'section:activity',label:'Activity visible in Telegram',aliases:['Record protection','Invisible','What the other side sees'],section:'activity',level:'simple',place:true}];
+    const marks=ACTIVITY_FIELDS.map(([key,label,aliases])=>({key:'visibility:'+key,label,aliases,section:'activity',level:'simple',activity:true}));
+    const all=[...own,...places,...marks,...data.fields.map(f=>FIELD_ALIASES[f.key]?{...f,aliases:FIELD_ALIASES[f.key]}:f),...data.parameters,...[...ctx.catalog()].map(f=>({...f,label:tr(f.label)}))];
+    const words=f=>[tr(f.label),f.key,...(f.aliases||[]).flatMap(alias=>[alias,tr(alias)])].join(' ').toLocaleLowerCase();
+    const matches=all.filter(f=>words(f).includes(q));
     if(!matches.length)box.append(message('No settings found.','hint hub-empty'));
     for(const f of matches.slice(0,80)){
       const hidden=rank[f.level]>rank[prefs.level];
@@ -623,6 +712,8 @@ export function createSettingsHub(ctx) {
         if(['alerts-form','replica-form','evidence-form'].includes(f.form))await openForm(f.form,f.id);
         else if(f.view)await openAdvanced(f.view,f.extra,f.id);
         else if(f.key.startsWith('parameter:'))await openAdvanced('parameters',null,'parameter-'+f.key.slice(10));
+        else if(f.activity){activityFocus=f.key;openSection('activity');}
+        else if(f.place)openSection(f.section);
         else{reveal.add(f.section);openSection(f.section);
           const row=within().querySelector(f.find||'[data-setting="'+CSS.escape(f.key)+'"]');
           row?.scrollIntoView({block:'center'});(row?.matches('button,input,select,textarea')?row:row?.querySelector('input,select,textarea,button'))?.focus({preventScroll:true});}
@@ -942,17 +1033,17 @@ export function createSettingsHub(ctx) {
     const changed=async()=>{if(inSettings){scopeDirty=true;updateScopeSave();}else{await saveDraft();updateNext();}};
     const rerender=async()=>{if(inSettings)render();else await renderWizard();};
     cards(body,[['account','layers:blue','All chats','Includes new chats in continuous collection.'],['selected','check:green','Choose chats','Only the chats you select.'],['folder','inbox:orange','Telegram folder','Use a folder from Telegram.']],draft.scope,async scope=>{
-      if(scope==='account'&&!dialogs&&signedIn())dialogs=await request(who,'dialogs');
+      if(scope==='account'&&!chatList()&&signedIn())await loadDialogs(who);
       if(scope==='account'&&draft.scope!=='account'&&(dialogs?.dialogs.length||0)>50
-        &&!await confirm(who,tr('All chats')+' · '+tr('{n} chats',{n:dialogs.dialogs.length})+'\n\n'+tr('Recording sees everything the account sees, including private chats of other people. A separate account keeps your own chats out of the journal and does not risk your main account.')))return;
+        &&!await confirm(who,tr('All available chats')+' · '+tr('Now: {n}',{n:number(dialogs.dialogs.length)})+'\n\n'+tr('Recording sees everything the account sees, including private chats of other people. A separate account keeps your own chats out of the journal and does not risk your main account.')))return;
       draft.scope=scope;await changed();await rerender();});
     if(main){
       for(const key of ['account','folder']){const card=body.querySelector('[data-answer="'+key+'"]');card.disabled=true;card.title=tr('Only on a separate account.');}
       body.append(message('Only chosen chats can be recorded on a main account.','notice warning'));
     }
-    if(!dialogs&&!signedIn())body.append(message('Connect a Telegram account first.','notice warning'));
+    if(!chatList()&&!signedIn())body.append(message('Connect a Telegram account first.','notice warning'));
     else if(!dialogs){const loading=message('Loading chats…');body.append(loading);const until=Date.now()+90000;
-      for(;;){try{dialogs=await request(who,'dialogs');loading.remove();break;}catch(e){if(e.name==='StaleView'){loading.remove();throw e;}
+      for(;;){try{await loadDialogs(who);loading.remove();break;}catch(e){if(e.name==='StaleView'){loading.remove();throw e;}
         if(String(e.detail||'').startsWith('This account is busy')&&Date.now()<until&&body.isConnected){await new Promise(done=>setTimeout(done,3000));requireOwner(who);if(body.isConnected)continue;}
         loading.remove();body.append(message(e.message,'notice warning'));break;}}}
     requireOwner(who);
@@ -1132,14 +1223,12 @@ export function createSettingsHub(ctx) {
     leave(){section=null;shownForm=null;proxyField=null;closeSheet();clearTimeout(liveTimer);live=null;recordedStep=null;groupScope=null;shownStep=shownStage=null;},
     status(){
       updateNext();if(data)updateIndicator(data.connection);
-      const chats=state.view==='settings'&&data&&prefs&&!groupScope&&root.querySelector('.hub-summary[data-section="chats"]');
-      if(chats){const [,,text,tone]=summaryRows().find(row=>row[0]==='chats'),value=chats.querySelector('.hub-summary-value');
-        chats.dataset.tone=tone;if(value&&value.lastChild.textContent!==text)value.lastChild.textContent=text;}
+      paintChats();
       const session=signedIn();
       if(state.view==='first-run'&&draft?.step===5&&!live&&shownSession!==null&&session!==shownSession)void renderWizard();
       shownSession=session;
     },
-    reset(){generation++;checkSequence++;clearTimeout(checkTimer);clearTimeout(statusTimer);clearTimeout(liveTimer);clearTimeout(undoTimer);history=historyFor=historyLoading=undo=proxyField=null;paintUndo();section=null;shownForm=null;closeSheet();data=prefs=draft=dialogs=null;live=null;groupScope=null;groupView.reset();visited=0;recordedStep=shownSession=shownStep=shownStage=null;levelChosen=moreOpen=methodShown=false;scopeOpen=null;connectionBusy=false;editing=false;autoTried=routeDirty=false;checkFailure=null;preferencesQueue.close(ctx.staleView());draftQueue.close(ctx.staleView());preferencesQueue=createSaveQueue();draftQueue=createSaveQueue();},
+    reset(){generation++;checkSequence++;clearTimeout(checkTimer);clearTimeout(statusTimer);clearTimeout(liveTimer);clearTimeout(undoTimer);history=historyFor=historyLoading=undo=proxyField=null;paintUndo();section=null;shownForm=null;closeSheet();data=prefs=draft=dialogs=dialogsFor=dialogsState=activity=activityFocus=null;live=null;groupScope=null;groupView.reset();visited=0;recordedStep=shownSession=shownStep=shownStage=null;levelChosen=moreOpen=methodShown=false;scopeOpen=null;connectionBusy=false;editing=false;autoTried=routeDirty=false;checkFailure=null;preferencesQueue.close(ctx.staleView());draftQueue.close(ctx.staleView());preferencesQueue=createSaveQueue();draftQueue=createSaveQueue();},
     async refreshPreferences(patch){if(prefs)await savePreferences(patch);},
   };
 }

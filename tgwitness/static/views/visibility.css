@@ -28,3 +28,6 @@
   .vis-dialog { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .vis-menu > summary { transition: none; } }
+.vis-effect { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.vis-effect-list { margin: 6px 0 0; padding-inline-start: 18px; }
+.vis-more > summary { cursor: pointer; margin: 10px 0 6px; }

@@ -204,6 +204,18 @@ def register(app, ctx):
             "/api/multi-export/{export_id}/download",
             dependencies=[Depends(authenticate)],
         )(routes_accounts.multi_export_download)
+        router.get("/api/accounts/bulk", dependencies=[Depends(authenticate)])(
+            routes_accounts.account_bulk_list
+        )
+        router.post("/api/accounts/bulk", dependencies=[Depends(authenticate)])(
+            routes_accounts.account_bulk_start
+        )
+        router.get(
+            "/api/accounts/bulk/{operation_id}", dependencies=[Depends(authenticate)]
+        )(routes_accounts.account_bulk_status)
+        router.post(
+            "/api/accounts/bulk/{operation_id}/{action}", dependencies=[Depends(authenticate)]
+        )(routes_accounts.account_bulk_control)
         router.patch(
             "/api/profiles/{profile_id}", dependencies=[Depends(authenticate)]
         )(routes_accounts.profiles_rename)
