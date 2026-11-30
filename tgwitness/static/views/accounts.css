@@ -26,7 +26,7 @@
  #view-accounts .account-head,#view-accounts .account-meta{display:contents}
  #view-accounts .account-select{position:static;grid-column:1;grid-row:1 / 4}
  #view-accounts .account-who{grid-column:2;grid-row:1;gap:8px}#view-accounts .account-who .avatar{width:30px;height:30px;min-width:30px;font-size:12px}
- #view-accounts .account-who h2{font-size:13px}#view-accounts .account-id{font-size:11px;overflow-wrap:anywhere}
+ #view-accounts .account-who h2{font-size:13px}#view-accounts .account-workspace{font-size:12px}#view-accounts .account-id{font-size:11px;overflow-wrap:anywhere}
  #view-accounts .account-badge{grid-column:3;grid-row:2;justify-self:start;font-size:11px;max-width:100%;white-space:normal}
  #view-accounts .account-value[data-field=observation]{grid-column:3;grid-row:1;display:grid;gap:2px}
  #view-accounts .account-value[data-field=route]{grid-column:4;grid-row:1}#view-accounts .account-value[data-field=route] dd,#view-accounts .account-value[data-field=restriction] dd{text-align:left;font-weight:500}#view-accounts .route-shared{display:block;color:var(--warning,#b26b00);font-size:11px;font-weight:500}#view-accounts .account-value[data-field=restriction]{grid-column:4;grid-row:2}#view-accounts .account-value[data-field=restriction] dd{color:var(--danger);font-weight:600}

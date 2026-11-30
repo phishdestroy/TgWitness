@@ -2045,11 +2045,12 @@ function renderAccounts(){
     const c=p.collector,current=p.id===state.profile,down=!!p.error_type||!c;
     const card=node("div","card padded account-card"+(current?" current":""));card.dataset.profile=p.id;card.profileData=p;
     const head=node("div","account-head"),who=node("div","account-who"),account=c&&c.account;
-    const title=node("div");title.append(node("h2","",p.label));
+    const name=account?.name||(account?.username?"@"+account.username:"")||p.label,title=node("div");title.append(node("h2","",name));
+    if(name!==p.label)title.append(node("p","account-workspace",p.label));
     const badge=s.demo?node("span","account-badge sample",tr("Sample data")):!down&&p.health?stateBadge(p.health.state,"account-badge"):
       node("span","account-badge "+(c&&c.running?"on":down?"down":"off"),accountPhaseLabel(p));
     title.append(node("p","account-id",s.demo?tr("Demo workspace"):accountIdentity(p)));
-    who.append(avatarNode(account?account.id:null,account&&account.username?account.username:p.label,"lg",p.id),title);
+    who.append(avatarNode(account?account.id:null,account?.name||account?.username||p.label,"lg",p.id),title);
     head.append(who,badge);card.append(head);
     if(!down){
       const meta=node("dl","account-meta");
