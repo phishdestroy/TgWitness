@@ -71,13 +71,16 @@ async function setLanguage(lang,{userInitiated=false}={}){
 }
 translatePage();
 if(new URL(location.href).searchParams.has('lang'))document.cookie='tgwitness-lang='+encodeURIComponent(LANG)+'; path=/; max-age=31536000; SameSite=Strict';
-document.querySelectorAll("[data-site-doc]").forEach(link=>{
+function prepareLinks(scope){
+scope.querySelectorAll("[data-site-doc]").forEach(link=>{
   const lang=Object.hasOwn(PANEL_LANGUAGES,LANG)&&LANG!=="en"?LANG+"/":"";
   link.href="https://phishdestroy.github.io/TgWitness/"+lang+"docs/reference/"+link.dataset.siteDoc+"/";
 });
-document.querySelectorAll("[data-sealed-helper]").forEach(link=>{
+scope.querySelectorAll("[data-sealed-helper]").forEach(link=>{
   const url=new URL(link.href);url.searchParams.set("lang",LANG);link.href=url.href;
 });
+}
+prepareLinks(document);
 if(window.TGW_SCOPE==="guide")document.querySelectorAll('a[href]:not([href^="#"])').forEach(link=>{
   const url=new URL(link.href,location.href);
   if(url.origin===location.origin&&/\/(?:guide|dedicated-account)\.html$/.test(url.pathname)){
@@ -88,7 +91,14 @@ if(window.TGW_SCOPE==="guide")document.querySelectorAll('a[href]:not([href^="#"]
     url.searchParams.set("lang",LANG);link.href=url.href;
   }
 });
-document.querySelectorAll("select.language-select").forEach(select=>{
+function prepareLanguages(scope){
+scope.querySelectorAll("select.language-select").forEach(select=>{
   for(const [code,name] of Object.entries(LANGUAGES)){const o=new Option(name,code);o.lang=code;select.append(o);}
   select.value=LANG;select.addEventListener("change",()=>setLanguage(select.value,{userInitiated:true}));
 });
+}
+prepareLanguages(document);
+window.tgwTranslate=root=>{
+  if(LANG!=="en")walkPage(item=>{const text=DICT[item.key];if(typeof text!=="string")return false;item.apply(text);return true;},root);
+  prepareLinks(root);prepareLanguages(root);
+};

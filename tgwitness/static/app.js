@@ -12,6 +12,7 @@ function loadWorkspaceStyles(){
   return workspaceStyles;
 }
 function loadWorkspaceScripts(){
+  if(window.tgwLoadScripts)return workspaceScripts??=window.tgwLoadScripts(WORKSPACE_SCRIPTS,scriptBase).catch(error=>{workspaceScripts=null;throw error;});
   workspaceScripts??=Promise.all(WORKSPACE_SCRIPTS.map(name=>new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.async=false;
     script.onload=resolve;script.onerror=()=>reject(new Error(tr("Could not load data")));document.head.append(script);
@@ -19,6 +20,7 @@ function loadWorkspaceScripts(){
   return workspaceScripts;
 }
 function loadCapture(){
+  if(window.tgwLoadScripts)return captureScripts??=window.tgwLoadScripts(["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"],scriptBase).catch(error=>{captureScripts=null;throw error;});
   captureScripts??=["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.onload=resolve;
     script.onerror=()=>{captureScripts=null;reject(new Error(tr("Could not load data")));};document.head.append(script);
@@ -48,7 +50,7 @@ const state = {token: sessionStorage.getItem("tgwitness-token") || "",
   view:({account:"connection",sources:"sources",exports:"evidence",journal:"observations",sealed:"sealed"}[location.hash.slice(1)]||"connection"), status: null,
   events: [], dialogs: [], filter: "", source: "", search: "", eventSince:"",eventUntil:"",eventSystem:false,
   eventBefore:null,eventAfter:null,eventMatched:null,kindCounts:null,eventMatches:null,cursor: null, request: 0, drawerSeq: null,
-  profile: sessionStorage.getItem("tgwitness-profile") || "default", profiles: [], demoToken: "", monitoringDirty: false,
+  profile: sessionStorage.getItem("tgwitness-profile") || "default", profiles: [], demoToken: sessionStorage.getItem("tgwitness-demo-token") || "", monitoringDirty: false,
   captureDirty: false, workspaceRevision: 0, verification: null, opened:false, connectionSettings:false,
   chat: null, chats: [], chatsLoading: false, chatsLoaded: false, chatsError: false, chatMessages: [], chatNextBefore: null, chatNextAfter: null, chatInfo: null, chatFilter: "all", chatSearch: "", chatView: "messages", chatAuthor: null, chatPanel: null,
   scope: null, scopeDirty: false, dossier: null, notifications: [], witnessToken: null, parameters: null, parametersDirty: false,
@@ -173,7 +175,7 @@ const viewContexts=new Map(),loadedViews=new Set();
 const viewOptions=view=>({signal:viewContexts.get(view)?.signal});
 const viewReady=Promise.all([
   import('./core/view-host.js?v=2'),
-  new Promise(resolve=>document.readyState==='complete'?resolve():document.addEventListener('DOMContentLoaded',resolve,{once:true})),
+  new Promise(resolve=>document.readyState!=='loading'?resolve():document.addEventListener('DOMContentLoaded',resolve,{once:true})),
 ]).then(([{createViewHost}])=>{
   viewHost=createViewHost({tr,getSession:()=>({workspace:state.profile,revision:state.workspaceRevision}),onError:error=>toast(error.message,true)});
   for(const [name,root] of panelRoots){

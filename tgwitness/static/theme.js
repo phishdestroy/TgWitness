@@ -38,12 +38,16 @@
   applyMotion();
   systemDark.addEventListener("change",()=>{if(read(KEY,"system")==="system")apply("system");});
   addEventListener("storage",event=>{if(event.key===KEY)apply(read(KEY,"system"));if(event.key===MOTION)applyMotion();});
+  function bind(scope){
+    scope.querySelectorAll("[data-theme-choice]").forEach(b=>b.addEventListener("click",()=>choose(b.dataset.themeChoice,b)));
+    scope.querySelectorAll("[data-motion-toggle]").forEach(b=>b.addEventListener("click",()=>{
+      write(MOTION,b.getAttribute("aria-pressed")==="true"?"":"always");applyMotion();
+    }));
+  }
+  window.tgwThemeBind=scope=>{bind(scope);apply(read(KEY,"system"));applyMotion();};
   document.addEventListener("DOMContentLoaded",()=>{
     apply(read(KEY,"system"));
     applyMotion();
-    document.querySelectorAll("[data-theme-choice]").forEach(b=>b.addEventListener("click",()=>choose(b.dataset.themeChoice,b)));
-    document.querySelectorAll("[data-motion-toggle]").forEach(b=>b.addEventListener("click",()=>{
-      write(MOTION,b.getAttribute("aria-pressed")==="true"?"":"always");applyMotion();
-    }));
+    bind(document);
   });
 })();
