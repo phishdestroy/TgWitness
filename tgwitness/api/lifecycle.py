@@ -21,7 +21,7 @@ from ..swarm.exports import SwarmExports
 from ..evidence import cleanup_exports
 from ..evidence import check_journal, retain_checkpoint
 from ..export.live_export import repair as repair_live_exports
-from ..media.cas import MediaLibrary
+from ..media.cas import MediaLibrary, library_root, libraries as media_libraries, sharing as media_sharing
 from ..obs.flight_recorder import RECORDER
 from ..swarm.dashboard import meter
 from ..monitoring import capture_settings
@@ -126,12 +126,18 @@ class LifecycleOperations:
             )
             collector.account_guard = self.account_guard
             collector.proxy_pool = self.shared_pool
-            library = self.root / "cas" if self.allow_profiles else (
-                self.root.parent.parent / "cas" if self.root.parent.name == "profiles" else None)
+            server = self.root if self.allow_profiles else (
+                self.root.parent.parent if self.root.parent.name == "profiles" else None)
+            choice = media_sharing(store)
+            library = library_root(server, self.root, choice)
             collector.media_library = MediaLibrary(library) if library is not None and not self.demo else None
-            if self.allow_profiles and collector.media_library is not None:
-                threading.Thread(target=collector.media_library.sweep, name="media-library-sweep",
-                                 daemon=True).start()
+            if collector.media_library is not None:
+                sweeps = [MediaLibrary(path) for path in media_libraries(server)] if self.allow_profiles else []
+                if choice["mode"] == "workspace":
+                    sweeps.append(collector.media_library)
+                if sweeps:
+                    threading.Thread(target=lambda: [item.sweep() for item in sweeps], name="media-library-sweep",
+                                     daemon=True).start()
             app.state.store, app.state.vault, app.state.collector = (
                 store,
                 vault,

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-COMMANDS = ("index", "search", "context", "messages", "stats", "export", "backup", "verify-backup")
+COMMANDS = ("index", "search", "context", "messages", "stats", "export", "backup", "verify-backup", "renew")
 SQLITE_HEADER = b"SQLite format 3\x00"
 BACKUP_SKIP_SUFFIXES = ("-wal", "-shm", "-journal", ".tmp", ".pid")
 BACKUP_SKIP_NAMES = (".instance.lock", "fulltext.sqlite3", "backup-manifest.json")
@@ -895,6 +895,36 @@ def utf8_output():
             stream.reconfigure(encoding="utf-8")
 
 
+def renew(args):
+    """Adds validation data and a new archive time stamp to a signed PDF or ASiC-E container; the time-stamp, OCSP and CRL
+    requests leave from this computer."""
+    from .network import NetworkConfig
+    from .pades import network_fetch, renew_pdf
+    from .asic import renew_container
+    fetch = network_fetch(NetworkConfig(kind="direct"))
+    if args.out.exists():
+        raise SystemExit("The output file exists already: " + str(args.out))
+    try:
+        if args.file.read_bytes()[:5] == b"%PDF-":
+            data, outcome = renew_pdf(args.file.read_bytes(), tsa_urls=args.tsa, fetch=fetch)
+            with open(args.out, "xb") as stream:
+                stream.write(data)
+        else:
+            outcome = renew_container(args.file, args.out, tsa_urls=args.tsa, fetch=fetch)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"renewed": False, "error": str(exc)}) if args.json else "RENEWAL FAILED: " + str(exc))
+        return EXIT_USAGE
+    outcome = {"renewed": True, "file": str(args.out), **outcome}
+    if args.json:
+        print(json.dumps(outcome, ensure_ascii=False, indent=1))
+    else:
+        print("Renewed " + outcome["format"] + ": " + str(args.out))
+        print("  New time stamp: " + str(outcome["timestamp"]["time"]) + " from " + str(outcome["timestamp"]["authority"]))
+        for line in outcome["limitations"]:
+            print("  " + line)
+    return 0
+
+
 def main(argv=None):
     utf8_output()
     parser = argparse.ArgumentParser(prog="tgwitness", description="TgWitness command-line tools. Read-only except "
@@ -980,7 +1010,14 @@ def main(argv=None):
     checked.add_argument("--fingerprint", type=fingerprint_option,
                          help="Collector key fingerprint retained independently; fail unless the manifest is signed by it")
     checked.add_argument("--json", action="store_true", help="Print one JSON document on stdout")
+    renewed = commands.add_parser("renew", help="Prolong a signed PDF or ASiC-E container with a new archive time stamp")
+    renewed.add_argument("file", type=Path, help="Signed PDF or ASiC-E container (.asice)")
+    renewed.add_argument("--out", type=Path, required=True, help="New file to write; the original is not changed")
+    renewed.add_argument("--tsa", action="append", required=True, help="RFC 3161 time-stamp authority URL (repeatable)")
+    renewed.add_argument("--json", action="store_true", help="Print one JSON document on stdout")
     args = parser.parse_args(argv)
+    if args.command == "renew":
+        return renew(args)
     if args.command == "verify-backup":
         return verify_backup(args)
     if args.command == "index":

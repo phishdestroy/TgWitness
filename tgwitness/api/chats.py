@@ -28,6 +28,8 @@ from ..image_attestation import ImageAttestation
 from ..image_attestation import QrText
 from ..image_attestation import attest
 from ..image_attestation import qr_rows
+from ..image_attestation import sign_statement
+from ..image_render import ServerImage
 from ..monitoring import Capture
 from ..monitoring import Monitoring
 from ..monitoring import capture_settings
@@ -612,6 +614,34 @@ async def image_attestation(
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+
+
+async def image_render(
+    request: Request, chat_id: ChatId, body: ServerImage, *, ctx=Depends(current_context)
+):
+    """Chat images drawn and signed on the server from the journal's records, returned as one ZIP."""
+    from ..app import panel_language
+    from ..downloads import TemporaryDownload, build_file
+    from ..image_render import package, render
+
+    ctx.require_chat(request, chat_id)
+    if not request.state.principal.may("export"):
+        raise HTTPException(403, "Signing images needs the export permission.")
+    store, vault = ctx.app.state.store, ctx.app.state.vault
+    account = (store.get_setting("account", {}) or {}).get("id")
+    language = body.language or panel_language(request)
+
+    def build():
+        pages, statement = render(store, vault, chat_id, body.message_ids, body.style, language, account)
+        return package(store, pages, sign_statement(store, vault, statement, chat_id))
+
+    async with ctx.export_lock:
+        try:
+            path = await build_file(build)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+    return TemporaryDownload(path, filename="tgwitness-chat-" + str(chat_id) + "-images.zip",
+                             media_type="application/zip")
 
 
 async def image_qr(body: QrText, *, ctx=Depends(current_context)):

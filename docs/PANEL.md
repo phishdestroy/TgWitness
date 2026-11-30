@@ -65,6 +65,15 @@ The top bar has:
 - A collection-status menu with the start/pause control, connection settings and
   health diagnostics for Telegram, event intake, sources and the attachment queue.
   On a narrow screen, open it with the activity icon.
+- **Running work**, shown while something runs or waits for you: account, chat and
+  multi-account exports, history acquisition and forwarding, attachment downloads,
+  AI answers and journal checks of every workspace your access opens in full. Each
+  entry shows its progress, the next retry after a Telegram wait and whether it
+  continues after a panel restart. It offers only the controls its subsystem
+  supports: **Resume** only for work that continues from saved state, **Cancel**
+  with a confirmation where the work cannot be continued later. The list stays in
+  the top bar while you switch sections. `GET /api/operations` returns the same
+  list, with each control as a call to the subsystem's own route.
 - **Lock**: closes the panel in this browser. Collection keeps running on the server.
 
 The version and protection mode are under **Appearance**; see [protection modes](#protection-modes).
@@ -72,6 +81,18 @@ An installation opens **Home** after sign-in; an explicit link opens its request
 screen. A chat-scoped reviewer opens **Chats**. The addresses `/home`, `/case-board`,
 `/pseudo-secret` and `/network-topology` also open their corresponding screens.
 Unknown page addresses return HTTP 404 with nearby page suggestions.
+
+The address keeps what you are looking at: the workspace, the chat with its search
+and filters, the journal filters and open record, the Case Board card and the
+section tab. `/chats/CHAT?message=ID&revision=RECORD` opens a message and the
+journal record of one of its saved versions (**Copy link to this version** under
+the versions); `/board?card=CARD` opens a card; `/journal/event/RECORD` opens a
+record. **Back** returns to the previous place with its filters and reading
+position. Addresses hold only workspace, chat, message, record and card numbers
+and the filters you chose, never message text or access keys. Lists that update
+on their own keep the rows that did not change, so focus and an open group stay
+where they are. On a narrow screen, earlier saved versions of a message fold into
+one line each and open one at a time.
 
 The demo workspace contains fictional messages and never connects to Telegram.
 Actions that would change a real workspace are refused there.
@@ -496,6 +517,17 @@ Progress survives a restart; attachments follow your media settings. See
   **Signed archive** (complete journal and its record count), **Report**, **Journal records** or **Handover
   extract**, the case title and ID, and the report selection it was built with (chats, chosen messages, dates).
   **Show** narrows the list to one kind when it holds more than one.
+- **Evidence catalog** keeps a row for every package this workspace made, beyond the 20 saved
+  copies: its time, workspace, case, scope, the SHA-256 of the file and of its signed manifest, its
+  format, the number of journal records inside, where the file is, its last check and the package
+  it repeats. **Check again** runs the standalone verifier on the saved copy and records the result in
+  the catalog; the signed package is not changed, and a saved copy that changed or was removed is
+  reported as such. **Compare with…** lists the records only in the earlier package, only in the
+  later one and any record with the same number but another hash, from the record lists kept for
+  unencrypted ZIP and ASiC-E packages, without unpacking either. **Make a new package of the same
+  scope** builds a new package with the saved options and names the earlier one; it is a new file,
+  so its SHA-256 differs even when it holds the same records. Encrypted packages keep their
+  digests but no record list, and are made again from Exports with a password.
 - When the browser refuses its save dialog, the panel falls back to an ordinary download.
 - **Your signing identity** shows the key fingerprint. **Save checkpoint** and
   **Download signed run receipt** give you records to keep outside the collector.

@@ -99,9 +99,25 @@ def install_route(collector):
     return {"via": "proxy" if route.kind in ("socks5", "http") else "direct"}
 
 
+MODULE_POLICIES = ("pinned", "any")
+MODULE_REQUIRED = ("This workspace accepts only the pinned, checked pseudo-secret module, and the module in this process "
+                   "was loaded from the Python environment without that check. Remove telethon_secret_chat from the "
+                   "environment and install the module from the panel, or allow any module in the settings.")
+PROVENANCE_MEANING = ("The pseudo-secret protocol module that handled this observation session: its version, where it "
+                      "was loaded from, which check its code passed and the runtime it ran in. A change during the same "
+                      "session is recorded again with changed_during_run.")
+REFUSED_MEANING = ("Pseudo-secret chats were not started for this observation session: the workspace accepts only the "
+                   "pinned, checked module and the module in this process did not pass that check.")
+
+
 def settings(store):
     saved = store.get_setting(SETTING, {}) or {}
-    return {"enabled": bool(saved.get("enabled")), "accept_incoming": bool(saved.get("accept_incoming"))}
+    policy = saved.get("module_policy")
+    if policy not in MODULE_POLICIES:
+        from .media.cas import STRICT_GOAL, goal
+        policy = "pinned" if goal(store) == STRICT_GOAL else "any"
+    return {"enabled": bool(saved.get("enabled")), "accept_incoming": bool(saved.get("accept_incoming")),
+            "module_policy": policy}
 
 
 def plain(value):
@@ -259,8 +275,40 @@ class SecretChats:
         client.add_event_handler(keep)
         self.early[client] = keep, held
 
+    def module_refused(self):
+        """Under the pinned policy, a module that did not pass the pinned check is not started; the refusal is signed once
+        per observation session."""
+        if settings(self.store)["module_policy"] != "pinned":
+            return False
+        module = secret_module.describe()
+        if module.get("state") == "checked":
+            return False
+        self.error = MODULE_REQUIRED
+        key = (getattr(self.collector, "run_id", None), module.get("module_digest"))
+        if getattr(self, "refusal_noted", None) != key:
+            self.refusal_noted = key
+            self.collector.note("secret_chat.module_refused", {
+                **secret_module.provenance(module), "policy": "pinned", "runtime": secret_module.runtime(),
+                "observation_run": key[0], "meaning": REFUSED_MEANING})
+        return True
+
+    def record_module(self):
+        """Signs which module serves this observation session, again when it changes within the session."""
+        entry = {**secret_module.provenance(), "policy": settings(self.store)["module_policy"],
+                 "runtime": secret_module.runtime()}
+        run, marker = getattr(self.collector, "run_id", None), json.dumps(entry, sort_keys=True)
+        noted = getattr(self, "module_noted", None)
+        if noted == (run, marker):
+            return
+        self.module_noted = (run, marker)
+        self.collector.note("secret_chat.module_provenance", {
+            **entry, "observation_run": run, "changed_during_run": noted is not None and noted[0] == run,
+            "meaning": PROVENANCE_MEANING})
+
     async def attach(self, client):
         if not available() or not settings(self.store)["enabled"]:
+            return False
+        if self.module_refused():
             return False
         async with self.lock:
             if self.manager and self.client is client:
@@ -288,6 +336,7 @@ class SecretChats:
                     LOG.exception("An update received before secret chats started could not be applied")
             self.write_held()
             self.resume_files()
+            self.record_module()
             self.spawn(self.refresh(manager, client))
             return True
 

@@ -16,15 +16,24 @@ from .anchor import timestamp_request
 from .anchoring import REVOCATION_LIMITS, problem, revocation_sources
 from .pdf_report import BYTE_RANGE_PLACEHOLDER, CONTENTS_HEX, ECDSA_SHA256, RSA_SHA256, signed_data
 from .tsa_roots import trusted_roots
-from .verify import children, der, revocation_status, timestamp_reply_summary, timestamp_signature, timestamp_token
+from .verify import PDF_BYTE_RANGE as BYTE_RANGES
+from .verify import PdfName as Name
+from .verify import PdfRaw as Raw
+from .verify import PdfRef as Ref
+from .verify import pdf_parse as parse
+from .verify import pdf_skip as skip
+from .verify import (children, der, hashed, pdf_xref, revocation_status, stamp_time, timestamp_reply_summary,
+                     timestamp_signature, timestamp_token, tst_info)
 
 LEVELS = ("B-B", "B-T", "B-LT", "B-LTA")
 SIGNATURE_TIMESTAMP = "1.2.840.113549.1.9.16.2.14"
+TST_INFO = "1.2.840.113549.1.9.16.1.4"
+MESSAGE_DIGEST = "1.2.840.113549.1.9.4"
+RENEWAL_LIMITS = (
+    "Renewal adds validation data and a new document time stamp. It does not change or re-sign earlier content and "
+    "does not by itself establish a qualified legal status.",
+    "The validation data are what the authorities returned at the time of renewal.")
 DER = serialization.Encoding.DER
-WHITESPACE, DELIMITERS = b"\x00\t\n\x0c\r ", b"()<>[]{}/%"
-REFERENCE = re.compile(rb"(\d+)\s+(\d+)\s+R(?![^\s()<>\[\]{}/%])")
-WORD = re.compile(rb"[^\s()<>\[\]{}/%]+")
-SUBSECTION = re.compile(rb"\s*(\d+)\s+(\d+)[ \t]*\r?\n")
 
 
 class KeySigner:
@@ -158,70 +167,6 @@ def validation_data(signer, stamped, fetch, roots, when):
     return unique, list(dict.fromkeys(answers["ocsp"])), list(dict.fromkeys(answers["crl"]))
 
 
-class Name(str):
-    pass
-
-
-class Ref(tuple):
-    pass
-
-
-class Raw(bytes):
-    pass
-
-
-def skip(data, pos):
-    while pos < len(data):
-        if data[pos] in WHITESPACE:
-            pos += 1
-        elif data[pos] == 0x25:
-            while pos < len(data) and data[pos] not in b"\r\n":
-                pos += 1
-        else:
-            break
-    return pos
-
-
-def parse(data, pos):
-    pos = skip(data, pos)
-    if data.startswith(b"<<", pos):
-        found, pos = {}, pos + 2
-        while not data.startswith(b">>", skip(data, pos)):
-            key, pos = parse(data, pos)
-            if not isinstance(key, Name):
-                raise ValueError("Malformed PDF dictionary")
-            found[key], pos = parse(data, pos)
-        return found, skip(data, pos) + 2
-    if data.startswith(b"[", pos):
-        items, pos = [], pos + 1
-        while not data.startswith(b"]", skip(data, pos)):
-            item, pos = parse(data, pos)
-            items.append(item)
-        return items, skip(data, pos) + 1
-    if data.startswith(b"/", pos):
-        end = pos + 1
-        while end < len(data) and data[end] not in WHITESPACE + DELIMITERS:
-            end += 1
-        return Name(data[pos + 1:end].decode("latin-1")), end
-    if data.startswith(b"(", pos):
-        depth, end = 0, pos
-        while True:
-            if data[end] == 0x5C:
-                end += 2
-                continue
-            depth += (data[end] == 0x28) - (data[end] == 0x29)
-            end += 1
-            if depth == 0:
-                return Raw(data[pos:end]), end
-    if data.startswith(b"<", pos):
-        end = data.index(b">", pos) + 1
-        return Raw(data[pos:end]), end
-    found = REFERENCE.match(data, pos) or WORD.match(data, pos)
-    if not found:
-        raise ValueError("Malformed PDF object")
-    return (Ref((int(found[1]), int(found[2]))) if found.re is REFERENCE else Raw(found[0])), found.end()
-
-
 def dump(value):
     if isinstance(value, dict):
         return b"<<" + b" ".join(b"/" + key.encode("latin-1") + b" " + dump(item) for key, item in value.items()) + b">>"
@@ -240,28 +185,8 @@ class Document:
         found = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", self.data)
         if not found:
             raise ValueError("The PDF does not end with a cross-reference table")
-        self.startxref, self.offsets, self.trailer = int(found[1]), {}, None
-        at, seen = self.startxref, set()
-        try:
-            while at is not None and at not in seen:
-                seen.add(at)
-                if not self.data.startswith(b"xref", at):
-                    raise ValueError("PDF files with cross-reference streams are not supported")
-                pos = at + 4
-                while (section := SUBSECTION.match(self.data, pos)):
-                    first, count, pos = int(section[1]), int(section[2]), section.end()
-                    for index in range(count):
-                        entry = self.data[pos + 20 * index:pos + 20 * index + 20]
-                        self.offsets.setdefault(first + index, int(entry[:10]) if entry[17:18] == b"n" else None)
-                    pos += 20 * count
-                head = re.compile(rb"\s*trailer").match(self.data, pos)
-                if not head:
-                    raise ValueError("The PDF cross-reference table has no trailer")
-                trailer = parse(self.data, head.end())[0]
-                self.trailer = self.trailer or trailer
-                at = int(trailer["Prev"]) if "Prev" in trailer else None
-        except (IndexError, KeyError, TypeError) as exc:
-            raise ValueError("Unreadable PDF cross-reference table") from exc
+        self.startxref = int(found[1])
+        self.offsets, self.trailer = pdf_xref(self.data, self.startxref)
         self.size = int(self.trailer["Size"])
 
     def get(self, ref):
@@ -377,12 +302,17 @@ def fill(data, at, value_for):
     return bytes(buffer), bytes.fromhex(buffer[start + 1:end - 1].decode("ascii"))
 
 
-def with_dss(data, certificates, ocsps, crls, contents):
+def with_dss(data, certificates, ocsps, crls, contents, extend=False):
+    """Adds a document security store in an incremental update. With extend, an existing store keeps its entries and
+    gains the new ones and a validation entry for the given signature contents."""
     doc = Document(data)
     root = doc.trailer["Root"]
     catalog = doc.get(root)
+    previous = None
     if "DSS" in catalog:
-        raise ValueError("The PDF already has a document security store")
+        if not extend:
+            raise ValueError("The PDF already has a document security store")
+        previous = doc.resolve(catalog["DSS"])
     objects = {}
 
     def streams(items):
@@ -394,9 +324,15 @@ def with_dss(data, certificates, ocsps, crls, contents):
             refs.append(ref)
         return refs
     found = {"Cert": streams(certificates), "OCSP": streams(ocsps), "CRL": streams(crls)}
+    vri = {Name(hashlib.sha1(contents).hexdigest().upper()): {Name(key): refs for key, refs in found.items() if refs}}
     store = {Name("Type"): Name("DSS"), **{Name(key + "s"): refs for key, refs in found.items() if refs},
-             Name("VRI"): {Name(hashlib.sha1(contents).hexdigest().upper()): {
-                 Name(key): refs for key, refs in found.items() if refs}}}
+             Name("VRI"): vri}
+    if previous is not None:
+        store = {**previous, Name("Type"): Name("DSS")}
+        for key, refs in found.items():
+            if refs:
+                store[Name(key + "s")] = list(doc.resolve(previous.get(key + "s")) or []) + refs
+        store[Name("VRI")] = {**(doc.resolve(previous.get("VRI")) or {}), **vri}
     reference = doc.allocate()
     objects[reference] = dump(store)
     catalog[Name("DSS")] = reference
@@ -466,3 +402,75 @@ def sign_pdf(data, signer, level="B-B", *, tsa_urls=(), fetch=None, roots=None, 
         return data, outcome
     outcome["level"] = "B-LTA"
     return data, outcome
+
+
+def pdf_signatures(data):
+    """Every signature and document time stamp of a PDF, in file order, with whether the bytes it covers still match."""
+    from .external_signature import find_signer, octets, parse, read
+    found = []
+    for match in BYTE_RANGES.finditer(data):
+        a, b, c, d = map(int, match.groups())
+        if a != 0 or not 0 < b < c or c + d > len(data) or data[b:b + 1] != b"<" or data[c - 1:c] != b">":
+            raise ValueError("A PDF signature has a malformed byte range")
+        blob = bytes.fromhex(data[b + 1:c - 1].decode("ascii"))
+        _, _, end = der(blob, 0)
+        contents = blob[:end]
+        covered = data[:b] + data[c:c + d]
+        cms = parse(contents)
+        signer = cms["signers"][0]
+        certificates = [x509.load_der_x509_certificate(item) for item in cms["certificates"]]
+        leaf = find_signer(signer["sid"], cms["certificates"])
+        entry = {"range": (a, b, c, d), "contents": contents, "covers_to": c + d, "certificates": certificates,
+                 "signer": x509.load_der_x509_certificate(leaf) if leaf else None}
+        if cms["content_type"] == TST_INFO:
+            info = tst_info(cms["content"])
+            entry.update(kind="document_timestamp", time=info["time"],
+                         intact=info["hash"] == hashed(info["algorithm"], covered))
+        else:
+            stated = (signer["attributes"] or {}).get(MESSAGE_DIGEST)
+            digest = octets(stated[0], read(stated[0], 0, len(stated[0]))) if stated else None
+            entry.update(kind="signature", time=None, intact=digest == hashlib.sha256(covered).digest())
+        found.append(entry)
+    return found
+
+
+def renew_pdf(data, *, tsa_urls, fetch, roots=None, when=None):
+    """Prolongs the evidential value of a signed PDF: the validation data of its latest signature or time stamp are
+    added to the document security store and a new document time stamp covers the whole file, each in an incremental
+    update. Earlier revisions, signatures and time stamps stay byte for byte as they were."""
+    data, roots = bytes(data), list(trusted_roots() if roots is None else roots)
+    when = when or datetime.now(timezone.utc)
+    signatures = pdf_signatures(data)
+    if not signatures:
+        raise ValueError("The PDF carries no signature or time stamp to renew")
+    broken = [index + 1 for index, entry in enumerate(signatures) if not entry["intact"]]
+    if broken:
+        raise ValueError("The PDF changed after signature " + ", ".join(map(str, broken)) + "; it is not renewed")
+    latest = signatures[-1]
+    if latest["signer"] is None:
+        raise ValueError("The latest PDF signature does not carry its signer certificate")
+    pool = [*latest["certificates"], *roots]
+    path = complete(chain(latest["signer"], pool, roots), roots)
+    certificates, answers = list(path), {"ocsp": [], "crl": []}
+    for subject, issuer in zip(path, path[1:]):
+        kind, answer, extra = revocation(subject, issuer, fetch, when)
+        answers[kind].append(answer)
+        certificates += extra
+    unique = list(dict.fromkeys(item.public_bytes(DER) for item in certificates))
+    data = with_dss(data, unique, list(dict.fromkeys(answers["ocsp"])), list(dict.fromkeys(answers["crl"])),
+                    latest["contents"], extend=True)
+    stamps = {}
+
+    def token(content):
+        stamps["new"] = stamp(content, tsa_urls, fetch, roots)
+        return stamps["new"]["token"]
+    prepared, at = with_field(data, {Name("Type"): Name("DocTimeStamp"), Name("Filter"): Name("Adobe.PPKLite"),
+                                     Name("SubFilter"): Name("ETSI.RFC3161")},
+                              "TgWitness document time stamp %d" % (len(signatures) + 1), True)
+    data = fill(prepared, at, token)[0]
+    return data, {"operation": "renewed", "format": "PAdES", "level": "B-LTA",
+                  "previous": {"kind": latest["kind"], "time": latest["time"] and stamp_time(latest["time"]),
+                               "count": len(signatures)},
+                  "validation_data": {"certificates": len(unique), "ocsp": len(answers["ocsp"]), "crl": len(answers["crl"])},
+                  "timestamp": {"time": stamps["new"]["time"], "authority": stamps["new"]["url"]},
+                  "limitations": list(RENEWAL_LIMITS)}

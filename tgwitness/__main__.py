@@ -21,6 +21,7 @@ COMMANDS_HELP = """commands:
                         Read the saved journal from the command line
   backup FOLDER         Copy the data directory while the panel keeps running
   verify-backup FOLDER  Check a backup folder against its manifest
+  renew FILE            Add a new archive time stamp to a signed PDF or ASiC-E
 
 Commands from setup to tunnel need a copy installed by install.sh or install.ps1.
 Details: tgwitness COMMAND --help
@@ -159,6 +160,8 @@ def main():
         print("Opening the panel in your browser. Keep this window open while observing.", flush=True)
         threading.Thread(target=open_when_ready, daemon=True,
                          args=(url, args.host, args.port, None if args.demo else root / "panel-token.txt")).start()
+    from .workers import responsive_threads
+    responsive_threads()
     uvicorn.run(create_app(root, demo=args.demo), host=args.host, port=args.port, workers=1,
                 access_log=False, log_level="info", log_config=server_logging(root),
                 timeout_keep_alive=KEEP_ALIVE_SECONDS, proxy_headers=False)

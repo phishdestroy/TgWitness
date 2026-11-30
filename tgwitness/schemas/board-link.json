@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tgwitness:board:link:v1",
+  "$defs": {
+    "Endpoint": {
+      "additionalProperties": false,
+      "description": "One end of an analyst's link: a Telegram account or chat by ID, a saved message version by its record hash,\na URL or domain, a saved file by SHA-256, a Case Board card or an analysis report.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "account",
+            "chat",
+            "message",
+            "url",
+            "domain",
+            "media",
+            "annotation",
+            "finding"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "Endpoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
+    },
+    "supersedes": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes"
+    },
+    "relation": {
+      "maxLength": 60,
+      "minLength": 1,
+      "pattern": "^[\\w][\\w .:/-]{0,59}$",
+      "title": "Relation",
+      "type": "string"
+    },
+    "from_entity": {
+      "$ref": "#/$defs/Endpoint"
+    },
+    "to_entity": {
+      "$ref": "#/$defs/Endpoint"
+    },
+    "references": {
+      "items": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "References",
+      "type": "array"
+    },
+    "confidence": {
+      "default": "low",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "origin": {
+      "default": "hypothesis",
+      "enum": [
+        "observed",
+        "extracted",
+        "hypothesis"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 20000,
+      "title": "Note",
+      "type": "string"
+    },
+    "case_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Id"
+    }
+  },
+  "required": [
+    "relation",
+    "from_entity",
+    "to_entity"
+  ],
+  "title": "Link",
+  "type": "object"
+}

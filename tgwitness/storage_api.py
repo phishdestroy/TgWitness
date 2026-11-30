@@ -2,6 +2,7 @@ import asyncio
 import configparser
 import json
 from string import ascii_letters, digits
+from typing import Literal
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -22,6 +23,59 @@ class BotUpdate(operator_bot.Settings):
 
 class RecoveryImport(BaseModel):
     recovery: dict
+
+
+class MediaSharing(BaseModel):
+    mode: Literal["shared", "domain", "workspace"]
+    domain: str | None = Field(default=None, max_length=40)
+    isolate: bool = False
+    join: bool = False
+
+
+def server_root(store):
+    root = store.root
+    return root.parent.parent if root.parent.name == "profiles" else root
+
+
+def media_sharing_state(store, library):
+    from .media import cas
+    return {"choice": cas.sharing(store), "strict_default": cas.goal(store) == cas.STRICT_GOAL,
+            "library": None if library is None else {"kind": cas.sharing(store)["mode"]},
+            "usage": cas.usage(store.root / "media")}
+
+
+def change_media_sharing(store, collector, body):
+    """Saves the workspace's storage trust domain, points new files at its library and, when asked, rewrites existing
+    files: isolate gives every file that shares bytes its own copy; join offers every file to the new library."""
+    from .media import cas
+    before = cas.sharing(store)
+    after = cas.choose(store, body.mode, body.domain)
+    root = cas.library_root(server_root(store), store.root, after)
+    library = cas.MediaLibrary(root) if root is not None else None
+    collector.media_library = library
+    isolated = cas.isolate(store.root / "media") if body.isolate else None
+    joined = library.join(store.root / "media") if body.join and library is not None else None
+    store.append("media.sharing_changed", {
+        "from": {k: before[k] for k in ("mode", "domain")}, "to": {k: after[k] for k in ("mode", "domain")},
+        "isolated_files": (isolated or {}).get("isolated"), "isolation_damaged": (isolated or {}).get("damaged"),
+        "joined": joined,
+        "meaning": "The operator changed which workspaces may share disk copies of identical saved files. Saved files "
+                   "keep their content and SHA-256; only how many copies exist on disk changes."})
+    return {**media_sharing_state(store, library), "isolated": isolated, "joined": joined}
+
+
+def scrub_media(store, collector):
+    from .media import cas
+    library = collector.media_library
+    checked = library.scrub() if library is not None else {"objects": 0, "bytes": 0, "corrupt": []}
+    damaged = [path.name for path in cas.files(store.root / "media")
+               if path.name in {item["sha256"] for item in checked["corrupt"]}]
+    store.append("media.library_checked", {
+        "objects": checked["objects"], "bytes": checked["bytes"],
+        "corrupt": [item["sha256"] for item in checked["corrupt"]][:200], "workspace_files_affected": len(damaged),
+        "meaning": "Every shared disk copy was hashed again. A copy listed as corrupt no longer matches the SHA-256 it "
+                   "is named by; every file that shares it has the same changed bytes."})
+    return {**checked, "workspace_files_affected": damaged}
 
 
 def register(app, authenticate, require_live):
@@ -51,6 +105,23 @@ def register(app, authenticate, require_live):
     @app.get("/api/storage", dependencies=[Depends(admin)])
     async def get_storage():
         return app.state.storage.public()
+
+    @app.get("/api/storage/media-sharing", dependencies=[Depends(admin)])
+    async def get_media_sharing():
+        return await complete_in_thread(media_sharing_state, app.state.store, app.state.collector.media_library)
+
+    @app.post("/api/storage/media-sharing", dependencies=[Depends(admin)])
+    async def set_media_sharing(body: MediaSharing):
+        idle()
+        async with app.state.storage.lock:
+            return await action(lambda: complete_in_thread(change_media_sharing, app.state.store,
+                                                           app.state.collector, body))
+
+    @app.post("/api/storage/media-scrub", dependencies=[Depends(admin)])
+    async def media_scrub():
+        idle()
+        async with app.state.storage.lock:
+            return await action(lambda: complete_in_thread(scrub_media, app.state.store, app.state.collector))
 
     @app.post("/api/storage", dependencies=[Depends(admin)])
     async def set_storage(body: Update):

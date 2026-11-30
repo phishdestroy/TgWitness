@@ -295,26 +295,39 @@ export function createJournal(context){
     chips.hidden=!chips.childElementCount;
   }
   function leave(){clearTimeout(searchTimer);closeSource();closeInspector();}
+  const rowCache=new Map();
+  function buildGroup(group,makeRow,key){
+    const row=makeRow(group.event),children=[];
+    if(!group.related.length)return {key,rows:[row],sync(){}};
+    row.classList.add("journal-bundle");
+    const toggle=button("","quiet small journal-related");
+    toggle.append(icon("chevron"),node("span","",group.related.length===1?tr("Attachment record"):tr("{n} attachment records",{n:group.related.length})));
+    row.querySelector(".event-summary > div").append(toggle);
+    for(const event of group.related){
+      const child=makeRow(event);child.classList.add("journal-related-row");child.id="journal-related-"+event.seq;children.push(child);
+    }
+    const sync=()=>{const open=expanded.has(group.event.seq);toggle.setAttribute("aria-expanded",String(open));children.forEach(child=>child.hidden=!open);};
+    toggle.setAttribute("aria-controls",children.map(child=>child.id).join(" "));
+    toggle.addEventListener("click",event=>{event.stopPropagation();expanded.has(group.event.seq)?expanded.delete(group.event.seq):expanded.add(group.event.seq);sync();restoreSelection();});
+    return {key,rows:[row,...children],sync};
+  }
   function renderRows(events,makeRow){
+    // Rows of records already shown stay in place: a refresh adds new rows and removes those that left the window,
+    // so focus, an open attachment group and the reading position survive an automatic update.
     const body=$("events-body"),groups=groupEvents(events),present=new Set(groups.map(group=>group.event.seq));
     for(const key of expanded)if(!present.has(key))expanded.delete(key);
-    body.replaceChildren();
+    const focused=body.contains(document.activeElement)?document.activeElement:null,wanted=[],used=new Set();
+    const shared="|"+(window.TgWitnessPrivacy?.enabled?1:0)+"|"+document.documentElement.lang+"|"+JSON.stringify(state.status?.targets?.map(t=>[t.chat_id,t.title])||[]);
     for(const group of groups){
-      const row=makeRow(group.event);body.append(row);
-      if(!group.related.length)continue;
-      row.classList.add("journal-bundle");
-      const toggle=button("","quiet small journal-related"),children=[];
-      toggle.append(icon("chevron"),node("span","",group.related.length===1?tr("Attachment record"):tr("{n} attachment records",{n:group.related.length})));
-      row.querySelector(".event-summary > div").append(toggle);
-      for(const event of group.related){
-        const child=makeRow(event);child.classList.add("journal-related-row");child.id="journal-related-"+event.seq;
-        children.push(child);body.append(child);
-      }
-      const syncGroup=()=>{const open=expanded.has(group.event.seq);toggle.setAttribute("aria-expanded",String(open));children.forEach(child=>child.hidden=!open);};
-      toggle.setAttribute("aria-controls",children.map(child=>child.id).join(" "));
-      toggle.addEventListener("click",event=>{event.stopPropagation();expanded.has(group.event.seq)?expanded.delete(group.event.seq):expanded.add(group.event.seq);syncGroup();restoreSelection();});
-      syncGroup();
+      const key=JSON.stringify([group.event,group.related])+shared;
+      let entry=rowCache.get(group.event.seq);
+      if(!entry||entry.key!==key){entry=buildGroup(group,makeRow,key);rowCache.set(group.event.seq,entry);}
+      used.add(group.event.seq);wanted.push(...entry.rows);entry.sync();
     }
+    for(const seq of [...rowCache.keys()])if(!used.has(seq))rowCache.delete(seq);
+    const keep=new Set(wanted);for(const child of [...body.children])if(!keep.has(child))child.remove();
+    wanted.forEach((child,index)=>{if(body.children[index]!==child)body.insertBefore(child,body.children[index]||null);});
+    if(focused&&body.contains(focused)&&document.activeElement!==focused)focused.focus({preventScroll:true});
     restoreSelection();
   }
   const RANKED_REACH=1000;
@@ -333,6 +346,6 @@ export function createJournal(context){
   window.addEventListener("tgwitness:lock",leave);
   sync();syncPage();return {sync,leave,renderRows,syncPage,openDetail:openInspector,closeDetail:closeInspector,
     signedRecord:value=>signedRecordPreview(value,{node,tr}),
-    canRefresh:()=>!root.contains(document.activeElement)&&!picker.contains(document.activeElement)&&!$("events-body").contains(document.activeElement),
-    reset(){leave();expanded.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=null;}};
+    canRefresh:()=>!root.contains(document.activeElement)&&!picker.contains(document.activeElement),
+    reset(){leave();expanded.clear();rowCache.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=null;}};
 }

@@ -43,6 +43,7 @@ from .outside import outside_lines
 from .presentation import producer_line
 from .reports import REPORT_JSON, image_command, verify_report, verify_selection
 from .timestamps import ATTESTATION_RECORDS, tdx_lines, use_bitcoin_sources, verify_collector_attestation
+from .verdict import evidence_verdict, verdict_lines
 from .witness import ASSURANCE_TIERS, assurance, assurance_line, channel_head_time, check_channel, cross_check_witness, verify_dossier, verify_history_report, verify_public_proof, verify_witness
 from .witness import (
     CONDITION_LABELS,
@@ -205,6 +206,11 @@ class CheckResult:
         self.details = details
         self.signer_pinned = signer_pinned
         self.notes = notes if notes is not None else []
+
+
+def timestamp_trust(stamp):
+    from .timestamps import TSA_CHECKED
+    return "checked against the given root" if stamp.get("signature") == TSA_CHECKED else "not checked against a root"
 
 
 def verification_print(*values, **kwargs):
@@ -576,6 +582,14 @@ def verification_requirements(args, checked):
     if chronology:
         notes.append("Observation time anomalies: " + str(chronology["regressions"]) + " backward step(s), "
                      + str(chronology["unparseable"]) + " unparseable timestamp(s). " + chronology["meaning"])
+    for item in (result.get("secret_chat_modules") or {}).get("records", [])[-5:]:
+        verification = item.get("verification") or ("pinned_sha256_matched" if item.get("state") == "checked" or (
+            item["kind"] == "secret_chat.module_installed" and item.get("sha256")) else "not stated")
+        notes.append("Pseudo-secret module, record " + str(item["seq"]) + " (" + item["kind"].rpartition(".")[2] + "): "
+                     + str(item.get("name")) + " " + str(item.get("version")) + ", " + verification
+                     + (", loaded from " + str(item["loaded_from"]) if item.get("loaded_from") else "")
+                     + (", policy " + str(item["policy"]) if item.get("policy") else "")
+                     + (", observation run " + str(item["observation_run"]) if item.get("observation_run") else ""))
     if args.board and result.get("board"):
         notes.append("Case Board annotations: " + str(result["board"]["annotations_head"]["seq"]))
         notes.extend("Collection: " + item["title"] for item in result["board"]["collections"])
@@ -618,6 +632,7 @@ def verification_requirements(args, checked):
     if any(row["status"] == "fail" for row in result["assurance"]["ladder"]):
         raise ValueError("Assurance checks found contradictory witness evidence")
     result["evidence"] = evidence_conditions(result, shown)
+    result["verdict"] = evidence_verdict(result, shown, result["evidence"])
     result["requested_checks_unavailable"] = requested_checks_unavailable(args, result)
     return checked
 
@@ -667,6 +682,7 @@ def verification_failure(args, parser, mode, console, exc):
 def verification_output(args, checked, console, mode):
     shown, result, pinned, notes = checked.kind, checked.details, checked.signer_pinned, checked.notes
     evidence = result.setdefault("evidence", evidence_conditions(result, shown))
+    result.setdefault("verdict", evidence_verdict(result, shown, evidence))
     unmet = bool(args.require_tier and ASSURANCE_TIERS.index(result["assurance"]["tier"]) < ASSURANCE_TIERS.index(args.require_tier))
     unpinned = args.strict and not pinned
     required = getattr(args, "require", None)
@@ -697,6 +713,9 @@ def verification_output(args, checked, console, mode):
                            + "): " + row["detail"] + ("" if row["status"] == "met" else " · " + row["how"]))
     for line in next_lines(evidence):
         verification_print(line)
+    verification_print("Verdict:")
+    for line in verdict_lines(result["verdict"]):
+        verification_print("  " + line)
     if shown == "evidence":
         verification_print("What changing this archive would take:")
         for line in forgery_lines(result):
@@ -712,6 +731,10 @@ def verification_output(args, checked, console, mode):
         verification_print("ASiC-E container: entries outside the signed manifest (mimetype, META-INF): "
                            + str(len(result["container"]["unchecked_members"]))
                            + "; their CAdES signatures are not checked by this verifier.")
+        for stamp in result["container"].get("archive_timestamps") or []:
+            verification_print("ASiC-E archive time stamp " + stamp["timestamp"] + " at " + stamp["time"] + ": covers "
+                               + stamp["manifest"] + " and the " + str(stamp["files"]) + " entries it lists; RFC 3161 "
+                               "imprint and signature checked, authority certificate " + timestamp_trust(stamp) + ".")
     seal = result.get("report_seal")
     if seal:
         verification_print("Report seal verified: " + ("chat.html" if shown == "chat" else "report.html" if shown == "evidence"
@@ -722,6 +745,19 @@ def verification_output(args, checked, console, mode):
     if pdf:
         verification_print("PDF signature and Ed25519 seal verified: " + str(pdf.get("file") or args.bundle.name)
               + " (certificate " + pdf["pdf_signature"]["certificate"] + ").")
+        later = pdf["pdf_signature"].get("later_revisions")
+        if later:
+            verification_print("Later PDF revisions: " + str(later["revisions"]) + "; they add only validation data, "
+                               "invisible signature fields and document time stamps, so the signed pages are unchanged.")
+            for stamp in later["document_timestamps"]:
+                verification_print("  Document time stamp at " + stamp["time"] + " over the first "
+                                   + str(stamp["covers_bytes"]) + " bytes; RFC 3161 imprint and signature checked, "
+                                   "authority certificate " + timestamp_trust(stamp) + ".")
+            if later["other_signatures"]:
+                verification_print("  Signatures added later by others: " + str(later["other_signatures"])
+                                   + "; this verifier reads only TgWitness signatures and document time stamps.")
+            if not later["covered_to_end"]:
+                verification_print("  The last revision carries no document time stamp of its own.")
     if result.get("report_parts"):
         verification_print("Report parts verified: " + str(result["report_parts"]) + ", each sealed over this export.")
     ids = result.get("message_ids")
@@ -748,6 +784,9 @@ def main(argv=None):
         return password_command(argv[1:])
     if argv and argv[0].lower().endswith(".png"):
         return image_command(argv)
+    if argv and argv[0] == "resolve":
+        from .refs import ref_command
+        return ref_command(argv[1:])
     parser = verification_parser()
     args = verification_arguments(parser, argv)
     try:

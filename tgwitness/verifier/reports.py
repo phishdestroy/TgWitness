@@ -17,7 +17,6 @@ from .common import (
     json,
     member_digest,
     open_archive,
-    re,
     read_json_file,
     read_manifest,
     read_member,
@@ -85,14 +84,18 @@ def read_pdf_seal(data):
     from .evidence_records import ers_reply
     from .timestamps import MESSAGE_DIGEST, SIGNED_DATA, children, der, hashed, oid, stamp_time
     from .timestamps import timestamp_token, tsa_signature_check, tst_info
-    ranges = re.findall(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]", data)
-    if len(ranges) != 1:
-        raise ValueError("Not a PDF signed by TgWitness: exactly one signature is expected")
-    a, b, c, d = map(int, ranges[0])
-    if a != 0 or not 0 < b < c or c + d != len(data) or data[b:b + 1] != b"<" or data[c - 1:c] != b">":
+    from .pdf import PDF_BYTE_RANGE, pdf_later_revisions
+    first = PDF_BYTE_RANGE.search(data)
+    if not first:
+        raise ValueError("Not a PDF signed by TgWitness: no signature found")
+    a, b, c, d = map(int, first.groups())
+    if a != 0 or not 0 < b < c or c + d > len(data) or data[b:b + 1] != b"<" or data[c - 1:c] != b">":
         raise ValueError("The PDF signature does not cover the whole file")
+    if len(PDF_BYTE_RANGE.findall(data, 0, c + d)) != 1:
+        raise ValueError("Not a PDF signed by TgWitness: exactly one signature is expected")
+    later = pdf_later_revisions(data, c + d) if c + d < len(data) else None
     raw = bytes.fromhex(data[b + 1:c - 1].decode("ascii"))
-    content = hashlib.sha256(data[:b] + data[c:]).digest()
+    content = hashlib.sha256(data[:b] + data[c:c + d]).digest()
     tag, start, end = der(raw, 0)
     if tag != 0x30 or any(raw[end:]):
         raise ValueError("The PDF signature carries data after its CMS structure")
@@ -180,7 +183,8 @@ def read_pdf_seal(data):
                                  "certificate_subject": certificate.subject.rfc4514_string(),
                                  "certificate_sha256": certificate_sha256,
                                  "signing_time": raw[when[2]:when[3]].decode("ascii") if when else None,
-                                 **({"signature_timestamp": stamped} if stamped else {})}
+                                 **({"signature_timestamp": stamped} if stamped else {}),
+                                 **({"later_revisions": later} if later else {})}
 
 
 def read_json_seal(data):
@@ -358,6 +362,15 @@ def verify_selection(path, expected_fingerprint=None, evidence=None):
 
 
 IMAGE_FORMAT = "tgwitness-image-attestation-v1"
+IMAGE_FORMATS = (IMAGE_FORMAT, "tgwitness-image-attestation-v2")
+IMAGE_LEVELS = ("client_rendered", "server_rendered")
+IMAGE_V1_NOTE = ("This version-1 statement says that TgWitness rendered the pages. The panel drew them in the "
+                 "operator's browser and the server signed their SHA-256: the signature confirms the image bytes and the "
+                 "listed records, not what the pages show.")
+IMAGE_CLIENT_NOTE = ("The pages were drawn in the operator's browser. The signature confirms the image bytes and the "
+                     "listed records, not what the pages show.")
+IMAGE_SERVER_NOTE = ("The signer drew the pages on its server from the listed records with the named renderer. Compare "
+                     "them with the records in the evidence archive (--evidence).")
 
 
 def manifest_digest(manifest, name):
@@ -374,8 +387,15 @@ def verify_image(images, signature_file, trusted=None, evidence=None):
     from .chain import canonical, fingerprint
     attested = read_json_file(signature_file)
     statement = attested.get("statement") if isinstance(attested, dict) else None
-    if not isinstance(statement, dict) or statement.get("format") != IMAGE_FORMAT:
+    if not isinstance(statement, dict) or statement.get("format") not in IMAGE_FORMATS:
         raise ValueError(signature_file.name + " is not a TgWitness image signature")
+    level = statement.get("attestation_level") if statement["format"] != IMAGE_FORMAT else "client_rendered"
+    if level not in IMAGE_LEVELS:
+        raise ValueError(signature_file.name + " names an unknown attestation level")
+    renderer = statement.get("renderer")
+    if level == "server_rendered" and not (isinstance(renderer, dict) and renderer.get("name")
+                                           and renderer.get("version") is not None):
+        raise ValueError(signature_file.name + " does not name the renderer of its server rendering")
     public = attested.get("public_key")
     Ed25519PublicKey.from_public_bytes(base64.b64decode(public, validate=True)).verify(
         base64.b64decode(attested.get("signature") or "", validate=True), canonical(statement))
@@ -417,10 +437,22 @@ def verify_image(images, signature_file, trusted=None, evidence=None):
         if missing:
             raise ValueError(str(missing) + " signed records of the image are not in the evidence archive")
         matched = len(wanted)
-    return {"verified": True, "format": IMAGE_FORMAT, "fingerprint": signer, "key_pinned": bool(trusted),
+    placeholders = sum(page["missing_glyphs"] for page in pages.values() if isinstance(page.get("missing_glyphs"), int))
+    notes = [IMAGE_SERVER_NOTE if level == "server_rendered" else
+             IMAGE_V1_NOTE if statement["format"] == IMAGE_FORMAT else IMAGE_CLIENT_NOTE]
+    if placeholders:
+        notes.append(str(placeholders) + " characters had no glyph in the renderer's fonts and are drawn as placeholders.")
+    result = {"verified": True, "format": statement["format"], "fingerprint": signer, "key_pinned": bool(trusted),
             "chat": statement.get("chat"), "created_at": statement.get("created_at"), "style": statement.get("style"),
             "pages_total": len(pages), "checked": checked, "evidence_records_matched": matched,
-            "recorded_as": attested.get("recorded_as"), "meaning": statement.get("meaning")}
+            "recorded_as": attested.get("recorded_as"), "meaning": statement.get("meaning"),
+            "attestation_level": level, "image_integrity": True,
+            "content_rendered_by_signer": level == "server_rendered",
+            "renderer": renderer if level == "server_rendered" else None,
+            "language": statement.get("language"), "limitations": notes}
+    from .verdict import image_verdict
+    result["verdict"] = image_verdict(result)
+    return result
 
 
 def image_command(argv):
@@ -450,8 +482,10 @@ def image_command(argv):
         return 0
     chat = result["chat"] or {}
     records = sum(item["records"] for item in result["checked"])
-    print("IMAGE: signed rendering of saved records · " + str(len(result["checked"])) + " of "
-          + str(result["pages_total"]) + " pages · " + str(records) + " records")
+    server = result["content_rendered_by_signer"]
+    print("IMAGE: " + ("drawn by the signer from saved records" if server else
+                       "image bytes signed · content not checked by the signer") + " · " + str(len(result["checked"]))
+          + " of " + str(result["pages_total"]) + " pages · " + str(records) + " records")
     print("  Chat: " + str(chat.get("title") or "") + " (" + str(chat.get("id")) + ")")
     for item in result["checked"]:
         print("  " + item["file"] + ": page " + str(item["page"]) + ", " + str(item["records"]) + " records")
@@ -459,5 +493,11 @@ def image_command(argv):
           else " (not compared with a retained fingerprint · --fingerprint)"))
     print("  Evidence archive: " + (str(result["evidence_records_matched"]) + " records found in the signed archive"
           if result["evidence_records_matched"] is not None else "not checked · --evidence archive.zip"))
-    print("  " + result["meaning"])
+    if server:
+        renderer = result["renderer"]
+        print("  Rendering: " + str(renderer.get("name")) + " " + str(renderer.get("version")) + ", template "
+              + str(renderer.get("template")) + ", " + str(renderer.get("layout")) + " text layout, language "
+              + str(result.get("language")) + ", style " + str(result.get("style")))
+    for note in result["limitations"]:
+        print("  " + note)
     return 0

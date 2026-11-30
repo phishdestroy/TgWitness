@@ -566,6 +566,27 @@ See [shared settings](SETTINGS.md#account-groups),
 [the import and groups guide](wiki/Accounts.md#import-accounts-and-share-settings)
 and [the MTProxy pool dashboard](wiki/Proxies.md#pool-dashboard-and-custom-sources).
 
+### Compare one message across accounts
+
+When several workspaces observe the same chat with different accounts, open a
+message's journal record and choose **Compare across accounts**. Every workspace
+your access opens with that chat in reach is a source. Each saved version is
+grouped by what a reader sees (text, caption, saved file) and lists the
+workspaces that saved it, those that did not, and how many seconds apart they
+received it. A workspace without a record is listed as absent, and one that does
+not observe the chat as such; neither is taken as a deletion or concealment.
+Telegram deletion notices and missing-on-recheck results are shown per source.
+In private chats, bots and basic groups message numbers belong to each account,
+so the comparison marks the match as ambiguous.
+
+Nothing is merged: the comparison names every original record by workspace,
+sequence and hash, and each stays signed with its own workspace key.
+**Download signed comparison** saves it signed with this workspace's key
+(`tgwitness-observation-comparison-v1`); **Add comparison to the Case Board**
+keeps its summary on a card for the record, so reports that include board cards
+include it. `GET /api/observations/compare?chat_id=&message_id=` returns the same
+mapping.
+
 ## Sign out
 
 **More tools → Account → Sign out of Telegram** (with observation paused) asks Telegram to end the
