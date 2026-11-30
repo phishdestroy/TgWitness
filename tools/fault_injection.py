@@ -809,6 +809,223 @@ def chat_search_pages(root):
     check("search pages of a chat list every matching message once, in order, with the right cursors", not wrong, wrong[:4])
 
 
+class Panel:
+    """Calls the panel app in its own event loop with only the standard library, as a browser on this host would."""
+
+    def __init__(self, app):
+        self.app, self.loop = app, asyncio.new_event_loop()
+
+    def __enter__(self):
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        started = asyncio.run_coroutine_threadsafe(self._started(), self.loop)
+        self.stop = started.result(120)
+        return self
+
+    async def _started(self):
+        stop, ready = asyncio.Event(), asyncio.get_running_loop().create_future()
+
+        async def life():
+            try:
+                async with self.app.router.lifespan_context(self.app):
+                    ready.set_result(None)
+                    await stop.wait()
+            except BaseException as exc:
+                if not ready.done():
+                    ready.set_exception(exc)
+                raise
+
+        self.life = asyncio.ensure_future(life())
+        await ready
+        return stop
+
+    def __exit__(self, *exc):
+        self.loop.call_soon_threadsafe(self.stop.set)
+        asyncio.run_coroutine_threadsafe(asyncio.wait_for(asyncio.shield(self.life), 120), self.loop).result(130)
+        self.loop.call_soon_threadsafe(self.loop.stop)
+
+    def request(self, method, path, headers=None, json=None):
+        return asyncio.run_coroutine_threadsafe(self._request(method, path, headers or {}, json), self.loop).result(120)
+
+    async def _request(self, method, path, headers, payload):
+        address, _, query = path.partition("?")
+        body = b"" if payload is None else json.dumps(payload).encode()
+        raw = [(b"host", b"testserver"), (b"user-agent", b"testclient")]
+        raw += [(name.lower().encode(), value.encode()) for name, value in headers.items()]
+        if payload is not None:
+            raw += [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
+                 "path": address, "raw_path": address.encode(), "query_string": query.encode(), "root_path": "",
+                 "headers": raw, "client": ("testclient", 50000), "server": ("testserver", 80), "state": {}}
+        sent, finished, parts = [False], asyncio.Event(), {"status": 0, "body": []}
+
+        async def receive():
+            if not sent[0]:
+                sent[0] = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await finished.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                parts["status"] = message["status"]
+            elif message["type"] == "http.response.body":
+                parts["body"].append(message.get("body", b""))
+                if not message.get("more_body"):
+                    finished.set()
+
+        await self.app(scope, receive, send)
+        content = b"".join(parts["body"])
+        return types_module.SimpleNamespace(status_code=parts["status"], content=content,
+                                            text=content.decode("utf-8", "replace"),
+                                            json=lambda: json.loads(content))
+
+    def get(self, path, headers=None):
+        return self.request("GET", path, headers)
+
+    def post(self, path, headers=None, json=None):
+        return self.request("POST", path, headers, json)
+
+    def delete(self, path, headers=None):
+        return self.request("DELETE", path, headers)
+
+
+def scoped_access(root):
+    """A panel access and an archive (MCP) connection limited to one chat get nothing of another chat or workspace from
+    any GET route, archive tool or export, while the admin sees both chats (so the routes really return data)."""
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+
+    root.mkdir()
+    opened, closed, secret, visible = -1001111111111, -1002222222222, "closed-marker-7f3a", "open-marker-91c2"
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(opened, "Open chat " + visible, "supergroup", True)
+        store.set_target(closed, "Closed chat " + secret, "supergroup", True)
+        hidden_seq = None
+        for number in range(1, 6):
+            sent = "2026-11-30T10:%02d:00+00:00" % number
+            store.append("message.new", {"text": "%s wallet %d" % (visible, number), "sender_id": 7001, "sent_at": sent,
+                                         "sender_observation": {"id": 7001, "display_name": "Open " + visible}},
+                         opened, number, 7001, sent)
+            event = store.append("message.new", {"text": "%s wallet %d" % (secret, number), "sender_id": 7002,
+                                                 "sent_at": sent, "sender_observation": {"id": 7002,
+                                                                                         "display_name": "Closed " + secret}},
+                                 closed, number, 7002, sent)
+            hidden_seq = hidden_seq or event["seq"]
+        access = app.state.access
+        admin = {"Authorization": "Bearer " + access.vault.token}
+        token, _ = access.issue(GrantSettings(label="one chat", permissions=["view", "export"],
+                                              workspaces={"default": [opened]}))
+        scoped = {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+        skip = ("stream", "live", "/download", "/events/sse", "/mcp", "/qr", "/logout", "/lock")
+        paths = set()
+        for route in app.routes:
+            path = getattr(route, "path", "")
+            if "GET" not in getattr(route, "methods", ()) or not path.startswith("/api/") or any(s in path for s in skip):
+                continue
+            filled = path.replace("{chat_id}", str(closed)).replace("{message_id}", "1").replace("{seq}", str(hidden_seq))
+            if "{" not in filled:
+                paths.add(filled)
+        # Searches use a word of both chats: a request naming the hidden marker would only see it echoed back.
+        paths |= {"/api/search?q=wallet", "/api/events?limit=200&search=wallet", "/api/events?limit=200&chat_id=%d" % closed,
+                  "/api/chats/%d/messages?q=wallet" % closed, "/api/export/json"}
+        leaks, admin_saw, statuses = [], set(), {}
+        for path in sorted(paths):
+            if secret in http.get(path, headers=admin).text:
+                admin_saw.add(path)
+            response = http.get(path, headers=scoped)
+            statuses[response.status_code] = statuses.get(response.status_code, 0) + 1
+            if secret in response.text or (response.content[:2] == b"PK" and secret.encode() in response.content):
+                leaks.append((path, response.status_code))
+        check("a panel access limited to one chat gets nothing of another chat from %d GET routes" % len(paths),
+              not leaks and len(admin_saw) >= 5, "leaks %s; the admin saw the other chat on %d routes; statuses %s"
+              % (leaks[:5], len(admin_saw), dict(sorted(statuses.items()))))
+
+        from tgwitness.archive import MCP_TOOLS, TOOLS
+        granted = [tool for tool in MCP_TOOLS if tool != "get_media"]
+        issued = http.post("/api/mcp/connections", headers=admin, json={
+            "name": "one chat", "workspaces": {"default": [opened]}, "expires_in_seconds": 3600, "tools": granted}).json()
+        bearer = {"Authorization": "Bearer " + issued["token"]}
+        leaks, answered, refused = [], 0, 0
+        for tool in TOOLS:
+            for chat in (None, opened, closed):
+                query = {"tool": tool, "workspace": "default", "query": "wallet", "message_id": 1, "event_seq": hidden_seq,
+                         "date": "2026-11-30", "timezone": "UTC", "media_sha256": "0" * 64}
+                if chat is not None:
+                    query["chat_id"] = chat
+                response = http.post("/api/archive/query", headers=bearer, json=query)
+                answered += response.status_code == 200
+                refused += response.status_code != 200
+                if secret in response.text:
+                    leaks.append((tool, chat, response.status_code))
+        other = http.post("/api/archive/query", headers=bearer, json={"tool": "list_chats", "workspace": "0" * 32})
+        export = http.post("/api/archive/export", headers=bearer, json={"tool": "export_messages", "workspace": "default"})
+        http.delete("/api/mcp/connections/" + issued["connection"]["id"], headers=admin)
+        after = http.post("/api/archive/query", headers=bearer, json={"tool": "list_chats", "workspace": "default"})
+        check("an MCP connection limited to one chat gets nothing of another chat or workspace and stops when revoked",
+              not leaks and answered > 0 and other.status_code != 200 and secret not in export.text
+              and after.status_code == 401,
+              "leaks %s; %d answered, %d refused; other workspace %d; export %d; after revoke %d"
+              % (leaks[:4], answered, refused, other.status_code, export.status_code, after.status_code))
+
+
+def concurrent_exports(root):
+    """Two evidence exports taken at the same time while the collector keeps writing are complete snapshots: each
+    verifies, and its records are exactly the journal's first records up to the count its manifest names."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    with store.transaction():
+        for number in range(1, 1501):
+            store.append("message.new", {"text": "before the export %d" % number}, CHAT, number)
+    retain_checkpoint(store, vault)
+    stop, written, failed = threading.Event(), [], []
+
+    def writer():
+        number = 100000
+        try:
+            while not stop.is_set() and number < 104000:
+                store.append("message.new", {"text": "during the export %d" % number}, CHAT, number)
+                written.append(number)
+                number += 1
+        except Exception as exc:
+            failed.append("writer: " + type(exc).__name__ + ": " + str(exc)[:120])
+
+    archives = {}
+
+    def exporter(name):
+        try:
+            archives[name] = export_file(store, vault, "zip", report.resolved(store, "en"), include_board=False,
+                                         require_records=False, compact=True)
+        except Exception as exc:
+            failed.append(name + ": " + type(exc).__name__ + ": " + str(exc)[:120])
+
+    threads = [threading.Thread(target=writer)] + [threading.Thread(target=exporter, args=(n,)) for n in ("first", "second")]
+    for thread in threads:
+        thread.start()
+    for thread in threads[1:]:
+        thread.join()
+    stop.set()
+    threads[0].join()
+    with store.reading() as db:
+        journal = [row[0] for row in db.execute("SELECT hash FROM events ORDER BY seq")]
+    problems = list(failed)
+    for name, path in sorted(archives.items()):
+        run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(path), "--fingerprint",
+                              fingerprint(vault.public_key), "--json"], capture_output=True, text=True)
+        with zipfile.ZipFile(path) as bundle:
+            manifest = json.loads(bundle.read("manifest.json"))
+            hashes = [json.loads(line)["hash"] for line in bundle.read("events.jsonl").decode().splitlines()]
+        if run.returncode != 0 or '"verified": true' not in run.stdout:
+            problems.append(name + " does not verify: " + (run.stdout + run.stderr)[-160:])
+        if hashes != journal[:len(hashes)] or manifest.get("event_count") != len(hashes):
+            problems.append(name + " is not a prefix of the journal (%d records, manifest %s)"
+                            % (len(hashes), manifest.get("event_count")))
+    store.close()
+    check("two exports taken while records are written verify and hold a complete prefix of the journal",
+          not problems and len(archives) == 2 and written, "%s; %d records written meanwhile" % (problems[:3], len(written)))
+
+
 def crash(root, count, mode):
     run = subprocess.run([sys.executable, "-I", "-c", CHILD, str(ROOT), str(root), str(count), mode],
                          capture_output=True, text=True, timeout=120)
@@ -892,6 +1109,12 @@ def main():
 
         print("-- 14. search pages of a chat", flush=True)
         chat_search_pages(Path(folder) / "search-pages")
+
+        print("-- 15. access and MCP connections limited to one chat", flush=True)
+        scoped_access(Path(folder) / "scoped")
+
+        print("-- 16. two exports while records are written", flush=True)
+        concurrent_exports(Path(folder) / "concurrent")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
