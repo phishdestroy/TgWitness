@@ -1,4 +1,4 @@
-# TgWitness verifier sources SHA-256: 8d7232920622379b8a6ecd7e9f792c82c4083bdc19011c3a4011e590372623da
+# TgWitness verifier sources SHA-256: 5743f0e417af958b227eae38a9f4586c851154468c38fe20135fded9b01dd84b
 """Standalone verifier"""
 import argparse
 import base64 as _base64
@@ -5457,7 +5457,8 @@ def image_command(argv):
     return 0
 ANNOTATION_FIELDS = ("seq", "at", "access_id", "access_label", "kind", "payload", "previous_hash")
 ANNOTATION_FORMAT = "tgwitness-annotations-v1"
-BOARD_KINDS = {"board." + kind for kind in ("bookmark", "highlight", "slice", "collection", "comment", "status", "move", "remove")}
+BOARD_KINDS = {"board." + kind for kind in ("bookmark", "highlight", "slice", "collection", "comment", "status", "move", "remove",
+                                           "link")}
 
 
 def verify_board_selection(data, expected_fingerprint=None, evidence=None):
@@ -5629,7 +5630,7 @@ def board_scope(item, lookup, trail=None):
             if query.get("include_unscoped"):
                 return None
             return set(query.get("chat_ids") or [query["chat_id"]])
-        if kind == "board.collection":
+        if kind in ("board.collection", "board.link"):
             return set(item.get("chat_ids", [])) or None
         item = lookup.get(item.get("parent_id") or item.get("card_id"))
         if not item:

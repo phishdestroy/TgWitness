@@ -21,7 +21,8 @@ from .common import (
 )
 ANNOTATION_FIELDS = ("seq", "at", "access_id", "access_label", "kind", "payload", "previous_hash")
 ANNOTATION_FORMAT = "tgwitness-annotations-v1"
-BOARD_KINDS = {"board." + kind for kind in ("bookmark", "highlight", "slice", "collection", "comment", "status", "move", "remove")}
+BOARD_KINDS = {"board." + kind for kind in ("bookmark", "highlight", "slice", "collection", "comment", "status", "move", "remove",
+                                           "link")}
 
 
 def verify_board_selection(data, expected_fingerprint=None, evidence=None):
@@ -196,7 +197,7 @@ def board_scope(item, lookup, trail=None):
             if query.get("include_unscoped"):
                 return None
             return set(query.get("chat_ids") or [query["chat_id"]])
-        if kind == "board.collection":
+        if kind in ("board.collection", "board.link"):
             return set(item.get("chat_ids", [])) or None
         item = lookup.get(item.get("parent_id") or item.get("card_id"))
         if not item:

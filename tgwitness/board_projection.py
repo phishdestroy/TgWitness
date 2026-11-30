@@ -376,3 +376,21 @@ def related(connection, allowed, card, target, limit=30):
         "SELECT id FROM board_items WHERE id<>? AND removed=0 AND event_hash IS NOT NULL AND (" + " OR ".join(clauses)
         + ") AND " + seen + " ORDER BY created_seq LIMIT ?", (card["id"], *args, *seen_args, limit))]
 
+
+
+def links(connection, allowed, case=None):
+    """Analysts' links an access may see, oldest first, optionally of one case."""
+    seen, seen_args = visibility(allowed)
+    where, args = "kind='board.link' AND removed=0 AND " + seen, list(seen_args)
+    if case:
+        where += " AND json_extract(item,'$.case_id')=?"
+        args.append(case)
+    return [json.loads(row[0]) for row in connection.execute(
+        "SELECT item FROM board_items WHERE " + where + " ORDER BY created_seq", args)]
+
+
+def collections(connection, allowed):
+    seen, seen_args = visibility(allowed)
+    return sorted((json.loads(row[0]) for row in connection.execute(
+        "SELECT item FROM board_items WHERE kind='board.collection' AND removed=0 AND " + seen, seen_args)),
+        key=lambda item: (item.get("order", 0), item["title"]))

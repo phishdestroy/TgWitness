@@ -125,6 +125,7 @@ POLICY = {
     "GET /api/board/export": ("board.read", "body"),
     "POST /api/board/slice-preview": ("board.read", "body"),
     "POST /api/board/projection/rebuild": ("board.manage", "body"),
+    "GET /api/board/graph": ("board.read", "body"),
     "POST /api/board/{action}": ("board.write", "body"),
     "GET /api/showcase": ("showcase", "root"),
     "GET /api/showcase/{workspace_id}": ("showcase", "root"),

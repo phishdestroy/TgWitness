@@ -2128,6 +2128,74 @@ def operations_view(root):
                "limited_items": [i["type"] for i in limited.json().get("operations", [])] if limited.status_code == 200 else None})
 
 
+def investigation_links(root):
+    """An analyst's link between entities is a signed Case Board record with its type, cited records, author, time,
+    confidence and origin; the investigation graph adds relations observed in the cited messages and links extracted
+    from their text, filters by case and origin, hides links outside an access's chats, and verify.py still checks the
+    annotations chain of an export that contains links."""
+    root.mkdir()
+    from tgwitness import board as board_module
+    from tgwitness.access import Principal
+    vault, store = open_workspace(root)
+    other = CHAT - 5
+    for chat in (CHAT, other):
+        store.set_target(chat, "Links chat", "supergroup", True)
+    first = store.append("message.new", {"text": "Pay at https://pay.example.org/wallet now", "sender_id": 75001,
+                                         "source": "live_update"}, CHAT, 1, 75001)
+    second = store.append("message.new", {"text": "Same seller here", "sender_id": 75002, "source": "live_update"},
+                          other, 2, 75002)
+    admin = Principal(True, "Main administrator")
+    analyst = Principal(False, "Analyst", {"id": "0123456789abcdef", "label": "Analyst", "all_workspaces": False,
+                                           "workspaces": {"default": [CHAT]}, "expires_at": None,
+                                           "permissions": ["view", "board.read", "board.write", "board.manage"]})
+    service = board_module.Board(store, "default")
+    case = service.append("collection", {"title": "Case B", "chat_ids": [CHAT]}, admin)["payload"]["id"]
+    inside = service.append("link", {"relation": "controls", "from_entity": {"kind": "account", "value": "75001"},
+                                     "to_entity": {"kind": "domain", "value": "Pay.Example.org"},
+                                     "references": [first["hash"]], "origin": "observed", "confidence": "medium",
+                                     "note": "Seller posts the payment page.", "case_id": case}, analyst)
+    across = service.append("link", {"relation": "same person", "from_entity": {"kind": "message", "value": first["hash"]},
+                                     "to_entity": {"kind": "message", "value": second["hash"]},
+                                     "origin": "hypothesis", "confidence": "low"}, admin)
+    refused = []
+    for body in ({"relation": "x", "from_entity": {"kind": "chat", "value": str(CHAT)}, "to_entity": {"kind": "chat", "value": "7"},
+                  "origin": "observed"},
+                 {"relation": "x", "from_entity": {"kind": "chat", "value": str(CHAT)}, "to_entity": {"kind": "chat", "value": "7"},
+                  "references": ["0" * 64]}):
+        try:
+            service.append("link", body, admin)
+            refused.append(False)
+        except (ValueError, Exception):
+            refused.append(True)
+    with store.snapshot() as snapshot:
+        full = board_module.graph(snapshot.connection, admin, "default")
+        hypotheses = board_module.graph(snapshot.connection, admin, "default", origins=["hypothesis"])
+        of_case = board_module.graph(snapshot.connection, admin, "default", case=case)
+        limited = board_module.graph(snapshot.connection, analyst, "default")
+    analyst_edge = next((e for e in full["edges"] if e["id"] == inside["payload"]["id"]), {})
+    kinds = {(e["relation"], e["origin"]) for e in full["edges"]}
+    check("an analyst's link is signed with its type, cited record, author, time, confidence and origin",
+          inside["payload"]["chat_ids"] == [CHAT] and analyst_edge.get("author") == "Analyst"
+          and analyst_edge["references"][0]["seq"] == first["seq"] and analyst_edge["confidence"] == "medium"
+          and analyst_edge["target"] == "domain:pay.example.org" and refused == [True, True],
+          {"edge": {k: analyst_edge.get(k) for k in ("relation", "origin", "author", "confidence", "target")},
+           "refused": refused})
+    check("the graph adds observed and extracted relations and filters by origin, case and access",
+          {("sent", "observed"), ("posted in", "observed"), ("mentions", "extracted"), ("on domain", "extracted"),
+           ("controls", "observed"), ("same person", "hypothesis")} <= kinds
+          and {e["origin"] for e in hypotheses["edges"]} == {"hypothesis"}
+          and across["payload"]["id"] not in {e["id"] for e in of_case["edges"]}
+          and inside["payload"]["id"] in {e["id"] for e in limited["edges"]}
+          and across["payload"]["id"] not in {e["id"] for e in limited["edges"]},
+          {"kinds": sorted(kinds), "case_edges": len(of_case["edges"]), "limited": [e["id"][:8] for e in limited["edges"]]})
+    archive = export_file(store, vault, "zip", report.resolved(store, "en"), include_board=True, require_records=False)
+    run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(archive), "--fingerprint",
+                          fingerprint(vault.public_key)], capture_output=True, text=True, timeout=300)
+    check("verify.py checks an export whose annotations chain holds links", run.returncode == 0,
+          (run.stdout + run.stderr)[-300:])
+    store.close()
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -2282,6 +2350,9 @@ def main():
 
         print("-- 27. one list of long-running work", flush=True)
         operations_view(Path(folder) / "operations")
+
+        print("-- 28. investigation links in the topology", flush=True)
+        investigation_links(Path(folder) / "links")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

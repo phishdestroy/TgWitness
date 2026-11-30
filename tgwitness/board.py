@@ -1,6 +1,8 @@
 import copy
 import json
+import re
 import uuid
+from urllib.parse import urlsplit
 
 from . import board_projection as projection
 from .access import Refused
@@ -178,6 +180,8 @@ class Board:
                 require_scope(principal, self.workspace, None if model.query.include_unscoped else set(model.query.chats()))
                 payload["snapshot"] = {"computed_at": utcnow(), "journal_head": journal_head(db),
                                        **board_slice_summary(db, payload["query"])}
+            if action == "link":
+                payload["chat_ids"] = link_chats(db, principal, self.workspace, model, lookup)
             if action == "collection":
                 if not principal.may("board.manage"):
                     raise Refused("Managing collections requires board.manage.")
@@ -240,9 +244,11 @@ class Board:
     def detail(self, connection, principal, identifier):
         card = self.card(connection, principal, identifier)
         allowed = principal.chats(self.workspace)
-        target = event_by_hash(connection, card["target"]["event_hash"]) if card.get("target") else None
+        target = event_by_hash(connection, card["target"]["event_hash"]) \
+            if card["kind"] in ("board.bookmark", "board.highlight") else None
         target = visible_target(target, principal)
-        return {"card": card, "target": target, "dangling": bool(card.get("target") and target is None),
+        return {"card": card, "target": target,
+                "dangling": card["kind"] in ("board.bookmark", "board.highlight") and target is None,
                 "thread": projection.thread(connection, card),
                 "status_history": projection.status_history(connection, identifier),
                 "related": projection.related(connection, allowed, card, target),
@@ -301,6 +307,112 @@ class Board:
                 newer = events[0]["seq"]
         return {"events": events, "next_before": older, "next_after": newer, "matched": total,
                 "count_exact": True, "slice": {"id": identifier, "title": card["title"], "query": card["query"]}}
+
+
+def link_chats(db, principal, workspace, model, lookup):
+    """The chats an analyst's link rests on: chats it names, the chats of the message versions and journal records it
+    cites and the chat scope of a card it names. Each must be open to the author; a link without any chat is open
+    only to accesses that see the whole workspace."""
+    chats = set()
+    for end in (model.from_entity, model.to_entity):
+        if end.kind == "chat":
+            chats.add(int(end.value))
+        elif end.kind == "annotation":
+            card = lookup.get(end.value)
+            if not card or card.get("removed"):
+                raise ValueError("The linked card is missing.")
+            scope = board_scope(card, lookup)
+            require_scope(principal, workspace, scope)
+            chats |= scope or set()
+    for value in [end.value for end in (model.from_entity, model.to_entity) if end.kind == "message"] + list(model.references):
+        found = event_by_hash(db, value)
+        if found is None:
+            raise ValueError("A linked or cited journal record was not found.")
+        if admin_record(found) and not principal.admin:
+            raise Refused("Panel access and workspace records are open only to the main administrator.")
+        if found["chat_id"] is not None:
+            chats.add(found["chat_id"])
+    if model.case_id:
+        case = lookup.get(model.case_id)
+        if not case or case["kind"] != "board.collection" or case.get("removed"):
+            raise ValueError("The case is missing.")
+        require_scope(principal, workspace, board_scope(case, lookup))
+    require_scope(principal, workspace, chats or None)
+    return sorted(chats)
+
+
+URL = re.compile(r"https?://[^\s<>\"')\]]{1,2000}")
+
+
+def graph(connection, principal, workspace, case=None, relations=(), origins=()):
+    """Entities and relations of the open investigation: links analysts recorded, each with its type, grounds, author,
+    time, confidence and cited records; relations observed in the cited messages (who sent them, in which chat); and
+    URLs and domains extracted automatically from their text. Each edge names its provenance."""
+    require_scope(principal, workspace, set())
+    allowed = principal.chats(workspace)
+    nodes, edges, cited = {}, [], {}
+
+    def node(kind, value, label=None):
+        key = kind + ":" + str(value)
+        nodes.setdefault(key, {"id": key, "kind": kind, "value": str(value), "label": label or str(value)})
+        return key
+
+    def record(value):
+        if value not in cited:
+            cited[value] = visible_target(event_by_hash(connection, value), principal)
+        return cited[value]
+
+    def reference(value):
+        found = record(value)
+        return {"hash": value, "seq": found and found["seq"], "chat_id": found and found["chat_id"],
+                "message_id": found and found["message_id"], "kind": found and found["kind"], "available": bool(found)}
+    links = projection.links(connection, allowed, case)
+    names = sorted({link["relation"] for link in links})
+    for link in links:
+        if relations and link["relation"] not in relations or origins and link["origin"] not in origins:
+            continue
+        edges.append({"id": link["id"], "source": node(link["from_entity"]["kind"], link["from_entity"]["value"]),
+                      "target": node(link["to_entity"]["kind"], link["to_entity"]["value"]), "relation": link["relation"],
+                      "origin": link["origin"], "provenance": "analyst", "confidence": link["confidence"],
+                      "note": link.get("note", ""), "author": link["created_access_label"], "created_at": link["created_at"],
+                      "revised_by": link["access_label"], "revised_at": link["at"], "case_id": link.get("case_id"),
+                      "references": [reference(value) for value in link.get("references", [])]})
+    messages = {item["value"] for item in nodes.values() if item["kind"] == "message"}
+    messages |= {ref["hash"] for edge in edges for ref in edge["references"]
+                 if ref["kind"] and ref["kind"].startswith("message.")}
+    for value in sorted(messages):
+        found = record(value)
+        if not found:
+            continue
+        message = node("message", value, "#" + str(found["message_id"]) if found["message_id"] is not None else value[:12])
+        ground = [reference(value)]
+        sender = found.get("actor_id") if found.get("actor_id") is not None else found["payload"].get("sender_id")
+        observed = not origins or "observed" in origins
+        if observed and (not relations or "sent" in relations) and type(sender) is int:
+            edges.append({"id": "sent:" + value, "source": node("account", sender), "target": message, "relation": "sent",
+                          "origin": "observed", "provenance": "journal", "references": ground})
+        if observed and (not relations or "posted in" in relations) and found["chat_id"] is not None:
+            title = connection.execute("SELECT title FROM targets WHERE chat_id=?", (found["chat_id"],)).fetchone()
+            edges.append({"id": "chat:" + value, "source": message,
+                          "target": node("chat", found["chat_id"], title[0] if title else None),
+                          "relation": "posted in", "origin": "observed", "provenance": "journal", "references": ground})
+        if origins and "extracted" not in origins:
+            continue
+        text = " ".join(str(found["payload"].get(key) or "") for key in ("text", "caption"))
+        for url in list(dict.fromkeys(URL.findall(text)))[:20]:
+            host = (urlsplit(url).hostname or "").lower()
+            if not relations or "mentions" in relations:
+                edges.append({"id": "url:" + value + ":" + url, "source": message, "target": node("url", url),
+                              "relation": "mentions", "origin": "extracted", "provenance": "text", "references": ground})
+            if host and (not relations or "on domain" in relations):
+                edges.append({"id": "domain:" + url, "source": node("url", url), "target": node("domain", host),
+                              "relation": "on domain", "origin": "extracted", "provenance": "text", "references": ground})
+    unique = list({edge["id"]: edge for edge in edges}.values())
+    used = {edge["source"] for edge in unique} | {edge["target"] for edge in unique}
+    return {"nodes": [item for key, item in nodes.items() if key in used], "edges": unique,
+            "relations": sorted(set(names) | {"sent", "posted in", "mentions", "on domain"}),
+            "origins": ["observed", "extracted", "hypothesis"],
+            "cases": [{"id": item["id"], "title": item["title"]} for item in projection.collections(connection, allowed)]}
 
 
 def export_state(connection, vault, through=None, annotations=None):

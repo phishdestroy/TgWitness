@@ -2,6 +2,7 @@ import csv
 import copy
 import io
 import json
+import re
 import secrets
 import sqlite3
 import time
@@ -194,6 +195,14 @@ def register(app, authenticate, workspace):
         value = await run(request, read)
         return Response(canonical(value), media_type="application/json",
                         headers={"Content-Disposition": 'attachment; filename="case-board.json"'})
+
+    @app.get("/api/board/graph", dependencies=[Depends(authenticate)])
+    async def investigation_graph(request: Request, case: str | None = None, relation: str = "", origin: str = ""):
+        relations = [item for item in relation.split(",") if item][:30]
+        origins = [item for item in origin.split(",") if item in ("observed", "extracted", "hypothesis")]
+        if case is not None and not re.fullmatch(r"[a-f0-9]{32}", case):
+            raise HTTPException(422, "Unknown case.")
+        return await run(request, lambda db, who: board.graph(db, who, workspace, case, relations, origins))
 
     @app.post("/api/board/projection/rebuild", dependencies=[Depends(authenticate)])
     async def rebuild_projection(request: Request):
