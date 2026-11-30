@@ -37,7 +37,7 @@ const workspaceSafetyReady=import('./core/workspace-safety.js?v=3').then(({creat
 });
 let accountState,accountActivity;
 let boardView;
-const boardReady=import('./views/board.js?v=9').then(({createCaseBoard})=>{
+const boardReady=import('./views/board.js?v=10').then(({createCaseBoard})=>{
   boardView=createCaseBoard({root:$('view-board'),state,json,tr,trn,node,toast,may,download,media:mediaNode,
     report:refs=>reportFor(null,null,null,refs),canReport:()=>viewAllowed('evidence'),
     openEvidence:async(event,range)=>{
@@ -232,10 +232,22 @@ function routeSnapshot(){return {view:state.drawerSeq!==null?"observations":stat
   show:state.view==="chats"&&state.chat!==null&&state.chatFilter!=="all"?state.chatFilter:"",author:state.view==="chats"&&state.chat!==null?state.chatAuthor:null,seq:state.drawerSeq,kind:state.filter,source:state.source,q:state.search,
   since:state.eventSince,until:state.eventUntil,system:state.eventSystem,before:state.eventBefore,extra:state.extra||null,section:state.parameterSection||null,
   step:state.view==="first-run"?settingsHub?.step||null:null,group:state.view==="group"?state.groupId:null,
-  hub:state.view==="settings"?settingsHub?.section||null:null};}
+  hub:state.view==="settings"?settingsHub?.section||null:null,
+  message:state.view==="chats"&&state.chat!==null?state.chatMessage||null:null,revision:state.view==="chats"&&state.chat!==null?state.chatRevision||null:null,
+  card:state.view==="board"?boardView?.selected?.()||null:null};}
+function scrollMemory(){
+  // Reading positions of the open section: the page and every scrolled box with an id, at most 20.
+  const boxes={},root=document.querySelector("main");
+  for(const box of root?root.querySelectorAll("[id]"):[]){if(box.scrollTop>0)boxes[box.id]=box.scrollTop;if(Object.keys(boxes).length>=20)break;}
+  return {page:document.scrollingElement?.scrollTop||0,boxes};
+}
+function restoreScroll(saved){
+  requestAnimationFrame(()=>{for(const [id,top] of Object.entries(saved.boxes||{})){const box=document.getElementById(id);if(box)box.scrollTop=top;}
+    if(document.scrollingElement&&saved.page)document.scrollingElement.scrollTop=saved.page;});
+}
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=13").then(({createRouter})=>{
-    window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,
+  if(!routerTask)routerTask=import("./router.js?v=14").then(({createRouter})=>{
+    window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
       apply:applyRouteToPanel});return window.TgWitnessRouter;
@@ -264,7 +276,7 @@ async function applyRouteToPanel(route,current){
   if(view==='topology'){await topologyReady;if(current())await topologyView.enter();return;}
   if(view==='swarm'){await swarmReady;if(current())await swarmView.enter();return;}
   if(view==='system-map'){await systemMapReady;if(current())await systemMapView.enter();return;}
-  if(view==='board'){await boardReady;await boardView.load();return;}
+  if(view==='board'){await boardReady;await boardView.load();if(current()&&route.card&&boardView.selected?.()!==route.card)await boardView.open(route.card);return;}
   if(view==='settings'||view==='first-run'){await settingsHubReady;await settingsHub.load(route.step,view==='settings'?route.hub:undefined);}
   else if(view==="chats"){
     await refreshChats(false,route.chatId);
@@ -276,6 +288,10 @@ async function applyRouteToPanel(route,current){
       const query={chatSearch:route.find||"",chatFilter:route.show||"all",chatAuthor:route.author??null};
       if(current()&&state.chat===route.chatId&&(query.chatSearch!==(state.chatSearch||"")||query.chatFilter!==state.chatFilter||query.chatAuthor!==state.chatAuthor))
         await setChatQuery(query,{history:false});
+      if(current()&&state.chat===route.chatId&&route.message){
+        state.chatMessage=route.message;state.chatRevision=route.revision||null;await jumpToMessageNumber(route.message);
+        if(current()&&route.revision)await openRecord(route.revision,{history:false});
+      }
     }
   }
   else if(view==="observations"){await refreshEvents();if(current()&&route.seq)await openRecord(route.seq,{history:false});}
@@ -2510,7 +2526,7 @@ async function refreshRanked(request,direction=false) {
   state.searchIndex=result.index;
   renderEvents();
 }
-const journalReady=import('./components/journal.js?v=layout8').then(({createJournal})=>{
+const journalReady=import('./components/journal.js?v=layout9').then(({createJournal})=>{
   window.TgWitnessJournal=createJournal({get:$,state,node,icon,tr,invalidate:()=>{state.request++;},error:message=>toast(message,true),
     request:(path,body)=>json(path,body),admin:()=>!!state.me?.admin,
     prepare:()=>{state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},
@@ -6033,7 +6049,7 @@ function beginChat(id){
   $("chat-history-feedback")?.remove();
   messageImage?.close();historyForward?.close();closePersonCard();chatGeneration++;chatReady=false;chatPick=null;chatPickAnchor=null;chatShown=[];state.chat=id;state.chatInfo=null;state.chatMessages=[];
   clearTimeout(chatSearchTimer);state.chatSearch="";$("chat-message-search").value="";
-  state.chatNextBefore=null;state.chatNextAfter=null;state.chatAuthor=null;state.chatProfile=null;
+  state.chatNextBefore=null;state.chatNextAfter=null;state.chatAuthor=null;state.chatProfile=null;state.chatMessage=null;state.chatRevision=null;
   state.chatView="messages";
   renderComposer();renderChat();renderChatsList();
 }
@@ -6051,6 +6067,7 @@ const messageJump=/^#\s*(\d{1,12})$/;
 async function jumpToMessageNumber(id){
   const chat=state.chat,profile=state.profile;
   if(await showChatMessage(id)){
+    state.chatMessage=id;
     const bubble=$("msg-"+id)?.querySelector(".bubble");
     if(bubble){bubble.setAttribute("tabindex","-1");bubble.focus({preventScroll:true});}
     return;
@@ -7019,10 +7036,14 @@ async function openDossier(personId){
   show("drawer-backdrop",true);show("detail-drawer",true);$("close-detail").focus();
 }
 function versionsNode(m){
-  const box=node("div","versions");box.append(node("div","versions-title",tr("Saved versions, oldest first")));
+  // On a narrow screen every earlier version folds into its own line, opened one at a time, instead of a shrunken
+  // desktop list; the displayed version stays open.
+  const box=node("div","versions"),compact=window.matchMedia?.("(max-width: 640px)").matches;box.append(node("div","versions-title",tr("Saved versions, oldest first")));
   const current=m.current_version||m.versions.at(-1);
-  m.versions.forEach((v,i)=>{const item=node("div","version"+(v.seq===current?.seq?" current":""));
-    item.append(node("small","",tr("Saved version {n}",{n:i+1})+" · "+tr("saved {time}",{time:fmtFull(v.observed_at)})));
+  m.versions.forEach((v,i)=>{const folded=compact&&v.seq!==current?.seq,item=node(folded?"details":"div","version"+(v.seq===current?.seq?" current":"")+(folded?" version-compact":""));
+    const heading=tr("Saved version {n}",{n:i+1})+" · "+tr("saved {time}",{time:fmtFull(v.observed_at)});
+    if(folded){const summary=node("summary","",heading);item.append(summary);item.addEventListener("toggle",()=>{if(item.open)for(const other of box.querySelectorAll("details.version-compact[open]"))if(other!==item)other.open=false;});}
+    else item.append(node("small","",heading));
     if(v.seq===current?.seq)item.append(node("small","",tr("Displayed version")));
     if(v.matches_search)item.append(node("small","",tr("Search match")));
     const sensitive=window.TgWitnessPrivacy.enabled&&(window.TgWitnessPrivacy.ranges(v.text).length||i&&window.TgWitnessPrivacy.ranges(m.versions[i-1].text).length);
@@ -7030,7 +7051,14 @@ function versionsNode(m){
     item.append(i&&!sensitive?window.TgWitnessReview.compare(presentation(m.versions[i-1]),presentation(v),tr):messageText(v.text||tr("(no text)"),m,"version-text"));
     if(v.buttons)item.append(buttonsNode(v.buttons));
     const record=node("button","text-link",tr("Journal record #{n}",{n:v.seq}));record.type="button";
-    record.addEventListener("click",()=>busy(record,()=>openRecord(v.seq)));item.append(record);box.append(item);});
+    record.addEventListener("click",()=>busy(record,()=>openRecord(v.seq)));item.append(record);
+    if(window.TgWitnessRouter&&state.chat!==null&&Number.isInteger(m.message_id)){
+      const link=node("button","text-link",tr("Copy link to this version"));link.type="button";
+      link.addEventListener("click",()=>busy(link,async()=>{await navigator.clipboard.writeText(window.TgWitnessRouter.href({view:"chats",chatId:state.chat,message:m.message_id,revision:v.seq}));
+        toast(tr("Link copied. It holds only the workspace, chat, message and record numbers."));}));
+      item.append(link);
+    }
+    box.append(item);});
   return box;
 }
 

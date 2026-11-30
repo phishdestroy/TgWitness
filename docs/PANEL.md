@@ -82,6 +82,18 @@ screen. A chat-scoped reviewer opens **Chats**. The addresses `/home`, `/case-bo
 `/pseudo-secret` and `/network-topology` also open their corresponding screens.
 Unknown page addresses return HTTP 404 with nearby page suggestions.
 
+The address keeps what you are looking at: the workspace, the chat with its search
+and filters, the journal filters and open record, the Case Board card and the
+section tab. `/chats/CHAT?message=ID&revision=RECORD` opens a message and the
+journal record of one of its saved versions (**Copy link to this version** under
+the versions); `/board?card=CARD` opens a card; `/journal/event/RECORD` opens a
+record. **Back** returns to the previous place with its filters and reading
+position. Addresses hold only workspace, chat, message, record and card numbers
+and the filters you chose, never message text or access keys. Lists that update
+on their own keep the rows that did not change, so focus and an open group stay
+where they are. On a narrow screen, earlier saved versions of a message fold into
+one line each and open one at a time.
+
 The demo workspace contains fictional messages and never connects to Telegram.
 Actions that would change a real workspace are refused there.
 

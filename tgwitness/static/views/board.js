@@ -149,7 +149,7 @@ export function createCaseBoard(ctx){
     const [detail,participants]=await Promise.all([json('board/card/'+id),json('board/card/'+id+'/participants')]);if(!valid(stamp,rev)||selected?.card.id!==id||ticket!==threadTicket||state.view!=='board')return;
     const oldText=right.querySelector('.board-comment-form textarea'),focused=oldText===document.activeElement,caret=oldText?[oldText.selectionStart,oldText.selectionEnd]:null;
     const draft=drafts.get(id)||{text:'',parent:id,mentions:[]};drafts.set(id,draft);
-    selected=detail;right.replaceChildren();const header=n('div','board-thread-heading');header.append(n('h2','',t('Discussion')),btn('Close',()=>{selected=null;right.hidden=true;}));right.append(header,cardNode({...detail.card,preview:detail.target},true));
+    selected=detail;right.replaceChildren();const header=n('div','board-thread-heading');header.append(n('h2','',t('Discussion')),btn('Close',()=>{selected=null;right.hidden=true;window.TgWitnessRouter?.record({},{replace:true});}));right.append(header,cardNode({...detail.card,preview:detail.target},true));
     const thread=n('div','board-comments');let replyTo=draft.parent;
     for(const comment of detail.thread){const item=n('article','board-comment');item.append(n('strong','',comment.access_label),n('small','',time(comment.at)));
       if(comment.parent_id!==id)item.append(n('small','',t('Reply in thread')));
@@ -173,6 +173,7 @@ export function createCaseBoard(ctx){
       right.append(btn('Explore slice',()=>sliceRecords(id)));
       if(may('export'))right.append(btn('JSON excerpt',()=>download('board/slice/'+id+'/export','board-slice.json')),btn('CSV excerpt',()=>download('board/slice/'+id+'/export?format=csv','board-slice.csv')));
     }
+    if(!refresh)window.TgWitnessRouter?.record({},{replace:true});
   }
   function closeDialog(expected=dialog){if(dialog&&expected===dialog){dialog.close();dialog.remove();dialog=null;}}
   function modal(title){closeDialog();dialog=n('dialog','board-dialog');const own=dialog,head=n('div','board-dialog-heading');head.append(n('h2','',t(title)),btn('Close',()=>closeDialog(own)));
@@ -279,6 +280,7 @@ export function createCaseBoard(ctx){
     });
   }
   return {load,reset,cursor:()=>liveCursor,attach,bookmark,bookmarkOptions,sliceDialog,explore:sliceRecords,
+    selected:()=>selected?.card?.id||null,open:id=>choose(id),
     live(notes){liveCursor=Math.max(liveCursor,...notes.map(item=>item.seq));if(state.view==='board'){clearTimeout(timer);timer=setTimeout(()=>load().catch(error=>toast(error.message,true)),180);}else{unread+=notes.length;badge();}},
     leave(){request++;threadTicket++;closeDialog();}};
 }

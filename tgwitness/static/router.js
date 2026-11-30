@@ -12,6 +12,7 @@ const firstRunStep=value=>/^[1-5]$/.test(value||"")?(value==="1"?1:Number(value)
 const workspacePattern=/^(?:default|[a-f0-9]{32})$/;
 const groupPattern=/^[a-f0-9]{32}$/;
 const integer=value=>/^-?\d+$/.test(value||"")&&Number.isSafeInteger(Number(value))&&Number(value)!==0?Number(value):null;
+const cardPattern=/^[a-f0-9]{32}$/;
 
 export function parseRoute(value,{workspace="default",staticDemo=false}={}){
   const url=value instanceof URL?value:new URL(value,location.href),query=url.searchParams;
@@ -29,7 +30,10 @@ export function parseRoute(value,{workspace="default",staticDemo=false}={}){
     chatFilter:query.get('filter')||'',chatSort:query.get('sort')||'activity',chatKind:query.get('type')||'',chatQuery:query.get('q')||'',find:query.get('find')||'',
     show:['deleted','edited','media','missing'].includes(query.get('show'))?query.get('show'):'',author:integer(query.get('author')),
     since:query.get("since")||"",until:query.get("until")||"",system:query.get("system")==="1",slice:query.get('slice')||null,added:query.get('added')==='1',
-    before:query.has("before")?integer(query.get("before")):null,extra:null,section:null,step:null,group:null,hub:null,tab:query.get('tab')||null,explicit};
+    before:query.has("before")?integer(query.get("before")):null,extra:null,section:null,step:null,group:null,hub:null,tab:query.get('tab')||null,explicit,
+    message:query.has('message')?integer(query.get('message')):null,revision:query.has('revision')?integer(query.get('revision')):null,
+    card:query.has('card')?(cardPattern.test(query.get('card'))?query.get('card'):undefined):null};
+  if(route.card===undefined||query.has('message')&&(route.message===null||route.message<=0)||query.has('revision')&&(route.revision===null||route.revision<=0))route.error="Record is unavailable to this access.";
   const tabs={sources:['scope','chats','recording'],evidence:['downloads','settings']};
   if(route.tab&&!tabs[route.view]?.includes(route.tab))route.error="Record is unavailable to this access.";
   if(!workspacePattern.test(route.workspace))route.error="Unknown workspace.";
@@ -74,6 +78,9 @@ export function routeURL(route,{base=location.href,staticDemo=false}={}){
   if(route.view==='chats'&&route.chatId!==null&&route.chatId!==undefined&&route.find)query.set('find',route.find);
   if(route.view==='chats'&&route.chatId!==null&&route.chatId!==undefined&&route.show)query.set('show',route.show);
   if(route.view==='chats'&&route.chatId!==null&&route.chatId!==undefined&&route.author!==null&&route.author!==undefined)query.set('author',String(route.author));
+  if(route.view==='chats'&&route.chatId!==null&&route.chatId!==undefined&&route.message)query.set('message',String(route.message));
+  if(route.view==='chats'&&route.chatId!==null&&route.chatId!==undefined&&route.message&&route.revision)query.set('revision',String(route.revision));
+  if(route.view==='board'&&route.card)query.set('card',route.card);
   if(route.view==="observations")for(const key of ["kind","source","q","since","until"])if(route[key])query.set(key,route[key]);
   if(route.view==="observations"&&route.system)query.set("system","1");
   if(route.view==='observations'&&route.slice){query.set('slice',route.slice);if(route.added)query.set('added','1');}
@@ -93,6 +100,8 @@ export function createRouter(context){
     generation++;lastReplay=null;
     const route={...context.snapshot(),...patch},url=routeURL(route,{staticDemo});
     const method=options.replace||url.href===location.href?"replaceState":"pushState";
+    // The page being left keeps its reading position, so Back returns to the same place.
+    if(method==="pushState"&&history.state?.tgwitness)history.replaceState({tgwitness:{...history.state.tgwitness,scroll:context.scroll?.()}},"",location.href);
     history[method]({tgwitness:{route}},"",url);
     lastReplay=location.href;
     emit(route,options.replace?"replace":"navigate");
@@ -100,6 +109,7 @@ export function createRouter(context){
   async function replay(reason="history"){
     if(!context.ready())return;
     const expected=++generation,route=parse(),valid=()=>expected===generation&&context.ready();
+    const scroll=history.state?.tgwitness?.scroll||null;
     lastReplay=location.href;
     if(route.error){context.error(route.error);if(reason==="initial")record({}, {replace:true});return;}
     if(!route.view){record({}, {replace:true});return;}
@@ -108,8 +118,9 @@ export function createRouter(context){
       if(!valid())return;
       const final={...context.snapshot(),...route,view:context.snapshot().view};
       delete final.missing;
-      history.replaceState({tgwitness:{route:final}},"",routeURL(final,{staticDemo}));
+      history.replaceState({tgwitness:{route:final,scroll}},"",routeURL(final,{staticDemo}));
       lastReplay=location.href;
+      if(scroll)context.restoreScroll?.(scroll);
       emit(final,reason);
       if(route.missing)context.notice?.(route.missing);
     }catch(error){if(valid()&&error.name!=="StaleView")context.error(error.message);}

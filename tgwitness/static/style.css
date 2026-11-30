@@ -1032,6 +1032,8 @@ button.pill { cursor: pointer; font-family: inherit; }
 .version:first-of-type { border-top: 0; }
 .version small { display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px; }
 .version:not(.current) > div { color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--danger-border); }
+.version-compact > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; }
+.version-compact[open] > summary { color: var(--text-2); }
 .media-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 10px; border-radius: var(--radius);
   background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
 .chat-author-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; border-radius: var(--radius);
