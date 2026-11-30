@@ -561,7 +561,8 @@ def check_signer(cms, signer, expected, pool, roots, timestamp_roots, fetch=None
         "revocation": revocation_result(certificate, others, list(roots), when, fetch) if trusted else
         {"status": "indeterminate", "reason": "chain_not_established", "detail": "Revocation needs a valid chain first."},
         "trusted_list": {"status": "indeterminate", "reason": "no_trusted_list",
-                         "detail": "No trusted list was consulted, so a qualified status is not established."}}
+                         "detail": "The check covers the certificate chain and revocation; no trusted list "
+                                   "was consulted for a qualified status."}}
     return found
 
 
