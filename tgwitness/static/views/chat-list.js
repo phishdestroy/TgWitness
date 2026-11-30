@@ -410,11 +410,12 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     loadSecret();
     const secrets = secret?.allowed() ? secretItems : [];
     const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean), candidates = [...currentChats(), ...secrets].filter(chat => matches(chat, terms));
+    const counted = state.chats.length > 0 || !state.chatsLoading && !state.chatsError;
     for (const [value, {button, total, label}] of viewButtons) {
       const amount = candidates.filter(chat => inView(chat, value)).length, pressed = value === (status.value || 'all');
-      const formatted = amount.toLocaleString(); total.textContent = formatted;
+      const formatted = counted ? amount.toLocaleString() : ''; total.textContent = formatted;
       button.hidden = value !== 'all' && !pressed && !amount;
-      button.setAttribute('aria-pressed', String(pressed)); button.setAttribute('aria-label', label + ': ' + formatted);
+      button.setAttribute('aria-pressed', String(pressed)); button.setAttribute('aria-label', counted ? label + ': ' + formatted : label);
     }
     const watch = observation?.() || {};
     off.hidden = !watch.off || !state.chats.length; offStart.disabled = !watch.canStart;

@@ -11586,5 +11586,6 @@
   "Export verification": "Перевірка експорту",
   "Only the controls the work supports are offered.": "Пропонуються лише ті елементи керування, які підтримує ця програма.",
   "Show token": "Показати токен",
-  "Opening workspace…": "Відкриваємо робочу область…"
+  "Opening workspace…": "Відкриваємо робочу область…",
+  "chat count unknown": "кількість чатів невідома"
 }

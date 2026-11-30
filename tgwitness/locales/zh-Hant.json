@@ -11433,5 +11433,6 @@
   "Export verification": "匯出驗證",
   "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。",
   "Show token": "顯示憑證",
-  "Opening workspace…": "正在開啟工作區…"
+  "Opening workspace…": "正在開啟工作區…",
+  "chat count unknown": "聊天數量未知"
 }

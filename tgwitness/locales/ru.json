@@ -11571,5 +11571,6 @@
   "Export verification": "Проверка экспорта",
   "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа.",
   "Show token": "Показать токен",
-  "Opening workspace…": "Открываем рабочую область…"
+  "Opening workspace…": "Открываем рабочую область…",
+  "chat count unknown": "число чатов неизвестно"
 }

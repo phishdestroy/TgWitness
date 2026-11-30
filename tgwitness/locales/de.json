@@ -11484,5 +11484,6 @@
   "Export verification": "Überprüfung des Exports",
   "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden.",
   "Show token": "Token anzeigen",
-  "Opening workspace…": "Arbeitsbereich wird geöffnet…"
+  "Opening workspace…": "Arbeitsbereich wird geöffnet…",
+  "chat count unknown": "Anzahl der Chats unbekannt"
 }

@@ -11494,5 +11494,6 @@
   "Export verification": "Vérification de l'exportation",
   "Only the controls the work supports are offered.": "Seules les commandes prises en charge par l'application sont proposées.",
   "Show token": "Afficher le jeton",
-  "Opening workspace…": "Ouverture de l'espace de travail…"
+  "Opening workspace…": "Ouverture de l'espace de travail…",
+  "chat count unknown": "nombre de discussions inconnu"
 }

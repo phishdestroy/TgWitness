@@ -11433,5 +11433,6 @@
   "Export verification": "การตรวจสอบการส่งออก",
   "Only the controls the work supports are offered.": "มีเพียงปุ่มควบคุมที่ระบบรองรับเท่านั้น",
   "Show token": "แสดงโทเค็น",
-  "Opening workspace…": "กำลังเปิดพื้นที่ทำงาน…"
+  "Opening workspace…": "กำลังเปิดพื้นที่ทำงาน…",
+  "chat count unknown": "ไม่ทราบจำนวนแชต"
 }

@@ -11484,5 +11484,6 @@
   "Export verification": "Doğrulama işlemini dışa aktarma",
   "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır.",
   "Show token": "Jetonu göster",
-  "Opening workspace…": "Çalışma alanı açılıyor…"
+  "Opening workspace…": "Çalışma alanı açılıyor…",
+  "chat count unknown": "sohbet sayısı bilinmiyor"
 }
