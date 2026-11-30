@@ -11571,5 +11571,10 @@
   "Export verification": "Проверка экспорта",
   "Only the controls the work supports are offered.": "Предлагаются только те элементы управления, которые поддерживает данная программа.",
   "Checked {checked} of {total}": "Проверено {checked} из {total}",
-  "last full check {time}": "последняя полная проверка {time}"
+  "last full check {time}": "последняя полная проверка {time}",
+  "Last timestamp: {time}": "Последняя метка времени: {time}",
+  "covers records 1–{n}": "охватывает записи 1–{n}",
+  "next in ~{n} min": "следующая через ~{n} мин",
+  "Timestamp authority {service} did not answer: {error}": "Служба меток времени {service} не ответила: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Ни одна служба меток времени не отвечает уже {n} ч. У записей после последней метки пока нет независимого времени."
 }

@@ -11484,5 +11484,10 @@
   "Export verification": "ایکسپورٹ کی تصدیق",
   "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔",
   "Checked {checked} of {total}": "{total} میں سے {checked} جانچے گئے",
-  "last full check {time}": "آخری مکمل جانچ {time}"
+  "last full check {time}": "آخری مکمل جانچ {time}",
+  "Last timestamp: {time}": "آخری ٹائم اسٹیمپ: {time}",
+  "covers records 1–{n}": "ریکارڈز 1–{n} کو کور کرتا ہے",
+  "next in ~{n} min": "اگلا ~{n} منٹ میں",
+  "Timestamp authority {service} did not answer: {error}": "ٹائم اسٹیمپ اتھارٹی {service} نے جواب نہیں دیا: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} گھنٹے سے کسی ٹائم اسٹیمپ اتھارٹی نے جواب نہیں دیا۔ آخری ٹائم اسٹیمپ کے بعد کے ریکارڈز کا ابھی کوئی آزاد وقت نہیں ہے۔"
 }

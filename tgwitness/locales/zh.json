@@ -11433,5 +11433,10 @@
   "Export verification": "导出验证",
   "Only the controls the work supports are offered.": "仅提供该工具支持的操作控件。",
   "Checked {checked} of {total}": "已检查 {checked} / {total}",
-  "last full check {time}": "上次完整检查 {time}"
+  "last full check {time}": "上次完整检查 {time}",
+  "Last timestamp: {time}": "最近的时间戳：{time}",
+  "covers records 1–{n}": "涵盖第 1 至 {n} 条记录",
+  "next in ~{n} min": "下一次约 {n} 分钟后",
+  "Timestamp authority {service} did not answer: {error}": "时间戳机构 {service} 未响应：{error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "已有 {n} 小时没有任何时间戳机构响应。最后一个时间戳之后的记录尚无独立时间。"
 }

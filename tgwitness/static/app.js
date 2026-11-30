@@ -1719,7 +1719,7 @@ modesReady.catch(error=>toast(error.message,true));
 const takeoverRiskNames={login_email:tr("Login email"),recovery_email:tr("Recovery email"),two_step_password:tr("Two-step password"),
   app_id_mismatch:tr("Session key made by another app")};
 let integrityState=null;
-const trustCardReady=import("./components/trust-card.js?v=2").then(module=>{integrityState=module.integrityState;if(state.view==="evidence")renderVerification();return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind)});});
+const trustCardReady=import("./components/trust-card.js?v=2").then(module=>{integrityState=module.integrityState;if(state.view==="evidence")renderVerification();return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind),canStamp:()=>may("settings")});});
 async function renderExportsTrust(){
   const host=$("exports-trust"),profile=state.profile,revision=state.workspaceRevision,card=await trustCardReady;let live=null;
   try{live=state.status?.demo?null:await json("overview/live");}catch{}

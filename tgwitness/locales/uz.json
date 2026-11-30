@@ -11484,5 +11484,10 @@
   "Export verification": "Eksportni tasdiqlash",
   "Only the controls the work supports are offered.": "Faqat ish qo'llab-quvvatlaydigan boshqaruv elementlari taklif etiladi.",
   "Checked {checked} of {total}": "{total} tadan {checked} tasi tekshirildi",
-  "last full check {time}": "oxirgi to'liq tekshiruv {time}"
+  "last full check {time}": "oxirgi to'liq tekshiruv {time}",
+  "Last timestamp: {time}": "Oxirgi vaqt tamg'asi: {time}",
+  "covers records 1–{n}": "1–{n} yozuvlarni qamrab oladi",
+  "next in ~{n} min": "keyingisi ~{n} daqiqadan keyin",
+  "Timestamp authority {service} did not answer: {error}": "Vaqt tamg'asi xizmati {service} javob bermadi: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} soatdan beri hech bir vaqt tamg'asi xizmati javob bermadi. Oxirgi vaqt tamg'asidan keyingi yozuvlarda hali mustaqil vaqt yo'q."
 }

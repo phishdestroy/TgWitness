@@ -11433,5 +11433,10 @@
   "Export verification": "Xuất bản xác minh",
   "Only the controls the work supports are offered.": "Chỉ các tính năng mà công cụ hỗ trợ mới được cung cấp.",
   "Checked {checked} of {total}": "Đã kiểm tra {checked} trên {total}",
-  "last full check {time}": "lần kiểm tra đầy đủ gần nhất {time}"
+  "last full check {time}": "lần kiểm tra đầy đủ gần nhất {time}",
+  "Last timestamp: {time}": "Dấu thời gian gần nhất: {time}",
+  "covers records 1–{n}": "bao gồm các bản ghi từ 1 đến {n}",
+  "next in ~{n} min": "lần tiếp theo sau ~{n} phút",
+  "Timestamp authority {service} did not answer: {error}": "Cơ quan cấp dấu thời gian {service} không phản hồi: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Không có cơ quan cấp dấu thời gian nào phản hồi trong {n} giờ. Các bản ghi sau dấu thời gian gần nhất chưa có thời gian độc lập."
 }

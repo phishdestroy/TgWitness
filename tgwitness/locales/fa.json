@@ -11484,5 +11484,10 @@
   "Only the controls the work supports are offered.": "فقط کنترل‌هایی که توسط کار پشتیبانی می‌شوند ارائه شده‌اند.",
   "Kept for {days} days, at most {limit}. A retry sends the same event ID, so the receiver can drop duplicates.": "حداکثر {days} روز نگهداری می‌شود. حداکثر {limit}. یک تلاش مجدد همان شناسه رویداد را ارسال می‌کند تا گیرنده موارد تکراری را حذف کند.",
   "Checked {checked} of {total}": "{checked} از {total} بررسی شد",
-  "last full check {time}": "آخرین بررسی کامل {time}"
+  "last full check {time}": "آخرین بررسی کامل {time}",
+  "Last timestamp: {time}": "آخرین مهر زمانی: {time}",
+  "covers records 1–{n}": "سوابق ۱ تا {n} را پوشش می‌دهد",
+  "next in ~{n} min": "بعدی تا ~{n} دقیقه دیگر",
+  "Timestamp authority {service} did not answer: {error}": "مرجع مهر زمانی {service} پاسخ نداد: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} ساعت است که هیچ مرجع مهر زمانی پاسخ نداده است. سوابق پس از آخرین مهر زمانی هنوز زمان مستقل ندارند."
 }

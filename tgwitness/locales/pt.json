@@ -11494,5 +11494,10 @@
   "Export verification": "Verificação de exportação",
   "Only the controls the work supports are offered.": "São oferecidos apenas os controles compatíveis com o programa.",
   "Checked {checked} of {total}": "Verificados {checked} de {total}",
-  "last full check {time}": "última verificação completa {time}"
+  "last full check {time}": "última verificação completa {time}",
+  "Last timestamp: {time}": "Último carimbo de data/hora: {time}",
+  "covers records 1–{n}": "abrange os registros 1–{n}",
+  "next in ~{n} min": "o próximo em ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "A autoridade de carimbo de tempo {service} não respondeu: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Nenhuma autoridade de carimbo de tempo respondeu há {n} h. Os registros após o último carimbo ainda não têm hora independente."
 }

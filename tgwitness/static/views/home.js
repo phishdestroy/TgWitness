@@ -146,7 +146,8 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     return box;
   }
 
-  const trustCard = createTrustCard({tr, node, json, busy, toast, formatTime, openJournal});
+  const trustCard = createTrustCard({tr, node, json, busy, toast, formatTime, openJournal,
+    canStamp: () => !!(getState().me?.admin || getState().me?.permissions?.includes('settings'))});
   function courtLine() {
     const collector = getState().status?.collector || {};
     if (!collector.has_session && !collector.account) return null;

@@ -11433,5 +11433,10 @@
   "Export verification": "検証結果のエクスポート",
   "Only the controls the work supports are offered.": "このツールがサポートしている操作のみが表示されます。",
   "Checked {checked} of {total}": "{total} 件中 {checked} 件を確認済み",
-  "last full check {time}": "最後の完全チェック {time}"
+  "last full check {time}": "最後の完全チェック {time}",
+  "Last timestamp: {time}": "最新のタイムスタンプ: {time}",
+  "covers records 1–{n}": "レコード 1 ～ {n} が対象",
+  "next in ~{n} min": "次回は約 {n} 分後",
+  "Timestamp authority {service} did not answer: {error}": "タイムスタンプ局 {service} から応答がありません: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} 時間、タイムスタンプ局から応答がありません。最後のタイムスタンプ以降のレコードには、まだ独立した時刻がありません。"
 }

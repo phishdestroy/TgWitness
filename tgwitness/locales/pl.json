@@ -11586,5 +11586,10 @@
   "Export verification": "Weryfikacja eksportu",
   "Only the controls the work supports are offered.": "Dostępne są wyłącznie elementy sterujące obsługiwane przez to narzędzie.",
   "Checked {checked} of {total}": "Sprawdzono {checked} z {total}",
-  "last full check {time}": "ostatnia pełna kontrola {time}"
+  "last full check {time}": "ostatnia pełna kontrola {time}",
+  "Last timestamp: {time}": "Ostatni znacznik czasu: {time}",
+  "covers records 1–{n}": "obejmuje zapisy od 1 do {n}",
+  "next in ~{n} min": "następny za ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "Urząd znaczników czasu {service} nie odpowiedział: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Od {n} godz. żaden urząd znaczników czasu nie odpowiedział. Zapisy po ostatnim znaczniku czasu nie mają jeszcze niezależnego czasu."
 }

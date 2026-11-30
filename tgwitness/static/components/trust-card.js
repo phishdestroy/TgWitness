@@ -21,7 +21,7 @@ export function integrityState(tr, formatTime, integrity, records) {
     + tr('last full check {time}', {time: ago(tr, full)})};
 }
 
-export function createTrustCard({tr, node, json, busy, toast, formatTime, openJournal}) {
+export function createTrustCard({tr, node, json, busy, toast, formatTime, openJournal, canStamp}) {
   const COURT_MISSING = {
     disabled: () => tr('independent timestamps are turned off'),
     no_authority: () => tr('no timestamp authority is set'),
@@ -85,12 +85,22 @@ export function createTrustCard({tr, node, json, busy, toast, formatTime, openJo
     row('warn', tr('Signing key'), node('span', '', tr('Fingerprint {fingerprint}. The recipient compares it through a separate channel; without that the signature shows only which key signed.',
       {fingerprint: (trust.fingerprint || '').match(/.{1,4}/g)?.join(' ') || '—'})), copy);
     const items = (c.missing || []).map(key => (COURT_MISSING[key] || (() => key))(c)).join('; ');
+    const stamps = live.timestamps, next = stamps?.next_at ? Math.ceil((Date.parse(stamps.next_at) - Date.now()) / 60000) : NaN;
+    const facts = [...(c.stamped_through && c.stamped_at ? [tr('Last timestamp: {time}', {time: formatTime(c.stamped_at)}),
+      tr('covers records 1–{n}', {n: number(c.stamped_through)})] : []), ...(next > 0 ? [tr('next in ~{n} min', {n: next})] : [])];
+    const stamp = stamps && canStamp?.() ? node('button', 'text-link', tr('Timestamp now')) : null;
+    if (stamp) { stamp.type = 'button'; stamp.addEventListener('click', () => busy(stamp, async () => {
+      await json('evidence/anchor', {});
+      toast(tr('An independent timestamp was requested. Results appear in a minute.'));
+      await refresh();
+    })); }
+    const timeline = facts.length || stamp ? node('small', 'home-note', facts.join(' · ') + (facts.length && stamp ? ' · ' : '')) : null;
+    if (timeline && stamp) timeline.append(stamp);
     if (c.ready)
       row('ok', tr('External time'), node('span', '', tr('RFC 3161 covers {through} of {total} records · answer {time}',
-        {through: number(c.stamped_through), total: number(c.records), time: formatTime(c.stamped_at)})));
+        {through: number(c.stamped_through), total: number(c.records), time: formatTime(c.stamped_at)})), timeline);
     else
-      row(c.missing?.includes('empty') ? 'none' : 'warn', tr('External time'), node('span', '', tr('Missing: {items}', {items})),
-        c.stamped_through ? node('small', 'home-note', tr('A validated timestamp covers {through} of {total} records.', {through: number(c.stamped_through), total: number(c.records)})) : null);
+      row(c.missing?.includes('empty') ? 'none' : 'warn', tr('External time'), node('span', '', tr('Missing: {items}', {items})), timeline);
     if (!trust.gaps_24h)
       row('ok', tr('Completeness'), node('span', '', tr('No observation gaps in the last 24 hours.')));
     else {

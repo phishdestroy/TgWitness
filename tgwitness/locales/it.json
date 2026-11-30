@@ -11494,5 +11494,10 @@
   "Export verification": "Verifica dell’esportazione",
   "Only the controls the work supports are offered.": "Vengono offerti solo i comandi supportati dal programma.",
   "Checked {checked} of {total}": "Controllati {checked} su {total}",
-  "last full check {time}": "ultimo controllo completo {time}"
+  "last full check {time}": "ultimo controllo completo {time}",
+  "Last timestamp: {time}": "Ultimo timestamp: {time}",
+  "covers records 1–{n}": "copre i record da 1 a {n}",
+  "next in ~{n} min": "il prossimo tra ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "L’autorità di marcatura temporale {service} non ha risposto: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Nessuna autorità di marcatura temporale ha risposto da {n} h. I record successivi all’ultimo timestamp non hanno ancora un’ora indipendente."
 }

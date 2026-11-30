@@ -11688,5 +11688,10 @@
   "Export verification": "التحقق من التصدير",
   "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج.",
   "Checked {checked} of {total}": "تم التحقق من {checked} من {total}",
-  "last full check {time}": "آخر فحص كامل {time}"
+  "last full check {time}": "آخر فحص كامل {time}",
+  "Last timestamp: {time}": "آخر طابع زمني: {time}",
+  "covers records 1–{n}": "يغطي السجلات من 1 إلى {n}",
+  "next in ~{n} min": "التالي خلال ~{n} دقيقة",
+  "Timestamp authority {service} did not answer: {error}": "لم تردّ جهة الطابع الزمني {service}: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "لم تردّ أي جهة طابع زمني منذ {n} ساعة. السجلات التالية لآخر طابع زمني ليس لها وقت مستقل بعد."
 }

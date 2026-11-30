@@ -11494,5 +11494,10 @@
   "Export verification": "Vérification de l'exportation",
   "Only the controls the work supports are offered.": "Seules les commandes prises en charge par l'application sont proposées.",
   "Checked {checked} of {total}": "{checked} sur {total} vérifiés",
-  "last full check {time}": "dernière vérification complète {time}"
+  "last full check {time}": "dernière vérification complète {time}",
+  "Last timestamp: {time}": "Dernier horodatage : {time}",
+  "covers records 1–{n}": "couvre les enregistrements 1 à {n}",
+  "next in ~{n} min": "prochain dans ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "L’autorité d’horodatage {service} n’a pas répondu : {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Aucune autorité d’horodatage n’a répondu depuis {n} h. Les enregistrements postérieurs au dernier horodatage n’ont pas encore d’heure indépendante."
 }
