@@ -228,7 +228,8 @@ function routeSnapshot(){return {view:state.drawerSeq!==null?"observations":stat
   ...chatListView?.snapshot(),
   tab:state.view==='sources'?sourcesView?.tab:state.view==='evidence'?exportsView?.tab:null,
   slice:state.boardSlice||null,added:!!state.boardAdded,
-  chatId:state.view==="chats"?state.chat:null,find:state.view==="chats"&&state.chat!==null?state.chatSearch||"":"",seq:state.drawerSeq,kind:state.filter,source:state.source,q:state.search,
+  chatId:state.view==="chats"?state.chat:null,find:state.view==="chats"&&state.chat!==null?state.chatSearch||"":"",
+  show:state.view==="chats"&&state.chat!==null&&state.chatFilter!=="all"?state.chatFilter:"",author:state.view==="chats"&&state.chat!==null?state.chatAuthor:null,seq:state.drawerSeq,kind:state.filter,source:state.source,q:state.search,
   since:state.eventSince,until:state.eventUntil,system:state.eventSystem,before:state.eventBefore,extra:state.extra||null,section:state.parameterSection||null,
   step:state.view==="first-run"?settingsHub?.step||null:null,group:state.view==="group"?state.groupId:null,
   hub:state.view==="settings"?settingsHub?.section||null:null};}
@@ -272,7 +273,9 @@ async function applyRouteToPanel(route,current){
     if(current()&&route.chatId!==null){
       if(state.chat!==route.chatId)await openChat(route.chatId,{history:false});
       else loadChatProfile().catch(()=>{});
-      if(current()&&state.chat===route.chatId&&(route.find||"")!==(state.chatSearch||""))await setChatQuery({chatSearch:route.find||""},{history:false});
+      const query={chatSearch:route.find||"",chatFilter:route.show||"all",chatAuthor:route.author??null};
+      if(current()&&state.chat===route.chatId&&(query.chatSearch!==(state.chatSearch||"")||query.chatFilter!==state.chatFilter||query.chatAuthor!==state.chatAuthor))
+        await setChatQuery(query,{history:false});
     }
   }
   else if(view==="observations"){await refreshEvents();if(current()&&route.seq)await openRecord(route.seq,{history:false});}
@@ -6038,7 +6041,7 @@ document.querySelectorAll("[data-demo-filter]").forEach(button=>button.addEventL
   $("chat-feed").scrollTop=0;
 })));
 function beginChat(id){
-  replyReturn=null;show("chat-back-reply",false);
+  setChatReturn(null);
   $("export-dialog").close("cancel");
   $("chat-history-feedback")?.remove();
   messageImage?.close();historyForward?.close();closePersonCard();chatGeneration++;chatReady=false;chatPick=null;chatPickAnchor=null;chatShown=[];state.chat=id;state.chatInfo=null;state.chatMessages=[];
@@ -6049,6 +6052,7 @@ function beginChat(id){
 }
 function setChatQuery(changes,options={}){
   clearTimeout(chatSearchTimer);
+  if(replyReturn?.query)setChatReturn(null);
   Object.assign(state,{chatSearch:$("chat-message-search").value},changes);
   if(options.history!==false)window.TgWitnessRouter?.record({},{replace:true});
   $("chat-message-search").value=state.chatSearch;state.chatView="messages";
@@ -6130,12 +6134,28 @@ async function loadChatPinned(){
   renderChatPinned(data);
 }
 const chatPositions=new Map();let replyReturn=null,chatPositionFrame=0;
+function chatQuery(){
+  return state.chatFilter!=="all"||state.chatAuthor!==null||state.chatSearch?{chatSearch:state.chatSearch,chatFilter:state.chatFilter,chatAuthor:state.chatAuthor}:null;
+}
+function setChatReturn(back){
+  replyReturn=back;$("chat-back-reply").textContent=tr(back?.query?"Back to search results":"Back to reply");show("chat-back-reply",!!back);
+}
+function firstVisibleMessage(){
+  const feed=$("chat-feed"),bounds=feed.getBoundingClientRect();
+  const row=[...feed.querySelectorAll(".msg[id^='msg-']")].find(item=>item.getBoundingClientRect().bottom>bounds.top+1);
+  return row?Number(row.id.slice(4)):null;
+}
 async function showChatMessage(id,{offset=null,flash=true}={}){
   const chat=state.chat,profile=state.profile,generation=chatGeneration;
   let el=$("msg-"+id);
   if(!el){
-    if(state.chatFilter!=="all"||state.chatAuthor!==null||state.chatSearch){
+    const query=chatQuery();
+    if(query){
+      // The message is outside the search results: show it in the full chat and keep a way back to the results.
+      const anchor=firstVisibleMessage();
       clearTimeout(chatSearchTimer);state.chatFilter="all";state.chatAuthor=null;state.chatSearch="";$("chat-message-search").value="";state.chatView="messages";renderChatStatus();
+      window.TgWitnessRouter?.record({},{replace:true});
+      setChatReturn({chat,profile,message:anchor,query});
     }
     if(!await loadChatMessages("around",id))return false;
     if(chat!==state.chat||profile!==state.profile||generation!==chatGeneration)return false;
@@ -6149,10 +6169,10 @@ async function showChatMessage(id,{offset=null,flash=true}={}){
   return true;
 }
 async function jumpToReply(m){
-  const chat=state.chat,profile=state.profile;
+  const chat=state.chat,profile=state.profile,query=chatQuery();
   if(await showChatMessage(m.reply_to)){
     if(chat!==state.chat||profile!==state.profile)return;
-    replyReturn={chat,profile,message:m.message_id};show("chat-back-reply",true);
+    setChatReturn({chat,profile,message:m.message_id,query:query&&!chatQuery()?query:null});
     $("msg-"+m.reply_to)?.querySelector(".bubble")?.setAttribute("tabindex","-1");$("msg-"+m.reply_to)?.querySelector(".bubble")?.focus({preventScroll:true});
     return;
   }
@@ -6172,8 +6192,18 @@ async function openForwardOrigin(found){
   if(state.chat===found.chat_id)toast(tr("Message #{id} is not saved in this workspace. Load older history from Telegram to look for it.",{id:found.message_id}),true);
 }
 $("chat-back-reply").addEventListener("click",e=>busy(e.currentTarget,async()=>{
-  const back=replyReturn;replyReturn=null;show("chat-back-reply",false);
+  const back=replyReturn;setChatReturn(null);
   if(!back||back.chat!==state.chat||back.profile!==state.profile)return;
+  if(back.query){
+    clearTimeout(chatSearchTimer);Object.assign(state,back.query);$("chat-message-search").value=state.chatSearch;state.chatView="messages";
+    state.chatMessages=[];state.chatNextBefore=null;state.chatNextAfter=null;chatReady=false;
+    window.TgWitnessRouter?.record({},{replace:true});
+    renderChatStatus();renderChatFeed();renderComposer();
+    if(!await loadChatMessages(back.message===null?"open":"around",back.message)||back.message===null)return;
+    const row=$("msg-"+back.message);
+    if(row){row.scrollIntoView({block:"center"});row.querySelector(".bubble")?.setAttribute("tabindex","-1");row.querySelector(".bubble")?.focus({preventScroll:true});}
+    return;
+  }
   if(await showChatMessage(back.message)){const bubble=$("msg-"+back.message)?.querySelector(".bubble");bubble?.setAttribute("tabindex","-1");bubble?.focus({preventScroll:true});}
 }));
 $("chat-feed").addEventListener("scroll",()=>{
@@ -6186,7 +6216,7 @@ $("chat-feed").addEventListener("scroll",()=>{
     if(row)chatPositions.set(key,{id:Number(row.id.slice(4)),offset:row.getBoundingClientRect().top-bounds.top});
   });
 },{passive:true});
-window.addEventListener("tgwitness:lock",()=>{chatPositions.clear();replyReturn=null;show("chat-back-reply",false);});
+window.addEventListener("tgwitness:lock",()=>{chatPositions.clear();setChatReturn(null);});
 function fmtDuration(seconds){
   if(seconds===null||seconds===undefined)return tr("unknown");
   if(seconds<60)return tr("under a minute");

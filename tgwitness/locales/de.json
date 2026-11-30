@@ -11257,5 +11257,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Die Beobachtung wurde unterbrochen, während das Protokoll nicht geschrieben werden konnte, von {from} bis {to}. Ein vom Erfasser signierter Lückeneintrag markiert diesen Zeitraum.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Der Speicherplatz ist voll oder der Datenordner kann nicht beschrieben werden. Schaffen Sie freien Speicherplatz und starten Sie den Export erneut.",
 "Some journal records could not be written; observation continued": "Einige Protokolleinträge konnten nicht geschrieben werden; die Beobachtung wurde fortgesetzt",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Das Protokoll kann nicht geschrieben werden, daher wurde die Beobachtung nicht gestartet. Sie startet automatisch, sobald das Schreiben wieder funktioniert; überprüfen Sie den freien Speicherplatz oder den Datenordner."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Das Protokoll kann nicht geschrieben werden, daher wurde die Beobachtung nicht gestartet. Sie startet automatisch, sobald das Schreiben wieder funktioniert; überprüfen Sie den freien Speicherplatz oder den Datenordner.",
+"Back to search results": "Zurück zu den Suchergebnissen"
 }

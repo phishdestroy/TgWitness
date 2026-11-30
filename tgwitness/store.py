@@ -37,6 +37,12 @@ RECEPTION = ContextVar("journal_reception", default=None)
 CHAT_SETTINGS = ("recheck_last", "recheck_floor", "recheck_walked", "recheck_cursor")
 
 SCHEMA_VERSION = 1
+SEARCH_PROBE = 2000
+
+
+def message_text(payload):
+    return ("CASE WHEN instr(" + payload + ",'\\u0000')>0 AND json_type(" + payload + ",'$.text')='text' "
+            "THEN nul_text(" + payload + ") ELSE COALESCE(json_extract(" + payload + ",'$.text'),'') END")
 
 
 def version_key(version):
@@ -435,7 +441,7 @@ class Store:
                 "SELECT message_id FROM message_state_index INDEXED BY " + index + " WHERE " + where +
                 " ORDER BY message_id DESC LIMIT ?", (*params, limit))]
 
-    def _chat_selection(self, chat_id, mode, search, author_id):
+    def _chat_selection(self, chat_id, mode, author_id):
         where, params = "m.chat_id=?", [chat_id]
         if mode not in {"all", "deleted", "edited", "media", "missing"}:
             raise ValueError("Unknown message filter.")
@@ -460,12 +466,54 @@ class Store:
                       + " AND e.kind IN (" + text_marks + ") AND coalesce(json_extract(e.payload,'$.sender_id'),"
                       "json_extract(e.payload,'$.sender_observation.id')) IS NOT NULL ORDER BY e.seq LIMIT 1)=?")
             params.extend((*TEXT_KINDS, author_id))
-        if search:
-            source, _, selection, values = self._event_selection(
-                chat_id=chat_id, kind=",".join(TEXT_KINDS), search=search, text_only=True)
-            where += " AND m.message_id IN (SELECT message_id FROM " + source + selection + ")"
-            params.extend(values)
         return where, params
+
+    def _search_hits(self, db, chat_id, search):
+        """Every message of one chat whose saved text contains the search, as a JSON list for json_each."""
+        test = ("e.kind IN (" + ",".join("?" * len(TEXT_KINDS)) + ") AND instr(search_text("
+                + message_text("e.payload") + "), ?)>0")
+        values = (*TEXT_KINDS, search_text(search))
+        candidate = self.read_index.candidate(search, text_only=True)
+        if candidate is None:
+            rows = db.execute("SELECT DISTINCT e.message_id FROM events e WHERE e.chat_id=? AND " + test,
+                              (chat_id, *values))
+        else:
+            # The text index answers for every chat. CROSS JOIN keeps its hits as the outer loop, so the small
+            # (chat, seq) index drops the other chats' hits before their records are read; otherwise SQLite may walk
+            # the whole chat and test every message.
+            rows = db.execute(
+                "SELECT DISTINCT e.message_id FROM (SELECT rowid AS seq FROM event_text_search WHERE event_text_search"
+                " MATCH ? UNION SELECT seq FROM events INDEXED BY event_text_nul WHERE " + NUL_PAYLOAD + ") AS hit"
+                " CROSS JOIN events e INDEXED BY event_chat ON e.chat_id=? AND e.seq=hit.seq WHERE " + test,
+                (candidate, chat_id, *values))
+        return json.dumps([row[0] for row in rows if row[0] is not None])
+
+    def _chat_page(self, db, chat_id, where, params, direction, count, search, hits):
+        """The first `count` messages of the selection in `direction`.
+
+        With a search, the next SEARCH_PROBE messages are checked one by one first: a common word fills the page there.
+        Otherwise every hit of the chat is collected once into hits[0] and reused for the neighbouring pages."""
+        order = " ORDER BY m.message_id " + direction + " LIMIT ?"
+        if not search:
+            return db.execute("SELECT m.* FROM message_state_index m WHERE " + where + order,
+                              (*params, count)).fetchall()
+        if hits[0] is None:
+            window = db.execute("SELECT m.message_id FROM message_state_index m WHERE " + where + order,
+                                (*params, SEARCH_PROBE)).fetchall()
+            if not window:
+                return []
+            low, high = sorted((window[0][0], window[-1][0]))
+            rows = db.execute(
+                "SELECT m.* FROM message_state_index m WHERE " + where + " AND m.message_id BETWEEN ? AND ?"
+                " AND EXISTS(SELECT 1 FROM events e WHERE e.chat_id=m.chat_id AND e.message_id=m.message_id AND e.kind IN ("
+                + ",".join("?" * len(TEXT_KINDS)) + ") AND instr(search_text(" + message_text("e.payload") + "), ?)>0)"
+                + order, (*params, low, high, *TEXT_KINDS, search_text(search), count)).fetchall()
+            if len(rows) == count or len(window) < SEARCH_PROBE:
+                return rows
+            hits[0] = self._search_hits(db, chat_id, search)
+        return db.execute("SELECT m.* FROM message_state_index m WHERE " + where
+                          + " AND m.message_id IN (SELECT value FROM json_each(?))" + order,
+                          (*params, hits[0], count)).fetchall()
 
     def chat_messages(self, chat_id, before_id=None, limit=60, *, after_id=None,
                       mode="all", search=None, author_id=None):
@@ -474,7 +522,7 @@ class Store:
         if not 1 <= limit <= 200:
             raise ValueError("Limit must be 1–200.")
         marks = ",".join("?" * len(CHAT_KINDS))
-        scope, scope_params = self._chat_selection(chat_id, mode, search, author_id)
+        scope, scope_params = self._chat_selection(chat_id, mode, author_id)
         where, params = scope, list(scope_params)
         if before_id is not None:
             where += " AND m.message_id<?"
@@ -483,19 +531,16 @@ class Store:
             where += " AND m.message_id>?"
             params.append(after_id)
         direction = "ASC" if after_id is not None else "DESC"
+        hits = [None]
         with self.reading() as db:
-            states = {r["message_id"]: r for r in db.execute(
-                "SELECT m.* FROM message_state_index m WHERE " + where + " ORDER BY m.message_id " + direction + " LIMIT ?",
-                (*params, limit))}
+            states = {r["message_id"]: r for r in self._chat_page(db, chat_id, where, params, direction, limit, search, hits)}
             ids = list(states)
             if not ids:
                 return {"messages": [], "next_before": None, "next_after": None}
-            older = db.execute(
-                "SELECT 1 FROM message_state_index m WHERE " + scope + " AND m.message_id<? LIMIT 1",
-                (*scope_params, min(ids))).fetchone()
-            newer = db.execute(
-                "SELECT 1 FROM message_state_index m WHERE " + scope + " AND m.message_id>? LIMIT 1",
-                (*scope_params, max(ids))).fetchone()
+            older = self._chat_page(db, chat_id, scope + " AND m.message_id<?", (*scope_params, min(ids)), "DESC", 1,
+                                    search, hits)
+            newer = self._chat_page(db, chat_id, scope + " AND m.message_id>?", (*scope_params, max(ids)), "ASC", 1,
+                                    search, hits)
             rows = db.execute(
                 "SELECT seq, hash, observed_at, source_at, kind, message_id, payload FROM events"
                 " WHERE chat_id=? AND message_id IN (" + ",".join("?" * len(ids)) + ") AND kind IN (" + marks + ")"
@@ -745,10 +790,7 @@ class Store:
                     order = table + ".rowid"
                     filters.append(table + " MATCH ?")
                     params.append(candidate)
-            value = "COALESCE(json_extract(payload,'$.text'),'')" if text_only else "payload"
-            if text_only:
-                value = ("CASE WHEN instr(payload,'\\u0000')>0 AND json_type(payload,'$.text')='text' "
-                         "THEN nul_text(payload) ELSE " + value + " END")
+            value = message_text("payload") if text_only else "payload"
             filters.append("instr(search_text(" + value + "), ?)>0")
             params.append(search_text(search))
         if message_only:

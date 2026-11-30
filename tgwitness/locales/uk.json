@@ -11359,5 +11359,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Спостереження було припинено, оскільки не вдалося записати журнал, від {from} до {to}. Цей проміжок позначений записом про пропуск, підписаним збирачем даних.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Диск заповнений або неможливо записати дані у папку. Звільніть місце на диску та запустіть експорт знову.",
 "Some journal records could not be written; observation continued": "Деякі записи в журналі не вдалося записати; спостереження продовжилося",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Журнал не вдається записати, тому спостереження не розпочалося. Воно розпочнеться самостійно, щойно запис знову запрацює; перевірте вільний простір на диску або папку з даними."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Журнал не вдається записати, тому спостереження не розпочалося. Воно розпочнеться самостійно, щойно запис знову запрацює; перевірте вільний простір на диску або папку з даними.",
+"Back to search results": "Назад до результатів пошуку"
 }

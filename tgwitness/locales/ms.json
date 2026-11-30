@@ -11206,5 +11206,6 @@
 "Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Pengamatan dihentikan sementara jurnal tidak dapat ditulis, dari {from} hingga {to}. Rekod jurang yang ditandatangani oleh pengumpul menandakan selang ini.",
 "The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Cakera penuh atau folder data tidak dapat ditulis. Bebaskan ruang cakera dan mulakan semula eksport.",
 "Some journal records could not be written; observation continued": "Beberapa rekod jurnal tidak dapat ditulis; pemerhatian diteruskan",
-"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Jurnal tidak dapat ditulis, jadi pemerhatian tidak bermula. Ia akan bermula sendiri apabila penulisan berfungsi semula; periksa ruang cakera kosong atau semak folder data."
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Jurnal tidak dapat ditulis, jadi pemerhatian tidak bermula. Ia akan bermula sendiri apabila penulisan berfungsi semula; periksa ruang cakera kosong atau semak folder data.",
+"Back to search results": "Kembali ke hasil carian"
 }
