@@ -26,6 +26,13 @@
 
 </details>
 
+## Unreleased
+
+- A journal that cannot be written stops observation as a storage outage for any write error, not only a full disk: the interval is signed as a `storage_error` or `disk_full` gap and observation resumes on its own once writes succeed. Before, an I/O error in the connection monitor stopped observation as a collector error until the panel was restarted, and messages that could not be written were passed over while observation continued.
+- An account export of a period stops reading a chat at the first history page whose messages sent in the chat are all older than the period, instead of reading the whole history. Imported history with older dates does not end the reading.
+- `verify.py` and the verifier modules report export steps and files that were not reached because the operator stopped an account export apart from failed ones, using the counts in the signed manifest.
+- The account export preview no longer says that its sample estimates the final archive size and completion time; it counts the attachments it reads.
+
 ## 1.1.0 · 30 November 2026
 
 - `tgwitness renew` adds validation data and a new archive time stamp to signed PDF reports (PAdES B-LTA) and to ASiC-E containers. `verify.py` accepts renewed files and refuses a later revision that changes page content.

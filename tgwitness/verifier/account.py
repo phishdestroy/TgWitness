@@ -461,6 +461,12 @@ class AccountExportCheck:
             raise ValueError("Account export seen-message summary mismatch")
         if "media_hashed" in declared_counts:
             self.counts["media_hashed"] = self.media_hashed
+        # Work left when the operator stopped the export is signed as failed with the stop reason and counted apart in
+        # the signed manifest; those counts cannot exceed the failed outcomes the receipts carry.
+        steps_not_reached, files_not_reached = (declared_counts.get(name, 0) for name in ("steps_not_reached", "media_not_reached"))
+        if (any(type(value) is not int or value < 0 for value in (steps_not_reached, files_not_reached))
+                or steps_not_reached > self.failed_pages or files_not_reached > self.failed_attachments):
+            raise ValueError("Account export counts of work not reached exceed its failed outcomes")
         gaps = None
         if "message-gaps.json" in self.files:
             declared = strict_json(read_member(self.archive, "message-gaps.json", MAX_JSON_BYTES))
@@ -502,6 +508,7 @@ class AccountExportCheck:
                     "unfinished_tasks": [name for name, state in self.tasks.items() if not state["terminal"]],
                     "failed_tasks": failed_tasks,
                     "failed_pages": self.failed_pages, "failed_attachments": self.failed_attachments,
+                    "steps_not_reached": steps_not_reached, "files_not_reached": files_not_reached,
                     "gaps": self.inventory["gaps"] + self.inventory_omissions},
                 "complete_within_scope": complete, "source_completeness_established": False,
                 "html_index_signed_by_manifest": "index.html" in self.files, "message_gaps": gaps,
@@ -570,9 +577,13 @@ def account_export_lines(result):
              "Selected acquisition tasks finished: " + str(coverage["tasks_done"]) + " of " + str(coverage["tasks_total"]) + ".",
              "Complete within selected scope." if result["complete_within_scope"] else "Partial acquisition: selected scope is not complete.",
              result["meaning"]]
-    if coverage["failed_pages"] or coverage["failed_attachments"]:
-        lines.append("Failed pages: " + str(coverage["failed_pages"]) + "; failed attachments: "
-                     + str(coverage["failed_attachments"]) + ".")
+    steps, files = coverage.get("steps_not_reached", 0), coverage.get("files_not_reached", 0)
+    failed_pages, failed_attachments = coverage["failed_pages"] - steps, coverage["failed_attachments"] - files
+    if failed_pages or failed_attachments:
+        lines.append("Failed pages: " + str(failed_pages) + "; failed attachments: " + str(failed_attachments) + ".")
+    if steps or files:
+        lines.append("Not reached before collection stopped: " + str(steps) + " export step(s), " + str(files)
+                     + " file(s).")
     lines += ["Inventory gap: " + str(gap) for gap in coverage["gaps"]]
     if result.get("message_gaps"):
         lines += ["Message numbers: " + line for line in result["message_gaps"]["lines"]]
