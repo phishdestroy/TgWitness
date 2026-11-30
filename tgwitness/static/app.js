@@ -1,6 +1,15 @@
 "use strict";
 const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
+const WORKSPACE_SCRIPTS=["services.js?v=1-m","independent-capture.js?v=2","investigate.js?v=22","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=7","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
+let workspaceScripts=null;
+function loadWorkspaceScripts(){
+  workspaceScripts??=Promise.all(WORKSPACE_SCRIPTS.map(name=>new Promise((resolve,reject)=>{
+    const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.async=false;
+    script.onload=resolve;script.onerror=()=>reject(new Error(tr("Could not load data")));document.head.append(script);
+  }))).catch(error=>{workspaceScripts=null;throw error;});
+  return workspaceScripts;
+}
 function loadCapture(){
   captureScripts??=["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.onload=resolve;
@@ -25,6 +34,8 @@ function panelQueries(selector){
   for(const root of panelRoots.values())if(!root.isConnected)for(const item of root.querySelectorAll(selector))found.add(item);
   return [...found];
 }
+let openSignIn;const signInGate=new Promise(resolve=>{openSignIn=resolve;});
+const afterSignIn=load=>signInGate.then(load);
 const state = {token: sessionStorage.getItem("tgwitness-token") || "",
   view:({account:"connection",sources:"sources",exports:"evidence",journal:"observations",sealed:"sealed"}[location.hash.slice(1)]||"connection"), status: null,
   events: [], dialogs: [], filter: "", source: "", search: "", eventSince:"",eventUntil:"",eventSystem:false,
@@ -46,7 +57,7 @@ const workspaceSafetyReady=import('./core/workspace-safety.js?v=3').then(({creat
 });
 let accountState,accountActivity;
 let boardView;
-const boardReady=import('./views/board.js?v=11m').then(({createCaseBoard})=>{
+const boardReady=afterSignIn(()=>import('./views/board.js?v=11m')).then(({createCaseBoard})=>{
   boardView=createCaseBoard({root:$('view-board'),state,json,tr,trn,node,toast,may,download,media:mediaNode,
     report:refs=>reportFor(null,null,null,refs),canReport:()=>viewAllowed('evidence'),
     openEvidence:async(event,range)=>{
@@ -83,7 +94,7 @@ const boardReady=import('./views/board.js?v=11m').then(({createCaseBoard})=>{
   const slice=node('button','quiet small',tr('Slice by time'));slice.type='button';slice.id='chat-to-slice';slice.addEventListener('click',()=>boardView.sliceDialog({chat_id:state.chat}));viewQuery('chats','.chat-toolbar').append(slice);
 });
 let settingsHub;
-const settingsHubReady=import('./views/settings-hub.js?v=layout23m').then(({createSettingsHub})=>{
+const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout23m')).then(({createSettingsHub})=>{
   const authCard=$('credentials-form').closest('.auth-card');
   const catalog=()=>panelQueries('input[id],select[id],textarea[id]').filter(el=>!el.closest('#gate,#view-settings,#view-first-run,.hub-sheet')).map(el=>{
     const root=[...panelRoots].find(([,r])=>r.contains(el));
@@ -122,13 +133,13 @@ const settingsHubReady=import('./views/settings-hub.js?v=layout23m').then(({crea
   catalog();
 });
 let connectionView;
-const connectionViewReady=import('./views/connection.js?v=5').then(({createConnectionView})=>{
+const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).then(({createConnectionView})=>{
   connectionView=createConnectionView({root:$('connect-guide'),tr,json,state,refreshStatus,askConfirm,formatTime});
 });
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([import('./views/home.js?v=21'),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=21')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
@@ -145,7 +156,7 @@ function busyExplanation(detail,profile){
     +tr('Still available: {list}',{list:tr(info.allows)})+'.'+(info.action?' '+tr('To free it: {action} on the Overview page.',{action:tr(info.action)}):'');
 }
 let disclosurePreview;
-const disclosurePreviewReady=import('./views/disclosure-preview.js?v=2').then(({createDisclosurePreview})=>{
+const disclosurePreviewReady=afterSignIn(()=>import('./views/disclosure-preview.js?v=2')).then(({createDisclosurePreview})=>{
   disclosurePreview=createDisclosurePreview({root:$('view-evidence'),tr,formatTime:accountExportTime});
 });
 let viewHost=null,pageTop=0;
@@ -921,6 +932,8 @@ function bootData(workspace,token){
     .catch(error=>{if([403,404,405].includes(error.status))return null;throw error;});
 }
 async function unlock(prefetched=null,languageChoice=null) {
+  openSignIn();
+  await loadWorkspaceScripts();
   accessStarted=true;
   const owner=actionOwner();
   const restoreLanguageChoice=()=>{
@@ -1205,7 +1218,7 @@ function renderWorkflowControls(){
   if(state.view==='evidence')renderExportsScenario();
 }
 let chatGaps=null;
-import("./views/chat-gaps.js?v=8").then(({createChatGaps})=>{
+afterSignIn(()=>import("./views/chat-gaps.js?v=8")).then(({createChatGaps})=>{
   chatGaps=createChatGaps({node,tr,icon,json,fmtTime,openJournal:openJournalFilter,allowJournal:()=>viewAllowed('observations'),lossText:accountLossText,
     fmtDay:value=>panelTime?.day(value),dayKey:value=>panelTime?.dayKey(value)});
   if(state.view==='chats'&&state.chat!==null&&chatReady)renderChatFeed();
@@ -1215,7 +1228,7 @@ function openJournalFilter(kind){
   state.boardSlice=null;state.filter=kind;state.source='';state.search='';state.eventSince='';state.eventUntil='';
   state.eventBefore=state.eventAfter=state.cursor=null;navigate('observations');
 }
-import("./views/pulse.js?v=4").then(({createPulse})=>{
+afterSignIn(()=>import("./views/pulse.js?v=4")).then(({createPulse})=>{
   pulseUI=createPulse({anchor:viewQuery('start','.workflow-intro'),chartsAnchor:viewQuery('start','.workflow-choices'),node,tr,icon,json,session:()=>state.workspaceRevision+':'+state.profile,
     can:viewAllowed,openJournal:openJournalFilter,openChat:id=>id===null?navigate('chats'):navigate('chats').then(()=>openChat(id))});
   if(state.status&&state.view==='start')renderWorkflowControls();
@@ -1999,7 +2012,7 @@ function accountIdentity(p){
   return (a.username?"@"+a.username+" · ":"")+"ID "+a.id;
 }
 let accountsView=null;
-import("./views/accounts.js?v=bulk1m").then(({createAccounts})=>{
+afterSignIn(()=>import("./views/accounts.js?v=bulk1m")).then(({createAccounts})=>{
   accountsView=createAccounts({root:$("view-accounts"),tr,getState:()=>state,getSession:()=>state.workspaceRevision+":"+state.profile,
     json,loadProfiles,refreshStatus,toast,switchProfile,navigate,diagnose:openDiagnostics});
   window.TgWitnessAccounts=accountsView;
@@ -2007,7 +2020,7 @@ import("./views/accounts.js?v=bulk1m").then(({createAccounts})=>{
   return accountsView;
 }).catch(error=>toast(error.message,true));
 let groupView=null;
-const groupViewReady=import("./views/group.js?v=4").then(({createGroupView})=>{
+const groupViewReady=afterSignIn(()=>import("./views/group.js?v=4")).then(({createGroupView})=>{
   groupView=createGroupView({root:$("view-group"),json,tr,trn,node,toast,getState:()=>state,avatarNode,stateBadge,
     accountState:p=>accountState(p),accountPhaseLabel,healthPartNames,collectorLines,needsLook,fmtTime,fmtDuration,may,
     switchProfile,navigate,loadProfiles,diagnose:openDiagnostics,openChat:openChatIn,exportTogether,
@@ -2812,7 +2825,7 @@ document.addEventListener("keydown",e=>{
   }
 });
 let sourcesView=null;
-const sourcesReady=import("./views/sources.js?v=8").then(({createSources})=>{
+const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=8")).then(({createSources})=>{
   sourcesView=createSources({root:$("view-sources"),tr,getState:()=>state,
     getSession:()=>state.workspaceRevision+":"+state.profile,may,json,refreshStatus,toast,termText,scopeName,icon,loadScope,formatTime,
     setDialogs:result=>{state.dialogs=result.dialogs;if(state.scope)state.scope.folders=result.folders||[];},
@@ -2847,7 +2860,7 @@ async function showSecretChats(visible){
       (await exportsReady).select('settings');reportSelection?.selectSecrets(id===null?[]:[id]);}}));
   await (await secretChatsLoading).enter();
 }
-import("./views/visibility.js?v=5").then(({createVisibility})=>createVisibility({json,tr,node,icon,toast,busy,may:permission=>may(permission)&&!state.status?.demo}).attachChat({
+afterSignIn(()=>import("./views/visibility.js?v=5")).then(({createVisibility})=>createVisibility({json,tr,node,icon,toast,busy,may:permission=>may(permission)&&!state.status?.demo}).attachChat({
   chat:()=>state.view==="chats"&&!window.TGW_ONLINE_DEMO&&!state.status?.demo&&!$("chat-main").hidden&&state.chat!==null?state.chat:null,
   header:document.querySelector("#chat-main .chat-actions"),title:$("chat-sub"),composer:$("chat-message"),feed:$("chat-feed")})).catch(()=>{});
 function renderTargets() { sourcesView?.renderTargets(); }
@@ -3807,7 +3820,7 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=import('./views/exports.js?v=12').then(({createExports})=>{
+const exportsReady=afterSignIn(()=>import('./views/exports.js?v=12')).then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
     canAccount:()=>!!state.me?.admin&&viewAllowed('evidence'),
     fingerprint:()=>state.status?.fingerprint||"",
@@ -3968,11 +3981,11 @@ const REPORT_PRESETS={
 };
 let reportSelection;
 let reportGuidance;
-const reportGuidanceReady=import('./views/report-guidance.js?v=1').then(({createReportGuidance})=>{
+const reportGuidanceReady=afterSignIn(()=>import('./views/report-guidance.js?v=1')).then(({createReportGuidance})=>{
   reportGuidance=createReportGuidance({root:$("report-guidance"),tr});
   return reportGuidance;
 });
-const reportSelectionReady=import('./views/report-selection.js?v=14').then(({createReportSelection})=>{
+const reportSelectionReady=afterSignIn(()=>import('./views/report-selection.js?v=14')).then(({createReportSelection})=>{
   reportSelection=createReportSelection({root:$("report-form"),tr,json,titles:()=>new Map([...(state.status?.targets||[]),...(state.chats||[])].map(chat=>[chat.chat_id,chat.title])),
     getOwner:()=>state.workspaceRevision+":"+state.profile,
     ready:()=>reportReady&&reportOwner===reportKey()&&!reportSaving&&state.view==='evidence',
@@ -3981,7 +3994,7 @@ const reportSelectionReady=import('./views/report-selection.js?v=14').then(({cre
 });
 const reportTemplate=()=>$("report-form").querySelector('[name="report-template"]:checked')?.value||"custom";
 let reportConfigurations;
-const reportConfigurationsReady=import('./views/report-profiles.js?v=1').then(({createReportProfiles})=>{
+const reportConfigurationsReady=afterSignIn(()=>import('./views/report-profiles.js?v=1')).then(({createReportProfiles})=>{
   reportConfigurations=createReportProfiles({root:$("report-profiles"),tr,json,owner:reportKey,
     ready:()=>reportReady&&reportOwner===reportKey()&&!reportSaving&&state.view==='evidence',draft:reportDraft,run:busy,
     apply:options=>{
@@ -4648,7 +4661,7 @@ function parameterValue(value){
   return typeof value==="boolean"?tr(value?"On":"Off"):Number(value).toLocaleString(LANG);
 }
 let parametersView=null;
-const parametersReady=import("./views/parameters.js?v=3").then(({createParameters})=>{
+const parametersReady=afterSignIn(()=>import("./views/parameters.js?v=3")).then(({createParameters})=>{
   parametersView=createParameters({root:$("view-parameters"),tr,getState:()=>state,
     getSession:()=>state.workspaceRevision+":"+state.profile,may,json,refreshStatus,toast,
     headerOffset:()=>{const header=document.querySelector(".topbar");return header&&["sticky","fixed"].includes(getComputedStyle(header).position)?header.getBoundingClientRect().height:0;},
@@ -4758,7 +4771,7 @@ async function loadExtras(){
 }
 
 let setupView=null;
-const setupReady=import("./views/setup.js?v=4").then(({createSetup,renderScales})=>{
+const setupReady=afterSignIn(()=>import("./views/setup.js?v=4")).then(({createSetup,renderScales})=>{
   setupView=createSetup({root:$("extras-setup"),tr,json,node,toast,may,fmtFull,getState:()=>state,
     answered:()=>{if(state.status)state.status.setup_answered=true;renderSetupStart();renderSetupCard();},
     openExtra:name=>selectExtra(name)});
@@ -6202,7 +6215,7 @@ async function openSecretChat(id,start=false){
   if(revision!==state.workspaceRevision||state.view!=='secret-chats')return;
   if(start)secretChatsView?.startNew();else await secretChatsView?.selectChat(id);
 }
-const chatListReady=import('./views/chat-list.js?v=telegram8m').then(({createChatList})=>{
+const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m')).then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
     adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),
@@ -6685,7 +6698,7 @@ function renderChatStatus(){
   if(focusedView)box.querySelector('[data-chat-view="'+focusedView+'"]')?.focus({preventScroll:true});
 }
 let peopleTimeline;
-const peopleTimelineReady=import('./views/people-timeline.js?v=8').then(({createPeopleTimeline})=>{
+const peopleTimelineReady=afterSignIn(()=>import('./views/people-timeline.js?v=8')).then(({createPeopleTimeline})=>{
   peopleTimeline=createPeopleTimeline({root:$("chat-info-body"),json,tr,
     owner:()=>state.workspaceRevision+':'+state.profile+':'+state.chat,
     active:()=>state.view==='chats'&&state.chatPanel==='activity'&&state.chat!==null&&!$("chat-info").hidden,
@@ -8235,7 +8248,7 @@ function renderAccess(){
   placeChildren(sessions,sessionRows);
 }
 let topologyView=null;
-const topologyReady=import('./views/topology.js?v=8').then(({createTopology})=>{
+const topologyReady=afterSignIn(()=>import('./views/topology.js?v=8')).then(({createTopology})=>{
   topologyView=createTopology({root:$('view-topology'),tr,json,getState:()=>state,options:()=>viewOptions('topology'),toast,
     openSettings:async (profile,card)=>{
       if(profile&&state.profile!==profile&&await switchProfile(profile)===false)return;
@@ -8245,7 +8258,7 @@ const topologyReady=import('./views/topology.js?v=8').then(({createTopology})=>{
 });
 topologyReady.catch(error=>toast(error.message,true));
 let swarmView=null;
-const swarmReady=Promise.all([import('./views/swarm.js?v=3'),homeReady]).then(([{createSwarm}])=>{
+const swarmReady=Promise.all([afterSignIn(()=>import('./views/swarm.js?v=3')),homeReady]).then(([{createSwarm}])=>{
   swarmView=createSwarm({root:$('view-swarm'),tr,trn,json,getState:()=>state,options:()=>viewOptions('swarm'),toast,
     download:(path,filename,stream,root)=>download(path,filename,stream,root),
     taskLabel:activity=>homeTask?.(activity),lossText:accountLossText,
@@ -8258,7 +8271,7 @@ const swarmReady=Promise.all([import('./views/swarm.js?v=3'),homeReady]).then(([
 swarmReady.catch(error=>toast(error.message,true));
 let accessView=null,systemLogView=null;
 let systemMapView=null;
-const systemMapReady=import('./views/system-map.js?v=4').then(({createSystemMap})=>{
+const systemMapReady=afterSignIn(()=>import('./views/system-map.js?v=4')).then(({createSystemMap})=>{
   systemMapView=createSystemMap({root:$('view-system-map'),tr,trn,json,getState:()=>state,
     options:()=>viewOptions('system-map'),
     openSettings:async (profile,card)=>{
@@ -8270,10 +8283,10 @@ const systemMapReady=import('./views/system-map.js?v=4').then(({createSystemMap}
   return systemMapView;
 });
 systemMapReady.catch(error=>toast(error.message,true));
-const accessReady=import("./views/access.js").then(({createAccessView})=>{
+const accessReady=afterSignIn(()=>import("./views/access.js")).then(({createAccessView})=>{
   accessView=createAccessView({root:$("view-access"),tr,navigate,localInput,getState:()=>state});return accessView;
 });
-const systemLogReady=import("./views/system-log.js?v=5").then(({createSystemLog})=>{
+const systemLogReady=afterSignIn(()=>import("./views/system-log.js?v=5")).then(({createSystemLog})=>{
   systemLogView=createSystemLog({root:$("view-system-log"),tr,json,getState:()=>state,getSession:()=>state.workspaceRevision+":"+state.profile,
     options:()=>viewOptions('system-log'),formatTime:fmtTime,toast,download:(path,filename,stream,root)=>download(path,filename,stream,root)});return systemLogView;
 });
@@ -8370,7 +8383,8 @@ setInterval(pollWorkspace,5000);
 async function bootstrap(){
   const languageChoice=sessionStorage.getItem(authChoiceStorage);
   sessionStorage.removeItem(authChoiceStorage);
-  await Promise.all([timeReady,shellReady,viewReady,chatListReady]);
+  if(state.token)openSignIn();
+  await Promise.all([timeReady,shellReady,viewReady,...(state.token?[chatListReady]:[])]);
   const router=await ensureRouter();
   const revision=state.workspaceRevision;
   if(state.token){
