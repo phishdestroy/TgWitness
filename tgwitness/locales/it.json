@@ -11263,5 +11263,9 @@
   "Include similar spellings": "Includi grafie simili",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Trova anche grafie camuffate come USДТ, юсдт o ю5dт per usdt. Questi risultati sono segnalati.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "Grafia simile: trovata tramite una forma camuffata, non con le parole esatte cercate",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Impossibile leggere l’impostazione Object Lock del bucket. Controlla l’endpoint, le chiavi di accesso e il percorso delle richieste fuori da Telegram."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Impossibile leggere l’impostazione Object Lock del bucket. Controlla l’endpoint, le chiavi di accesso e il percorso delle richieste fuori da Telegram.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "L'osservazione è stata interrotta mentre non era possibile scrivere nel diario, da {from} a {to}. Un record di interruzione firmato dal responsabile della raccolta segna questo intervallo.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Il disco è pieno oppure non è possibile scrivere nella cartella dei dati. Liberare spazio su disco e riavviare l'esportazione.",
+"Some journal records could not be written; observation continued": "Non è stato possibile registrare alcuni dati del diario; l’osservazione è proseguita",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Non è possibile scrivere nel diario, quindi l'osservazione non è stata avviata. Si avvierà automaticamente non appena la scrittura tornerà a funzionare; verificare lo spazio libero su disco o controllare la cartella dei dati."
 }

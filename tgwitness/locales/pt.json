@@ -11263,5 +11263,9 @@
   "Include similar spellings": "Incluir grafias parecidas",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Também encontra grafias disfarçadas como USДТ, юсдт ou ю5dт para usdt. Esses resultados são marcados.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "Grafia parecida: encontrada por uma forma disfarçada, não pelas palavras exatas pesquisadas",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Não foi possível ler a configuração de Object Lock do bucket. Verifique o endpoint, as chaves de acesso e a rota das solicitações fora do Telegram."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Não foi possível ler a configuração de Object Lock do bucket. Verifique o endpoint, as chaves de acesso e a rota das solicitações fora do Telegram.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "A observação foi interrompida enquanto o diário não pôde ser registrado, de {from} a {to}. Um registro de lacuna assinado pelo coletor marca esse intervalo.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "O disco está cheio ou não é possível gravar na pasta de dados. Libere espaço em disco e reinicie a exportação.",
+"Some journal records could not be written; observation continued": "Alguns registros do diário não puderam ser gravados; a observação continuou",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Não é possível gravar no diário, portanto a observação não foi iniciada. Ela começa automaticamente assim que a gravação voltar a funcionar; verifique se há espaço livre em disco ou a pasta de dados."
 }

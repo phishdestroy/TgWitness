@@ -532,6 +532,7 @@ class WitnessClient(TelegramClient):
         from .client_identity import apply_init_params
         apply_init_params(self)
         self._connection_cleanup_pending = True
+        self.forget_keepalive_ping()
         result = await super().connect()
         if listener := getattr(self, "connection_listener", None):
             listener("opened")
@@ -549,7 +550,13 @@ class WitnessClient(TelegramClient):
                 if listener := getattr(self, "connection_listener", None):
                     listener("closed")
 
+    def forget_keepalive_ping(self):
+        sender = getattr(self, "_sender", None)
+        if sender is not None and hasattr(sender, "_ping"):
+            sender._ping = None
+
     async def _handle_auto_reconnect(self):
+        self.forget_keepalive_ping()
         await super()._handle_auto_reconnect()
         if listener := getattr(self, "connection_listener", None):
             listener("reconnected")

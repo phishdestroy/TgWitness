@@ -11202,5 +11202,9 @@
   "Include similar spellings": "似た綴りも含める",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt の代わりに使われる USДТ、юсдт、ю5dт のような偽装した綴りも見つけます。該当する結果には印が付きます。",
   "Similar spelling: found by a disguised form, not by the exact words searched": "似た綴り: 検索した語そのものではなく、偽装した形で見つかりました",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "バケットの Object Lock 設定を読み取れませんでした。エンドポイント、アクセスキー、Telegram 外への要求の経路を確認してください。"
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "バケットの Object Lock 設定を読み取れませんでした。エンドポイント、アクセスキー、Telegram 外への要求の経路を確認してください。",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "{from}から{to}までの間、ログの書き込みができなかったため、観測が中断されました。この期間には、収集者による署名付きのギャップ記録が記録されています。",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "ディスクが満杯か、データフォルダへの書き込みができません。ディスクの空き容量を確保してから、エクスポートを再度実行してください。",
+"Some journal records could not be written; observation continued": "一部のジャーナル記録が書き込めなかったが、観察は継続した",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "ログを書き込むことができないため、監視は開始されませんでした。書き込みが再び可能になると自動的に開始されます。ディスクの空き容量を確認するか、データフォルダを確認してください。"
 }

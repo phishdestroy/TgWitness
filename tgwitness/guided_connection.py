@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import netclient
+from .collector import storage_failed
 from .network import NetworkConfig, RoutePolicy
 from .portable_routes import PortableRoutes, target_platform, HASHES, WARP_ENDPOINTS, wireguard_profile
 from .transport.route_health import SLOW_MS, RouteHealth, handshake, home_dc
@@ -662,6 +663,9 @@ class GuidedConnection:
             if time.monotonic() < health_at or self.task and not self.task.done() or self.plan:
                 continue
             c = self.app.state.collector
+            if getattr(c, "storage_outage", None):
+                # The journal cannot be written. A route change would stop observation and end the wait for the disk.
+                continue
             strategy = c.store.get_setting("connection_strategy", {})
             if not strategy:
                 continue
@@ -669,7 +673,9 @@ class GuidedConnection:
             try:
                 await self.check_current(always=False)
                 self.automatic_reroll()
-            except Exception:
+            except Exception as exc:
+                if storage_failed(exc):
+                    continue
                 if strategy.get("mode") != "auto":
                     self.automatic_reroll()
                     continue

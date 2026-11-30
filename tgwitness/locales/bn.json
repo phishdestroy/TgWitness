@@ -11253,5 +11253,9 @@
   "Include similar spellings": "একই রকম বানানও খুঁজুন",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt-এর বদলে USДТ, юсдт বা ю5dт-এর মতো ছদ্ম বানানও খুঁজে পায়। এমন ফলাফল চিহ্নিত থাকে।",
   "Similar spelling: found by a disguised form, not by the exact words searched": "একই রকম বানান: ছদ্ম রূপে পাওয়া গেছে, খোঁজা শব্দগুলো হুবহু নয়",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "বাকেটের Object Lock সেটিং পড়া যায়নি। এন্ডপয়েন্ট, অ্যাক্সেস কী এবং Telegram-এর বাইরের অনুরোধের রুট দেখুন।"
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "বাকেটের Object Lock সেটিং পড়া যায়নি। এন্ডপয়েন্ট, অ্যাক্সেস কী এবং Telegram-এর বাইরের অনুরোধের রুট দেখুন।",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "পর্যবেক্ষণ থামানো হয়েছিল যখন জার্নাল লেখা সম্ভব ছিল না, {from} থেকে {to} পর্যন্ত। সংগ্রহকারী কর্তৃক স্বাক্ষরিত একটি ফাঁক রেকর্ড এই সময়সীমা চিহ্নিত করে।",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "ডিস্ক পূর্ণ বা ডেটা ফোল্ডারে লেখতে পারছে না। ডিস্কে পর্যাপ্ত স্থান ফাঁকা করুন এবং রপ্তানি আবার শুরু করুন।",
+"Some journal records could not be written; observation continued": "কিছু জার্নাল রেকর্ড লেখা যায়নি; পর্যবেক্ষণ অব্যাহত",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "জার্নাল লেখা যাচ্ছে না, তাই পর্যবেক্ষণ শুরু হয়নি। লেখার কাজ আবার ঠিকঠাক হলে এটি নিজেই শুরু হয়ে যাবে; ডিস্কে পর্যাপ্ত ফাঁকা স্থান আছে কিনা দেখুন অথবা ডেটা ফোল্ডার পরীক্ষা করুন।"
 }

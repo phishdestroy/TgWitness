@@ -799,9 +799,11 @@ def verify_backup(args):
     manifest = {}
     try:
         manifest = json.loads((folder / "backup-manifest.json").read_text(encoding="utf-8"))
-        if (not isinstance(manifest, dict) or manifest.get("format") != "tgwitness-backup-v1"
-                or not isinstance(manifest.get("files"), list)):
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
             raise ValueError
+        if manifest.get("format") != "tgwitness-backup-v1":
+            problems.append("Unsupported backup manifest format: " + str(manifest.get("format"))[:80])
+            manifest = {}
     except (OSError, ValueError):
         problems.append("backup-manifest.json is missing or unreadable")
         manifest = {}
@@ -815,12 +817,18 @@ def verify_backup(args):
                             "without --fingerprint only self-consistency is checked")
         elif signer and signer != args.fingerprint:
             problems.append("The manifest is signed by key " + signer + ", not by the --fingerprint key")
-    for item in manifest.get("files", []):
+    for number, item in enumerate(manifest.get("files", []), 1):
         try:
             relative, size, digest = item["path"], item["bytes"], item["sha256"]
+            if (not isinstance(relative, str) or type(size) is not int or size < 0 or not isinstance(digest, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                raise TypeError
             path = (folder / relative).resolve()
             if not path.is_relative_to(folder) or path == folder:
                 problems.append("Path outside the backup: " + str(relative))
+                continue
+            if path in listed:
+                problems.append("Listed twice in the manifest: " + relative)
                 continue
             listed[path] = relative
             if not path.is_file():
@@ -828,7 +836,7 @@ def verify_backup(args):
             elif path.stat().st_size != size or file_sha256(path) != digest:
                 problems.append("Changed: " + relative)
         except (KeyError, TypeError, OSError):
-            problems.append("Unreadable manifest entry")
+            problems.append("Unreadable manifest entry #" + str(number))
     if manifest:
         for path in folder.rglob("*"):
             if path.is_file() and path != folder / "backup-manifest.json" and path.resolve() not in listed:

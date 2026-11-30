@@ -671,7 +671,7 @@ class AccessControl:
                 minutes = grant["session_minutes"]
             session["last_seen"], session["expires"] = now, now + minutes * 60
             session["requests"] += 1
-            if now - session.get("saved_at", 0) >= SESSION_SAVE_SECONDS:
+            if now - session.get("saved_at", 0) >= min(SESSION_SAVE_SECONDS, minutes * 15):
                 session["saved_at"] = now
                 self.save()
             return self.principal(session)

@@ -12,7 +12,7 @@ from ..account_export import AccountExport
 from ..history_forward import HistoryForward
 from ..anchoring import anchor_loop
 from ..app import create_app
-from ..collector import Collector
+from ..collector import Collector, storage_failed
 from ..demo import seed_demo
 from ..disclosure import Disclosures
 from ..distributed_export import DistributedExport
@@ -310,21 +310,34 @@ class LifecycleOperations:
                     async with self.op_lock:
                         await collector.start()
                 except Exception as exc:
+                    if storage_failed(exc):
+                        collector.storage_stopped(exc)
+                        return
                     collector.phase = (
                         "authorization_required"
                         if collector.authorization_required
                         else "resume_failed"
                     )
                     collector.last_error = type(exc).__name__
-                    store.append(
-                        "coverage.gap",
-                        {"reason": "resume_failed", "error_type": type(exc).__name__},
-                    )
+                    try:
+                        store.append(
+                            "coverage.gap",
+                            {"reason": "resume_failed", "error_type": type(exc).__name__},
+                        )
+                    except Exception as write_error:
+                        if not storage_failed(write_error):
+                            raise
+                        collector.storage_stopped(write_error)
 
             collector.restart_observation = resume
+            if not store.get_setting("demo", False):
+                try:
+                    collector.close_interrupted_export("process_ended")
+                except Exception:
+                    LOG.exception("The end of an interrupted chat export could not be recorded")
             if store.get_setting("resume", False) and (
                 not store.get_setting("demo", False)
-            ):
+            ) and not store.get_setting("account_loss", None):
                 resume_task = asyncio.create_task(resume())
             if not store.get_setting("demo", False):
                 collector.profiling.restore()
@@ -355,6 +368,12 @@ class LifecycleOperations:
             app.state.closing = True
             if getattr(app.state, "access", None):
                 app.state.access.session_end_listeners.discard(self.end_qr_session)
+                if not self.access:
+                    try:
+                        with app.state.access.lock:
+                            app.state.access.save()
+                    except Exception:
+                        LOG.exception("Panel sessions could not be saved at shutdown")
             try:
                 if self.allow_profiles:
                     from ..archive_api import shutdown as stop_mcp

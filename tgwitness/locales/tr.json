@@ -11253,5 +11253,9 @@
   "Include similar spellings": "Benzer yazımları dahil et",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt yerine kullanılan USДТ, юсдт veya ю5dт gibi gizlenmiş yazımları da bulur. Bu sonuçlar işaretlenir.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "Benzer yazım: aranan kelimelerin tam hâliyle değil, gizlenmiş bir biçimle bulundu",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Kovanın Object Lock ayarı okunamadı. Uç noktayı, erişim anahtarlarını ve Telegram dışı isteklerin yolunu denetleyin."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Kovanın Object Lock ayarı okunamadı. Uç noktayı, erişim anahtarlarını ve Telegram dışı isteklerin yolunu denetleyin.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "{from} ile {to} arasındaki süre içinde günlük kaydedilemediğinden gözlem durduruldu. Bu aralığı, veri toplayıcı tarafından imzalanmış bir boşluk kaydı işaretler.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Disk dolu veya veri klasörüne yazım yapılamıyor. Disk alanını boşaltın ve dışa aktarmayı yeniden başlatın.",
+"Some journal records could not be written; observation continued": "Bazı günlük kayıtları yazılamadı; gözlem devam etti",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Günlük yazılamıyor, bu nedenle gözlem başlamadı. Yazma işlemi yeniden çalışmaya başladığında kendiliğinden başlar; disk alanınızı kontrol edin veya veri klasörünü kontrol edin."
 }

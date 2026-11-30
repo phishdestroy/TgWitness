@@ -11202,5 +11202,9 @@
   "Include similar spellings": "Sertakan ejaan serupa",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "Juga menemukan ejaan samaran seperti USДТ, юсдт, atau ю5dт untuk usdt. Hasil seperti itu ditandai.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "Ejaan serupa: ditemukan lewat bentuk samaran, bukan kata persis yang dicari",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Pengaturan Object Lock bucket tidak dapat dibaca. Periksa endpoint, kunci akses, dan rute untuk permintaan di luar Telegram."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Pengaturan Object Lock bucket tidak dapat dibaca. Periksa endpoint, kunci akses, dan rute untuk permintaan di luar Telegram.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Pengamatan dihentikan sementara karena jurnal tidak dapat ditulis, dari {from} hingga {to}. Catatan jeda yang ditandatangani oleh pengumpul menandai interval ini.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Ruang penyimpanan penuh atau folder data tidak dapat ditulis. Kosongkan ruang penyimpanan dan mulai ekspor lagi.",
+"Some journal records could not be written; observation continued": "Beberapa catatan jurnal tidak dapat ditulis; pengamatan dilanjutkan",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Jurnal tidak dapat ditulis, sehingga pengamatan belum dimulai. Proses ini akan dimulai secara otomatis begitu penulisan berfungsi kembali; pastikan ada ruang kosong di disk atau periksa folder data."
 }

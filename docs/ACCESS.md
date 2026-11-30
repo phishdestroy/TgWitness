@@ -91,7 +91,7 @@ automatically expanded. See [Case Board](CASE-BOARD.md) for inherited chat scope
 | Parallel sessions | Limit simultaneous sessions to 1–100. At the limit, refuse the next sign-in or end the oldest session. |
 | Sign-ins allowed | Limit successful uses of the token to start sessions. Existing sessions are not ended just because the last allowed sign-in was used. |
 | Valid until | An absolute expiry for the access. Expired access cannot sign in or keep making requests. |
-| Minutes without activity | Session inactivity timeout, from 5 minutes to 30 days. Successful requests extend it; an open panel may keep itself active by polling. |
+| Minutes without activity | Session inactivity timeout, from 5 minutes to 30 days. Successful requests extend it; an open panel may keep itself active by polling. The extended time is saved every 10 minutes, or every quarter of the timeout when that is shorter, and when the panel stops, so an active session continues after a restart. Ended and revoked sessions stay ended. |
 | Allowed addresses | Accept specific IP addresses or CIDR subnets. Leave empty to allow any address unless first-sign-in binding is enabled. |
 | Bind to the first sign-in | The first successful sign-in fixes the permitted address for that access. |
 

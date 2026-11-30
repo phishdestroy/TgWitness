@@ -83,6 +83,14 @@ def private_write(path: Path, data: bytes):
         raise
 
 
+KEY_SOURCES = {"external": "the master key in TGWITNESS_VAULT_KEY_FILE", "keyring": "the master key in the OS keyring",
+               "local": "vault.key"}
+
+
+class VaultUnreadable(RuntimeError):
+    """A vault file does not decrypt with the configured key."""
+
+
 class Vault:
     def __init__(self, root: Path):
         self.root = root
@@ -165,7 +173,13 @@ class Vault:
         path = self.root / (name + ".enc")
         if not path.exists():
             return {}
-        return json.loads(self.fernet.decrypt(path.read_bytes()))
+        try:
+            return json.loads(self.fernet.decrypt(path.read_bytes()))
+        except InvalidToken:
+            raise VaultUnreadable(path.name + " in " + str(self.root) + " cannot be opened with " + KEY_SOURCES[self.key_mode]
+                                  + ": that key was not used for this data directory, or the file is damaged. Nothing "
+                                  "was changed. Use the key that belongs to this data directory, or restore the data "
+                                  "directory together with its key from the same backup.") from None
 
     def save(self, name, value):
         private_write(self.root / (name + ".enc"),
@@ -566,6 +580,18 @@ def read_master(master_file, root):
     master = source.read_bytes().strip()
     Fernet(master)
     return master
+
+
+def vault_opens(root, fernet):
+    """True when the signing key file decrypts with this key, or when there is none yet."""
+    path = Path(root) / "signing.enc"
+    if not path.is_file():
+        return True
+    try:
+        fernet.decrypt(path.read_bytes())
+    except InvalidToken:
+        return False
+    return True
 
 
 def vault_files(folder, suffix=".enc"):

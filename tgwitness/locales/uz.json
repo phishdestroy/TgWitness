@@ -11253,5 +11253,9 @@
   "Include similar spellings": "O‘xshash yozilishlarni qo‘shish",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt o‘rniga USДТ, юсдт yoki ю5dт kabi niqoblangan yozilishlarni ham topadi. Bunday natijalar belgilanadi.",
   "Similar spelling: found by a disguised form, not by the exact words searched": "O‘xshash yozilish: aynan qidirilgan so‘zlar bilan emas, niqoblangan shakl orqali topildi",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Bucketning Object Lock sozlamasini o‘qib bo‘lmadi. Manzil, kirish kalitlari va Telegramdan tashqari so‘rovlar yo‘lini tekshiring."
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "Bucketning Object Lock sozlamasini o‘qib bo‘lmadi. Manzil, kirish kalitlari va Telegramdan tashqari so‘rovlar yo‘lini tekshiring.",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "Kuzatuv jurnal yozilishi mumkin bo'lmagani sababli {from} dan {to} gacha to'xtatildi. Yig'uvchi tomonidan imzolangan bo'shliq yozuvi ushbu oralig'ni belgilaydi.",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "Disk to'la yoki ma'lumotlar papkasiga yozib bo'lmayapti. Bo'sh disk joyini bo'shatib, eksportni qayta boshlang.",
+"Some journal records could not be written; observation continued": "Ba'zi jurnal yozuvlari yozib qo'yilolmadi; kuzatuv davom etdi",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "Jurnal yozilmayapti, shuning uchun kuzatuv boshlamadi. Yozish yana ishga tushgach, u o'z-o'zidan boshlanadi; diskda bo'sh joy yoki ma'lumotlar papkasini tekshiring."
 }

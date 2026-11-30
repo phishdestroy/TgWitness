@@ -105,6 +105,11 @@ The run also exposed sparse-range overhead, connection timeouts and slower later
 jobs after learned pacing increased. The qualification's scope and checks describe
 the measured configuration.
 
+A [measurement with one, four and eight accounts](EXPORT-BENCHMARK-2026-11-29.md) on 2026-11-29 exported the
+same three-year window of one public group, 231,990 messages, on one Linux server: 85.3, 336.2 and 679.0 messages
+per second of acquisition. Every archive verified, all held the same message IDs, and an independent traversal by a
+separate client matched every message.
+
 A bounded live pilot on 2026-11-06 UTC compared one and two accounts over the same approximately 4,000-ID ranges in two public supergroups. Acquisition of 3,313 messages took 33.672 s and 16.969 s; acquisition of 3,691 took 37.750 s and 19.188 s. All four ZIPs verified. ID sets matched between runs; differences in three reply-media headers were limited to access hashes and file references. These are small, sequential runs without attachments or Takeout, on a 32-logical-CPU Windows host. Authors and a bounded visible participant sample were collected.
 
 ### Archive

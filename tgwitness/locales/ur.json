@@ -11253,5 +11253,9 @@
   "Include similar spellings": "ملتی جلتی ہجے بھی شامل کریں",
   "Also finds disguised spellings such as USДТ, юсдт or ю5dт for usdt. Such results are marked.": "usdt کی جگہ USДТ، юсдт یا ю5dт جیسی چھپی ہجے بھی ڈھونڈتا ہے۔ ایسے نتائج نشان زد ہوتے ہیں۔",
   "Similar spelling: found by a disguised form, not by the exact words searched": "ملتی جلتی ہجے: چھپی ہوئی شکل سے ملا، تلاش کیے گئے بالکل انہی الفاظ سے نہیں",
-  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "بکٹ کی Object Lock ترتیب پڑھی نہیں جا سکی۔ اینڈپوائنٹ، رسائی کی کلیدیں اور Telegram سے باہر درخواستوں کا راستہ جانچیں۔"
+  "The Object Lock setting of the bucket could not be read. Check the endpoint, the access keys and the route for requests outside Telegram.": "بکٹ کی Object Lock ترتیب پڑھی نہیں جا سکی۔ اینڈپوائنٹ، رسائی کی کلیدیں اور Telegram سے باہر درخواستوں کا راستہ جانچیں۔",
+"Observation stopped while the journal could not be written, from {from} to {to}. A gap record signed by the collector marks this interval.": "مشاہدہ اس وقت روک دیا گیا جب جرنل لکھا نہیں جا سکا، {from} سے {to} تک۔ ایک خلا ریکارڈ جس پر جمع کرنے والے نے دستخط کیے ہیں، اس وقفے کو نشان زد کرتا ہے۔",
+"The disk is full or the data folder cannot be written. Free disk space and start the export again.": "ڈسک بھری ہوئی ہے یا ڈیٹا فولڈر میں لکھا نہیں جا سکتا۔ ڈسک کی جگہ خالی کریں اور برآمد دوبارہ شروع کریں۔",
+"Some journal records could not be written; observation continued": "کچھ جرنل ریکارڈز لکھے نہیں جا سکے؛ مشاہدہ جاری رہا",
+"The journal cannot be written, so observation did not start. It starts by itself once writing works again; free disk space or check the data folder.": "جرنل لکھا نہیں جا سکتا، اس لیے مشاہدہ شروع نہیں ہوا۔ جب لکھائی دوبارہ کام کرنے لگے گی تو یہ خود بخود شروع ہو جائے گا؛ ڈسک پر جگہ خالی کریں یا ڈیٹا فولڈر چیک کریں۔"
 }

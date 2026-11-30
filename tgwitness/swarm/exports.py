@@ -233,7 +233,15 @@ class SwarmExports:
     async def resolve(self, collector, peer):
         client = collector.client
         if client is None or not client.is_connected():
-            await collector.restore()
+            try:
+                await collector.restore()
+            except Exception as exc:
+                # This account cannot connect; another account takes the chat instead of the task failing.
+                if collector.authorization_required:
+                    raise Unsuitable("Telegram signed this account out.") from exc
+                if isinstance(exc, ValueError):
+                    raise Unsuitable(str(exc) or "This account cannot connect to Telegram.") from exc
+                raise
             client = collector.client
         try:
             if peer["kind"] == "username":

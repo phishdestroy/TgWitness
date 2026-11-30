@@ -130,10 +130,18 @@ def inspect_environment(root, host="127.0.0.1", port=8787):
             source = Path(external).resolve(strict=True)
             if source.is_relative_to(root) or source.stat().st_size > 128:
                 raise ValueError()
-            key = base64.b64decode(source.read_bytes().strip(), altchars=b"-_", validate=True)
+            master = source.read_bytes().strip()
+            key = base64.b64decode(master, altchars=b"-_", validate=True)
             if len(key) != 32 or (root / "vault.key").exists():
                 raise ValueError()
-            add("external_key", "pass", "Key file is readable and separate; existing vault decryption is checked at startup")
+            from .security import external_fernet, marker_salt, vault_opens
+            salt = marker_salt(marker) if marker.exists() else None
+            if salt is not None and not vault_opens(root, external_fernet(master, salt)):
+                add("external_key", "fail", "The key file does not open this data directory's vault (signing.enc). Use the "
+                    "key file this directory was moved to with migrate-to-external; no secret values were displayed")
+            else:
+                add("external_key", "pass", "Key file is readable and separate" + (" and opens this data directory's vault"
+                                                                                    if salt is not None else ""))
         except (OSError, ValueError):
             add("external_key", "fail", "Check the external key file and vault mode; no secret values were displayed")
     elif marker.exists():
@@ -146,18 +154,30 @@ def inspect_environment(root, host="127.0.0.1", port=8787):
             if (root / "vault.key").exists():
                 raise RuntimeError("Local vault.key still exists; run " + security_command("migrate-to-keyring --data-dir " + str(root)))
             if keyring_marker.exists():
-                service, account, _ = read_keyring_marker(keyring_marker)
+                service, account, salt = read_keyring_marker(keyring_marker)
                 stored = KeyringStore(service).get(account)
                 if not stored:
                     raise RuntimeError("Master key not found in OS keyring (" + service + " / " + account + ")")
                 key = base64.b64decode(stored.strip().encode("ascii"), altchars=b"-_", validate=True)
                 if len(key) != 32:
                     raise ValueError("Invalid key length in OS keyring")
+                from .security import keyring_fernet, vault_opens
+                if not vault_opens(root, keyring_fernet(stored.strip().encode("ascii"), salt)):
+                    raise RuntimeError("The master key in the OS keyring (" + service + " / " + account + ") does not "
+                                       "open this data directory's vault (signing.enc)")
             add("keyring_key", "pass", "Master key is stored in the OS keyring and readable")
         except (OSError, ValueError, RuntimeError) as exc:
             add("keyring_key", "fail", str(exc))
     else:
-        from .security import security_command
+        from cryptography.fernet import Fernet
+        from .security import security_command, vault_opens
+        try:
+            local = (root / "vault.key").read_bytes() if (root / "vault.key").is_file() else None
+            if local is not None and not vault_opens(root, Fernet(local)):
+                add("vault_key", "fail", "vault.key does not open this data directory's vault (signing.enc). Restore the "
+                    "data directory together with its vault.key from the same backup")
+        except (OSError, ValueError):
+            add("vault_key", "fail", "vault.key cannot be read as a vault key; restore it from the same backup as the data directory")
         add("vault_mode", "warning", "vault.key sits next to the encrypted session and signing key, so any copy of the data directory opens them. "
             "Move it to the OS keyring (" + security_command("migrate-to-keyring --data-dir " + str(root)) + ") or an external file ("
             + security_command("create-master-key KEYFILE") + " && " + security_command("migrate-to-external KEYFILE --data-dir " + str(root)) + ")")
