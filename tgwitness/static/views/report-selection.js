@@ -17,7 +17,7 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
   const make=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=String(text??'');if(cls)el.className=cls;return el;};
   const mask=text=>window.TgWitnessPrivacy?.preview(String(text??''))??tr('Message preview unavailable');
   let catalog={chats:[],senders:[]}, response=null, request=0, revision=0, pending=false, controller=null, stamp=null;
-  let step=0,previewTimer=null,picked=[];
+  let step=0,previewTimer=null,picked=[],held=null;
   const steps=['report-data','report-content','report-preview'];
   const pages=[find('report-data'),find('report-content-step'),find('report-preview')];
   const editor=createReportEditor({root,tr,onEdit:()=>{if(step!==1)selectStep(1);}});
@@ -70,6 +70,15 @@ export function createReportSelection({root,tr,json,getOwner,ready,options,activ
       date_from:from,date_to:to,kinds:selected,id_gaps:find('report-selection-gaps').checked,context_before,context_after};
   }
   function controls(){
+    const focused=document.activeElement;
+    update();
+    if(focused?.disabled&&root.contains(focused)){held=focused;return;}
+    if(!held)return;
+    const away=!!document.activeElement&&document.activeElement!==document.body;
+    if(!away&&!held.disabled&&!document.querySelector('dialog:modal'))held.focus({preventScroll:true});
+    if(away||!held.disabled)held=null;
+  }
+  function update(){
     find('report-selection-options').disabled=!find('report-selection-chosen').checked;
     find('report-selection-options').hidden=!find('report-selection-chosen').checked;
     find('report-preview-run').disabled=pending;
