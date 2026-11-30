@@ -11438,5 +11438,6 @@
   "covers records 1–{n}": "bao gồm các bản ghi từ 1 đến {n}",
   "next in ~{n} min": "lần tiếp theo sau ~{n} phút",
   "Timestamp authority {service} did not answer: {error}": "Cơ quan cấp dấu thời gian {service} không phản hồi: {error}",
-  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Không có cơ quan cấp dấu thời gian nào phản hồi trong {n} giờ. Các bản ghi sau dấu thời gian gần nhất chưa có thời gian độc lập."
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Không có cơ quan cấp dấu thời gian nào phản hồi trong {n} giờ. Các bản ghi sau dấu thời gian gần nhất chưa có thời gian độc lập.",
+  "Timestamp authority unreachable": "Không kết nối được cơ quan cấp dấu thời gian"
 }

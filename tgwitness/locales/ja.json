@@ -11438,5 +11438,6 @@
   "covers records 1–{n}": "レコード 1 ～ {n} が対象",
   "next in ~{n} min": "次回は約 {n} 分後",
   "Timestamp authority {service} did not answer: {error}": "タイムスタンプ局 {service} から応答がありません: {error}",
-  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} 時間、タイムスタンプ局から応答がありません。最後のタイムスタンプ以降のレコードには、まだ独立した時刻がありません。"
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} 時間、タイムスタンプ局から応答がありません。最後のタイムスタンプ以降のレコードには、まだ独立した時刻がありません。",
+  "Timestamp authority unreachable": "タイムスタンプ局に接続できません"
 }

@@ -11489,5 +11489,6 @@
   "covers records 1–{n}": "1–{n} numaralı kayıtları kapsar",
   "next in ~{n} min": "sonraki ~{n} dk içinde",
   "Timestamp authority {service} did not answer: {error}": "Zaman damgası yetkilisi {service} yanıt vermedi: {error}",
-  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} sa boyunca hiçbir zaman damgası yetkilisi yanıt vermedi. Son zaman damgasından sonraki kayıtların henüz bağımsız bir zamanı yok."
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} sa boyunca hiçbir zaman damgası yetkilisi yanıt vermedi. Son zaman damgasından sonraki kayıtların henüz bağımsız bir zamanı yok.",
+  "Timestamp authority unreachable": "Zaman damgası yetkilisine ulaşılamıyor"
 }

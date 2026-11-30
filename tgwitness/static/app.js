@@ -361,7 +361,7 @@ const labels = {
   "replica.completed": [tr("Off-site copy"), "export", "system"], "replica.changed": [tr("Off-site copy settings changed"), "settings", "system"],
   "alerts.changed": [tr("Notification settings changed"), "settings", "system"],
   "source.checked": [tr("Code checked against GitHub"), "shield", "system"],
-  "anchor.completed": [tr("Checkpoint timestamped"), "clock", "system"], "evidence.changed": [tr("Evidence mode changed"), "settings", "system"],
+  "anchor.completed": [tr("Checkpoint timestamped"), "clock", "system"], "anchor.unreachable": [tr("Timestamp authority unreachable"), "alert", "system"], "evidence.changed": [tr("Evidence mode changed"), "settings", "system"],
   "storage.low": [tr("Disk almost full"), "alert", "coverage"], "storage.ok": [tr("Disk space available again"), "refresh", "system"],
   "reaction.snapshot": [tr("Reactions observed"), "heart", "reaction"], "membership.service": [tr("Membership service event"), "users", "member"],
   "membership.update": [tr("Participant update"), "users", "member"], "coverage.gap": [tr("Coverage gap"), "alert", "coverage"],
@@ -2284,6 +2284,7 @@ function excerpt(e) {
   if (e.kind==="replica.completed") return p.error?tr("Stopped: {error}",{error:errorName(p.error)||p.error}):tr("{n} encrypted object(s), {size}",{n:p.objects,size:humanSize(p.bytes)});
   if (e.kind==="alerts.changed") return p.enabled?tr("On · {n} destination(s)",{n:p.destinations}):tr("Off");
   if (e.kind==="replica.changed") return p.enabled?tr("On · {bucket} · every {n} min",{bucket:p.bucket,n:p.interval_minutes}):tr("Off");
+  if (e.kind==="anchor.unreachable") return tr("No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.",{n:p.hours??"?"});
   if (e.kind==="anchor.completed"){
     const failed=p.results.filter(r=>!r.ok),reasons=[...new Set(failed.map(r=>r.error).filter(Boolean))];
     return tr("{ok} of {total} services answered for the checkpoint of {n} records",{ok:p.results.filter(r=>r.ok).length,total:p.results.length,n:p.checkpoint.event_count})

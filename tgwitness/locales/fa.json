@@ -11489,5 +11489,6 @@
   "covers records 1–{n}": "سوابق ۱ تا {n} را پوشش می‌دهد",
   "next in ~{n} min": "بعدی تا ~{n} دقیقه دیگر",
   "Timestamp authority {service} did not answer: {error}": "مرجع مهر زمانی {service} پاسخ نداد: {error}",
-  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} ساعت است که هیچ مرجع مهر زمانی پاسخ نداده است. سوابق پس از آخرین مهر زمانی هنوز زمان مستقل ندارند."
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} ساعت است که هیچ مرجع مهر زمانی پاسخ نداده است. سوابق پس از آخرین مهر زمانی هنوز زمان مستقل ندارند.",
+  "Timestamp authority unreachable": "مرجع مهر زمانی در دسترس نیست"
 }

@@ -11693,5 +11693,6 @@
   "covers records 1–{n}": "يغطي السجلات من 1 إلى {n}",
   "next in ~{n} min": "التالي خلال ~{n} دقيقة",
   "Timestamp authority {service} did not answer: {error}": "لم تردّ جهة الطابع الزمني {service}: {error}",
-  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "لم تردّ أي جهة طابع زمني منذ {n} ساعة. السجلات التالية لآخر طابع زمني ليس لها وقت مستقل بعد."
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "لم تردّ أي جهة طابع زمني منذ {n} ساعة. السجلات التالية لآخر طابع زمني ليس لها وقت مستقل بعد.",
+  "Timestamp authority unreachable": "جهة الطابع الزمني غير متاحة"
 }

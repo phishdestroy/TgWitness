@@ -29,7 +29,7 @@ GLOBAL_KEEP = frozenset((
     "network.changed", "network.route_assigned", "network.route_rotated", "network.route_unavailable",
     "network.route_fallback", "network.policy_changed", "account.authorized", "account.signed_out",
     "monitoring.changed", "capture.changed", "parameters.changed", "recheck.changed", "evidence.changed",
-    "anchor.completed", "storage.low", "storage.ok"))
+    "anchor.completed", "anchor.unreachable", "storage.low", "storage.ok"))
 GLOBAL_FIELDS = {kind: frozenset(fields.split()) for kind, fields in {
     "process.started": "version previous_observation run coverage",
     "process.stopped": "reason",
@@ -65,6 +65,7 @@ GLOBAL_FIELDS = {kind: frozenset(fields.split()) for kind, fields in {
     "recheck.changed": "recheck_minutes recheck_other_minutes meaning",
     "evidence.changed": "enabled tsa_urls ots_calendars interval_minutes drand devices gateway fingerprint",
     "anchor.completed": "checkpoint results covered deferred meaning",
+    "anchor.unreachable": "since hours services errors meaning",
     "storage.low": "free_bytes threshold_bytes media_jobs",
     "storage.ok": "free_bytes media_jobs",
     "scope.applied": "mode folder types own_actions added paused resumed excluded dialogs_inspected dialog_refresh_failed "
