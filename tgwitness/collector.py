@@ -4050,8 +4050,6 @@ class Collector:
         if self.handle_authorization_error(exc, context, client=client):
             return
         self.last_error = type(exc).__name__
-        # A journal that cannot be written stops observation as a storage outage for every operation, not only for a
-        # full disk: the interval is then signed as a gap and observation resumes on its own once writes succeed.
         storage = storage_failed(exc) and (fatal or self.running)
         if storage:
             fatal = True

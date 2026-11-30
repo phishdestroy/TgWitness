@@ -12,6 +12,7 @@ from .verify import (ANNOTATION_FIELDS, annotation_hash, board_prepare, board_re
                      board_slice_summary, board_where, fingerprint)
 
 MAX_THREAD_DEPTH = 50
+SELECTION_CARDS = 50000
 
 
 def initialize(db):
@@ -133,6 +134,52 @@ class Board:
         if card is None:
             raise KeyError(identifier)
         return card
+
+    def selection(self, connection, principal, filters=None, picked=None):
+        require_scope(principal, self.workspace, set())
+        allowed = principal.chats(self.workspace)
+        excluded = []
+        if picked is None:
+            cards = projection.matching_cards(connection, allowed, SELECTION_CARDS, **filters)
+            if len(cards) > SELECTION_CARDS:
+                raise ValueError("A report selection holds at most 50,000 cards. Narrow the filters.")
+        else:
+            found = projection.chosen_cards(connection, allowed, [item["id"] for item in picked])
+            cards = []
+            for item in picked:
+                card = found.get(item["id"])
+                if card is None or card["annotation_hash"] != item["annotation_hash"]:
+                    excluded.append({"id": item["id"], "annotation_hash": item["annotation_hash"],
+                                     "reason": "unavailable" if card is None else "changed"})
+                else:
+                    cards.append(card)
+            cards.sort(key=lambda card: card["annotation_seq"])
+        lookup = projection.Lookup(connection)
+        comments = projection.comment_counts(connection, [card["id"] for card in cards])
+        pinned, messages = [], set()
+        for card in cards:
+            target = event_by_hash(connection, card["target"]["event_hash"]) if card.get("target") else None
+            reason = ("slice" if card["kind"] == "board.slice" else "dangling" if target is None
+                      else "not_message" if target["chat_id"] is None or target["message_id"] is None else None)
+            if reason:
+                excluded.append({"id": card["id"], "annotation_hash": card["annotation_hash"], "reason": reason})
+                continue
+            scope = board_scope(card, lookup)
+            pinned.append({"id": card["id"], "annotation_hash": card["annotation_hash"],
+                           "annotation_seq": card["annotation_seq"], "kind": card["kind"], "state": card["state"],
+                           "at": card["at"], "comments": comments.get(card["id"], 0),
+                           "scope": None if scope is None else sorted(scope),
+                           "target": {"event_hash": target["hash"],
+                                      **{key: target[key] for key in ("seq", "chat_id", "message_id", "kind")}}})
+            messages.add((target["chat_id"], target["message_id"]))
+        reasons = {}
+        for item in excluded:
+            reasons[item["reason"]] = reasons.get(item["reason"], 0) + 1
+        return {"created_at": utcnow(), "workspace": self.workspace, "journal_head": journal_head(connection),
+                "annotations_head": head(connection), "cards": pinned, "excluded": excluded,
+                "excluded_reasons": reasons,
+                "counts": {"cards": len(pinned), "messages": len(messages),
+                           "comments": sum(item["comments"] for item in pinned), "excluded": len(excluded)}}
 
     def append(self, action, body, principal, authorize=None):
         if not principal.may("board.write"):

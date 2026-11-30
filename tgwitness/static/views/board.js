@@ -1,10 +1,28 @@
+import {createTimeFormatter} from '../core/time.js?v=2';
+
 export function createCaseBoard(ctx){
-  const {root,state,json,tr,trn,node,toast,may,openEvidence,openSlice,download,report:buildReport,canReport}=ctx;
+  const {root,state,json:send,tr,trn,node,toast,may,openEvidence,openSlice,download,report:buildReport,canReport}=ctx;
   const n=(tag,cls='',text='')=>node(tag,cls,text), t=value=>tr(value);
-  let data=null,selected=null,revision=0,request=0,liveCursor=0,unread=0,after=null,anchor=null,dialog=null,timer=null;
-  const drafts=new Map(),picked=new Map();let threadTicket=0;
+  let data=null,selected=null,revision=0,request=0,liveCursor=0,unread=0,after=null,anchor=null,dialog=null,timer=null,owner=null,aborter=new AbortController();
+  const drafts=new Map(),picked=new Map(),remembered=new Map();let threadTicket=0;
   const key=()=>state.workspaceRevision+':'+state.profile;
+  const ownerKey=()=>state.profile+'\n'+state.token;
   const valid=(stamp,rev)=>stamp===key()&&rev===revision&&!!state.me;
+  const json=(path,body,options=body===undefined?{signal:aborter.signal}:undefined)=>send(path,body,options);
+  const zoneSetting=()=>{let value=document.getElementById('time-zone')?.value;if(!value)try{value=localStorage.getItem('tgwitness-time-zone');}catch{}return value||'UTC';};
+  const clock=createTimeFormatter({locale:window.TGW_LANG||'en',translate:tr,zone:zoneSetting()});
+  const zoneName=(zone=clock.zone)=>zone==='local'?Intl.DateTimeFormat().resolvedOptions().timeZone:zone;
+  const wall=zone=>new Intl.DateTimeFormat('en-US',{timeZone:zone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const fields=(format,instant)=>Object.fromEntries(format.formatToParts(instant).map(part=>[part.type,part.value]));
+  function zonedInstant(local,zone){
+    const [day,hours='00:00']=local.split('T'),[year,month,date]=day.split('-').map(Number),[hour,minute]=hours.split(':').map(Number);
+    const wanted=Date.UTC(year,month-1,date,hour,minute),format=wall(zone);let guess=wanted;
+    for(let round=0;round<2;round++){const parts=fields(format,new Date(guess));guess+=wanted-Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour)%24,Number(parts.minute));}
+    return new Date(guess);
+  }
+  const instantOf=(local,zone=zoneName())=>{if(!local)return '';const value=zonedInstant(local,zone);return Number.isFinite(value.getTime())?value.toISOString():'';};
+  const localOf=(value,zone=zoneName())=>{const instant=value?new Date(value):null;if(!instant||!Number.isFinite(instant.getTime()))return '';
+    const parts=fields(wall(zone),instant);return parts.year+'-'+parts.month+'-'+parts.day+'T'+String(Number(parts.hour)%24).padStart(2,'0')+':'+parts.minute;};
   const btn=(text,fn,cls='quiet small')=>{const b=n('button',cls,t(text));b.type='button';b.addEventListener('click',async event=>{
     event.stopPropagation();if(b.disabled)return;const owner=b.closest('dialog');owner?.querySelector('.form-error')?.remove();b.disabled=true;b.setAttribute('aria-busy','true');
     try{await fn(event);}catch(error){if(!['AbortError','StaleView'].includes(error.name)){
@@ -21,7 +39,7 @@ export function createCaseBoard(ctx){
       check.addEventListener('change',()=>{const chosen=read();if(check.checked)chosen.add(check.value);else chosen.delete(check.value);
         input.value=[...chosen].join(',');input.dispatchEvent(new Event('input',{bubbles:true}));});return check;});
     const sync=()=>{const chosen=read();for(const check of checks)check.checked=chosen.has(check.value);};input.addEventListener('input',sync);sync();};
-  const time=value=>value?new Date(value).toLocaleString(undefined,{timeZone:'UTC',dateStyle:'medium',timeStyle:'short'})+' UTC':'—';
+  const time=value=>value?clock.fmtTime(value):'—';
   const source=chat=>state.status?.targets?.find(item=>item.chat_id===chat)?.title||String(chat??t('Unknown chat'));
   const preview=value=>window.TgWitnessPrivacy?.render(value||'',{className:'board-evidence-text',tr})||n('p','board-evidence-text',value||'');
   const typeLabel=kind=>t({'board.bookmark':'Bookmark','board.highlight':'Highlight','board.slice':'Range slice','board.collection':'Collection'}[kind]||kind);
@@ -42,7 +60,9 @@ export function createCaseBoard(ctx){
   const author=select(refine,'Investigator',[['','Everyone']]),chat=select(refine,'Chat',[['','All chats']]);
   const label=field(refine,'Label'),status=select(refine,'Status',[['','All states'],['open','Open'],['review','Under review'],['confirmed','Confirmed'],['dismissed','Dismissed']]);
   const kind=select(refine,'Card type',[['','All types'],['bookmark','Bookmark'],['highlight','Highlight'],['slice','Range slice']]);
-  const since=field(refine,'From (UTC)','datetime-local'),until=field(refine,'Until (UTC)','datetime-local');
+  const since=field(refine,'Card saved from','datetime-local'),until=field(refine,'Card saved until','datetime-local');
+  const zoneNote=n('p','hint board-zone');zoneNote.id='board-time-zone';refine.append(zoneNote);
+  for(const input of [since,until])input.setAttribute('aria-describedby',zoneNote.id);
   const onlyComments=field(refine,'Only with comments','checkbox');
   const order=select(refine,'Feed order',[['bottom','New at the bottom'],['top','New at the top']]);
   const narrowed=()=>{refineCount.textContent=String([author.value,chat.value,label.value,status.value,kind.value,since.value,until.value,onlyComments.checked].filter(Boolean).length||'');};
@@ -58,31 +78,93 @@ export function createCaseBoard(ctx){
   search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>load().catch(error=>toast(error.message,true)),350);});
   order.addEventListener('change',()=>render());
 
-  function reset(){revision++;request++;threadTicket++;drafts.clear();picked.clear();data=null;selected=null;liveCursor=0;unread=0;anchor=null;collection='';after=null;feed.replaceChildren();right.replaceChildren();right.hidden=true;collections.replaceChildren();closeDialog();badge();}
+  function syncZone(next=zoneSetting()){
+    const before=zoneName();if(next!==clock.zone)clock.setZone(next);const now=zoneName();
+    if(now!==before)for(const input of [since,until])if(input.value)input.value=localOf(instantOf(input.value,before),now);
+    zoneNote.textContent=tr('Card times are when the team note was signed, not Telegram or observation time. Time zone: {zone}.',{zone:now});
+  }
+  syncZone();
+  window.addEventListener('tgwitness:time-zone',event=>{syncZone(event.detail?.zone||zoneSetting());if(data)render();});
+  window.addEventListener('tgwitness:lock',()=>remembered.clear());
+  function filtersOf(){return {search:search.value,author:author.value,chat:chat.value,label:label.value,status:status.value,kind:kind.value,
+    since:instantOf(since.value),until:instantOf(until.value),comments:onlyComments.checked,order:order.value};}
+  function setChoice(input,value){if(value&&![...input.options].some(option=>option.value===value))input.add(new Option(value,value));input.value=value;}
+  function fill(values={}){
+    search.value=values.search||'';label.value=values.label||'';
+    for(const [input,value] of [[author,values.author],[chat,values.chat],[status,values.status],[kind,values.kind]])setChoice(input,value||'');
+    since.value=localOf(values.since);until.value=localOf(values.until);onlyComments.checked=!!values.comments;order.value=values.order||'bottom';narrowed();
+  }
+  function remember(){if(owner!==null)remembered.set(owner,{filters:filtersOf(),collection,picked:[...picked]});owner=null;}
+  function adopt(){
+    const current=ownerKey();if(owner===current)return;if(owner!==null)reset();owner=current;
+    const saved=remembered.get(current);if(!saved)return;
+    fill(saved.filters);collection=saved.collection;for(const [id,card] of saved.picked)picked.set(id,card);marked();
+  }
+  function reset(){
+    remember();aborter.abort();aborter=new AbortController();clearTimeout(timer);timer=null;
+    revision++;request++;threadTicket++;drafts.clear();picked.clear();data=null;selected=null;liveCursor=0;unread=0;anchor=null;collection='';after=null;fill();marked();
+    feed.replaceChildren();right.replaceChildren();right.hidden=true;collections.replaceChildren();closeDialog();badge();
+  }
   function badge(){const el=document.getElementById('board-unread');if(el){el.hidden=!unread;el.textContent=String(unread);}}
   async function load(append=false){
     if(!may('board.read')){reset();return;}
+    adopt();syncZone();
     const stamp=key(),rev=revision,ticket=++request;
     const params=new URLSearchParams({limit:'50',order:'newest'});if(append&&after!==null)params.set('after',String(after));
     for(const [key,value] of Object.entries(narrowing()))if(value)params.set(key,value);
     live.textContent=t('Loading…');let result;
-    try{result=await json('board?'+params);}catch(error){if(valid(stamp,rev)&&ticket===request)live.textContent=t('Could not load data');throw error;}
+    try{result=await json('board?'+params);}catch(error){if(!valid(stamp,rev)||ticket!==request)return;live.textContent=t('Could not load data');throw error;}
     if(!valid(stamp,rev)||ticket!==request)return;
     if(append&&data)result.cards=[...data.cards,...result.cards];data=result;after=result.next_cursor;
     liveCursor=Math.max(liveCursor,result.cursor);unread=0;badge();render();
     if(selected){const id=selected.card.id;await choose(id,true);}
   }
   function narrowing(){return {collection,author:author.value,chat:chat.value,label:label.value,state:status.value,kind:kind.value,q:search.value,
-    from:since.value?since.value+':00Z':'',to:until.value?until.value+':00Z':'',comments:onlyComments.checked?'true':''};}
+    from:instantOf(since.value),to:instantOf(until.value),comments:onlyComments.checked?'true':''};}
   function marked(){pickedCount.textContent=picked.size?tr('{n} selected',{n:picked.size}):'';}
   async function reportFromCards(){
-    const stamp=key(),rev=revision,cards=[...picked.values()];
-    if(!cards.length){let next=null;do{const params=new URLSearchParams({limit:'200',order:'oldest'});if(next!==null)params.set('after',String(next));for(const [key,value] of Object.entries(narrowing()))if(value)params.set(key,value);
-      const result=await json('board?'+params);if(!valid(stamp,rev))return;cards.push(...result.cards);next=result.next_cursor;}while(next!==null);}
-    const refs=[...new Map(cards.filter(card=>card.target?.chat_id!=null&&card.target.message_id!=null).map(card=>[card.target.chat_id+':'+card.target.message_id,{chat:card.target.chat_id,message:card.target.message_id}])).values()];
-    if(!refs.length)throw new Error(t('Choose cards that point to messages.'));
-    if(refs.length>1000)throw new Error(t('Choose at most 1,000 messages.'));
-    picked.clear();marked();await buildReport(refs);
+    const stamp=key(),rev=revision,cards=[...picked.values()];let summary=null,draft=null;
+    if(cards.length)for(let index=0;index<cards.length;index+=100){
+      const last=index+100>=cards.length,part=cards.slice(index,index+100).map(card=>({id:card.id,annotation_hash:card.annotation_hash}));
+      const answer=await json('board/selection',{cards:part,...(draft?{draft}:{}),complete:last},{signal:aborter.signal});if(!valid(stamp,rev))return;
+      if(last)summary=answer;else draft=answer.draft;
+    }
+    else{summary=await json('board/selection',{filters:narrowing()},{signal:aborter.signal});if(!valid(stamp,rev))return;}
+    selectionDialog(summary,stamp,rev);
+  }
+  function selectionDialog(summary,stamp,rev){
+    const body=modal('Report selection'),own=dialog,counts=summary.counts;own.classList.add('board-selection-dialog');
+    const facts=n('dl','board-selection-counts');facts.setAttribute('role','status');
+    for(const [name,value] of [[tr('Cards'),counts.cards],[tr('Messages'),counts.messages],[tr('Comments'),counts.comments],[tr('Excluded'),counts.excluded]]){
+      const row=n('div');row.append(n('dt','',name),n('dd','',Number(value).toLocaleString(window.TGW_LANG||'en')));facts.append(row);}
+    body.append(facts);
+    const reasons={slice:tr('Range slice: not a single message'),not_message:tr('Does not point to a message'),dangling:tr('Source observation is missing'),
+      changed:tr('Changed after you selected it'),unavailable:tr('Removed or not open to this access')};
+    const excluded=Object.entries(summary.excluded_reasons||{});
+    if(excluded.length){const list=n('ul','board-selection-excluded');for(const [reason,number] of excluded)list.append(n('li','',(reasons[reason]||reason)+': '+Number(number).toLocaleString(window.TGW_LANG||'en')));body.append(list);}
+    body.append(n('p','hint',tr('Fixed on the server: {time}. Journal up to record #{journal}, team notes up to #{notes}. Later changes to cards or filters do not alter this selection.',
+      {time:time(summary.created_at),journal:summary.journal_head.seq,notes:summary.annotations_head.seq})));
+    const problem=!counts.messages?t('Choose cards that point to messages.'):counts.messages>1000?t('Choose at most 1,000 messages.'):'';
+    if(problem){const message=n('p','form-error',problem);message.setAttribute('role','alert');body.append(message);}
+    const actions=n('div','board-selection-actions'),build=btn('Build report',()=>handover(summary,stamp,rev,own),'primary');build.disabled=!!problem;
+    actions.append(build,btn('Cancel',()=>closeDialog(own)));body.append(actions);
+    if(!problem)build.focus();
+  }
+  async function handover(summary,stamp,rev,own){
+    const refs=new Map(),workspace=ownerKey();let offset=0;
+    while(offset!==null){
+      const page=await json('board/selection/'+encodeURIComponent(summary.id)+'?offset='+offset+'&limit=500');if(!valid(stamp,rev)||dialog!==own)return;
+      for(const pin of page.cards)refs.set(pin.target.chat_id+':'+pin.target.message_id,{chat:pin.target.chat_id,message:pin.target.message_id});
+      offset=page.next_offset;
+    }
+    const list=[...refs.values()],sent=[...refs.keys()].sort().join();
+    if(!list.length)throw new Error(t('Choose cards that point to messages.'));
+    if(list.length>1000)throw new Error(t('Choose at most 1,000 messages.'));
+    await buildReport(list);
+    let shown=[];try{shown=JSON.parse(document.getElementById('report-selection-messages')?.value||'[]');}catch{}
+    if(ownerKey()!==workspace||state.view!=='evidence'||shown.map(item=>item.chat+':'+item.message).sort().join()!==sent)
+      throw new Error(t('Report Studio did not receive the selection. Your selected cards are kept; try again.'));
+    if(valid(stamp,rev)){picked.clear();marked();}
   }
   function options(input,items){const old=input.value;input.replaceChildren(...items.map(([value,label])=>new Option(label,value)));if([...input.options].some(option=>option.value===old))input.value=old;}
   function render(){
@@ -102,7 +184,7 @@ export function createCaseBoard(ctx){
     }
     feed.replaceChildren();let day='';
     const cards=order.value==='bottom'?[...data.cards].reverse():data.cards;
-    for(const card of cards){const next=card.at.slice(0,10);if(next!==day){feed.append(n('div','board-day',next+' · UTC'));day=next;}feed.append(cardNode(card));}
+    for(const card of cards){const next=clock.dayKey(card.at);if(next!==day){feed.append(n('div','board-day',next+' · '+zoneName()));day=next;}feed.append(cardNode(card));}
     if(!cards.length){const empty=n('div','board-empty'),symbol=n('div','board-empty-symbol tile'),glyph=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');
       glyph.classList.add('icon');glyph.setAttribute('aria-hidden','true');use.setAttribute('href','#i-layers');glyph.append(use);symbol.dataset.tone='teal';symbol.append(glyph);
       empty.append(symbol,n('h2','',t('Build a trail of reasoning')),
@@ -112,7 +194,7 @@ export function createCaseBoard(ctx){
   function cardNode(card,presentation=false){
     const article=n('article','board-card board-'+card.kind.split('.')[1]);article.dataset.cardId=card.id;
     const head=n('div','board-card-head'),avatar=n('span','board-avatar',(card.access_label||'?').slice(0,2).toUpperCase()),person=n('div');
-    person.append(n('strong','',card.access_label),n('small','',time(card.at)));head.append(avatar,person,n('span','board-kind',typeLabel(card.kind)));article.append(head);
+    const saved=n('small','',time(card.at));saved.title=tr('Time the team note was signed');person.append(n('strong','',card.access_label),saved);head.append(avatar,person,n('span','board-kind',typeLabel(card.kind)));article.append(head);
     article.append(n('h3','',card.title||typeLabel(card.kind)));
     if(card.target){const meta=n('div','board-target');meta.append(n('span','',source(card.target.chat_id)),n('code','','#'+card.target.seq+' · '+card.target.kind));article.append(meta);}
     if(card.kind==='board.highlight'){
@@ -123,7 +205,7 @@ export function createCaseBoard(ctx){
       if(card.snapshot.timeline?.bins){const values=card.snapshot.timeline.bins,max=Math.max(1,...values),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 480 64');svg.classList.add('board-mini-timeline');svg.setAttribute('role','img');svg.setAttribute('aria-label',t('Activity by observation time'));
         values.forEach((count,index)=>{const rect=document.createElementNS(svg.namespaceURI,'rect');rect.setAttribute('x',String(index*20));rect.setAttribute('y',String(62-count/max*58));rect.setAttribute('width','15');rect.setAttribute('height',String(Math.max(1,count/max*58)));rect.setAttribute('rx','2');const title=document.createElementNS(svg.namespaceURI,'title');title.textContent=String(count);rect.append(title);svg.append(rect);});article.append(svg);}
       const bars=n('div','board-kind-counts');for(const [kind,count] of Object.entries(card.snapshot.counts||{})){const row=n('div');row.append(n('span','',kind),n('b','',String(count)));bars.append(row);}article.append(bars);
-      article.append(n('p','board-range',[(card.query.chat_ids||[card.query.chat_id]).map(source).join(' · '),card.query.from?time(card.query.from):'',card.query.to?time(card.query.to):''].filter(Boolean).join(' / ')));
+      article.append(n('p','board-range',[(card.query.chat_ids||[card.query.chat_id]).map(source).join(' · '),card.query.from||card.query.to?tr('Observed {from} – {to}',{from:card.query.from?time(card.query.from):'…',to:card.query.to?time(card.query.to):'…'}):''].filter(Boolean).join(' / ')));
     }
     if(data?.thumbnails&&!presentation)for(const media of card.preview_media||[])article.append(ctx.media(media));
     if(card.note)article.append(n('p','board-note',card.note));
@@ -198,9 +280,9 @@ export function createCaseBoard(ctx){
     body.append(btn('Add to board',async()=>{const saved=await post('highlight',{target:{event_hash:event.hash,seq:event.seq},range:{...range,version:event.hash},color:color.value,note:note.value,labels:labels.value.split(',').map(x=>x.trim()).filter(Boolean)});if(saved)closeDialog(body.closest('dialog'));},'primary'));
   }
   async function sliceDialog(initial={}){
-    const body=modal('Save a range slice');body.append(n('p','hint',t('Includes every observed action by default. Times below are observation times in UTC.')));
+    syncZone();const zone=zoneName(),body=modal('Save a range slice');body.append(n('p','hint',tr('Includes every observed action by default. Times below are observation times, not Telegram times. Time zone: {zone}.',{zone})));
     const title=field(body,'Title'),chats=field(body,'Chat IDs, separated by commas','text',(initial.chat_ids||[initial.chat_id??state.chat??state.source]).filter(Boolean).join(','));chatChoices(body,chats);
-    const from=field(body,'From (UTC)','datetime-local',initial.from?initial.from.slice(0,16):''),to=field(body,'Until (UTC)','datetime-local',initial.to?initial.to.slice(0,16):'');
+    const from=field(body,'Observed from','datetime-local',localOf(initial.from,zone)),to=field(body,'Observed until','datetime-local',localOf(initial.to,zone));
     const start=field(body,'First message ID','number',initial.from_message_id||''),end=field(body,'Last message ID','number',initial.to_message_id||'');
     const actors=field(body,'Actor IDs, separated by commas','text',(initial.actors||[]).join(','));
     body.append(n('p','hint',t('Actor means an actor explicitly recorded in the observation. An editor, deleter or reactor is not inferred from the message author.')));
@@ -215,7 +297,7 @@ export function createCaseBoard(ctx){
     const unscoped=field(body,'Include unknown-chat deletion notices separately','checkbox');unscoped.checked=!!initial.include_unscoped;unscoped.disabled=!!state.status?.chats_limited;
     const note=field(body,'Note','textarea'),summary=n('div','board-preview-summary');summary.role='status';body.append(summary);
     const query=()=>({chat_ids:chats.value.split(',').map(x=>x.trim()).filter(Boolean).map(Number).filter(x=>Number.isSafeInteger(x)&&x!==0),
-      ...(from.value?{from:from.value+':00Z'}:{}),...(to.value?{to:to.value+':00Z'}:{}),
+      ...(from.value?{from:instantOf(from.value,zone)}:{}),...(to.value?{to:instantOf(to.value,zone)}:{}),
       ...(start.value?{from_message_id:Number(start.value)}:{}),...(end.value?{to_message_id:Number(end.value)}:{}),
       actors:actors.value?actors.value.split(',').map(x=>Number(x.trim())):[],kinds:kinds.value.trim()==='all'?'all':kinds.value.split(',').map(x=>x.trim()),include_unscoped:unscoped.checked,search:search.value,hide_system:hideSystem.checked});
     let checked='';const add=btn('Add to board',async()=>{const q=query();if(JSON.stringify(q)!==checked)throw new Error(t('Preview the current slice before adding it.'));

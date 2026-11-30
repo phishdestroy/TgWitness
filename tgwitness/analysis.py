@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from . import ai
 from .access import Refused
 from .archive import ArchiveQuery
-from .store import utcnow
+from .store import canonical, utcnow
+from .verifier.analysis import (ANALYSIS_SEAL, analysis_digest, analysis_revisions_statement, analysis_seal_statement,
+                                verify_analysis_report)
 
 WORDS = json.loads(Path(__file__).with_name("analysis_words.json").read_text(encoding="utf-8"))
 CHANGE_WORDS = re.compile("|".join(map(re.escape, WORDS["changes"])), re.I)
@@ -40,6 +42,10 @@ GENERATION_SETTINGS = ("output_tokens", "context_chars", "timeout_seconds")
 REVIEW_STATES = ("unreviewed", "in_review", "accepted", "disputed")
 COMPARISON_NOTE = ("Language models are not deterministic: two runs over the same saved context may word, split or "
                    "rank their findings differently. A difference shows where to look again, not which run is right.")
+
+
+class Altered(Refused):
+    pass
 
 
 class Question(BaseModel):
@@ -307,6 +313,8 @@ def report_from(plan, vault=None, messages=None, previous=None):
     ident = secrets.token_hex(16)
     messages = messages or prompt(plan["question"], sources, plan["coverage"])
     manifest = context_manifest(ident, plan, messages, previous and previous["id"])
+    if vault is not None:
+        manifest["answer_seal"] = ANALYSIS_SEAL
     report = {"schema": "tgwitness.analysis/1", "id": ident, "created_at": utcnow(),
               "title": plan["question"][:160], "owner": plan["owner"], "workspace": plan["workspace"],
               "question": plan["question"], "template": TEMPLATE, "generation": plan["answer"]["generation"],
@@ -325,7 +333,37 @@ def report_from(plan, vault=None, messages=None, previous=None):
         report["manifest_signature"] = vault.sign(json.dumps(manifest, ensure_ascii=False, sort_keys=True,
                                                              separators=(",", ":")).encode())
         report["signed"] = "manifest"
+        earlier = previous.get("seal") if previous else None
+        statement = analysis_seal_statement(report, vault.public_key,
+                                            analysis_digest(earlier["statement"]) if earlier else None)
+        report["seal"] = {"statement": statement, "signature": vault.sign(canonical(statement))}
     return report
+
+
+def seal_revisions(report, vault):
+    earlier = (report.get("revisions_seal") or {}).get("statement") or {}
+    before = earlier.get("unsealed_before", len(report["analyst_revisions"]) - 1)
+    statement = analysis_revisions_statement(report, vault.public_key, before)
+    report["revisions_seal"] = {"statement": statement, "signature": vault.sign(canonical(statement))}
+    return report
+
+
+def report_integrity(report, public_key, previous=None):
+    try:
+        result = verify_analysis_report(report, public_key, previous)
+        manifest = report.get("manifest")
+        if manifest and (manifest.get("template") or {}).get("system_sha256") == hashlib.sha256(SYSTEM.encode()).hexdigest():
+            if digest(prompt(report["question"], report["sources"], report["coverage"])) \
+                    != (manifest.get("context") or {}).get("prompt_sha256"):
+                raise ValueError("The saved context differs from the request sent to the model")
+            result["request"] = "recomputed from the saved context"
+        else:
+            result["request"] = "not recomputed: written with another prompt template" if manifest else "not recorded"
+    except (KeyError, TypeError, AttributeError, IndexError):
+        raise Altered("This report failed its integrity check: it is malformed.") from None
+    except ValueError as exc:
+        raise Altered("This report failed its integrity check: " + str(exc) + ".") from None
+    return result
 
 
 def manifest_intact(report):

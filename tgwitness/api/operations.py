@@ -89,11 +89,21 @@ async def resolve_reference(request: Request, ref: str, *, ctx=Depends(current_c
         raise HTTPException(422, str(exc)) from None
 
 
-async def export_catalog_list(request: Request, *, ctx=Depends(current_context)):
+async def export_catalog_list(request: Request, limit: int = 50, before: int | None = None, format: str | None = None,
+                              sha256: str | None = None, since: str | None = None, until: str | None = None, *,
+                              ctx=Depends(current_context)):
+    from fastapi import HTTPException
+
     from .. import export_catalog
     principal = request.state.principal
-    items = await complete_in_thread(export_catalog.listing, ctx.app.state.store, principal, ctx.profile_id)
-    return {"exports": items, "note": export_catalog.NOT_IDENTICAL}
+    if before is not None and before < 1:
+        raise HTTPException(422, "This page of the catalog is unavailable.")
+    try:
+        found = await complete_in_thread(export_catalog.listing, ctx.app.state.store, principal, ctx.profile_id, limit,
+                                         before, format, sha256, since, until)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return {**found, "note": export_catalog.NOT_IDENTICAL}
 
 
 async def export_catalog_compare(request: Request, first: str, second: str, *, ctx=Depends(current_context)):

@@ -235,6 +235,70 @@ def check_sums(archive, manifest):
     return len(listed)
 
 
+ABSENCES_FORMAT = "tgwitness-absences-v1"
+ABSENCE_STATUSES = ("excluded", "dependency_unavailable", "generation_error")
+ABSENCE_REQUIRED = ("events.csv", "report.html", "report.json", "report.pdf")
+ATTACHMENT_OUTCOMES = ("media.saved", "media.hashed", "media.skipped", "media.failed", "media.retry",
+                       "media.missing_after_restart")
+ATTACHMENT_UNAVAILABLE = ("ephemeral_attachment_unavailable_at_observation",
+                          "metadata-only media type; no downloadable file")
+
+
+class AttachmentAbsence:
+    def __init__(self):
+        self.absent = {}
+
+    def add(self, event):
+        if event["kind"] not in ATTACHMENT_OUTCOMES or not isinstance(event.get("payload"), dict):
+            return
+        message = event["payload"].get("message_event")
+        if type(message) is not int:
+            return
+        if event["kind"] == "media.saved":
+            self.absent.pop(message, None)
+            return
+        reason = event["payload"].get("reason") if event["kind"] in ("media.skipped", "media.hashed") else None
+        self.absent[message] = (event["kind"], reason if isinstance(reason, str) else None)
+
+    def result(self):
+        counts = {}
+        for kind, reason in self.absent.values():
+            status = ("excluded" if kind == "media.hashed" or kind == "media.skipped" and reason not in ATTACHMENT_UNAVAILABLE
+                      else "dependency_unavailable")
+            counts[(status, kind, reason)] = counts.get((status, kind, reason), 0) + 1
+        return [{"status": status, "record_kind": kind, **({"reason": reason} if reason is not None else {}), "count": count}
+                for (status, kind, reason), count in sorted(counts.items(), key=lambda item: (item[0][0], item[0][1],
+                                                                                              item[0][2] or ""))]
+
+
+def check_absences(manifest, attachments):
+    from .chain import canonical, is_format
+    files, recorded = manifest["files"], manifest.get("absences")
+    if recorded is None:
+        compact = (manifest.get("packaging") or {}).get("mode") == "compact"
+        return {"recorded": False, "files": [], "attachments": [],
+                "unexplained": [] if compact else [name for name in ABSENCE_REQUIRED if name not in files]}
+    if not isinstance(recorded, dict) or not is_format(recorded.get("format"), "absences-v1"):
+        raise VerifierTooOld("Unsupported list of absent files in the manifest")
+    entries, named = recorded.get("files"), set()
+    if not isinstance(entries, list) or not isinstance(recorded.get("attachments"), list):
+        raise ValueError("The list of absent files in the signed manifest is malformed")
+    for entry in entries:
+        name = entry.get("file") if isinstance(entry, dict) else None
+        if (not isinstance(name, str) or not name or name in named or entry.get("status") not in ABSENCE_STATUSES
+                or not isinstance(entry.get("reason"), str) or not entry["reason"]):
+            raise ValueError("The signed manifest lists an absent file without a known status and reason")
+        if name in files or name.endswith("/") and any(member.startswith(name) for member in files):
+            raise ValueError("The signed manifest lists " + name + " as absent, but the package contains it")
+        named.add(name)
+    unexplained = [name for name in ABSENCE_REQUIRED if name not in files and name not in named]
+    if unexplained:
+        raise ValueError("The signed manifest neither contains nor explains the absence of " + ", ".join(unexplained))
+    if canonical(recorded["attachments"]) != canonical(attachments):
+        raise ValueError("The attachments the signed manifest lists as absent differ from the signed journal")
+    return {"recorded": True, "files": entries, "attachments": attachments, "unexplained": []}
+
+
 def verify_report(path, expected_fingerprint=None, evidence=None):
     from .bundles import verify_bundle
     from .capture import bundle_format, bundle_hashes
@@ -362,7 +426,7 @@ def verify_selection(path, expected_fingerprint=None, evidence=None):
 
 
 IMAGE_FORMAT = "tgwitness-image-attestation-v1"
-IMAGE_FORMATS = (IMAGE_FORMAT, "tgwitness-image-attestation-v2")
+IMAGE_FORMATS = (IMAGE_FORMAT, "tgwitness-image-attestation-v2", "tgwitness-image-attestation-v3")
 IMAGE_LEVELS = ("client_rendered", "server_rendered")
 IMAGE_V1_NOTE = ("This version-1 statement says that TgWitness rendered the pages. The panel drew them in the "
                  "operator's browser and the server signed their SHA-256: the signature confirms the image bytes and the "
@@ -412,9 +476,15 @@ def verify_image(images, signature_file, trusted=None, evidence=None):
         page = pages.get(digest.hexdigest())
         if page is None:
             raise ValueError(path.name + " is not a signed page of this statement: the image was changed or belongs to another signature")
-        checked.append({"file": path.name, "page": page["page"], "records": len(page["records"])})
-    matched = None
+        checked.append({"file": path.name, "page": page["page"], "records": len(page["records"]),
+                        **({"messages": page["messages"]} if isinstance(page.get("messages"), list) else {})})
+    matched, source = None, None
     if evidence:
+        from .bundles import verify_bundle
+        verified = verify_bundle(evidence, trusted.strip().lower() if trusted else None)
+        if verified["fingerprint"] != signer:
+            raise ValueError("The evidence archive was signed by another key")
+        source = {"files": verified["files_checked"], "events": verified["events"], "head_hash": verified["head_hash"]}
         archive = open_archive(evidence)
         try:
             manifest = read_manifest(archive)
@@ -445,13 +515,15 @@ def verify_image(images, signature_file, trusted=None, evidence=None):
     result = {"verified": True, "format": statement["format"], "fingerprint": signer, "key_pinned": bool(trusted),
             "chat": statement.get("chat"), "created_at": statement.get("created_at"), "style": statement.get("style"),
             "pages_total": len(pages), "checked": checked, "evidence_records_matched": matched,
+            "pages_checked": len({item["page"] for item in checked}), "evidence_archive": source,
             "recorded_as": attested.get("recorded_as"), "meaning": statement.get("meaning"),
             "attestation_level": level, "image_integrity": True,
             "content_rendered_by_signer": level == "server_rendered",
             "renderer": renderer if level == "server_rendered" else None,
-            "language": statement.get("language"), "limitations": notes}
+            "language": statement.get("language"), "time_basis": statement.get("time_basis"), "limitations": notes}
     from .verdict import image_verdict
     result["verdict"] = image_verdict(result)
+    result["overall"] = result["verdict"]["overall"]
     return result
 
 
@@ -488,11 +560,15 @@ def image_command(argv):
           + " of " + str(result["pages_total"]) + " pages · " + str(records) + " records")
     print("  Chat: " + str(chat.get("title") or "") + " (" + str(chat.get("id")) + ")")
     for item in result["checked"]:
-        print("  " + item["file"] + ": page " + str(item["page"]) + ", " + str(item["records"]) + " records")
+        parts = ["message " + str(part.get("message_id")) + " part " + str(part.get("part")) + " of " + str(part.get("parts"))
+                 for part in item.get("messages") or [] if isinstance(part, dict) and part.get("parts") != 1]
+        print("  " + item["file"] + ": page " + str(item["page"]) + ", " + str(item["records"]) + " records"
+              + ("".join(", " + text for text in parts)))
     print("  Signer key: " + result["fingerprint"] + (" (matches the trusted fingerprint)" if result["key_pinned"]
           else " (not compared with a retained fingerprint · --fingerprint)"))
-    print("  Evidence archive: " + (str(result["evidence_records_matched"]) + " records found in the signed archive"
-          if result["evidence_records_matched"] is not None else "not checked · --evidence archive.zip"))
+    print("  Evidence archive: " + (str(result["evidence_records_matched"]) + " records found in the verified archive of "
+          + str(result["evidence_archive"]["events"]) + " records" if result["evidence_records_matched"] is not None
+          else "not checked · --evidence archive.zip"))
     if server:
         renderer = result["renderer"]
         print("  Rendering: " + str(renderer.get("name")) + " " + str(renderer.get("version")) + ", template "
@@ -500,4 +576,8 @@ def image_command(argv):
               + str(result.get("language")) + ", style " + str(result.get("style")))
     for note in result["limitations"]:
         print("  " + note)
+    from .verdict import verdict_lines
+    print("Verdict:")
+    for line in verdict_lines(result["verdict"]):
+        print("  " + line)
     return 0

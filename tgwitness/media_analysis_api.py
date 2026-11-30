@@ -4,7 +4,8 @@ from fastapi import Depends, HTTPException, Request
 
 from .access import Refused
 from .archive import ArchiveQuery, ArchiveReader
-from .media_analysis import MediaJob, MediaQueue, authorize, capabilities
+from .media_analysis import (FINISHED, MAX_ACTIVE, MAX_HISTORY, MAX_RESULTS, MediaJob, MediaQueue, attempts, authorize,
+                             capabilities, history)
 from .workers import complete_in_thread
 
 
@@ -13,7 +14,7 @@ def register(app, authenticate):
     app.state.media_analysis = queue
 
     def reader(request):
-        return ArchiveReader(app.state.profiles, request.state.principal)
+        return ArchiveReader(app.state.profiles, request.state.principal, recheck=app.state.access.refresh)
 
     def state_for(request, workspace):
         return reader(request).workspace(ArchiveQuery(tool="list_chats", workspace=workspace))
@@ -26,6 +27,14 @@ def register(app, authenticate):
             raise Refused("Media result is unavailable.")
         authorize(reader(request), MediaJob(**entry["request"]))
         return entry
+
+    def stored(state, entry):
+        if entry["status"] != "completed":
+            return None
+        try:
+            return state.vault.read("media-analysis-" + entry["id"]) or None
+        except (RuntimeError, ValueError):
+            return None
 
     async def run(action):
         try:
@@ -49,23 +58,29 @@ def register(app, authenticate):
                 except ValueError:
                     ranked = {}
             scoped = reader(request)
-            for entry in queue.recover(state):
+            entries = queue.recover(state)
+            numbers, retried = attempts(entries), {entry.get("retry_of") for entry in entries}
+            for entry in entries:
                 try:
                     authorize(scoped, MediaJob(**entry["request"]))
                 except (Refused, ValueError):
                     continue
                 if kind and entry["request"]["engine"] != kind:
                     continue
-                artifact = state.vault.read("media-analysis-" + entry["id"]) if entry["status"] == "completed" else None
+                artifact = stored(state, entry)
                 if query and (not artifact or entry["id"] not in ranked and query.casefold() not in artifact["text"].casefold()):
                     continue
                 result.append({k: v for k, v in entry.items() if k != "owner"} | {
+                    "attempt": numbers.get(entry["id"], 1), "retried": entry["id"] in retried,
                     "excerpt": artifact["text"][:300] if artifact else None})
             if query:
                 result.sort(key=lambda item: ranked.get(item["id"], len(ranked)))
-            caps = capabilities()
+            caps = await complete_in_thread(capabilities, state, True)
             return {"available": caps["available"], "processing": caps["processing"] or "local-container",
-                    "backends": caps["backends"], "engines": caps["engines"],
+                    "backends": caps["backends"], "engines": caps["engines"], "engine_status": caps["engine_status"],
+                    "stored_results": sum(entry["status"] == "completed" for entry in entries),
+                    "active_jobs": sum(entry["status"] in ("queued", "running") for entry in entries),
+                    "limits": {"active": MAX_ACTIVE, "results": MAX_RESULTS, "history": MAX_HISTORY},
                     "jobs": result[offset:offset + 20],
                     "next_offset": offset + 20 if len(result) > offset + 20 else None}
         return await run(listed)
@@ -73,16 +88,23 @@ def register(app, authenticate):
     @app.post("/api/analysis/media", dependencies=[Depends(authenticate)])
     async def start(request: Request, body: MediaJob):
         async def create():
+            await complete_in_thread(capabilities, None, True)
             return queue.start(reader(request), body, request.state.principal.owner)
         return await run(create)
+
+    @app.post("/api/analysis/media/cleanup", dependencies=[Depends(authenticate)])
+    async def cleanup(request: Request, workspace_id: str = "default"):
+        async def clean():
+            return queue.cleanup(state_for(request, workspace_id))
+        return await run(clean)
 
     @app.get("/api/analysis/media/{job_id}", dependencies=[Depends(authenticate)])
     async def result(request: Request, job_id: str, workspace_id: str = "default"):
         async def load():
             state = state_for(request, workspace_id)
             entry = visible(request, state, job_id)
-            return {"job": {k: v for k, v in entry.items() if k != "owner"},
-                    "result": state.vault.read("media-analysis-" + job_id) if entry["status"] == "completed" else None}
+            return {"job": {k: v for k, v in entry.items() if k != "owner"}, "result": stored(state, entry),
+                    "history": history(queue.recover(state), job_id)}
         return await run(load)
 
     @app.post("/api/analysis/media/{job_id}/{action}", dependencies=[Depends(authenticate)])
@@ -95,7 +117,10 @@ def register(app, authenticate):
             if action == "cancel" and entry["status"] in ("queued", "running"):
                 await queue.cancel(job_id, state)
                 return {"cancelled": True}
-            if action == "retry" and entry["status"] in ("failed", "interrupted", "cancelled"):
+            if action == "retry" and entry["status"] in FINISHED:
+                await complete_in_thread(capabilities, None, True)
                 return queue.start(reader(request), MediaJob(**entry["request"]), request.state.principal.owner, job_id)
+            if action == "delete" and entry["status"] in ("completed", *FINISHED):
+                return queue.delete(job_id, state)
             raise ValueError("This media job does not support the selected action.")
         return await run(act)

@@ -1,8 +1,5 @@
-import json
-import xml.etree.ElementTree as ET
-
-from . import message_details, report_analytics
-from .report_media import chat_label, reference, sequence
+from . import evidence_graph, message_details, report_analytics
+from .report_media import reference, sequence
 
 MAX_OCCURRENCES = 200_000
 SHOWN = 20
@@ -18,7 +15,7 @@ UNRESOLVED = "Source without a peer ID"
 
 def text_keys():
     return [TITLE, NOTE, LISTED, PARTIAL, UNRESOLVED, "Observed chat", "Forward source", "Messages",
-            "First observed", "Last observed"]
+            "First observed", "Last observed", *evidence_graph.text_keys()]
 
 
 def header(payload):
@@ -84,7 +81,8 @@ class Sources:
             timeline = sorted((ref for ref in places.values() if sender is None or ref["sender"] == sender), key=sequence)
             if not timeline:
                 continue
-            entry = {"type": kind, "chat": chat, "peer_id": peer, "from_name": name, "imported": imported,
+            entry = {"type": kind, **evidence_graph.describe(kind), "chat": chat, "peer_id": peer, "from_name": name,
+                     "imported": imported,
                      "count": len(timeline), "first": timeline[0], "last": timeline[-1],
                      "records": [ref["seq"] for ref in timeline[:REFERENCES]], "timeline": timeline[:REFERENCES],
                      "references_not_listed": max(0, len(timeline) - REFERENCES)}
@@ -95,7 +93,11 @@ class Sources:
         rank = lambda row: (-row["count"], row["first"]["seq"], str(row["peer_id"]))
         rows.sort(key=rank)
         edges.sort(key=rank)
-        return {"format": "tgwitness-observed-sources-v1", "meaning": NOTE,
+        listed = edges[:GRAPH_EDGES]
+        sample = evidence_graph.sample_of(len(listed), max(0, len(edges) - GRAPH_EDGES), REFERENCES,
+                                          sum(edge["references_not_listed"] for edge in listed), self.dropped)
+        return {"format": "tgwitness-observed-sources-v1", "meaning": NOTE, "sample": sample,
+                "kinds": [evidence_graph.describe(kind) for kind in ("forwarded_from", "recommended")],
                 "total": len(rows), "rows": rows[:shown], "not_listed": max(0, len(rows) - shown),
                 "edges": edges[:GRAPH_EDGES], "edges_not_listed": max(0, len(edges) - GRAPH_EDGES),
                 "dropped": self.dropped, "complete": not self.dropped,
@@ -118,63 +120,5 @@ class Sources:
         return result
 
 
-def gexf(data, titles):
-    root = ET.Element("gexf", {"xmlns": "http://gexf.net/1.3", "version": "1.3"})
-    meta = ET.SubElement(root, "meta")
-    ET.SubElement(meta, "creator").text = "TgWitness"
-    ET.SubElement(meta, "description").text = (NOTE + " Omitted edges: " + str(data["edges_not_listed"])
-                                              + "; unexamined occurrences: " + str(data["dropped"]) + ".")
-    graph = ET.SubElement(root, "graph", {"mode": "static", "defaultedgetype": "directed"})
-    attributes = ET.SubElement(graph, "attributes", {"class": "edge"})
-    for key in ("relation", "records", "record_hashes", "first_observed", "last_observed", "references_not_listed"):
-        ET.SubElement(attributes, "attribute", {"id": key, "title": key, "type": "string"})
-    nodes, edges = ET.SubElement(graph, "nodes"), ET.SubElement(graph, "edges")
-    peers = {row[key] for row in data["edges"] for key in ("chat", "peer_id")}
-    for peer in sorted(peers, key=str):
-        ET.SubElement(nodes, "node", {"id": str(peer), "label": xml_text(titles.get(peer) or str(peer))})
-    for index, row in enumerate(data["edges"]):
-        edge = ET.SubElement(edges, "edge", {"id": str(index), "source": str(row["chat"]),
-                                            "target": str(row["peer_id"]), "weight": str(row["count"]),
-                                            "label": row["type"], "kind": row["type"]})
-        values = {"relation": row["type"], "records": json.dumps(row["records"]),
-                  "record_hashes": json.dumps({str(ref["seq"]): ref["hash"] for ref in [*row["timeline"], row["last"]]}),
-                  "first_observed": row["first"]["at"] or "", "last_observed": row["last"]["at"] or "",
-                  "references_not_listed": str(row["references_not_listed"])}
-        attributes = ET.SubElement(edge, "attvalues")
-        for key, value in values.items():
-            ET.SubElement(attributes, "attvalue", {"for": key, "value": xml_text(value)})
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
-
-
-def xml_text(value):
-    return "".join(char for char in str(value) if char in "\t\n\r" or "\x20" <= char <= "\ud7ff"
-                   or "\ue000" <= char <= "\ufffd" or "\U00010000" <= char <= "\U0010ffff")
-
-
-def html(say, number, data, titles):
-    from .report import e, ref_key, ref_label, section, table, when
-
-    def seen(ref):
-        return when(ref["at"]) + ' · <a href="#data" data-goto="' + e(ref_key(ref)) + '">' + e(ref_label(ref)) + "</a>"
-
-    rows = [[chat_label(row["chat"], titles),
-             chat_label(row["peer_id"], titles) if row["peer_id"] is not None
-             else '<bdi dir="auto">' + e(row["from_name"] or say(UNRESOLVED)) + "</bdi>",
-             str(row["count"]), seen(row["first"]), seen(row["last"])] for row in data["rows"]]
-    out = section(number, "forward-sources", say(TITLE), say(NOTE))
-    out += "<p>" + e(say(LISTED, n=data["total"], shown=len(rows))) + "</p>"
-    out += table([say("Observed chat"), say("Forward source"), say("Messages"), say("First observed"), say("Last observed")], rows)
-    if data["dropped"]:
-        out += '<p class="hint">' + e(say(PARTIAL, n=data["dropped"])) + "</p>"
-    return out + "</section>"
-
-
-def pdf(lay, say, data, titles):
-    lay.section(say(TITLE), say(NOTE))
-    lay.text(say(LISTED, n=data["total"], shown=len(data["rows"])))
-    lay.grid([say("Observed chat"), say("Forward source"), say("Messages"), say("First observed")],
-             [[str(titles.get(row["chat"]) or row["chat"]),
-               str(row["peer_id"]) if row["peer_id"] is not None else row["from_name"] or say(UNRESOLVED),
-               str(row["count"]), "#" + str(row["first"]["seq"])] for row in data["rows"]], (30, 35, 10, 25))
-    if data["dropped"]:
-        lay.text(say(PARTIAL, n=data["dropped"]))
+def gexf(data, titles, graph=None):
+    return evidence_graph.gexf(graph or evidence_graph.build({"forward_sources": data, "titles": titles}))

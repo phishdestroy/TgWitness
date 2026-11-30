@@ -257,6 +257,41 @@ def feed(connection, allowed, *, collection=None, chat=None, author=None, label=
     filed = {row[0] for row in rows}
     collections = sorted((json.loads(row[2]) for row in rows if not row[1]),
                          key=lambda item: (item.get("order", 0), item["title"]))
+    condition, args = card_filter(allowed, filed, collection=collection, chat=chat, author=author, label=label,
+                                  state=state, q=q, kind=kind, comments=comments, bounds=bounds)
+    total = connection.execute("SELECT count(*) FROM board_items WHERE " + condition, args).fetchone()[0]
+    newest = order == "newest"
+    page_where, page_args = condition, list(args)
+    if after is not None:
+        page_where += " AND annotation_seq " + ("<" if newest else ">") + " ?"
+        page_args.append(after)
+    skip = after is None and offset
+    sql = ("SELECT item FROM board_items WHERE " + page_where + " ORDER BY annotation_seq " + ("DESC" if newest else "ASC")
+           + " LIMIT ?" + (" OFFSET ?" if skip else ""))
+    page_args += [limit + 1] + ([offset] if skip else [])
+    cards = [json.loads(row[0]) for row in connection.execute(sql, page_args)]
+    more, cards = len(cards) > limit, cards[:limit]
+    counts = comment_counts(connection, [card["id"] for card in cards])
+    for card in cards:
+        if card.get("collection_id") not in filed:
+            card["collection_id"] = None
+        card["comment_count"] = counts.get(card["id"], 0)
+    authors = [{"id": row[0], "label": row[1]} for row in connection.execute(
+        "SELECT access_id, access_label, max(created_seq) FROM board_items WHERE " + seen
+        + " GROUP BY access_id ORDER BY min(created_seq)", seen_args)]
+    cursor, card_count, comment_count = connection.execute(
+        "SELECT max(annotation_seq), sum(removed=0 AND kind<>'board.comment'), sum(removed=0 AND kind='board.comment') "
+        "FROM board_items WHERE " + seen, seen_args).fetchone()
+    return {"cards": cards, "total": total,
+            "next_offset": offset + len(cards) if more and after is None else None,
+            "next_cursor": cards[-1]["annotation_seq"] if more and cards else None,
+            "collections": collections, "authors": authors, "cursor": cursor or 0,
+            "counts": {"cards": card_count or 0, "comments": comment_count or 0}}
+
+
+def card_filter(allowed, filed, *, collection=None, chat=None, author=None, label=None, state=None, q="", kind=None,
+                comments=False, bounds=None):
+    seen, seen_args = visibility(allowed)
     where, args = ["removed=0", CARDS, seen], list(seen_args)
     if collection == "inbox":
         where.append("(collection_id IS NULL OR collection_id NOT IN (SELECT value FROM json_each(?)))")
@@ -289,37 +324,29 @@ def feed(connection, allowed, *, collection=None, chat=None, author=None, label=
     if comments:
         where.append("EXISTS (SELECT 1 FROM board_items c WHERE c.root_id=board_items.id AND c.kind='board.comment' "
                      "AND c.removed=0)")
-    condition = " AND ".join(where)
-    total = connection.execute("SELECT count(*) FROM board_items WHERE " + condition, args).fetchone()[0]
-    newest = order == "newest"
-    page_where, page_args = condition, list(args)
-    if after is not None:
-        page_where += " AND annotation_seq " + ("<" if newest else ">") + " ?"
-        page_args.append(after)
-    skip = after is None and offset
-    sql = ("SELECT item FROM board_items WHERE " + page_where + " ORDER BY annotation_seq " + ("DESC" if newest else "ASC")
-           + " LIMIT ?" + (" OFFSET ?" if skip else ""))
-    page_args += [limit + 1] + ([offset] if skip else [])
-    cards = [json.loads(row[0]) for row in connection.execute(sql, page_args)]
-    more, cards = len(cards) > limit, cards[:limit]
-    counts = dict(connection.execute(
+    return " AND ".join(where), args
+
+
+def comment_counts(connection, identifiers):
+    if not identifiers:
+        return {}
+    return dict(connection.execute(
         "SELECT root_id, count(*) FROM board_items WHERE kind='board.comment' AND removed=0 AND root_id IN (SELECT value "
-        "FROM json_each(?)) GROUP BY root_id", (json.dumps([card["id"] for card in cards]),))) if cards else {}
-    for card in cards:
-        if card.get("collection_id") not in filed:
-            card["collection_id"] = None
-        card["comment_count"] = counts.get(card["id"], 0)
-    authors = [{"id": row[0], "label": row[1]} for row in connection.execute(
-        "SELECT access_id, access_label, max(created_seq) FROM board_items WHERE " + seen
-        + " GROUP BY access_id ORDER BY min(created_seq)", seen_args)]
-    cursor, card_count, comment_count = connection.execute(
-        "SELECT max(annotation_seq), sum(removed=0 AND kind<>'board.comment'), sum(removed=0 AND kind='board.comment') "
-        "FROM board_items WHERE " + seen, seen_args).fetchone()
-    return {"cards": cards, "total": total,
-            "next_offset": offset + len(cards) if more and after is None else None,
-            "next_cursor": cards[-1]["annotation_seq"] if more and cards else None,
-            "collections": collections, "authors": authors, "cursor": cursor or 0,
-            "counts": {"cards": card_count or 0, "comments": comment_count or 0}}
+        "FROM json_each(?)) GROUP BY root_id", (json.dumps(list(identifiers)),)))
+
+
+def matching_cards(connection, allowed, limit, **filters):
+    seen, seen_args = visibility(allowed)
+    condition, args = card_filter(allowed, visible_collections(connection, seen, seen_args), **filters)
+    return [json.loads(row[0]) for row in connection.execute(
+        "SELECT item FROM board_items WHERE " + condition + " ORDER BY annotation_seq LIMIT ?", (*args, limit + 1))]
+
+
+def chosen_cards(connection, allowed, identifiers):
+    seen, seen_args = visibility(allowed)
+    return {row[0]: json.loads(row[1]) for row in connection.execute(
+        "SELECT id,item FROM board_items WHERE removed=0 AND " + CARDS + " AND id IN (SELECT value FROM json_each(?)) AND "
+        + seen, (json.dumps(list(identifiers)), *seen_args))}
 
 
 def visible_card(connection, allowed, identifier, lookup=None):

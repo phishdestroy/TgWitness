@@ -211,19 +211,33 @@ def event_view(workspace, event, focus=None, size=4000):
 
 
 class ArchiveReader:
-    def __init__(self, registry, principal, budget=5):
+    def __init__(self, registry, principal, budget=5, recheck=None):
         self.registry, self.principal, self.budget = registry, principal, budget
+        self.recheck, self.opened = recheck, {}
+
+    def current(self):
+        if self.recheck is not None:
+            self.principal = self.recheck(self.principal)
+        return self.principal
 
     def workspace(self, query, *, chat=False):
-        check(self.principal, query.workspace, ("view", "path" if chat else "filter"),
+        principal = self.current()
+        check(principal, query.workspace, ("view", "path" if chat else "filter"),
               {"chat_id": query.chat_id} if chat else {})
         entry = self.registry.entries.get(query.workspace)
         if entry is None or entry.get("app") is None:
             raise Refused("Workspace is unavailable.")
+        scope = principal.chats(query.workspace)
+        app, first = self.opened.setdefault(query.workspace, (entry["app"], scope))
+        if app is not entry["app"]:
+            raise Refused("Workspace is unavailable.")
+        if not chat and scope is not None and (first is None or not first <= scope):
+            raise Refused("The chats open to this access changed while the request ran.")
         return entry["app"].state
 
     def read(self, query):
         """The answer of one archive tool; every record source in it carries its portable evidence reference."""
+        self.current()
         result = self.answer(query)
         if query.tool != "list_workspaces" and isinstance(result, dict):
             from .evidence_refs import add_refs, journal_identity
@@ -232,6 +246,9 @@ class ArchiveReader:
             journal = journal_identity(state.store)
             if journal:
                 add_refs(result, journal, fingerprint(state.vault.public_key))
+        elif query.tool == "list_workspaces" and self.recheck is not None:
+            principal = self.current()
+            result["items"] = [item for item in result["items"] if principal.opens(item["workspace"])]
         return result
 
     def answer(self, query):
@@ -310,6 +327,8 @@ class ArchiveReader:
             cursor, count = 0, 0
             limit = head["seq"] + 1 if head else 1
             while True:
+                if self.recheck is not None:
+                    self.workspace(query, chat=query.chat_id is not None)
                 records = sorted(store.events(chat_id=query.chat_id, chat_ids=allowed, since=query.since,
                                               until=query.until, after=cursor, before=limit, limit=page, timeout_s=10,
                                               message_only=True), key=lambda event: event["seq"])

@@ -14,7 +14,51 @@ ENTITIES = {"Bold": "bold", "Italic": "italic", "Code": "code", "Pre": "pre", "U
             "Strike": "strikethrough", "Spoiler": "spoiler", "Blockquote": "blockquote", "Url": "link",
             "TextUrl": "text_link", "Mention": "mention", "MentionName": "mention_name", "Hashtag": "hashtag",
             "Cashtag": "cashtag", "BotCommand": "bot_command", "Email": "email", "Phone": "phone",
-            "CustomEmoji": "custom_emoji"}
+            "CustomEmoji": "custom_emoji", "BankCard": "bank_card", "Unknown": "unknown"}
+ENTITY_FIELDS = (("url", "href"), ("language", "language"), ("user_id", "user_id"), ("document_id", "document_id"),
+                 ("collapsed", "collapsed"))
+PRIMARY = ("custom_emoji", "text_link", "mention_name", "link", "mention", "email", "phone", "bank_card", "hashtag",
+           "cashtag", "bot_command", "pre", "code")
+ACTIONS = {"MessageActionChatCreate": ("create_group", {"title": "title", "users": "members"}),
+           "MessageActionChatEditTitle": ("edit_group_title", {"title": "title"}),
+           "MessageActionChatEditPhoto": ("edit_group_photo", {}),
+           "MessageActionChatDeletePhoto": ("delete_group_photo", {}),
+           "MessageActionChatAddUser": ("invite_members", {"users": "members"}),
+           "MessageActionChatDeleteUser": ("remove_members", {"user_id": "members"}),
+           "MessageActionChatJoinedByLink": ("join_group_by_link", {"inviter_id": "inviter"}),
+           "MessageActionChatJoinedByRequest": ("join_group_by_request", {}),
+           "MessageActionChannelCreate": ("create_channel", {"title": "title"}),
+           "MessageActionChatMigrateTo": ("migrate_to_supergroup", {}),
+           "MessageActionChannelMigrateFrom": ("migrate_from_group", {"title": "title"}),
+           "MessageActionPinMessage": ("pin_message", {"reply_to": "message_id"}),
+           "MessageActionHistoryClear": ("clear_history", {}),
+           "MessageActionGameScore": ("score_in_game", {"reply_to": "game_message_id", "score": "score"}),
+           "MessageActionPaymentSent": ("send_payment", {"reply_to": "invoice_message_id", "total_amount": "amount",
+                                                         "currency": "currency"}),
+           "MessageActionPhoneCall": ("phone_call", {"duration": "duration_seconds", "reason": "discard_reason"}),
+           "MessageActionScreenshotTaken": ("take_screenshot", {}),
+           "MessageActionCustomAction": ("custom_action", {"message": "text"}),
+           "MessageActionBotAllowed": ("allow_sending_messages", {"domain": "reason_domain"}),
+           "MessageActionContactSignUp": ("joined_telegram", {}),
+           "MessageActionGeoProximityReached": ("proximity_reached", {"distance": "distance"}),
+           "MessageActionGroupCall": ("group_call", {"duration": "duration"}),
+           "MessageActionInviteToGroupCall": ("invite_to_group_call", {"users": "members"}),
+           "MessageActionSetMessagesTTL": ("set_messages_ttl", {"period": "period"}),
+           "MessageActionGroupCallScheduled": ("group_call_scheduled", {"schedule_date": "schedule_date"}),
+           "MessageActionSetChatTheme": ("edit_chat_theme", {"emoticon": "emoticon"}),
+           "MessageActionWebViewDataSent": ("send_webview_data", {"text": "text"}),
+           "MessageActionGiftPremium": ("send_premium_gift", {"months": "months", "amount": "cost",
+                                                              "currency": "currency"}),
+           "MessageActionTopicCreate": ("topic_created", {"title": "title"}),
+           "MessageActionTopicEdit": ("topic_edit", {"title": "title", "icon_emoji_id": "new_icon_emoji_id"}),
+           "MessageActionSuggestProfilePhoto": ("suggest_profile_photo", {}),
+           "MessageActionRequestedPeer": ("requested_peer", {}),
+           "MessageActionSetChatWallPaper": ("set_chat_wallpaper", {}),
+           "MessageActionGiftCode": ("gift_code_prize", {"months": "months"}),
+           "MessageActionGiveawayLaunch": ("giveaway_launch", {}),
+           "MessageActionGiveawayResults": ("giveaway_results", {"winners_count": "winners",
+                                                                 "unclaimed_count": "unclaimed"}),
+           "MessageActionBoostApply": ("boost_apply", {"boosts": "boosts"})}
 
 
 def peer(value):
@@ -51,15 +95,16 @@ def entity_spans(text, entities):
         units += 2 if ord(char) > 0xFFFF else 1
         boundaries[units] = index
     spans = []
-    for item in entities or []:
-        start, length = item.get("offset"), item.get("length")
-        kind = ENTITIES.get(str(item.get("_", "")).removeprefix("MessageEntity"))
+    for item in entities if isinstance(entities, list) else []:
+        if not isinstance(item, dict):
+            continue
+        start, length, source = item.get("offset"), item.get("length"), str(item.get("_", ""))
+        kind = ENTITIES.get(source.removeprefix("MessageEntity"), "unknown") if source.startswith("MessageEntity") else None
         if (type(start) is not int or type(length) is not int or length <= 0 or not kind
                 or start not in boundaries or start + length not in boundaries):
             continue
         value = {"type": kind}
-        for source, target in (("url", "href"), ("language", "language"), ("user_id", "user_id"),
-                               ("document_id", "document_id")):
+        for source, target in ENTITY_FIELDS:
             if source in item:
                 value[target] = item[source]
         spans.append((boundaries[start], boundaries[start + length], value))
@@ -67,22 +112,125 @@ def entity_spans(text, entities):
 
 
 def rich_text(text, entities):
-    spans = entity_spans(text, entities)
-    pieces, cursor = [], 0
-    for start, end, value in sorted(spans, key=lambda s: (s[0], -s[1])):
-        if start < cursor:
+    spans = sorted(entity_spans(text, entities), key=lambda s: (s[0], -s[1]))
+    points = sorted({0, len(text), *(point for span in spans for point in span[:2])})
+    pieces = []
+    for start, end in zip(points, points[1:]):
+        active = [value for first, last, value in spans if first <= start and end <= last]
+        if not active:
+            pieces.append({"type": "plain", "text": text[start:end]})
             continue
-        if start > cursor:
-            pieces.append({"type": "plain", "text": text[cursor:start]})
-        pieces.append({**value, "text": text[start:end]})
-        cursor = end
-    if cursor < len(text) or not pieces:
-        pieces.append({"type": "plain", "text": text[cursor:]})
+        order = [(PRIMARY.index(value["type"]) if value["type"] in PRIMARY else len(PRIMARY), -index)
+                 for index, value in enumerate(active)]
+        piece = {**active[order.index(min(order))], "text": text[start:end]}
+        if len(active) > 1:
+            piece["tgwitness_nested"] = active
+        pieces.append(piece)
+    if not pieces:
+        pieces.append({"type": "plain", "text": text})
     mixed = [p["text"] if p["type"] == "plain" else p for p in pieces]
     return (text if all(p["type"] == "plain" for p in pieces) else mixed), pieces
 
 
-def message(row, chat_id=None):
+def person(value, row, titles):
+    if type(value) is not int:
+        return None
+    if value == row.get("from_id"):
+        return name(row.get("sender"))
+    return (titles or {}).get(value)
+
+
+def peer_value(value):
+    if not isinstance(value, dict):
+        return value if type(value) is int else None
+    for field, factor, offset in (("user_id", 1, 0), ("chat_id", -1, 0), ("channel_id", -1, -1000000000000)):
+        if type(value.get(field)) is int:
+            return value[field] * factor + offset
+    return None
+
+
+def service(action, row, titles):
+    kind, fields = ACTIONS.get(action.get("_"), ("unsupported", {}))
+    result = {"action": kind}
+    if action.get("title"):
+        result["title"] = action["title"]
+    for source, target in fields.items():
+        if source == "reply_to":
+            value = (row.get("reply_to") or {}).get("reply_to_msg_id")
+        else:
+            value = action.get(source)
+        if value is None or value == "":
+            continue
+        if target == "members":
+            value = [person(item, row, titles) for item in (value if isinstance(value, list) else [value])]
+        elif target == "inviter":
+            value = person(value, row, titles)
+        elif target == "discard_reason" and isinstance(value, dict):
+            value = str(value.get("_", "")).removeprefix("PhoneCallDiscardReason").lower() or None
+        result[target] = value
+    if any(source in ("users", "user_id") for source in fields):
+        members = action.get("users") if "users" in action else [action.get("user_id")]
+        result["tgwitness_member_ids"] = [peer_id(item) for item in members if type(item) is int]
+    result["tgwitness_action"] = action
+    return result
+
+
+def poll_text(value):
+    return value.get("text", "") if isinstance(value, dict) else value if isinstance(value, str) else ""
+
+
+def poll(media):
+    found, results = media.get("poll") or {}, media.get("results") or {}
+    question = found.get("question") or ""
+    answers, counted = found.get("answers") or [], results.get("results")
+    matched = isinstance(counted, list) and len(counted) == len(answers)
+    listed = []
+    for index, answer in enumerate(answers):
+        answer = answer if isinstance(answer, dict) else {}
+        item = {"text": poll_text(answer.get("text"))}
+        if matched and isinstance(counted[index], dict):
+            item.update(voters=counted[index].get("voters"), chosen=bool(counted[index].get("chosen")))
+            if counted[index].get("correct"):
+                item["tgwitness_correct"] = True
+        entities = answer.get("text", {}).get("entities") if isinstance(answer.get("text"), dict) else None
+        if entities:
+            item["tgwitness_text_entities"] = rich_text(item["text"], entities)[1]
+        listed.append(item)
+    result = {"question": poll_text(question), "closed": bool(found.get("closed")),
+              "total_voters": results.get("total_voters"), "answers": listed}
+    extra = {key: found[key] for key in ("id", "public_voters", "multiple_choice", "quiz", "close_period", "close_date")
+             if found.get(key) is not None}
+    if isinstance(question, dict) and question.get("entities"):
+        extra["question_entities"] = rich_text(result["question"], question["entities"])[1]
+    if results.get("solution"):
+        extra["solution"] = results["solution"]
+        if results.get("solution_entities"):
+            extra["solution_entities"] = rich_text(results["solution"], results["solution_entities"])[1]
+    if answers and isinstance(counted, list):
+        extra["results_matched_by"] = "position" if matched else "not matched: answer and result counts differ"
+    if extra:
+        result["tgwitness_poll"] = extra
+    return result
+
+
+def reactions(value):
+    listed = []
+    for item in value.get("results") or [] if isinstance(value, dict) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("reaction"), dict):
+            continue
+        reaction = item["reaction"]
+        kind = str(reaction.get("_", "")).removeprefix("Reaction")
+        entry = {"type": {"Emoji": "emoji", "CustomEmoji": "custom_emoji", "Paid": "paid"}.get(kind, "unknown"),
+                 "count": item.get("count")}
+        if reaction.get("emoticon"):
+            entry["emoji"] = reaction["emoticon"]
+        if reaction.get("document_id") is not None:
+            entry["document_id"] = reaction["document_id"]
+        listed.append(entry)
+    return listed
+
+
+def message(row, chat_id=None, titles=None):
     action = row.get("action") or {}
     result = {"id": row["id"], "type": "service" if action else "message", **dates(row.get("date")),
               **dates(row.get("edit_date"), "edited")}
@@ -97,18 +245,24 @@ def message(row, chat_id=None):
         if other is not None:
             result["reply_to_peer_id"] = peer_id(other)
     result["text"], result["text_entities"] = rich_text(row.get("text") or "", row.get("entities"))
+    if isinstance(row.get("entities"), list) and row["entities"]:
+        result["tgwitness_entities"] = row["entities"]
     if action:
-        actions = {"MessageActionChatCreate": "create_group", "MessageActionChatEditTitle": "edit_group_title",
-            "MessageActionChatEditPhoto": "edit_group_photo", "MessageActionChatDeletePhoto": "delete_group_photo",
-            "MessageActionChatAddUser": "invite_members", "MessageActionChatDeleteUser": "remove_members",
-            "MessageActionChatJoinedByLink": "join_group_by_link", "MessageActionPinMessage": "pin_message",
-            "MessageActionHistoryClear": "clear_history", "MessageActionChannelCreate": "create_channel"}
-        result["action"] = actions.get(action.get("_"), "unsupported")
-        if action.get("title"):
-            result["title"] = action["title"]
-    forward = row.get("fwd_from") or {}
-    if forward.get("from_name"):
-        result["forwarded_from"] = forward["from_name"]
+        result.update(service(action, row, titles))
+    forward = row.get("fwd_from") if isinstance(row.get("fwd_from"), dict) else {}
+    if forward:
+        origin = peer_value(forward.get("from_id"))
+        result["forwarded_from"] = forward.get("from_name") or (titles or {}).get(origin)
+        if origin is not None:
+            result["tgwitness_forwarded_from_id"] = peer_id(origin)
+        saved = peer_value(forward.get("saved_from_peer"))
+        if saved is not None:
+            result["saved_from"] = (titles or {}).get(saved)
+        result["tgwitness_forward"] = forward
+    if row.get("reactions"):
+        found = reactions(row["reactions"])
+        if found:
+            result["reactions"] = found
     if row.get("post_author"):
         result["author"] = row["post_author"]
     media = row.get("media") or {}
@@ -139,10 +293,7 @@ def message(row, chat_id=None):
     if media.get("phone_number"):
         result["contact_information"] = {k: media.get(k) for k in ("first_name", "last_name", "phone_number")}
     if media.get("poll"):
-        poll = media["poll"]
-        question = poll.get("question") or ""
-        result["poll"] = {"question": question.get("text", "") if isinstance(question, dict) else question,
-                          "closed": bool(poll.get("closed")), "total_voters": (media.get("results") or {}).get("total_voters")}
+        result["poll"] = poll(media)
     return result
 
 
@@ -151,6 +302,8 @@ class DesktopExport:
         self.directory, self.inventory, self.receipts, self.job, self.coverage = directory, inventory, receipts, job, coverage
         self.states = states or {}
         self.avatars = avatars or {}
+        self.titles = {chat["id"]: chat["title"] for chat in inventory.get("chats", [])
+                       if type(chat.get("id")) is int and isinstance(chat.get("title"), str) and chat["title"]}
         self.index = sqlite3.connect("")
         try:
             self.index_messages()
@@ -303,7 +456,7 @@ class DesktopExport:
                 yield comma + canonical(self.chat(chat))[:-1] + b',"messages":['
                 message_comma = b""
                 for row in self.rows(chat["id"]):
-                    yield message_comma + canonical(message(row, chat["id"]))
+                    yield message_comma + canonical(message(row, chat["id"], self.titles))
                     message_comma = b"," 
                 yield b"]}"
                 comma = b"," 

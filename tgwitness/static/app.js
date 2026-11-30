@@ -37,7 +37,7 @@ const workspaceSafetyReady=import('./core/workspace-safety.js?v=3').then(({creat
 });
 let accountState,accountActivity;
 let boardView;
-const boardReady=import('./views/board.js?v=10').then(({createCaseBoard})=>{
+const boardReady=import('./views/board.js?v=11').then(({createCaseBoard})=>{
   boardView=createCaseBoard({root:$('view-board'),state,json,tr,trn,node,toast,may,download,media:mediaNode,
     report:refs=>reportFor(null,null,null,refs),canReport:()=>viewAllowed('evidence'),
     openEvidence:async(event,range)=>{
@@ -3628,7 +3628,7 @@ $("account-disclosure-form").addEventListener("submit",event=>{
   event.preventDefault();busy(event.submitter,createAccountDisclosure);
 });
 let exportsView=null;
-const exportsReady=import('./views/exports.js?v=9').then(({createExports})=>{
+const exportsReady=import('./views/exports.js?v=10').then(({createExports})=>{
   exportsView=createExports({root:$("view-evidence"),tr,trn,json,getSession:()=>state.workspaceRevision+":"+state.profile,fmtTime,toast,
     onTab:tab=>{if(state.view==='evidence')window.TgWitnessRouter?.record({tab});},
     downloadAgain:entry=>download('exports/'+entry.id+'/download','tgwitness-'+entry.id.slice(0,8)+'.'+(entry.encrypted?(entry.encryption||'zip'):entry.format),true)});
