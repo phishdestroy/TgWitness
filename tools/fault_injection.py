@@ -1444,6 +1444,148 @@ def shared_verdict(root):
     store.close()
 
 
+class LocalAuthority:
+    """A certificate authority, an RFC 3161 time-stamp authority and a CRL on this machine, answering the requests
+    TgWitness sends, so that signing and renewal are checked end to end without a network."""
+
+    def __init__(self):
+        from datetime import timedelta
+        from cryptography import x509 as x
+        from cryptography.hazmat.primitives import hashes as h
+        from cryptography.hazmat.primitives.asymmetric import ec as e
+        self.x, self.h, self.e = x, h, e
+        now = datetime.now(timezone.utc)
+        self.root_key = e.generate_private_key(e.SECP256R1())
+        name = x.Name([x.NameAttribute(x.oid.NameOID.COMMON_NAME, "TgWitness test root")])
+        self.root = (x.CertificateBuilder().subject_name(name).issuer_name(name).public_key(self.root_key.public_key())
+                     .serial_number(1).not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=30))
+                     .add_extension(x.BasicConstraints(ca=True, path_length=None), critical=True)
+                     .sign(self.root_key, h.SHA256()))
+        self.tsa_key, self.tsa = self.issue("TgWitness test TSA", 2, stamping=True)
+        self.signer_key, self.signer = self.issue("TgWitness test signer", 3)
+        self.crl = (x.CertificateRevocationListBuilder().issuer_name(name).last_update(now - timedelta(hours=1))
+                    .next_update(now + timedelta(days=1)).sign(self.root_key, h.SHA256()))
+        self.serial = 100
+
+    def issue(self, common, serial, stamping=False):
+        from datetime import timedelta
+        x, h, e = self.x, self.h, self.e
+        key, now = e.generate_private_key(e.SECP256R1()), datetime.now(timezone.utc)
+        builder = (x.CertificateBuilder().subject_name(x.Name([x.NameAttribute(x.oid.NameOID.COMMON_NAME, common)]))
+                   .issuer_name(self.root.subject).public_key(key.public_key()).serial_number(serial)
+                   .not_valid_before(now - timedelta(hours=2)).not_valid_after(now + timedelta(days=10))
+                   .add_extension(x.CRLDistributionPoints([x.DistributionPoint(
+                       [x.UniformResourceIdentifier("http://authority.invalid/root.crl")], None, None, None)]),
+                       critical=False))
+        if stamping:
+            builder = builder.add_extension(x.ExtendedKeyUsage([x.oid.ExtendedKeyUsageOID.TIME_STAMPING]), critical=True)
+        else:
+            builder = builder.add_extension(x.KeyUsage(True, True, False, False, False, False, False, False, False),
+                                            critical=True)
+        return key, builder.sign(self.root_key, h.SHA256())
+
+    def fetch(self, method, url, headers, body, limit, timeout):
+        from cryptography.hazmat.primitives import serialization as s
+        if url.endswith(".crl"):
+            return self.crl.public_bytes(s.Encoding.DER)
+        return self.stamp(body)
+
+    def stamp(self, query):
+        from cryptography.hazmat.primitives import serialization as s
+        from tgwitness.pdf_report import _int, _oid, _seq, _set, _tlv
+        from tgwitness.verify import children, der
+        _, start, end = der(query, 0)
+        items = children(query, start, end)
+        imprint = query[items[1][1]:items[1][3]]
+        nonce = next((query[a:b] for tag, a, _, b in items[2:] if tag == 0x02), None)
+        self.serial += 1
+        when = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%SZ").encode()
+        tst = _seq(_int(1), _oid("1.3.6.1.4.1.99999.1"), imprint, _int(self.serial), _tlv(0x18, when),
+                   *([nonce] if nonce else []))
+        cert = self.tsa.public_bytes(s.Encoding.DER)
+        attrs = _set(_seq(_oid("1.2.840.113549.1.9.3"), _set(_oid("1.2.840.113549.1.9.16.1.4"))),
+                     _seq(_oid("1.2.840.113549.1.9.4"), _set(_tlv(0x04, hashlib.sha256(tst).digest()))),
+                     _seq(_oid("1.2.840.113549.1.9.16.2.47"),
+                          _set(_seq(_seq(_seq(_tlv(0x04, hashlib.sha256(cert).digest())))))))
+        signature = self.tsa_key.sign(attrs, self.e.ECDSA(self.h.SHA256()))
+        signer = _seq(_int(1), _seq(self.tsa.issuer.public_bytes(), _int(self.tsa.serial_number)),
+                      _seq(_oid("2.16.840.1.101.3.4.2.1")), b"\xa0" + attrs[1:], _seq(_oid("1.2.840.10045.4.3.2")),
+                      _tlv(0x04, signature))
+        signed = _seq(_int(3), _set(_seq(_oid("2.16.840.1.101.3.4.2.1"))),
+                      _seq(_oid("1.2.840.113549.1.9.16.1.4"), _tlv(0xA0, _tlv(0x04, tst))), _tlv(0xA0, cert), _set(signer))
+        return _seq(_seq(_int(0)), _seq(_oid("1.2.840.113549.1.7.2"), _tlv(0xA0, signed)))
+
+
+def minimal_pdf():
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"]
+    body, offsets = b"%PDF-1.7\n", []
+    for number, value in enumerate(objects, 1):
+        offsets.append(len(body))
+        body += b"%d 0 obj\n" % number + value + b"\nendobj\n"
+    table = b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return body + table + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, len(body))
+
+
+def evidence_renewal(root):
+    """Signed documents keep their evidential value over time: a B-LTA PDF and an ASiC-E container gain current
+    validation data and a new archive time stamp without changing what was signed, and an external CMS signature
+    reports chain, revocation and trusted-list results, indeterminate where nothing could be checked."""
+    root.mkdir()
+    from tgwitness import asic, external_signature, pades
+    if not hasattr(pades, "renew_pdf") or not hasattr(asic, "renew_container"):
+        check("signed PDFs and ASiC-E containers can be renewed with a new archive time stamp", False,
+              "no renewal operation")
+        return
+    authority = LocalAuthority()
+    roots, tsa = [authority.root], ["http://authority.invalid/tsa"]
+    signer = pades.KeySigner(authority.signer_key, authority.signer, [authority.root])
+    signed, outcome = pades.sign_pdf(minimal_pdf(), signer, "B-LTA", tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    renewed, result = pades.renew_pdf(signed, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    proofs = pades.pdf_signatures(renewed)
+    check("a B-LTA PDF is renewed in an incremental update that keeps every earlier signature intact",
+          outcome["level"] == "B-LTA" and renewed.startswith(signed) and len(proofs) == 3
+          and all(p["intact"] for p in proofs) and [p["kind"] for p in proofs]
+          == ["signature", "document_timestamp", "document_timestamp"] and result["validation_data"]["crl"] >= 1,
+          {"level": outcome, "kinds": [p["kind"] for p in proofs], "renewal": result.get("validation_data")})
+
+    from cryptography.hazmat.primitives import serialization as s
+    local = asic.LocalSigner(authority.signer_key, authority.signer)
+    first = root / "first.asice"
+    with zipfile.ZipFile(first, "w", zipfile.ZIP_DEFLATED) as container:
+        asic.write_mimetype(container)
+        container.writestr("events.jsonl", b'{"seq": 1}\n')
+        container.writestr("manifest.json", b"{}")
+        with zipfile.ZipFile(first.with_suffix(".tmp"), "w") as scratch:
+            scratch.writestr("events.jsonl", b'{"seq": 1}\n')
+            scratch.writestr("manifest.json", b"{}")
+        with zipfile.ZipFile(first.with_suffix(".tmp")) as scratch:
+            asic.seal(container, {n: hashlib.sha256(scratch.read(n)).hexdigest() for n in scratch.namelist()}, local)
+    second, third = root / "second.asice", root / "third.asice"
+    asic.renew_container(first, second, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    again = asic.renew_container(second, third, tsa_urls=tsa, fetch=authority.fetch, roots=roots)
+    with zipfile.ZipFile(first) as old, zipfile.ZipFile(third) as new:
+        kept = all(new.read(name) == old.read(name) for name in old.namelist())
+        state = asic.container_state(new)
+        names = new.namelist()
+    check("an ASiC-E container is renewed twice, keeping every earlier file and its archive manifests checked",
+          kept and "META-INF/ASiCArchiveManifest001.xml" in names and "META-INF/timestamp002.tst" in names
+          and state[3]["kind"] == "archive_timestamp" and again["renamed"]
+          == {"META-INF/ASiCArchiveManifest.xml": "META-INF/ASiCArchiveManifest001.xml"},
+          {"names": [n for n in names if n.startswith("META-INF/")], "renamed": again.get("renamed")})
+
+    content = b"bytes an external party signed"
+    cms, _ = asic.cades(content, local)
+    offline = external_signature.verify(cms, content, roots=roots, certificates=[authority.root])
+    online = external_signature.verify(cms, content, roots=roots, certificates=[authority.root], fetch=authority.fetch)
+    check("an external signature reports chain, revocation and trusted-list results without claiming a legal status",
+          offline.get("validation") == {"chain": "valid", "revocation": "indeterminate", "trusted_list": "indeterminate"}
+          and online.get("validation", {}).get("revocation") == "valid"
+          and offline.get("legal_status", {}).get("status") == "not_assessed",
+          {"offline": offline.get("validation"), "online": online.get("validation"), "state": offline.get("state")})
+    del s
+
+
 def records_with_seq(store, kind):
     with store.reading() as db:
         return [{"seq": row[0]} for row in db.execute("SELECT seq FROM events WHERE kind=?", (kind,))]
@@ -1583,6 +1725,9 @@ def main():
 
         print("-- 22. one verdict for verify.py, the panel and the report", flush=True)
         shared_verdict(Path(folder) / "verdict")
+
+        print("-- 23. renewing the evidential value of signed documents", flush=True)
+        evidence_renewal(Path(folder) / "renewal")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
