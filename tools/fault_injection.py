@@ -809,17 +809,96 @@ def chat_search_pages(root):
     check("search pages of a chat list every matching message once, in order, with the right cursors", not wrong, wrong[:4])
 
 
+class Panel:
+    """Calls the panel app in its own event loop with only the standard library, as a browser on this host would."""
+
+    def __init__(self, app):
+        self.app, self.loop = app, asyncio.new_event_loop()
+
+    def __enter__(self):
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        started = asyncio.run_coroutine_threadsafe(self._started(), self.loop)
+        self.stop = started.result(120)
+        return self
+
+    async def _started(self):
+        stop, ready = asyncio.Event(), asyncio.get_running_loop().create_future()
+
+        async def life():
+            try:
+                async with self.app.router.lifespan_context(self.app):
+                    ready.set_result(None)
+                    await stop.wait()
+            except BaseException as exc:
+                if not ready.done():
+                    ready.set_exception(exc)
+                raise
+
+        self.life = asyncio.ensure_future(life())
+        await ready
+        return stop
+
+    def __exit__(self, *exc):
+        self.loop.call_soon_threadsafe(self.stop.set)
+        asyncio.run_coroutine_threadsafe(asyncio.wait_for(asyncio.shield(self.life), 120), self.loop).result(130)
+        self.loop.call_soon_threadsafe(self.loop.stop)
+
+    def request(self, method, path, headers=None, json=None):
+        return asyncio.run_coroutine_threadsafe(self._request(method, path, headers or {}, json), self.loop).result(120)
+
+    async def _request(self, method, path, headers, payload):
+        address, _, query = path.partition("?")
+        body = b"" if payload is None else json.dumps(payload).encode()
+        raw = [(b"host", b"testserver"), (b"user-agent", b"testclient")]
+        raw += [(name.lower().encode(), value.encode()) for name, value in headers.items()]
+        if payload is not None:
+            raw += [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
+                 "path": address, "raw_path": address.encode(), "query_string": query.encode(), "root_path": "",
+                 "headers": raw, "client": ("testclient", 50000), "server": ("testserver", 80), "state": {}}
+        sent, finished, parts = [False], asyncio.Event(), {"status": 0, "body": []}
+
+        async def receive():
+            if not sent[0]:
+                sent[0] = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await finished.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                parts["status"] = message["status"]
+            elif message["type"] == "http.response.body":
+                parts["body"].append(message.get("body", b""))
+                if not message.get("more_body"):
+                    finished.set()
+
+        await self.app(scope, receive, send)
+        content = b"".join(parts["body"])
+        return types_module.SimpleNamespace(status_code=parts["status"], content=content,
+                                            text=content.decode("utf-8", "replace"),
+                                            json=lambda: json.loads(content))
+
+    def get(self, path, headers=None):
+        return self.request("GET", path, headers)
+
+    def post(self, path, headers=None, json=None):
+        return self.request("POST", path, headers, json)
+
+    def delete(self, path, headers=None):
+        return self.request("DELETE", path, headers)
+
+
 def scoped_access(root):
     """A panel access and an archive (MCP) connection limited to one chat get nothing of another chat or workspace from
     any GET route, archive tool or export, while the admin sees both chats (so the routes really return data)."""
-    from fastapi.testclient import TestClient
     from tgwitness.access import GrantSettings
     from tgwitness.app import create_app
 
     root.mkdir()
     opened, closed, secret, visible = -1001111111111, -1002222222222, "closed-marker-7f3a", "open-marker-91c2"
     app = create_app(data_dir=root)
-    with TestClient(app) as http:
+    with Panel(app) as http:
         store = app.state.store
         store.set_target(opened, "Open chat " + visible, "supergroup", True)
         store.set_target(closed, "Closed chat " + secret, "supergroup", True)
