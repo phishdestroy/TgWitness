@@ -744,6 +744,18 @@ class Store:
                             "observed_at": row["observed_at"], "payload": payload})
         return {"events": records, "limited": len(rows) > limit}
 
+    def group_counts(self, groups, *, chat_ids=None, hide_system=False, hide_admin=False):
+        counts = {kind: total for kind, total in self.stats(chat_ids)["counts"].items()
+                  if not (hide_admin and kind.startswith(("access.", "profile.")))
+                  and not (hide_system and kind in ("collector.heartbeat", "host.state"))}
+        uncertain = hide_system and counts.get("media.skipped", 0) > 0
+        result = {"*": None if uncertain else sum(counts.values())}
+        for group in groups:
+            matches = JOURNAL_KIND_GROUPS.get(group, (group,))
+            kinds = [kind for kind in counts if any(kind.startswith(m) if m.endswith(".") else kind == m for m in matches)]
+            result[group] = None if uncertain and "media.skipped" in kinds else sum(counts[kind] for kind in kinds)
+        return result
+
     def count_events(self, *, timeout_s=2, **filters):
         source, _, where, params = self._event_selection(**filters)
         return self.bounded_read("SELECT count(*) FROM " + source + where, params, timeout_s)[0][0]

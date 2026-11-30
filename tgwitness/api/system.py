@@ -11,6 +11,7 @@ from ..collector import ProtectedSession
 from ..collector import loss_text
 from ..evidence import LIMITS
 from ..failures import describe, unexpected
+from ..journal_index import search_hit
 from ..middleware import CONTENT_SECURITY_POLICY
 from ..middleware import SECURITY_HEADERS
 from ..middleware import refusal
@@ -281,6 +282,7 @@ async def get_events(
     include_count: bool = False,
     slice_id: str | None = None,
     added_since: bool = False,
+    kind_counts: str | None = None,
     *,
     ctx=Depends(current_context),
 ):
@@ -288,7 +290,10 @@ async def get_events(
         raise HTTPException(
             422, "Limit must be 1–500; search must be at most 200 characters."
         )
-    if kind and (len(kind) > 300 or len(kind.split(",")) > 16):
+    if any(
+        value and (len(value) > 300 or len(value.split(",")) > 16)
+        for value in (kind, kind_counts)
+    ):
         raise HTTPException(422, "Choose at most 16 event types.")
     if (
         before is not None
@@ -385,13 +390,33 @@ async def get_events(
                 matched = store.count_events(**filters, timeout_s=2)
             except TimeoutError:
                 pass
-        return {
+        result = {
             "events": records,
             "next_before": older,
             "next_after": newer,
             "matched": matched,
             "count_exact": matched is not None,
         }
+        if kind_counts:
+            visible = filters["chat_ids"]
+            if chat_id is not None:
+                visible = {chat_id}
+            result["kind_counts"] = (
+                None
+                if search or since or until or message_id is not None
+                else store.group_counts(
+                    [value.strip() for value in kind_counts.split(",") if value.strip()],
+                    chat_ids=visible,
+                    hide_system=hide_system,
+                    hide_admin=filters["hide_admin"],
+                )
+            )
+        if search:
+            result["matches"] = {
+                str(record["seq"]): search_hit(record["payload"], search)
+                for record in records
+            }
+        return result
 
     try:
         return await complete_in_thread(read_window)
