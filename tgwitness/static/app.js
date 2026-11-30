@@ -1186,7 +1186,6 @@ function renderWorkflowControls(){
   }
   if(state.view==='evidence')renderExportsScenario();
 }
-import("./components/glow.js?v=4").then(({createGlow})=>createGlow()).catch(error=>toast(error.message,true));
 let chatGaps=null;
 import("./views/chat-gaps.js?v=8").then(({createChatGaps})=>{
   chatGaps=createChatGaps({node,tr,icon,json,fmtTime,openJournal:openJournalFilter,allowJournal:()=>viewAllowed('observations'),lossText:accountLossText,
