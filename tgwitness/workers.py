@@ -1,11 +1,22 @@
 import asyncio
 import contextvars
 import functools
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 # Journal commits of incoming Telegram updates have threads of their own. Panel searches, journal checks and exports
 # share the default pool; when they fill it, a commit queued behind them holds up every later update of the collector.
 CAPTURE = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tgwitness-capture")
+
+# A journal commit and the event loop make many short calls that hand the interpreter lock back and forth. While an
+# export renders a report or hashes files in another thread, each hand-back waited up to Python's default switch
+# interval of 5 ms, so one commit took hundreds of milliseconds and later updates queued behind it. With 0.5 ms the
+# commits stay within tens of milliseconds and the export takes as long as before.
+SWITCH_INTERVAL = 0.0005
+
+
+def responsive_threads():
+    sys.setswitchinterval(SWITCH_INTERVAL)
 
 
 async def limited_in_thread(slots, function, *args):

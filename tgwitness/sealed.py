@@ -984,6 +984,8 @@ def main():
     config = json.loads(args.config.read_bytes())
 
     logging.disable(logging.CRITICAL)
+    from .workers import responsive_threads
+    responsive_threads()
     uvicorn.run(create_app(args.data, args.out, config), host="0.0.0.0", port=8787,
                 access_log=False, log_level="critical", proxy_headers=False, timeout_keep_alive=KEEP_ALIVE_SECONDS)
 

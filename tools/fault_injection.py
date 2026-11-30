@@ -1104,6 +1104,31 @@ def wal_returns(root):
           "%.1f MB during the read, %.1f MB after" % (grown / 1048576, after / 1048576))
 
 
+SERVE = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import uvicorn
+import tgwitness.app as app
+uvicorn.run = lambda *args, **kwargs: print("interval", sys.getswitchinterval(), flush=True)
+app.create_app = lambda *args, **kwargs: None
+sys.argv = ["tgwitness", "--data-dir", sys.argv[2], "--no-browser", "--port", "18999"]
+from tgwitness.__main__ import main
+main()
+"""
+
+
+def panel_switch_interval(root):
+    """An export in another thread holds the interpreter lock; with Python's default 5 ms switch interval every journal
+    commit then waited for it again and again, and updates queued for tens of seconds. The panel's start shortens the
+    interval before it serves. Checked in a child process with the server call replaced, so nothing listens."""
+    root.mkdir()
+    run = subprocess.run([sys.executable, "-I", "-c", SERVE, str(ROOT), str(root)], capture_output=True, text=True,
+                         timeout=120)
+    found = [line.split()[1] for line in run.stdout.splitlines() if line.startswith("interval ")]
+    check("the panel starts with a switch interval that keeps journal commits responsive during an export",
+          found and float(found[0]) <= 0.001, found or (run.stdout + run.stderr)[-300:])
+
+
 def crash(root, count, mode):
     run = subprocess.run([sys.executable, "-I", "-c", CHILD, str(ROOT), str(root), str(count), mode],
                          capture_output=True, text=True, timeout=120)
@@ -1197,6 +1222,7 @@ def main():
         print("-- 17. journal writes while the panel is busy", flush=True)
         asyncio.run(busy_journal(Path(folder) / "busy"))
         wal_returns(Path(folder) / "wal")
+        panel_switch_interval(Path(folder) / "serve")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
