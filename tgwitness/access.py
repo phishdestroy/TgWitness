@@ -201,6 +201,7 @@ POLICY = {
     "GET /api/run-receipt": ("view", None),
     "GET /api/account/loss-report": ("export", None),
     "POST /api/verify": ("view", None),
+    "GET /api/verify": ("view", None),
     "GET /api/operations": ("view", "root"),
     "GET /api/observations/compare": ("view", "root"),
     "GET /api/refs/resolve": ("view", "root"),

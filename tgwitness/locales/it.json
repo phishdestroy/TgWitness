@@ -11521,5 +11521,13 @@
   "Reading tasks finished: {done} of {total}.": "Attività di lettura completate: {done} di {total}.",
   "Coverage problems": "Problemi di copertura",
   "No limitations, exclusions or failures were recorded for this export.": "Per questa esportazione non sono state registrate limitazioni, esclusioni o errori.",
-  "archive bytes": "byte dell'archivio"
+  "archive bytes": "byte dell'archivio",
+  "Checked {checked} of {total}": "Controllati {checked} su {total}",
+  "last full check {time}": "ultimo controllo completo {time}",
+  "Last timestamp: {time}": "Ultimo timestamp: {time}",
+  "covers records 1–{n}": "copre i record da 1 a {n}",
+  "next in ~{n} min": "il prossimo tra ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "L’autorità di marcatura temporale {service} non ha risposto: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Nessuna autorità di marcatura temporale ha risposto da {n} h. I record successivi all’ultimo timestamp non hanno ancora un’ora indipendente.",
+  "Timestamp authority unreachable": "Autorità di marcatura temporale non raggiungibile"
 }

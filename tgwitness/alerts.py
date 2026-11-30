@@ -27,7 +27,7 @@ PROBLEM_KINDS = ("storage.low", "storage.ok", "coverage.gap", "collector.error",
                  "source.access_unconfirmed", "export.failed", "chat_export.interrupted", "replica.completed",
                  "anchor.completed", "profile.unavailable", "host.state", "storage.completed", "account.security_event",
                  "session.exclusive_ended", "account.sessions", "session.takeover_risk", "journal.rolled_back",
-                 "journal.verification_failed")
+                 "journal.verification_failed", "anchor.unreachable")
 COMPLETION_KINDS = ("account_export.completed", "chat_export.completed", "snapshot.completed", "storage.completed")
 
 CHANGE_SCAN = 5000
@@ -458,6 +458,15 @@ def problem_line(event, titles, words):
         return tr(words, "Storage task stopped: {error}", error=p["error"])
     if kind == "anchor.completed" and not any(r.get("ok") for r in p.get("results", [])) and not p.get("covered"):
         return tr(words, "No timestamp service answered for the latest checkpoint.")
+    if kind == "anchor.completed":
+        failed = [r for r in p.get("results") or []
+                  if isinstance(r, dict) and r.get("kind") == "rfc3161" and r.get("ok") is False]
+        if failed:
+            return tr(words, "Timestamp authority {service} did not answer: {error}", service=failed[0].get("service") or "?",
+                      error=failed[0].get("error") or "?")
+    if kind == "anchor.unreachable":
+        return tr(words, "No timestamp authority has answered for {n} h. Records after the last timestamp have no "
+                         "independent time yet.", n=p.get("hours") or "?")
     if kind == "profile.unavailable":
         return tr(words, "Workspace {name} could not start: {error}", name=p.get("profile_id") or "?",
                   error=p.get("error_type") or "?")
@@ -645,6 +654,7 @@ def notice_destination(event, level):
         "source.access_unconfirmed": ("sources", "sources"),
         "export.failed": ("exports", "exports"), "chat_export.interrupted": ("exports", "exports"),
         "replica.completed": ("replica", "replica"), "anchor.completed": ("timestamps", "timestamps"),
+        "anchor.unreachable": ("timestamps", "timestamps"),
         "profile.unavailable": ("accounts", "accounts"), "host.state": ("server", "server"),
         "account.security_event": ("connection", "connection"), "session.exclusive_ended": ("connection", "connection"),
         "account.sessions": ("connection", "connection"), "session.takeover_risk": ("connection", "connection"),

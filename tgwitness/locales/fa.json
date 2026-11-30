@@ -11511,5 +11511,13 @@
   "Reading tasks finished: {done} of {total}.": "کارهای خواندن تمام‌شده: {done} از {total}.",
   "Coverage problems": "مشکلات پوشش",
   "No limitations, exclusions or failures were recorded for this export.": "برای این صدور هیچ محدودیت، استثنا یا خطایی ثبت نشد.",
-  "archive bytes": "بایت‌های بایگانی"
+  "archive bytes": "بایت‌های بایگانی",
+  "Checked {checked} of {total}": "{checked} از {total} بررسی شد",
+  "last full check {time}": "آخرین بررسی کامل {time}",
+  "Last timestamp: {time}": "آخرین مهر زمانی: {time}",
+  "covers records 1–{n}": "سوابق ۱ تا {n} را پوشش می‌دهد",
+  "next in ~{n} min": "بعدی تا ~{n} دقیقه دیگر",
+  "Timestamp authority {service} did not answer: {error}": "مرجع مهر زمانی {service} پاسخ نداد: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} ساعت است که هیچ مرجع مهر زمانی پاسخ نداده است. سوابق پس از آخرین مهر زمانی هنوز زمان مستقل ندارند.",
+  "Timestamp authority unreachable": "مرجع مهر زمانی در دسترس نیست"
 }

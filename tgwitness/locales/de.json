@@ -11511,5 +11511,13 @@
   "Reading tasks finished: {done} of {total}.": "Abgeschlossene Leseaufgaben: {done} von {total}.",
   "Coverage problems": "Abdeckungsprobleme",
   "No limitations, exclusions or failures were recorded for this export.": "Für diesen Export wurden keine Einschränkungen, Ausschlüsse oder Fehler erfasst.",
-  "archive bytes": "Archiv-Bytes"
+  "archive bytes": "Archiv-Bytes",
+  "Checked {checked} of {total}": "{checked} von {total} geprüft",
+  "last full check {time}": "letzte vollständige Prüfung {time}",
+  "Last timestamp: {time}": "Letzter Zeitstempel: {time}",
+  "covers records 1–{n}": "umfasst die Datensätze 1–{n}",
+  "next in ~{n} min": "nächster in ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "Zeitstempeldienst {service} hat nicht geantwortet: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Seit {n} h hat kein Zeitstempeldienst geantwortet. Datensätze nach dem letzten Zeitstempel haben noch keine unabhängige Zeit.",
+  "Timestamp authority unreachable": "Zeitstempeldienst nicht erreichbar"
 }

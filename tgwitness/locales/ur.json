@@ -11511,5 +11511,13 @@
   "Reading tasks finished: {done} of {total}.": "مکمل پڑھنے کے کام: {total} میں سے {done}۔",
   "Coverage problems": "کوریج کے مسائل",
   "No limitations, exclusions or failures were recorded for this export.": "اس ایکسپورٹ کے لیے کوئی حد، اخراج یا ناکامی درج نہیں ہوئی۔",
-  "archive bytes": "آرکائیو بائٹس"
+  "archive bytes": "آرکائیو بائٹس",
+  "Checked {checked} of {total}": "{total} میں سے {checked} جانچے گئے",
+  "last full check {time}": "آخری مکمل جانچ {time}",
+  "Last timestamp: {time}": "آخری ٹائم اسٹیمپ: {time}",
+  "covers records 1–{n}": "ریکارڈز 1–{n} کو کور کرتا ہے",
+  "next in ~{n} min": "اگلا ~{n} منٹ میں",
+  "Timestamp authority {service} did not answer: {error}": "ٹائم اسٹیمپ اتھارٹی {service} نے جواب نہیں دیا: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} گھنٹے سے کسی ٹائم اسٹیمپ اتھارٹی نے جواب نہیں دیا۔ آخری ٹائم اسٹیمپ کے بعد کے ریکارڈز کا ابھی کوئی آزاد وقت نہیں ہے۔",
+  "Timestamp authority unreachable": "ٹائم اسٹیمپ اتھارٹی تک رسائی نہیں"
 }

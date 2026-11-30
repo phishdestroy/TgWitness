@@ -11715,5 +11715,13 @@
   "Reading tasks finished: {done} of {total}.": "مهام القراءة المكتملة: {done} من {total}.",
   "Coverage problems": "مشكلات التغطية",
   "No limitations, exclusions or failures were recorded for this export.": "لم تُسجَّل أي قيود أو استبعادات أو إخفاقات لهذا التصدير.",
-  "archive bytes": "بايتات الأرشيف"
+  "archive bytes": "بايتات الأرشيف",
+  "Checked {checked} of {total}": "تم التحقق من {checked} من {total}",
+  "last full check {time}": "آخر فحص كامل {time}",
+  "Last timestamp: {time}": "آخر طابع زمني: {time}",
+  "covers records 1–{n}": "يغطي السجلات من 1 إلى {n}",
+  "next in ~{n} min": "التالي خلال ~{n} دقيقة",
+  "Timestamp authority {service} did not answer: {error}": "لم تردّ جهة الطابع الزمني {service}: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "لم تردّ أي جهة طابع زمني منذ {n} ساعة. السجلات التالية لآخر طابع زمني ليس لها وقت مستقل بعد.",
+  "Timestamp authority unreachable": "جهة الطابع الزمني غير متاحة"
 }

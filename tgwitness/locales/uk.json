@@ -11613,5 +11613,13 @@
   "Reading tasks finished: {done} of {total}.": "Завдань читання завершено: {done} з {total}.",
   "Coverage problems": "Проблеми з охопленням",
   "No limitations, exclusions or failures were recorded for this export.": "Для цього експорту не зафіксовано обмежень, виключень чи збоїв.",
-  "archive bytes": "байтів архіву"
+  "archive bytes": "байтів архіву",
+  "Checked {checked} of {total}": "Перевірено {checked} з {total}",
+  "last full check {time}": "остання повна перевірка {time}",
+  "Last timestamp: {time}": "Остання мітка часу: {time}",
+  "covers records 1–{n}": "охоплює записи 1–{n}",
+  "next in ~{n} min": "наступна через ~{n} хв",
+  "Timestamp authority {service} did not answer: {error}": "Служба міток часу {service} не відповіла: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Жодна служба міток часу не відповідає вже {n} год. Записи після останньої мітки поки не мають незалежного часу.",
+  "Timestamp authority unreachable": "Служба міток часу недоступна"
 }

@@ -11460,5 +11460,13 @@
   "Reading tasks finished: {done} of {total}.": "Tugas bacaan selesai: {done} daripada {total}.",
   "Coverage problems": "Masalah liputan",
   "No limitations, exclusions or failures were recorded for this export.": "Tiada had, pengecualian atau kegagalan direkodkan untuk eksport ini.",
-  "archive bytes": "bait arkib"
+  "archive bytes": "bait arkib",
+  "Checked {checked} of {total}": "{checked} daripada {total} disemak",
+  "last full check {time}": "semakan penuh terakhir {time}",
+  "Last timestamp: {time}": "Cap masa terakhir: {time}",
+  "covers records 1–{n}": "merangkumi rekod 1 hingga {n}",
+  "next in ~{n} min": "seterusnya dalam ~{n} minit",
+  "Timestamp authority {service} did not answer: {error}": "Pihak berkuasa cap masa {service} tidak menjawab: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Tiada pihak berkuasa cap masa yang menjawab selama {n} jam. Rekod selepas cap masa terakhir belum mempunyai masa bebas.",
+  "Timestamp authority unreachable": "Pihak berkuasa cap masa tidak dapat dihubungi"
 }

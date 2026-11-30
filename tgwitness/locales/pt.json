@@ -11521,5 +11521,13 @@
   "Reading tasks finished: {done} of {total}.": "Tarefas de leitura concluídas: {done} de {total}.",
   "Coverage problems": "Problemas de cobertura",
   "No limitations, exclusions or failures were recorded for this export.": "Nenhuma limitação, exclusão ou falha foi registrada para esta exportação.",
-  "archive bytes": "bytes do arquivo"
+  "archive bytes": "bytes do arquivo",
+  "Checked {checked} of {total}": "Verificados {checked} de {total}",
+  "last full check {time}": "última verificação completa {time}",
+  "Last timestamp: {time}": "Último carimbo de data/hora: {time}",
+  "covers records 1–{n}": "abrange os registros 1–{n}",
+  "next in ~{n} min": "o próximo em ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "A autoridade de carimbo de tempo {service} não respondeu: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Nenhuma autoridade de carimbo de tempo respondeu há {n} h. Os registros após o último carimbo ainda não têm hora independente.",
+  "Timestamp authority unreachable": "Autoridade de carimbo de tempo inacessível"
 }

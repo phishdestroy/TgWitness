@@ -3761,5 +3761,13 @@
   "Reading tasks finished: {done} of {total}.",
   "Coverage problems",
   "No limitations, exclusions or failures were recorded for this export.",
-  "archive bytes"
+  "archive bytes",
+  "Checked {checked} of {total}",
+  "last full check {time}",
+  "Last timestamp: {time}",
+  "covers records 1–{n}",
+  "next in ~{n} min",
+  "Timestamp authority {service} did not answer: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.",
+  "Timestamp authority unreachable"
 ]

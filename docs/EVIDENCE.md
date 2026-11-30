@@ -866,7 +866,9 @@ of the execution environment, pair it with the GitHub attestation or TDX checks 
 in [Verification scope](#verification-scope).
 
 Automatic checkpoints are retained locally on startup, every five minutes while
-observing (**More tools → Parameters → Signed checkpoint every**), and on orderly stop. Startup verification and export compare the journal
+observing (**More tools → Parameters → Signed checkpoint every**), on orderly stop and, with
+timestamps on, before a timestamp pass when records were added after the last checkpoint, also
+while observation is off. Startup verification and export compare the journal
 against the latest retained local checkpoint. This can detect a database rollback
 when the checkpoint survives. Independent retention keeps that reference available outside
 the workspace; a verified external timestamp additionally anchors it in time.
@@ -923,6 +925,9 @@ An RFC 3161 authority that fails twice in a row waits before the next attempt: o
 two, four and so on up to six hours, or as long as its `Retry-After` asks, up to a day. A pass that
 finds only waiting authorities writes no record; otherwise `anchor.completed` lists them under
 `deferred` with `retry_at`. Until they answer again, the panel shows timestamps as **Degraded**.
+Each attempt is written to the System log with the address, the outcome and its duration; a failed
+RFC 3161 attempt also appears in notifications. When no RFC 3161 authority has answered for six
+hours, the journal records `anchor.unreachable` and notifications show a warning.
 
 The panel prepares a request archive containing canonical checkpoint.json bytes,
 a SHA-256 message imprint and random nonce in timestamp.tsq, checksums, and instructions.

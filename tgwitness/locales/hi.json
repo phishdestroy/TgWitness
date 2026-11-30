@@ -11511,5 +11511,13 @@
   "Reading tasks finished: {done} of {total}.": "पूरे हुए पढ़ने के कार्य: {total} में से {done}।",
   "Coverage problems": "कवरेज समस्याएँ",
   "No limitations, exclusions or failures were recorded for this export.": "इस एक्सपोर्ट के लिए कोई सीमा, बहिष्करण या विफलता दर्ज नहीं हुई।",
-  "archive bytes": "आर्काइव बाइट"
+  "archive bytes": "आर्काइव बाइट",
+  "Checked {checked} of {total}": "{total} में से {checked} जाँचे गए",
+  "last full check {time}": "अंतिम पूरी जाँच {time}",
+  "Last timestamp: {time}": "अंतिम टाइमस्टैम्प: {time}",
+  "covers records 1–{n}": "रिकॉर्ड 1–{n} को कवर करता है",
+  "next in ~{n} min": "अगला ~{n} मिनट में",
+  "Timestamp authority {service} did not answer: {error}": "टाइमस्टैम्प प्राधिकरण {service} ने उत्तर नहीं दिया: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n} घंटे से किसी टाइमस्टैम्प प्राधिकरण ने उत्तर नहीं दिया है। अंतिम टाइमस्टैम्प के बाद के रिकॉर्ड के पास अभी स्वतंत्र समय नहीं है।",
+  "Timestamp authority unreachable": "टाइमस्टैम्प प्राधिकरण तक पहुँच नहीं"
 }

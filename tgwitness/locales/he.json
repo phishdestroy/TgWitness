@@ -11562,5 +11562,13 @@
   "Reading tasks finished: {done} of {total}.": "משימות קריאה שהסתיימו: {done} מתוך {total}.",
   "Coverage problems": "בעיות כיסוי",
   "No limitations, exclusions or failures were recorded for this export.": "לא נרשמו מגבלות, החרגות או כשלים בייצוא זה.",
-  "archive bytes": "בתים בארכיון"
+  "archive bytes": "בתים בארכיון",
+  "Checked {checked} of {total}": "נבדקו {checked} מתוך {total}",
+  "last full check {time}": "בדיקה מלאה אחרונה {time}",
+  "Last timestamp: {time}": "חותמת הזמן האחרונה: {time}",
+  "covers records 1–{n}": "מכסה את הרשומות 1–{n}",
+  "next in ~{n} min": "הבאה בעוד ~{n} דק׳",
+  "Timestamp authority {service} did not answer: {error}": "רשות חותמות הזמן {service} לא הגיבה: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "אף רשות חותמות זמן לא הגיבה כבר {n} שע׳. לרשומות שאחרי חותמת הזמן האחרונה עדיין אין זמן בלתי תלוי.",
+  "Timestamp authority unreachable": "רשות חותמות הזמן אינה זמינה"
 }

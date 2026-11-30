@@ -11521,5 +11521,13 @@
   "Reading tasks finished: {done} of {total}.": "Tâches de lecture terminées : {done} sur {total}.",
   "Coverage problems": "Problèmes de couverture",
   "No limitations, exclusions or failures were recorded for this export.": "Aucune limite, exclusion ou erreur n'a été enregistrée pour cet export.",
-  "archive bytes": "octets de l'archive"
+  "archive bytes": "octets de l'archive",
+  "Checked {checked} of {total}": "{checked} sur {total} vérifiés",
+  "last full check {time}": "dernière vérification complète {time}",
+  "Last timestamp: {time}": "Dernier horodatage : {time}",
+  "covers records 1–{n}": "couvre les enregistrements 1 à {n}",
+  "next in ~{n} min": "prochain dans ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "L’autorité d’horodatage {service} n’a pas répondu : {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Aucune autorité d’horodatage n’a répondu depuis {n} h. Les enregistrements postérieurs au dernier horodatage n’ont pas encore d’heure indépendante.",
+  "Timestamp authority unreachable": "Autorité d’horodatage injoignable"
 }

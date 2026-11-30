@@ -111,7 +111,7 @@ const connectionViewReady=import('./views/connection.js?v=5').then(({createConne
 const accountStateReady=import('./components/account-state.js?v=4').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([import('./views/home.js?v=19'),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([import('./views/home.js?v=20'),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
@@ -361,7 +361,7 @@ const labels = {
   "replica.completed": [tr("Off-site copy"), "export", "system"], "replica.changed": [tr("Off-site copy settings changed"), "settings", "system"],
   "alerts.changed": [tr("Notification settings changed"), "settings", "system"],
   "source.checked": [tr("Code checked against GitHub"), "shield", "system"],
-  "anchor.completed": [tr("Checkpoint timestamped"), "clock", "system"], "evidence.changed": [tr("Evidence mode changed"), "settings", "system"],
+  "anchor.completed": [tr("Checkpoint timestamped"), "clock", "system"], "anchor.unreachable": [tr("Timestamp authority unreachable"), "alert", "system"], "evidence.changed": [tr("Evidence mode changed"), "settings", "system"],
   "storage.low": [tr("Disk almost full"), "alert", "coverage"], "storage.ok": [tr("Disk space available again"), "refresh", "system"],
   "reaction.snapshot": [tr("Reactions observed"), "heart", "reaction"], "membership.service": [tr("Membership service event"), "users", "member"],
   "membership.update": [tr("Participant update"), "users", "member"], "coverage.gap": [tr("Coverage gap"), "alert", "coverage"],
@@ -1720,7 +1720,8 @@ const modesReady=import("./components/modes.js?v=4").then(({createModes})=>{
 modesReady.catch(error=>toast(error.message,true));
 const takeoverRiskNames={login_email:tr("Login email"),recovery_email:tr("Recovery email"),two_step_password:tr("Two-step password"),
   app_id_mismatch:tr("Session key made by another app")};
-const trustCardReady=import("./components/trust-card.js?v=1").then(({createTrustCard})=>createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind)}));
+let integrityState=null;
+const trustCardReady=import("./components/trust-card.js?v=2").then(module=>{integrityState=module.integrityState;if(state.view==="evidence")renderVerification();return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind),canStamp:()=>may("settings")});});
 async function renderExportsTrust(){
   const host=$("exports-trust"),profile=state.profile,revision=state.workspaceRevision,card=await trustCardReady;let live=null;
   try{live=state.status?.demo?null:await json("overview/live");}catch{}
@@ -2285,6 +2286,7 @@ function excerpt(e) {
   if (e.kind==="replica.completed") return p.error?tr("Stopped: {error}",{error:errorName(p.error)||p.error}):tr("{n} encrypted object(s), {size}",{n:p.objects,size:humanSize(p.bytes)});
   if (e.kind==="alerts.changed") return p.enabled?tr("On · {n} destination(s)",{n:p.destinations}):tr("Off");
   if (e.kind==="replica.changed") return p.enabled?tr("On · {bucket} · every {n} min",{bucket:p.bucket,n:p.interval_minutes}):tr("Off");
+  if (e.kind==="anchor.unreachable") return tr("No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.",{n:p.hours??"?"});
   if (e.kind==="anchor.completed"){
     const failed=p.results.filter(r=>!r.ok),reasons=[...new Set(failed.map(r=>r.error).filter(Boolean))];
     return tr("{ok} of {total} services answered for the checkpoint of {n} records",{ok:p.results.filter(r=>r.ok).length,total:p.results.length,n:p.checkpoint.event_count})
@@ -5180,7 +5182,11 @@ function renderVerification(){
   const labels={met:"met",partial:"partly met",missing:"not met",unchecked:"not checked",failed:"failed",not_applicable:"does not apply"};
   const rows=[node("div","verification-group",tr("How strong is this record")),
     node("div","hint",tr("TgWitness takes no side: the same checks apply to the operator, to PhishDestroy and to anyone else. Only what a third party or the math confirms counts.")),
-    ...checks.flatMap(check=>{
+    ...checks.map(check=>{
+      const now=check.id==="journal_integrity"&&integrityState?integrityState(tr,formatTime,state.status.collector?.journal_integrity,head?.seq):null;
+      const status=!now||now.state==="ok"?check.status:{warn:"partial",fail:"failed",none:"unchecked"}[now.state];
+      return status===check.status?check:{...check,status,text:now.text,values:{}};
+    }).flatMap(check=>{
       const row=node("div","verification-line "+looks[check.status]);
       row.dataset.check=check.id;row.dataset.status=check.status;
       row.append(node("strong","",marks[check.status]+tr(check.title)+": "),node("span","",tr(labels[check.status])+" · "+tr(check.text,check.values||{})));
@@ -5198,7 +5204,7 @@ $("verify-journal").addEventListener("click",e=>busy(e.currentTarget,async()=>{
   let r;
   try{r=await json("verify",{},{profile});}finally{if(revision===state.workspaceRevision)void renderExportsTrust();}
   if(revision!==state.workspaceRevision)return;
-  state.verification={...r,profile};renderVerification();
+  state.verification={...r,profile};await refreshStatus().catch(()=>{});renderVerification();
   toast(tr("Journal integrity check passed."));
 }));
 window.tgwSaveLanguage=async(language,{userInitiated}={})=>{

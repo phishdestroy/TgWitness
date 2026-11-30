@@ -1,4 +1,4 @@
-import {createTrustCard} from '../components/trust-card.js?v=1';
+import {createTrustCard} from '../components/trust-card.js?v=2';
 const TASKS = {
   observation: ['Observing live updates', 'Connection changes and signing out', 'Background history, account archives, reading saved messages, search and reports', 'Pause observation', 'collector/stop'],
   starting_observation: ['Starting observation', 'Other Telegram tasks until observation has started', 'Reading saved messages and reports', null, null],
@@ -146,7 +146,8 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     return box;
   }
 
-  const trustCard = createTrustCard({tr, node, json, busy, toast, formatTime, openJournal});
+  const trustCard = createTrustCard({tr, node, json, busy, toast, formatTime, openJournal,
+    canStamp: () => !!(getState().me?.admin || getState().me?.permissions?.includes('settings'))});
   function courtLine() {
     const collector = getState().status?.collector || {};
     if (!collector.has_session && !collector.account) return null;

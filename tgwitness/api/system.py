@@ -148,7 +148,7 @@ async def overview_live(*, ctx=Depends(current_context)):
     last_change, messages, media, waited, latest, active, quiet, anchor, gaps, last_gap = await complete_in_thread(read)
     status = collector.status()
     court = await complete_in_thread(lambda: court_readiness.assess(store, evidence_settings(store)))
-    witnesses = None
+    witnesses, anchoring_status = None, getattr(ctx.app.state, "anchor_status", None) or {}
     if anchor:
         payload = json.loads(anchor[2]) if isinstance(anchor[2], str) else {}
         results = payload.get("results") or []
@@ -167,9 +167,12 @@ async def overview_live(*, ctx=Depends(current_context)):
         "quiet_chats": [{"chat_id": row[0], "title": row[1], "last_at": row[2]} for row in quiet],
         "court_readiness": court,
         "trust": {"integrity": store.get_setting("journal_integrity", None),
+                  "check": getattr(ctx.app.state, "integrity_progress", None),
                   "fingerprint": fingerprint(ctx.app.state.vault.public_key), "gaps_24h": gaps,
                   "last_gap": {"seq": last_gap[0], "kind": last_gap[1], "at": last_gap[2], "reason": last_gap[3]}
                   if last_gap else None},
+        "timestamps": {"next_at": anchoring_status.get("next_at"), "busy": bool(anchoring_status.get("busy"))}
+        if evidence_settings(store)["enabled"] and not store.get_setting("demo", False) else None,
         "witnesses": witnesses, "evidence_enabled": bool(evidence_settings(store)["enabled"]),
         "generated_at": stamp(now),
     }

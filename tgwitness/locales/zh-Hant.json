@@ -11460,5 +11460,13 @@
   "Reading tasks finished: {done} of {total}.": "已完成的讀取工作：{done}/{total}。",
   "Coverage problems": "涵蓋問題",
   "No limitations, exclusions or failures were recorded for this export.": "此次匯出未記錄任何限制、排除或失敗。",
-  "archive bytes": "封存檔位元組數"
+  "archive bytes": "封存檔位元組數",
+  "Checked {checked} of {total}": "已檢查 {checked} / {total}",
+  "last full check {time}": "上次完整檢查 {time}",
+  "Last timestamp: {time}": "最近的時間戳記：{time}",
+  "covers records 1–{n}": "涵蓋記錄 1 至 {n}",
+  "next in ~{n} min": "下一次約 {n} 分鐘後",
+  "Timestamp authority {service} did not answer: {error}": "時間戳記機構 {service} 未回應：{error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "已有 {n} 小時沒有任何時間戳記機構回應。最後一個時間戳記之後的記錄尚無獨立時間。",
+  "Timestamp authority unreachable": "無法連線時間戳記機構"
 }

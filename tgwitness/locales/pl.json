@@ -11613,5 +11613,13 @@
   "Reading tasks finished: {done} of {total}.": "Ukończone zadania odczytu: {done} z {total}.",
   "Coverage problems": "Problemy z zakresem",
   "No limitations, exclusions or failures were recorded for this export.": "Dla tego eksportu nie zarejestrowano ograniczeń, wykluczeń ani błędów.",
-  "archive bytes": "bajty archiwum"
+  "archive bytes": "bajty archiwum",
+  "Checked {checked} of {total}": "Sprawdzono {checked} z {total}",
+  "last full check {time}": "ostatnia pełna kontrola {time}",
+  "Last timestamp: {time}": "Ostatni znacznik czasu: {time}",
+  "covers records 1–{n}": "obejmuje zapisy od 1 do {n}",
+  "next in ~{n} min": "następny za ~{n} min",
+  "Timestamp authority {service} did not answer: {error}": "Urząd znaczników czasu {service} nie odpowiedział: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "Od {n} godz. żaden urząd znaczników czasu nie odpowiedział. Zapisy po ostatnim znaczniku czasu nie mają jeszcze niezależnego czasu.",
+  "Timestamp authority unreachable": "Urząd znaczników czasu nieosiągalny"
 }

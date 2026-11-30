@@ -11460,5 +11460,13 @@
   "Reading tasks finished: {done} of {total}.": "งานอ่านที่เสร็จแล้ว: {done} จาก {total}",
   "Coverage problems": "ปัญหาความครอบคลุม",
   "No limitations, exclusions or failures were recorded for this export.": "ไม่มีการบันทึกข้อจำกัด การยกเว้น หรือความล้มเหลวสำหรับการส่งออกนี้",
-  "archive bytes": "ไบต์ของไฟล์เก็บถาวร"
+  "archive bytes": "ไบต์ของไฟล์เก็บถาวร",
+  "Checked {checked} of {total}": "ตรวจสอบแล้ว {checked} จาก {total}",
+  "last full check {time}": "ตรวจสอบทั้งหมดครั้งล่าสุด {time}",
+  "Last timestamp: {time}": "การประทับเวลาล่าสุด: {time}",
+  "covers records 1–{n}": "ครอบคลุมบันทึกหมายเลข 1–{n}",
+  "next in ~{n} min": "ครั้งถัดไปในอีก ~{n} นาที",
+  "Timestamp authority {service} did not answer: {error}": "หน่วยงานประทับเวลา {service} ไม่ตอบกลับ: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "ไม่มีหน่วยงานประทับเวลาใดตอบกลับมา {n} ชม. แล้ว บันทึกหลังการประทับเวลาครั้งล่าสุดยังไม่มีเวลาที่เป็นอิสระ",
+  "Timestamp authority unreachable": "ติดต่อหน่วยงานประทับเวลาไม่ได้"
 }

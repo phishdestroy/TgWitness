@@ -11460,5 +11460,13 @@
   "Reading tasks finished: {done} of {total}.": "완료된 읽기 작업: {total}개 중 {done}개.",
   "Coverage problems": "커버리지 문제",
   "No limitations, exclusions or failures were recorded for this export.": "이 내보내기에는 제한, 제외 또는 실패가 기록되지 않았습니다.",
-  "archive bytes": "아카이브 바이트"
+  "archive bytes": "아카이브 바이트",
+  "Checked {checked} of {total}": "{total}개 중 {checked}개 확인됨",
+  "last full check {time}": "마지막 전체 검사 {time}",
+  "Last timestamp: {time}": "마지막 타임스탬프: {time}",
+  "covers records 1–{n}": "1번부터 {n}번까지의 기록 포함",
+  "next in ~{n} min": "다음은 약 {n}분 후",
+  "Timestamp authority {service} did not answer: {error}": "타임스탬프 기관 {service}이(가) 응답하지 않았습니다: {error}",
+  "No timestamp authority has answered for {n} h. Records after the last timestamp have no independent time yet.": "{n}시간 동안 응답한 타임스탬프 기관이 없습니다. 마지막 타임스탬프 이후의 기록에는 아직 독립적인 시각이 없습니다.",
+  "Timestamp authority unreachable": "타임스탬프 기관에 연결할 수 없음"
 }
