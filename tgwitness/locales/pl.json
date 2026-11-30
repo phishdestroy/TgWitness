@@ -11630,5 +11630,8 @@
   "Found in: {field}": "Znaleziono w: {field}",
   "Found in the record data": "Znaleziono w danych rekordu",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Wyszukuje dokładnie ten tekst w dowolnym miejscu rekordu, także w polach technicznych; wielkość liter jest ignorowana. Cudzysłowy, OR i znak minus są wyszukiwane dosłownie. Aby użyć \"fraza\", -słowo, OR, #tag, @username, from:, chat:, since:, until:, wybierz Najlepsze dopasowanie w opcjach wyszukiwania.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Najlepsze dopasowanie obsługuje \"fraza\", -słowo do wykluczenia, OR, #tag, @username, from:, chat:, since:, until:."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Najlepsze dopasowanie obsługuje \"fraza\", -słowo do wykluczenia, OR, #tag, @username, from:, chat:, since:, until:.",
+  "Main tasks": "Główne zadania",
+  "Individual parameters": "Pojedyncze parametry",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Spróbuj krótszego lub bardziej ogólnego słowa, np. proxy, powiadomienia lub eksport."
 }

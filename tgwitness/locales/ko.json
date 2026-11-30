@@ -11477,5 +11477,8 @@
   "Found in: {field}": "발견 위치: {field}",
   "Found in the record data": "기록 데이터에서 발견됨",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "기술 필드를 포함해 기록의 어느 곳에서든 이 텍스트를 그대로 찾으며 대소문자는 구분하지 않습니다. 따옴표, OR, 빼기 기호는 입력한 그대로 검색됩니다. \"구문\", -단어, OR, #tag, @username, from:, chat:, since:, until:를 사용하려면 검색 옵션에서 최적 일치를 선택하세요.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "최적 일치는 \"구문\", -단어(제외), OR, #tag, @username, from:, chat:, since:, until:를 지원합니다."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "최적 일치는 \"구문\", -단어(제외), OR, #tag, @username, from:, chat:, since:, until:를 지원합니다.",
+  "Main tasks": "주요 작업",
+  "Individual parameters": "개별 매개변수",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "프록시, 알림, 내보내기처럼 더 짧거나 일반적인 단어로 검색해 보세요."
 }

@@ -139,8 +139,10 @@ def state(app):
     baseline = (preset or {}).get("values", {})
     wizard = wizard_state(app)
     metadata = [dict(f, value=current[f["key"]], modified=f["key"] in baseline and current[f["key"]] != baseline[f["key"]]) for f in FIELDS]
-    parameters = [{"key": "parameter:" + key, "label": p.label, "section": "parameters", "level": "expert"}
-                  for key, p in tuning.BY_KEY.items()]
+    groups, tuned = {group: (title, about) for group, title, about in tuning.GROUPS}, tuning.values(s)
+    parameters = [{"key": "parameter:" + key, "label": p.label, "section": "parameters", "level": "expert",
+                   "group": groups[p.group][0], "help": p.help or groups[p.group][1], "kind": p.kind, "unit": p.unit,
+                   "value": tuned[key]} for key, p in tuning.BY_KEY.items()]
     link = getattr(app.state, "group_link", None)
     return {"wizard": wizard, "goal": (preset or {}).get("goal"), "values": current,
             "fields": metadata, "parameters": parameters, "revision": revision(app),

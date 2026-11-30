@@ -11528,5 +11528,8 @@
   "Found in: {field}": "یافت‌شده در: {field}",
   "Found in the record data": "در داده‌های رکورد یافت شد",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "دقیقاً همین متن را در هر جای رکورد، از جمله فیلدهای فنی، جست‌وجو می‌کند؛ بزرگی و کوچکی حروف نادیده گرفته می‌شود. نقل‌قول، OR و علامت منفی همان‌طور که نوشته شده جست‌وجو می‌شوند. برای \"عبارت\", -واژه, OR, #tag, @username, from:, chat:, since:, until: در گزینه‌های جست‌وجو «بهترین تطابق» را انتخاب کنید.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«بهترین تطابق» از \"عبارت\", -واژه برای حذف, OR, #tag, @username, from:, chat:, since:, until: پشتیبانی می‌کند."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«بهترین تطابق» از \"عبارت\", -واژه برای حذف, OR, #tag, @username, from:, chat:, since:, until: پشتیبانی می‌کند.",
+  "Main tasks": "کارهای اصلی",
+  "Individual parameters": "پارامترهای جداگانه",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "واژه‌ای کوتاه‌تر یا کلی‌تر را امتحان کنید، مانند پراکسی، اخطاریه‌ها یا خروجی."
 }

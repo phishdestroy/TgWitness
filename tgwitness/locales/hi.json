@@ -11528,5 +11528,8 @@
   "Found in: {field}": "यहाँ मिला: {field}",
   "Found in the record data": "रिकॉर्ड के डेटा में मिला",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "रिकॉर्ड में कहीं भी, तकनीकी फ़ील्ड सहित, यही सटीक टेक्स्ट खोजता है; बड़े-छोटे अक्षरों का अंतर नहीं देखा जाता। उद्धरण चिह्न, OR और ऋण चिह्न जैसे लिखे हैं वैसे ही खोजे जाते हैं। \"वाक्यांश\", -शब्द, OR, #tag, @username, from:, chat:, since:, until: के लिए खोज विकल्पों में Best match चुनें।",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match इनका समर्थन करता है: \"वाक्यांश\", -शब्द (बाहर करने के लिए), OR, #tag, @username, from:, chat:, since:, until:।"
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match इनका समर्थन करता है: \"वाक्यांश\", -शब्द (बाहर करने के लिए), OR, #tag, @username, from:, chat:, since:, until:।",
+  "Main tasks": "मुख्य कार्य",
+  "Individual parameters": "अलग-अलग पैरामीटर",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "कोई छोटा या अधिक सामान्य शब्द आज़माएँ, जैसे प्रॉक्सी, सूचनाएं या निर्यात।"
 }

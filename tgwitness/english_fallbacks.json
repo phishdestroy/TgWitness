@@ -3778,5 +3778,8 @@
   "Found in: {field}",
   "Found in the record data",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.",
+  "Main tasks",
+  "Individual parameters",
+  "Try a shorter or more general word, such as proxy, notifications or export."
 ]

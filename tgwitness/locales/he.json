@@ -11579,5 +11579,8 @@
   "Found in: {field}": "נמצא ב: {field}",
   "Found in the record data": "נמצא בנתוני הרשומה",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "מחפש את הטקסט המדויק בכל מקום ברשומה, כולל שדות טכניים, בלי הבחנה בין אותיות גדולות לקטנות. מירכאות, OR וסימן מינוס נחפשים כפי שהוקלדו. כדי להשתמש ב־\"ביטוי\", -מילה, OR, #tag, @username, from:, chat:, since:, until: בחרו \"התאמה הטובה ביותר\" באפשרויות החיפוש.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "\"התאמה הטובה ביותר\" תומכת ב־\"ביטוי\", -מילה להחרגה, OR, #tag, @username, from:, chat:, since:, until:."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "\"התאמה הטובה ביותר\" תומכת ב־\"ביטוי\", -מילה להחרגה, OR, #tag, @username, from:, chat:, since:, until:.",
+  "Main tasks": "משימות עיקריות",
+  "Individual parameters": "פרמטרים בודדים",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "נסו מילה קצרה או כללית יותר, למשל פרוקסי, התראות או ייצוא."
 }

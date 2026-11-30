@@ -11732,5 +11732,8 @@
   "Found in: {field}": "وُجد في: {field}",
   "Found in the record data": "وُجد في بيانات السجل",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "يبحث عن هذا النص كما هو في أي مكان من السجل، بما في ذلك الحقول التقنية، دون تمييز حالة الأحرف. علامات الاقتباس وOR وعلامة الناقص تُبحث كما كُتبت. لاستخدام \"عبارة\", -كلمة, OR, #tag, @username, from:, chat:, since:, until: اختر «أفضل تطابق» في خيارات البحث.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "يدعم «أفضل تطابق» \"عبارة\", -كلمة للاستبعاد, OR, #tag, @username, from:, chat:, since:, until:."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "يدعم «أفضل تطابق» \"عبارة\", -كلمة للاستبعاد, OR, #tag, @username, from:, chat:, since:, until:.",
+  "Main tasks": "المهام الرئيسية",
+  "Individual parameters": "معلمات فردية",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "جرّب كلمة أقصر أو أعم، مثل الوكيل أو الإشعارات أو التصدير."
 }

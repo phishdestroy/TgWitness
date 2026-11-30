@@ -28,8 +28,10 @@ export function createSettingsHub(ctx) {
     drand:'Adds a public randomness beacon to records so their recording time can be checked.',
     notifications:'Sends a message when recording stops or needs attention.',
     replica:'Keeps a copy of the journal in storage you choose.',
-    outside:'Timestamps, notifications and off-site copies contact services outside Telegram.'};
+    outside:'Timestamps, notifications and off-site copies contact services outside Telegram.',
+    ip:'Who may see the address of the machine TgWitness runs on: Telegram, and the services outside Telegram it contacts.'};
   const sections=['appearance','level','goal','connection','telegram','chats','collection','protection','notifications','group'];
+  const overviewGroups=[['Account',['chats','connection']],['Recording',['goal','collection','protection','notifications','group']],['Panel',['appearance']]];
   let preferencesQueue=createSaveQueue(), draftQueue=createSaveQueue(), preferencesSequence=0, draftSequence=0, checkSequence=0;
   const owner=()=>({generation,profile:state.profile,token:state.token,revision:state.workspaceRevision});
   const signedIn=()=>{const account=accountState(state.status||{});return account.hasSession&&!account.needsSignIn&&!state.authorizing;};
@@ -542,10 +544,21 @@ export function createSettingsHub(ctx) {
     const overview=node('div','hub-overview'),lists=node('div','hub-lists'),side=node('div','hub-side');overview.append(lists,side);root.append(overview);
     profileCard(lists,entry('telegram'));
     const search=node('input','hub-search');search.type='search';search.placeholder=tr('Search all settings, including hidden ones');search.setAttribute('aria-label',search.placeholder);search.value=query;
-    const results=node('div','hub-results hub-list'),groups=node('div','hub-groups');
+    const results=node('div','hub-results'),groups=node('div','hub-groups');
+    const clear=()=>{search.value='';query='';renderResults(results);search.focus();};
     search.oninput=()=>{query=search.value;renderResults(results);};lists.append(search,results,groups);
-    for(const [caption,ids] of [[tr('Account'),['chats','connection']],[tr('Recording'),['goal','collection','protection','notifications','group']],[tr('Panel'),['appearance']]]){
-      const list=listGroup(groups,caption);
+    search.onkeydown=event=>{
+      if(event.key==='ArrowDown'&&results.querySelector('.hub-result')){event.preventDefault();results.querySelector('.hub-result').focus();}
+      else if(event.key==='Escape'&&search.value){event.preventDefault();clear();}
+    };
+    results.onkeydown=event=>{
+      const items=[...results.querySelectorAll('.hub-result')],at=items.indexOf(document.activeElement);if(at<0)return;
+      if(event.key==='ArrowDown'){event.preventDefault();items[Math.min(at+1,items.length-1)].focus();}
+      else if(event.key==='ArrowUp'){event.preventDefault();(items[at-1]||search).focus();}
+      else if(event.key==='Escape'){event.preventDefault();clear();}
+    };
+    for(const [caption,ids] of overviewGroups){
+      const list=listGroup(groups,tr(caption));
       for(const id of ids)if(entry(id))summaryRow(list,entry(id));
     }
     const more=listGroup(groups,tr('More tools'));
@@ -611,27 +624,82 @@ export function createSettingsHub(ctx) {
     if(!same)heading.focus({preventScroll:true});
     body.scrollTop=top;
   }
+  const synonyms={proxy:['mtproxy','socks5','route'],mtproxy:['proxy'],socks5:['proxy'],route:['connection','proxy'],connection:['route']};
+  const words=el=>el?.textContent.replace(/\s+/g,' ').trim()||'';
+  function searchEntries(){
+    const summaries=summaryRows(),home=tr('Settings'),more=tr('More tools'),area=id=>tr(overviewGroups.find(([,ids])=>ids.includes(id))?.[0]||'');
+    const place=id=>[home,area(id),tr(summaries.find(row=>row[0]===id)?.[1]||'Settings')];
+    const about={telegram:[tr('Phone, QR code or an existing session.')],chats:['account','selected','folder'].map(label),connection:routes.map(r=>tr(r[2])),
+      appearance:['Language','Theme','Time zone'].map(text=>tr(text)),level:levels.map(l=>tr(l[2])),goal:goals.map(g=>tr(g[2]))};
+    const tasks=summaries.map(([id,name,summary])=>({label:tr(name),path:[home,area(id)],value:summary,level:'simple',open:()=>openSection(id),
+      about:[...(about[id]||[]),...data.fields.filter(f=>f.section===id).map(f=>tr(f.label))].join(' · ')}));
+    for(const [view,,text] of tools)tasks.push({label:tr(text),path:[home,more],level:navLevels[view],open:()=>openAdvanced(view),
+      about:view==='parameters'?[...new Set(data.parameters.map(p=>tr(p.group)))].join(' · '):words($('view-'+view)?.querySelector('.page-description'))});
+    tasks.push({label:tr('Open first setup'),path:[home,more],level:'simple',about:'',open:async()=>{await saveDraft({step:1});await navigate('first-run');}});
+    for(const [form,text] of [['alerts-form','Notification destinations'],['replica-form','Off-site copy'],['evidence-form','Advanced protection settings']])
+      tasks.push({label:tr(text),path:place(formSection(form)),level:'standard',open:()=>openForm(form),about:words($(form)?.querySelector('h2,h3,legend'))});
+    const themes={system:'System theme',light:'Light theme',dark:'Dark theme'};
+    const own=[['language','Language','[data-setting="language"]',ctx.languages[prefs.language]],['theme','Theme','[data-setting="theme"]',tr(themes[prefs.theme]||prefs.theme)],
+      ['timezone','Time zone','[data-setting="timezone"]',prefs.timezone],['level','Interface level','[data-answer]',label(prefs.level)]]
+      .map(([key,name,find,value])=>({key,label:tr(name),find,section:'appearance',level:'simple',path:place('appearance'),about:'',value}));
+    const fields=data.fields.map(f=>({...f,label:tr(f.label),path:place(f.section),about:hints[f.key]?tr(hints[f.key]):'',value:describe(f.value)}));
+    const amount=p=>p.kind==='bool'?tr(p.value?'On':'Off'):p.kind==='int'&&typeof p.value==='number'?number(p.value)+(p.unit?' '+tr(p.unit):''):'';
+    const parameters=data.parameters.map(p=>({...p,label:tr(p.label),path:[tr('Parameters'),tr(p.group||'')],about:p.help?tr(p.help):'',value:amount(p)}));
+    const panel=[...ctx.catalog()].filter(f=>f.type!=='search'&&!f.id.startsWith('parameter-')).map(f=>({...f,label:tr(f.label),
+      path:['alerts-form','replica-form','evidence-form'].includes(f.form)?[...place(formSection(f.form)),f.groups.at(-1)]:[f.page||f.view,...f.groups]}));
+    return {tasks:tasks.map((f,index)=>({...f,index})),fields:[...own,...fields,...parameters,...panel]};
+  }
+  function score(f,terms){
+    const title=f.label.toLocaleLowerCase(),text=(f.about+' '+f.path.slice(1).join(' ')).toLocaleLowerCase(),key=String(f.key||'').toLocaleLowerCase();
+    const starts=(hay,w)=>hay.split(/[^\p{L}\p{N}]+/u).some(part=>part.startsWith(w));
+    let total=title===terms.join(' ')?100:0;
+    for(const term of terms){
+      const forms=[...new Set([term,term.length>3?term.replace(/s$/,''):term])],near=forms.flatMap(w=>synonyms[w]||[]);
+      const best=forms.some(w=>title.startsWith(w))?80:forms.some(w=>starts(title,w))?70:forms.some(w=>title.includes(w))?55:near.some(w=>starts(title,w))?45
+        :forms.some(w=>text.includes(w))?25:near.some(w=>starts(text,w))?15:forms.some(w=>key.includes(w))?10:0;
+      if(!best)return 0;total+=best;
+    }
+    return Math.max(1,Math.round(f.level==='expert'?total*.6:total));
+  }
+  function openResult(f){
+    if(f.open)return f.open();
+    if(['alerts-form','replica-form','evidence-form'].includes(f.form))return openForm(f.form,f.id);
+    if(f.view)return openAdvanced(f.view,f.extra,f.id);
+    if(f.key.startsWith('parameter:'))return openAdvanced('parameters').then(()=>state.view==='parameters'&&ctx.focusParameter(f.key.slice(10)));
+    reveal.add(f.section);openSection(f.section);
+    const row=within().querySelector(f.find||'[data-setting="'+CSS.escape(f.key)+'"]');if(!row)return;
+    for(let p=row.parentElement;p&&p!==sheet;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+    const control=row.matches('button,input,select,textarea')?row:row.querySelector('input,select,textarea,button');if(control)focusFound(control,row);
+  }
+  function focusFound(control,mark=control){
+    mark.dataset.found='';mark.addEventListener('focusout',()=>{delete mark.dataset.found;},{once:true});
+    const moving=document.getAnimations().filter(a=>a.effect?.target?.contains?.(control)&&a.effect.getTiming().iterations!==Infinity);control.scrollIntoView({block:'center'});
+    Promise.all(moving.map(a=>a.finished.catch(()=>{}))).then(()=>{if(!control.isConnected)return;control.focus({preventScroll:true});control.scrollIntoView({block:'center'});});
+  }
+  function resultGroup(box,kind,caption,items){
+    if(!items.length)return;
+    const group=node('section','hub-result-group'),title=node('h2','hub-caption',caption),list=node('div','hub-list');
+    title.id='hub-results-'+kind;group.dataset.group=kind;group.setAttribute('aria-labelledby',title.id);group.append(title,list);box.append(group);
+    for(const f of items){
+      const b=button('',()=>openResult(f),'hub-summary hub-result'),text=node('span','hub-result-text'),side=node('span','hub-summary-value');b.dataset.level=f.level||'standard';
+      text.append(node('strong','',f.label),node('span','hub-result-path',f.path.filter((part,i,all)=>part&&part!==all[i-1]).join(' → ')));
+      if(f.about)text.append(node('span','hub-result-about',f.about));
+      if(f.value)side.append(node('span','hub-result-value',f.value));
+      if(rank[f.level]>rank[prefs.level])side.append(node('span','hub-result-level',label(f.level)));
+      b.append(text,side,arrow());list.append(b);
+    }
+  }
   function renderResults(box){
     box.replaceChildren();root.querySelector('.hub-groups')?.toggleAttribute('hidden',!!query.trim());
     if(!query.trim())return;
-    const q=query.trim().toLocaleLowerCase();
-    const own=[['language','Language','[data-setting="language"]'],['theme','Theme','[data-setting="theme"]'],['timezone','Time zone','[data-setting="timezone"]'],
-      ['level','Interface level','[data-answer]']].map(([key,label,find])=>({key,label,find,section:'appearance',level:'simple'}));
-    const all=[...own,...data.fields,...data.parameters,...[...ctx.catalog()].map(f=>({...f,label:tr(f.label)}))];
-    const matches=all.filter(f=>(tr(f.label)+' '+f.key).toLocaleLowerCase().includes(q));
-    if(!matches.length)box.append(message('No settings found.','hint hub-empty'));
-    for(const f of matches.slice(0,80)){
-      const hidden=rank[f.level]>rank[prefs.level];
-      const b=button('',async()=>{
-        if(['alerts-form','replica-form','evidence-form'].includes(f.form))await openForm(f.form,f.id);
-        else if(f.view)await openAdvanced(f.view,f.extra,f.id);
-        else if(f.key.startsWith('parameter:'))await openAdvanced('parameters',null,'parameter-'+f.key.slice(10));
-        else{reveal.add(f.section);openSection(f.section);
-          const row=within().querySelector(f.find||'[data-setting="'+CSS.escape(f.key)+'"]');
-          row?.scrollIntoView({block:'center'});(row?.matches('button,input,select,textarea')?row:row?.querySelector('input,select,textarea,button'))?.focus({preventScroll:true});}
-      },'hub-summary hub-result');b.dataset.level=f.level;
-      b.append(node('strong','',tr(f.label)),node('span','hub-summary-value',hidden?label(f.level):''),arrow());box.append(b);
+    const terms=query.trim().toLocaleLowerCase().split(/\s+/),{tasks,fields}=searchEntries();
+    const ranked=list=>list.map(f=>({...f,score:score(f,terms)})).filter(f=>f.score);
+    const shownTasks=ranked(tasks).sort((a,b)=>b.score-a.score||a.index-b.index);
+    const shownFields=ranked(fields).sort((a,b)=>b.score-a.score||(rank[a.level]??1)-(rank[b.level]??1)||a.label.localeCompare(b.label)).slice(0,80);
+    if(!shownTasks.length&&!shownFields.length){
+      const empty=node('div','hub-list hub-empty-box');empty.append(message('No settings found.','hint hub-empty'),message('Try a shorter or more general word, such as proxy, notifications or export.','hint hub-empty-hint'));box.append(empty);return;
     }
+    resultGroup(box,'tasks',tr('Main tasks'),shownTasks);resultGroup(box,'fields',tr('Individual parameters'),shownFields);
   }
   async function openForm(id, focus){
     const who=owner();
@@ -641,7 +709,7 @@ export function createSettingsHub(ctx) {
     requireOwner(who);
     const control=focus?$(focus):form;
     for(let p=control.parentElement;p&&p!==detail;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
-    control.scrollIntoView({block:'center'});if(focus)control.focus();
+    if(focus)focusFound(control);else control.scrollIntoView({block:'center'});
   }
   async function openAdvanced(view, extra, id){
     const who=owner();
@@ -655,7 +723,9 @@ export function createSettingsHub(ctx) {
     }
     if(extra)await ctx.openExtra(extra);
     requireOwner(who);
-    if(id){const el=$(id);if(el){for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;el.scrollIntoView({block:'center'});el.focus();}}
+    if(id){const el=$(id);if(el){for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+      const target=el.getClientRects().length?el:[...el.closest('fieldset,form')?.querySelectorAll('input,select,textarea')||[]].find(c=>c.getClientRects().length);
+      if(target)focusFound(target);}}
   }
   function connectionForm(box, first){
     const routeDraft=first?draft:(editing?draft:{...data.wizard,route:data.connection.strategy?.mode|| (data.connection.managed?'warp':data.connection.mode==='direct'?'direct':data.connection.mode==='mtproxy_auto'?'auto':'proxy'),allow_direct:data.connection.strategy?.allow_direct??data.connection.policy.exposure!=='hide'});
@@ -678,7 +748,7 @@ export function createSettingsHub(ctx) {
       const protection=select('Can Telegram see this server’s address?',[['hide','No, hide it'],['allow','Only if nothing else works']],draft.allow_direct?'allow':'hide',async v=>{
         draft.allow_direct=v==='allow';draft.unchecked=false;routeDirty=true;if(!draft.allow_direct&&draft.route==='direct')draft.route='auto';
         if(first)await saveDraft({step:4});updateRoutes();updateNext();
-      });extra.append(protection);exposure=protection.querySelector('select');
+      });protection.dataset.setting='ip';extra.append(protection);exposure=protection.querySelector('select');
       if(!first&&data.fields.find(f=>f.key==='ip')?.modified){
         extra.append(message('Changed by you','modified-tag'),button('Restore goal value',async()=>{
           const who=owner(),plan=await request(who,'settings/goal/preview',{goal:data.goal});editing=false;await edit('ip',plan.values.ip,who);

@@ -11630,5 +11630,8 @@
   "Found in: {field}": "Знайдено в: {field}",
   "Found in the record data": "Знайдено в даних запису",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Шукає саме цей текст у будь-якому місці запису, зокрема в технічних полях; регістр літер не враховується. Лапки, OR і мінус шукаються як звичайний текст. Для \"фраза\", -слово, OR, #tag, @username, from:, chat:, since:, until: виберіть «Найкращий збіг» у параметрах пошуку.",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«Найкращий збіг» підтримує \"фраза\", -слово для виключення, OR, #tag, @username, from:, chat:, since:, until:."
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "«Найкращий збіг» підтримує \"фраза\", -слово для виключення, OR, #tag, @username, from:, chat:, since:, until:.",
+  "Main tasks": "Основні завдання",
+  "Individual parameters": "Окремі параметри",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "Спробуйте коротше або загальніше слово, наприклад проксі, сповіщення чи експорт."
 }

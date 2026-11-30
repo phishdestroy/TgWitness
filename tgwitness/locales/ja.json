@@ -11477,5 +11477,8 @@
   "Found in: {field}": "一致箇所: {field}",
   "Found in the record data": "記録データ内で一致",
   "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "技術的なフィールドを含め、記録内のどこでもこの文字列そのものを検索します。大文字と小文字は区別しません。引用符、OR、マイナス記号は入力どおりに検索されます。\"フレーズ\", -単語, OR, #tag, @username, from:, chat:, since:, until: を使うには、検索オプションで「最適な一致」を選んでください。",
-  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "「最適な一致」では \"フレーズ\", -単語（除外）, OR, #tag, @username, from:, chat:, since:, until: を使えます。"
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "「最適な一致」では \"フレーズ\", -単語（除外）, OR, #tag, @username, from:, chat:, since:, until: を使えます。",
+  "Main tasks": "主なタスク",
+  "Individual parameters": "個別のパラメータ",
+  "Try a shorter or more general word, such as proxy, notifications or export.": "「プロキシ」「通知」「エクスポート」など、短い語や一般的な語で試してください。"
 }
