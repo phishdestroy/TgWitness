@@ -11686,5 +11686,11 @@
   "Same number, different record": "نفس الرقم، سجل مختلف",
   "The journal record of this event is missing.": "السجل اليومي لهذا الحدث مفقود.",
   "Export verification": "التحقق من التصدير",
-  "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج."
+  "Only the controls the work supports are offered.": "لا تتوفر سوى عناصر التحكم التي يدعمها البرنامج.",
+  "Nothing found for \"{query}\"": "لم يُعثر على شيء لـ \"{query}\"",
+  "You can select several": "يمكنك اختيار أكثر من نوع",
+  "Found in: {field}": "وُجد في: {field}",
+  "Found in the record data": "وُجد في بيانات السجل",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "يبحث عن هذا النص كما هو في أي مكان من السجل، بما في ذلك الحقول التقنية، دون تمييز حالة الأحرف. علامات الاقتباس وOR وعلامة الناقص تُبحث كما كُتبت. لاستخدام \"عبارة\", -كلمة, OR, #tag, @username, from:, chat:, since:, until: اختر «أفضل تطابق» في خيارات البحث.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "يدعم «أفضل تطابق» \"عبارة\", -كلمة للاستبعاد, OR, #tag, @username, from:, chat:, since:, until:."
 }

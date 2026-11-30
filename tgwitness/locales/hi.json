@@ -11482,5 +11482,11 @@
   "Same number, different record": "एक ही संख्या, अलग रिकॉर्ड",
   "The journal record of this event is missing.": "इस घटना का जर्नल रिकॉर्ड अनुपस्थित है।",
   "Export verification": "निर्यात सत्यापन",
-  "Only the controls the work supports are offered.": "केवल वे नियंत्रण ही प्रदान किए जाते हैं जिन्हें कार्य समर्थित करता है।"
+  "Only the controls the work supports are offered.": "केवल वे नियंत्रण ही प्रदान किए जाते हैं जिन्हें कार्य समर्थित करता है।",
+  "Nothing found for \"{query}\"": "\"{query}\" के लिए कुछ नहीं मिला",
+  "You can select several": "आप कई चुन सकते हैं",
+  "Found in: {field}": "यहाँ मिला: {field}",
+  "Found in the record data": "रिकॉर्ड के डेटा में मिला",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "रिकॉर्ड में कहीं भी, तकनीकी फ़ील्ड सहित, यही सटीक टेक्स्ट खोजता है; बड़े-छोटे अक्षरों का अंतर नहीं देखा जाता। उद्धरण चिह्न, OR और ऋण चिह्न जैसे लिखे हैं वैसे ही खोजे जाते हैं। \"वाक्यांश\", -शब्द, OR, #tag, @username, from:, chat:, since:, until: के लिए खोज विकल्पों में Best match चुनें।",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match इनका समर्थन करता है: \"वाक्यांश\", -शब्द (बाहर करने के लिए), OR, #tag, @username, from:, chat:, since:, until:।"
 }

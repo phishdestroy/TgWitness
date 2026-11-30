@@ -11533,5 +11533,11 @@
   "Same number, different record": "אותו מספר, תיעוד שונה",
   "The journal record of this event is missing.": "הרישום ביומן של אירוע זה חסר.",
   "Export verification": "אימות ייצוא",
-  "Only the controls the work supports are offered.": "מוצגים רק הפקדים הנתמכים על ידי התוכנה."
+  "Only the controls the work supports are offered.": "מוצגים רק הפקדים הנתמכים על ידי התוכנה.",
+  "Nothing found for \"{query}\"": "לא נמצא דבר עבור \"{query}\"",
+  "You can select several": "אפשר לבחור כמה",
+  "Found in: {field}": "נמצא ב: {field}",
+  "Found in the record data": "נמצא בנתוני הרשומה",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "מחפש את הטקסט המדויק בכל מקום ברשומה, כולל שדות טכניים, בלי הבחנה בין אותיות גדולות לקטנות. מירכאות, OR וסימן מינוס נחפשים כפי שהוקלדו. כדי להשתמש ב־\"ביטוי\", -מילה, OR, #tag, @username, from:, chat:, since:, until: בחרו \"התאמה הטובה ביותר\" באפשרויות החיפוש.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "\"התאמה הטובה ביותר\" תומכת ב־\"ביטוי\", -מילה להחרגה, OR, #tag, @username, from:, chat:, since:, until:."
 }

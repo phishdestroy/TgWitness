@@ -11431,5 +11431,11 @@
   "Same number, different record": "Nomor yang sama, catatan yang berbeda",
   "The journal record of this event is missing.": "Catatan jurnal mengenai peristiwa ini tidak tersedia.",
   "Export verification": "Verifikasi ekspor",
-  "Only the controls the work supports are offered.": "Hanya kontrol yang didukung oleh aplikasi ini yang ditampilkan."
+  "Only the controls the work supports are offered.": "Hanya kontrol yang didukung oleh aplikasi ini yang ditampilkan.",
+  "Nothing found for \"{query}\"": "Tidak ditemukan apa pun untuk \"{query}\"",
+  "You can select several": "Anda dapat memilih beberapa",
+  "Found in: {field}": "Ditemukan di: {field}",
+  "Found in the record data": "Ditemukan di data catatan",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Mencari teks persis ini di bagian mana pun dari catatan, termasuk kolom teknis; huruf besar dan kecil diabaikan. Tanda kutip, OR, dan tanda minus dicari apa adanya. Untuk \"frasa\", -kata, OR, #tag, @username, from:, chat:, since:, until:, pilih Kecocokan terbaik di Opsi pencarian.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Kecocokan terbaik mendukung \"frasa\", -kata untuk mengecualikan, OR, #tag, @username, from:, chat:, since:, until:."
 }

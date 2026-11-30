@@ -11482,5 +11482,11 @@
   "Same number, different record": "Gleiche Nummer, anderer Datensatz",
   "The journal record of this event is missing.": "Der Protokolleintrag zu diesem Ereignis fehlt.",
   "Export verification": "Überprüfung des Exports",
-  "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden."
+  "Only the controls the work supports are offered.": "Es werden nur die Steuerelemente angeboten, die von der Anwendung unterstützt werden.",
+  "Nothing found for \"{query}\"": "Nichts gefunden für \"{query}\"",
+  "You can select several": "Sie können mehrere auswählen",
+  "Found in: {field}": "Gefunden in: {field}",
+  "Found in the record data": "In den Daten des Eintrags gefunden",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Findet genau diesen Text an beliebiger Stelle eines Eintrags, auch in technischen Feldern; Groß- und Kleinschreibung wird ignoriert. Anführungszeichen, OR und Minuszeichen werden wörtlich gesucht. Für \"Phrase\", -Wort, OR, #tag, @username, from:, chat:, since:, until: wählen Sie in den Suchoptionen „Beste Treffer“.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "„Beste Treffer“ unterstützt \"Phrase\", -Wort zum Ausschließen, OR, #tag, @username, from:, chat:, since:, until:."
 }

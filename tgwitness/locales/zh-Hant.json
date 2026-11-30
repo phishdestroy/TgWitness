@@ -11431,5 +11431,11 @@
   "Same number, different record": "同一個號碼，不同的記錄",
   "The journal record of this event is missing.": "此事件的日誌記錄已遺失。",
   "Export verification": "匯出驗證",
-  "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。"
+  "Only the controls the work supports are offered.": "僅提供該工具所支援的控制項。",
+  "Nothing found for \"{query}\"": "找不到「{query}」的結果",
+  "You can select several": "可以選擇多個",
+  "Found in: {field}": "位於：{field}",
+  "Found in the record data": "位於記錄資料中",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "在記錄的任何位置（包括技術欄位）搜尋完全相同的文字，不區分大小寫。引號、OR 和減號會照原樣搜尋。若要使用 \"片語\", -詞, OR, #tag, @username, from:, chat:, since:, until:，請在搜尋選項中選擇「最佳匹配」。",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "「最佳匹配」支援 \"片語\", -詞（排除）, OR, #tag, @username, from:, chat:, since:, until:。"
 }

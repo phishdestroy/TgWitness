@@ -11482,5 +11482,11 @@
   "Same number, different record": "ایک ہی نمبر، مختلف ریکارڈ",
   "The journal record of this event is missing.": "اس واقعے کا جرنل ریکارڈ موجود نہیں ہے۔",
   "Export verification": "ایکسپورٹ کی تصدیق",
-  "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔"
+  "Only the controls the work supports are offered.": "صرف وہ کنٹرولز پیش کیے جاتے ہیں جنہیں یہ ٹول سپورٹ کرتا ہے۔",
+  "Nothing found for \"{query}\"": "\"{query}\" کے لیے کچھ نہیں ملا",
+  "You can select several": "آپ کئی منتخب کر سکتے ہیں",
+  "Found in: {field}": "یہاں ملا: {field}",
+  "Found in the record data": "ریکارڈ کے ڈیٹا میں ملا",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "ریکارڈ میں کہیں بھی، تکنیکی فیلڈز سمیت، یہی عین متن تلاش کرتا ہے؛ چھوٹے بڑے حروف کا فرق نہیں دیکھا جاتا۔ کوٹیشن مارکس، OR اور منفی کی علامت ویسے ہی تلاش ہوتے ہیں جیسے لکھے گئے۔ \"فقرہ\", -لفظ, OR, #tag, @username, from:, chat:, since:, until: کے لیے تلاش کے اختیارات میں Best match منتخب کریں۔",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Best match ان کی حمایت کرتا ہے: \"فقرہ\", -لفظ (خارج کرنے کے لیے), OR, #tag, @username, from:, chat:, since:, until:۔"
 }

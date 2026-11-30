@@ -11482,5 +11482,11 @@
   "Same number, different record": "Aynı numara, farklı kayıt",
   "The journal record of this event is missing.": "Bu olayın günlük kaydı eksik.",
   "Export verification": "Doğrulama işlemini dışa aktarma",
-  "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır."
+  "Only the controls the work supports are offered.": "Yalnızca bu işlevin desteklediği denetimler sunulmaktadır.",
+  "Nothing found for \"{query}\"": "\"{query}\" için hiçbir şey bulunamadı",
+  "You can select several": "Birden fazla seçebilirsiniz",
+  "Found in: {field}": "Bulunduğu yer: {field}",
+  "Found in the record data": "Kayıt verilerinde bulundu",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Bu metnin aynısını, teknik alanlar dahil kaydın herhangi bir yerinde arar; büyük/küçük harf ayrımı yapılmaz. Tırnak işaretleri, OR ve eksi işareti yazıldığı gibi aranır. \"ifade\", -kelime, OR, #tag, @username, from:, chat:, since:, until: için Arama seçeneklerinde En iyi eşleşme'yi seçin.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "En iyi eşleşme şunları destekler: \"ifade\", -kelime (hariç tutmak için), OR, #tag, @username, from:, chat:, since:, until:."
 }

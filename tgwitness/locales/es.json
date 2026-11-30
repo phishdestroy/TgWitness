@@ -11492,5 +11492,11 @@
   "Same number, different record": "Mismo número, registro diferente",
   "The journal record of this event is missing.": "Falta el registro de este evento en el diario.",
   "Export verification": "Verificación de la exportación",
-  "Only the controls the work supports are offered.": "Solo se ofrecen los controles compatibles con la aplicación."
+  "Only the controls the work supports are offered.": "Solo se ofrecen los controles compatibles con la aplicación.",
+  "Nothing found for \"{query}\"": "No se encontró nada para \"{query}\"",
+  "You can select several": "Puedes seleccionar varios",
+  "Found in: {field}": "Encontrado en: {field}",
+  "Found in the record data": "Encontrado en los datos del registro",
+  "Finds this exact text anywhere in a record, including technical fields; letter case is ignored. Quotes, OR and minus signs are searched as typed. For \"phrases\", -word, OR, #tag, @username, from:, chat:, since: and until:, choose Best match in Search options.": "Busca este texto exacto en cualquier parte de un registro, incluidos los campos técnicos; no distingue mayúsculas de minúsculas. Las comillas, OR y el signo menos se buscan tal cual. Para \"frase\", -palabra, OR, #tag, @username, from:, chat:, since:, until:, elige Mejor coincidencia en las opciones de búsqueda.",
+  "Best match supports \"phrases\", -word to exclude, OR, #tag, @username and the filters from:, chat:, since: and until:.": "Mejor coincidencia admite \"frase\", -palabra para excluir, OR, #tag, @username, from:, chat:, since:, until:."
 }
