@@ -139,6 +139,16 @@ holds the Telegram session and signing keys, so keep it as private as the data
 directory. [Backup, restore, and capacity](DEPLOYMENT.md#backup-restore-and-capacity)
 describes restoring and what the next start records.
 
+### Renewing signed files
+
+| Command | Result |
+| --- | --- |
+| `tgwitness renew FILE --out NEW --tsa URL [--tsa URL] [--json]` | Writes a new file that keeps the signed PDF or ASiC-E container byte for byte and adds the certificates, OCSP or CRL answers of its latest signature or time stamp and a new RFC 3161 archive time stamp from the first authority that answers. A PDF gets a document security store and a document time stamp in an incremental update (PAdES B-LTA); a container gets an `ASiCArchiveManifest` that covers every signed entry and earlier time stamp. The original is not changed and an existing `--out` file is refused. Time-stamp, OCSP and CRL requests leave from this computer |
+
+Renew a file before its latest time stamp or the certificates behind it expire, or
+when their algorithms weaken. A renewal adds evidence of when the file existed; it
+does not change what the earlier signatures cover.
+
 ## Agent skill
 
 [`.agents/skills/tgwitness-cli/SKILL.md`](../.agents/skills/tgwitness-cli/SKILL.md)

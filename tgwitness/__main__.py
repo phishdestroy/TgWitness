@@ -21,6 +21,7 @@ COMMANDS_HELP = """commands:
                         Read the saved journal from the command line
   backup FOLDER         Copy the data directory while the panel keeps running
   verify-backup FOLDER  Check a backup folder against its manifest
+  renew FILE            Add a new archive time stamp to a signed PDF or ASiC-E
 
 Commands from setup to tunnel need a copy installed by install.sh or install.ps1.
 Details: tgwitness COMMAND --help
