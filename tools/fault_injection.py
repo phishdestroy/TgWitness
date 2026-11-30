@@ -2457,6 +2457,34 @@ def period_history():
           and "Not reached before collection stopped: 2 export step(s), 190 file(s)." in lines, lines)
 
 
+def legacy_layouts():
+    """Telegram sends some users and channels in the layouts of older layers, and Telethon dropped every batch of live
+    updates holding one. Telethon 1.46 (layer 233) gave Channel a new constructor, which turned the reading of the older
+    channel layout off without an error. The layouts differ only in flag-guarded fields, so an object written in the
+    current layout must be read again under each older constructor; a Telethon that changes one of these classes
+    again leaves the older layout unread and fails here until it is reviewed."""
+    import importlib
+    from telethon.extensions import BinaryReader
+
+    importlib.import_module("tgwitness.telegram_client")  # registers the older layouts
+
+    samples = {types.User: types.User(id=777000123, access_hash=7, first_name="Witness", username="witness_user"),
+               types.Channel: types.Channel(id=1001234567, title="Witness channel", photo=types.ChatPhotoEmpty(),
+                                            date=datetime(2026, 11, 30, 12, tzinfo=timezone.utc), access_hash=9,
+                                            username="witness_channel", participants_count=12, megagroup=True)}
+    read = []
+    for legacy, current in ((0x31774388, types.User), (0x1C32B11C, types.Channel), (0xD49F34C6, types.Channel)):
+        original = samples[current]
+        try:
+            with BinaryReader(legacy.to_bytes(4, "little") + bytes(original)[4:]) as reader:
+                parsed = reader.tgread_object()
+            read.append((hex(legacy), type(parsed).__name__, type(parsed) is current and bytes(parsed) == bytes(original)))
+        except Exception as exc:
+            read.append((hex(legacy), type(exc).__name__, False))
+    check("users and channels in the layouts of layers 222 and 229 are read instead of dropped",
+          all(same for _, _, same in read), read)
+
+
 def investigation_timeline(root):
     """The timeline gives one row per kind of time of each record and never substitutes one kind for another: a
     record without a Telegram time has no such row; independent time stamps and analyst notes are rows of their own;
@@ -2696,6 +2724,9 @@ def main():
 
         print("-- 33. account exports: a period, and work not reached", flush=True)
         period_history()
+
+        print("-- 34. users and channels in older Telegram layouts", flush=True)
+        legacy_layouts()
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
