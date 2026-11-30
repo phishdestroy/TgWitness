@@ -2667,6 +2667,63 @@ def studio_flow(root):
         time.sleep(2)
     check("the export flows raise no script errors", not errors_all, errors_all[:3])
 
+def login_weight_and_capture(root, port=18997):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    seen, errors, loaded = {}, [], []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+
+            def answered(response):
+                try:
+                    size = len(response.body())
+                except Exception:
+                    size = 0
+                loaded.append((response.request.resource_type, response.url.split("?")[0][len(base):], size))
+
+            page.on("response", answered)
+            page.goto(base + "/", wait_until="networkidle")
+            seen["login"] = {"requests": len(loaded), "script_kib": round(sum(s for kind, _, s in loaded if kind == "script") / 1024),
+                             "capture": [url for _, url, _ in loaded if "cloud-capture" in url and url.endswith(".js")]}
+            page.close()
+            page = browser.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page.goto(base + "/sealed?ws=default")
+            page.wait_for_selector("#workspace:not([hidden])", timeout=30000)
+            filled = False
+            for _ in range(100):
+                filled = page.evaluate("() => (document.querySelector('[data-capture-wizard]')?.children.length || 0) > 0")
+                if filled:
+                    break
+                page.wait_for_timeout(200)
+            seen["capture view"] = filled
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("the sign-in screen no longer loads the GitHub Actions capture scripts and their 24-language catalogue; the "
+          "capture view loads them when it opens and works",
+          (seen.get("login") or {}).get("capture") == [] and seen.get("capture view") is True and not errors
+          and "stopped" not in seen, {"seen": seen, "errors": errors})
+
+
 def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         print("-- analysis_panel_view", flush=True)
@@ -2700,6 +2757,8 @@ def main():
         print("-- studio_flow", flush=True)
         SHOTS.mkdir(parents=True, exist_ok=True)
         studio_flow(Path(folder) / "studio_flow")
+        print("-- login_weight_and_capture", flush=True)
+        login_weight_and_capture(Path(folder) / "login_weight_and_capture")
         print("-- panel2_ui", flush=True)
         panel2_ui(Path(folder) / "panel2_ui", Path(os.environ.get("TGWITNESS_SHOTS") or Path(folder) / "shots") / "panel2")
     print("FAILED %d" % len(fi.failures) if fi.failures else "ALL PASSED")

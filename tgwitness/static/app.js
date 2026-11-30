@@ -1,4 +1,13 @@
 "use strict";
+const scriptBase=document.currentScript?.src||location.href;
+let captureScripts=null;
+function loadCapture(){
+  captureScripts??=["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
+    const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.onload=resolve;
+    script.onerror=()=>{captureScripts=null;reject(new Error(tr("Could not load data")));};document.head.append(script);
+  })),Promise.resolve());
+  return captureScripts;
+}
 const panelRoots=new Map([...document.querySelectorAll('.view')].map(root=>[root.id.slice(5),root]));
 for(const text of document.querySelectorAll('#workspace p, #workspace small, dialog p, dialog small'))text.dataset.static='1';
 const $ = id => {
@@ -1057,6 +1066,7 @@ function analysisOff(view){
   if(view==="analysis"&&state.me&&!state.status?.demo)toast(tr("AI is off for this workspace. The main administrator can connect a model in Settings → AI."));
 }
 function navigate(view,options={}) {
+  if(view==='sealed')loadCapture().catch(error=>toast(error.message,true));
   if(!viewAllowed(view)){analysisOff(view);view="chats";}
   if(view!==state.view)window.TgWitnessJournal?.leave();
   if(view!==state.view&&$("toast").classList.contains("error")){clearTimeout(toastTimer);show("toast",false);}
