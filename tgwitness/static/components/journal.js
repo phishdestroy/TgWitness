@@ -21,23 +21,14 @@ export function groupEvents(events){
 }
 
 export function signedRecordPreview(value,{node,tr}){
-  const details=node("details","detail-block journal-json"),pre=node("pre"),code=node("code");
-  details.append(node("summary","",tr("Original signed record")),pre);pre.append(code);
+  const details=node("details","detail-block journal-json");
+  details.append(node("summary","",tr("Original signed record")));
   let rendered=false;
   details.addEventListener("toggle",()=>{
     if(!details.open||rendered)return;rendered=true;
-    const raw=window.TgWitnessPrivacy?.recordPreview(value)??JSON.stringify(value,null,2),limit=120000,text=raw.slice(0,limit);
+    const raw=window.TgWitnessPrivacy?.recordPreview(value)??JSON.stringify(value,null,2),limit=120000;
     if(window.TgWitnessPrivacy?.enabled)details.append(node("p","hint",tr("Possible secrets are masked in this preview. Export preserves the original signed record.")));
-    const pattern=/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b/g;
-    let offset=0,tokens=0;
-    for(const match of text.matchAll(pattern)){
-      if(++tokens>3000)break;
-      code.append(document.createTextNode(text.slice(offset,match.index)));
-      const kind=match[0][0]==='"'?(text[match.index+match[0].length]===":"?"key":"string"):
-        /^(true|false|null)$/.test(match[0])?"literal":"number";
-      code.append(node("span","json-"+kind,match[0]));offset=match.index+match[0].length;
-    }
-    code.append(document.createTextNode(text.slice(offset)));
+    details.append(node("pre","",raw.slice(0,limit)));
     if(raw.length>limit)details.append(node("p","hint",tr("Preview limited to {n} characters. Export the signed ZIP for the complete record.",{n:limit.toLocaleString()})));
   });
   return details;

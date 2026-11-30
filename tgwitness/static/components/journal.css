@@ -70,11 +70,7 @@
 .journal-inspector .detail-meta small { font-size:10px; line-height:1.5; letter-spacing:.035em; }
 .journal-inspector .detail-meta strong { font-size:13px; }
 .journal-inspector .review-tabs { flex-wrap:wrap; }
-.journal-json code { display:block; padding:0; border:0; background:none; font-size:11px; line-height:1.6; white-space:pre; }
-.journal-json .json-key { color:var(--accent-text); }
-.journal-json .json-string { color:var(--success); }
-.journal-json .json-number { color:var(--warning); }
-.journal-json .json-literal { color:var(--violet); }
+.journal-json pre { font-size:11px; line-height:1.6; white-space:pre; overflow-wrap:normal; }
 @media(min-width:1280px){
   .journal-docked .workspace { margin-right:480px; }
   .journal-docked .content { padding-inline:20px; }
