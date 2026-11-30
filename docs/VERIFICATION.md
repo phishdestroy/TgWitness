@@ -145,12 +145,12 @@ it used a key file. `tgwitness --check` failed `keyring_key` with the same expla
 workspace with a key file stopped with that message and left `vault.key` byte for byte unchanged; the workspace still
 opened.
 
-**Access limited to one chat, and exports taken together.** Two checks that need no Telegram account were added to
-`tools/fault_injection.py`. A panel access and an MCP connection limited to one chat received no content of another
-chat from 43 GET routes (search, the journal and a JSON export among them), the 14 archive tools and the archive
-export; another workspace was refused and a revoked connection stopped. With either scope check removed from the
-code, the check fails. Two evidence exports taken at once while records were being written both verified, and each
-held exactly the journal's first records up to the count in its manifest. `tools/fault_injection.py`: 81 checks.
+**Two checks without a Telegram account.** They were added to `tools/fault_injection.py`. A panel access and an MCP
+connection limited to one chat received no content of another chat from 43 GET routes (search, the journal and a
+JSON export among them), the 14 archive tools and the archive export; another workspace was refused and a revoked
+connection stopped. With either scope check removed from the code, the check fails. Two evidence exports taken at
+once while records were being written both verified, and each held exactly the journal's first records up to the
+count in its manifest. `tools/fault_injection.py`: 81 checks.
 
 **Website.** The nine page blocks left in English on 29 November are translated; links are unchanged.
 
