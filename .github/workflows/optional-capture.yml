@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: docker compose --project-directory . -f addons/capture/compose.official.yaml --profile official config --quiet
-      - run: docker build -f addons/capture/deploy/Dockerfile.official -t tgwitness-official-check:${{ github.run_id }}-${{ github.run_attempt }} .
+      - run: docker build -f addons/capture/deploy/Dockerfile.official -t tgwitness-official-check:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} .
       - name: Audit the official-client image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
@@ -68,7 +68,7 @@ jobs:
           if [ -z "$recorder_image" ]; then recorder_image=tgwitness-capture-browser-recorder; fi
           docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777 --entrypoint python "$recorder_image" -c 'import tgwitness_capture; from pathlib import Path; from tgwitness_capture.service import Config, Recorder; import tempfile; r=Recorder(Path(tempfile.mkdtemp()), Config()); assert not r.settings["enabled"]; assert "lang=\"en\"" in (Path(tgwitness_capture.__file__).parent/"static/index.html").read_text(); r.journal.close()'
       - name: Build pinned official-client Trusted Live image
-        run: docker build -f addons/capture/deploy/Dockerfile.trusted -t tgwitness-trusted-ci:${{ github.run_id }}-${{ github.run_attempt }} .
+        run: docker build -f addons/capture/deploy/Dockerfile.trusted -t tgwitness-trusted-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} .
       - name: Prepare the image audit directory
         run: mkdir -p build/trusted-container-audit
       - name: Audit the Desktop and Web image

@@ -227,12 +227,12 @@ jobs:
           docker run --rm --network none -e TGWITNESS_DOMAIN=watch.example.org \
             --mount type=bind,source="$GITHUB_WORKSPACE/deploy/Caddyfile.docker",target=/etc/caddy/Caddyfile,readonly \
             caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-      - run: docker build -f deploy/Dockerfile -t tgwitness:test-${{ github.run_id }}-${{ github.run_attempt }} .
+      - run: docker build -f deploy/Dockerfile -t tgwitness:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} .
       - name: Check the installed container CLI without networking
         run: >-
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
-          tgwitness:test-${{ github.run_id }}-${{ github.run_attempt }} python -I -m tgwitness --check --json --data-dir /tmp/readiness
+          tgwitness:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} python -I -m tgwitness --check --json --data-dir /tmp/readiness
   media:
     name: Media worker build and import smoke
     runs-on: [self-hosted, Linux, X64, tgwitness-ci]
@@ -245,9 +245,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build the OCR and transcription image
-        run: docker build -f deploy/media-worker/Dockerfile -t tgwitness-media:test-${{ github.run_id }}-${{ github.run_attempt }} .
+        run: docker build -f deploy/media-worker/Dockerfile -t tgwitness-media:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} .
       - name: Import the installed worker dependencies without networking
         run: >-
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
-          --entrypoint python tgwitness-media:test-${{ github.run_id }}-${{ github.run_attempt }} -I -c "import faster_whisper, PIL"
+          --entrypoint python tgwitness-media:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} -I -c "import faster_whisper, PIL"
