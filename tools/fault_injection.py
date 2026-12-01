@@ -1729,6 +1729,16 @@ def renewed_files(root, authority, roots, tsa):
     check("verify.py accepts an ASiC-E export renewed once and twice and checks every archive time stamp",
           [checked[n]["code"] for n in checked] == [0, 0, 0] and checked["first"]["stamps"] == ["META-INF/timestamp001.tst"]
           and checked["second"]["stamps"] == ["META-INF/timestamp001.tst", "META-INF/timestamp002.tst"], checked)
+    from cryptography.hazmat.primitives.serialization import Encoding
+    from tgwitness.verifier.timestamps import TSA_CHECKED, TSA_NO_MATCHING_ROOT
+    for label, root_cert, expected in (("matching", authority.root, TSA_CHECKED),
+                                       ("unrelated", LocalAuthority().root, TSA_NO_MATCHING_ROOT)):
+        pem = folder / (label + ".pem")
+        pem.write_bytes(root_cert.public_bytes(Encoding.PEM))
+        code, found, _ = standalone(second, "--fingerprint", pin, "--tsa-ca", str(pem))
+        stamps = found.get("result", {}).get("container", {}).get("archive_timestamps", [])
+        check("both ASiC-E renewal time stamps report the " + label + " authority root",
+              code == 0 and [stamp["signature"] for stamp in stamps] == [expected, expected])
     replaced = folder / "replaced.asice"
     with zipfile.ZipFile(second) as source, zipfile.ZipFile(replaced, "w", zipfile.ZIP_DEFLATED) as target:
         for info in source.infolist():

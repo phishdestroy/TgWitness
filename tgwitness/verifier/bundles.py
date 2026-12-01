@@ -89,7 +89,7 @@ def asic_references(archive, name, signature, archived=False):
     return listed
 
 
-def archive_timestamps(archive, container, objects, actual):
+def archive_timestamps(archive, container, objects, actual, roots=()):
     """ASiC archive manifests (ETSI EN 319 162-1): ASiCArchiveManifestNNN.xml are earlier renewals and
     ASiCArchiveManifest.xml the latest. Each must match the files it lists and be covered by the RFC 3161 time stamp
     timestampNNN.tst it names; the latest must list every other entry of the container."""
@@ -112,7 +112,7 @@ def archive_timestamps(archive, container, objects, actual):
         info = tst_info(timestamp_token(reply)["tst"])
         if info["hash"] != hashed(info["algorithm"], read_member(archive, name, MAX_MANIFEST_BYTES)):
             raise ValueError("ASiC-E container damaged: " + target + " does not cover " + name)
-        status, _ = tsa_signature_check(reply, ())
+        status, _ = tsa_signature_check(reply, roots)
         stamps.append({"manifest": name, "timestamp": target, "time": stamp_time(info["time"]), "files": len(listed),
                        "signature": status})
         covered.update((name, target, *listed))
@@ -125,7 +125,7 @@ def archive_timestamps(archive, container, objects, actual):
     return stamps, covered
 
 
-def verify_container(archive, names, container, digests):
+def verify_container(archive, names, container, digests, roots=()):
     """The ASiC-E layer as the report's Check tab reads it: META-INF/ASiCManifest.xml must list every data object with
     its SHA-256, an added ASiCManifestNNN.xml or ASiCEvidenceRecordManifest.xml must match the files it lists, and no
     other entry may sit under META-INF/. The CAdES signatures themselves are not checked here."""
@@ -161,7 +161,7 @@ def verify_container(archive, names, container, digests):
             continue
         covered.update((name, target))
         checked.append(name)
-    stamps, archived = archive_timestamps(archive, container, present, actual)
+    stamps, archived = archive_timestamps(archive, container, present, actual, roots)
     outside = [name for name in container if name not in covered and name not in archived]
     if outside:
         problems.append("not covered by any container manifest: " + ", ".join(outside[:30]))
@@ -184,7 +184,7 @@ def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None,
     from .outside import OutsideRecords, confirm_drand
     from .parallel import MemberHashes
     from .reports import AttachmentAbsence, archive_seal, check_absences, check_sums, report_companions
-    from .timestamps import verify_anchors, verify_tdx_starts
+    from .timestamps import tsa_roots, verify_anchors, verify_tdx_starts
     from .witness import assurance
     with open_archive(path, max_gib=max_gib) as archive:
         names = archive.namelist()
@@ -324,7 +324,8 @@ def verify_bundle(path, expected_fingerprint=None, checkpoint=None, tsa_ca=None,
         result["producer"] = manifest.get("producer")
         if container:
             result["container"] = {"format": "ASiC-E", "unchecked_members": container,
-                                   **verify_container(archive, names, container, manifest["files"])}
+                                   **verify_container(archive, names, container, manifest["files"],
+                                                      tsa_roots(tsa_ca) if tsa_ca else ())}
         result.update(format=manifest["format"], files_checked=len(manifest["files"]), sha256sums=sums,
                       report_seal=seal, report_json=companions["json"], report_parts=companions["parts"],
                       report_pdf=companions["pdf"], case=manifest.get("case") or {}, absences=absences)

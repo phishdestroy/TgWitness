@@ -2,6 +2,7 @@ import base64
 import hashlib
 import re
 import zipfile
+from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote
 from xml.sax.saxutils import escape, quoteattr
@@ -212,62 +213,65 @@ def archive_manifest_xml(objects, timestamp_name):
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
-def container_state(archive):
-    """Checks an ASiC-E container before it is renewed: every manifest digest, the CAdES signature over the manifest
-    and every archive time stamp over its archive manifest. Returns the files and the latest proof."""
-    from .external_signature import octets, parse, read
-    from .verify import hashed, tst_info
+def container_state(archive, roots=()):
+    from .external_signature import UNTRUSTED, VERIFIED, parse, verify
+    from .verifier.bundles import ASIC_ADDED_MANIFEST, verify_container
+    from .verifier.common import MAX_MANIFEST_BYTES, member_digest, read_member
+    from .verifier.timestamps import TSA_CHECKED, tst_info
+
     if not is_container(archive):
         raise ValueError("This file is not an ASiC-E container")
-    files = {info.filename: archive.read(info) for info in archive.infolist() if not info.is_dir()}
-    digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    if MANIFEST not in files or SIGNATURE not in files:
-        raise ValueError("The container has no ASiCManifest.xml with its CAdES signature")
-    listed, signer = references(files[MANIFEST])
-    if signer != SIGNATURE or any(digests.get(name) != value for name, value in listed.items()):
-        raise ValueError("A file of the container differs from its signed manifest")
-    if sorted(listed) != sorted(name for name in files if data_object(name)):
-        raise ValueError("The signed manifest does not list exactly the data files of the container")
-    cms = parse(files[SIGNATURE])
-    stated = (cms["signers"][0]["attributes"] or {}).get(MESSAGE_DIGEST)
-    if not stated or octets(stated[0], read(stated[0], 0, len(stated[0]))) != hashlib.sha256(files[MANIFEST]).digest():
-        raise ValueError("The CAdES signature does not cover the manifest")
-    latest = {"name": SIGNATURE, "cms": cms, "kind": "signature", "time": None}
-    archives = sorted(name for name in files if name.startswith("META-INF/ASiCArchiveManifest"))
-    numbered = sorted(name for name in archives if name != ARCHIVE_MANIFEST)
-    for name in numbered + ([ARCHIVE_MANIFEST] if ARCHIVE_MANIFEST in files else []):
-        listed, stamp_name = references(files[name])
-        if stamp_name not in files or any(digests.get(item) != value for item, value in listed.items()):
-            raise ValueError(name + " does not match the files it lists")
-        token = parse(files[stamp_name])
-        info = tst_info(token["content"])
-        if info["hash"] != hashed(info["algorithm"], files[name]):
-            raise ValueError("The time stamp " + stamp_name + " does not cover " + name)
-        latest = {"name": stamp_name, "cms": token, "kind": "archive_timestamp", "time": info["time"]}
-    return files, digests, archives, latest
+    names = [entry.filename for entry in sorted(archive.infolist(), key=lambda entry: entry.header_offset)
+             if not entry.is_dir()]
+    digests = {name: member_digest(archive, name) for name in names}
+    container = [name for name in names if not data_object(name)]
+    result = verify_container(archive, names, container, digests, roots)
+    signatures = [(MANIFEST, SIGNATURE)]
+    for name in container:
+        added = ASIC_ADDED_MANIFEST.fullmatch(name)
+        if added:
+            signatures.append((name, "META-INF/signature" + added[1] + ".p7s"))
+    for manifest_name, signature_name in signatures:
+        signature = read_member(archive, signature_name, MAX_MANIFEST_BYTES)
+        checked = verify(signature, read_member(archive, manifest_name, MAX_MANIFEST_BYTES), roots=roots)
+        if checked["state"] not in (UNTRUSTED, VERIFIED):
+            raise ValueError("The signature of " + manifest_name + " could not be verified")
+        if any(s.get("timestamp") and not s["timestamp"]["verified"] for s in checked["signers"]):
+            raise ValueError("The signature time stamp of " + manifest_name + " could not be verified")
+    stamps = result.get("archive_timestamps", [])
+    if roots and any(stamp["signature"] != TSA_CHECKED for stamp in stamps):
+        raise ValueError("An archive time stamp does not chain to a trusted authority")
+    if stamps:
+        name = stamps[-1]["timestamp"]
+        cms = parse(read_member(archive, name, MAX_MANIFEST_BYTES))
+        latest = {"name": name, "cms": cms, "kind": "archive_timestamp", "time": tst_info(cms["content"])["time"]}
+    else:
+        latest = {"name": SIGNATURE, "cms": parse(read_member(archive, SIGNATURE, MAX_MANIFEST_BYTES)),
+                  "kind": "signature", "time": None}
+    return names, digests, [stamp["manifest"] for stamp in stamps], latest
 
 
-def renew_container(source, target, *, tsa_urls, fetch, roots=None, when=None):
-    """Prolongs the evidential value of an ASiC-E container: the validation data of its latest signature or archive time
-    stamp and a new archive manifest over every file, sealed with a new time stamp. Earlier files keep their bytes; an
-    earlier ASiCArchiveManifest.xml is kept under a numbered name, as ETSI EN 319 162-1 requires."""
+def renew_container(source, target, *, tsa_urls, fetch, roots=None, when=None, max_gib=None):
+    from .verifier.common import open_archive
+
+    try:
+        with open_archive(source, max_gib=max_gib) as archive:
+            return _renew_container(archive, target, tsa_urls, fetch, roots, when)
+    except zipfile.BadZipFile as exc:
+        raise ValueError("Cannot read the ASiC-E container: " + str(exc)) from exc
+
+
+def _renew_container(archive, target, tsa_urls, fetch, roots, when):
     from .external_signature import find_signer
     from .pades import RENEWAL_LIMITS, chain, complete, revocation, stamp
     from .tsa_roots import trusted_roots
     from .verify import stamp_time
     roots = list(trusted_roots() if roots is None else roots)
     when = when or datetime.now(timezone.utc)
-    try:
-        archive = zipfile.ZipFile(source)
-    except zipfile.BadZipFile:
-        raise ValueError("This file is neither a signed PDF nor an ASiC-E container") from None
-    with archive:
-        files, digests, archives, latest = container_state(archive)
-        order = [info.filename for info in sorted(archive.infolist(), key=lambda info: info.header_offset)
-                 if not info.is_dir()]
+    order, digests, archives, latest = container_state(archive, roots)
     number = len(archives)
     renamed = {}
-    if ARCHIVE_MANIFEST in files:
+    if ARCHIVE_MANIFEST in order:
         renamed[ARCHIVE_MANIFEST] = "META-INF/ASiCArchiveManifest%03d.xml" % number
     certificates = [x509.load_der_x509_certificate(item) for item in latest["cms"]["certificates"]]
     leaf = find_signer(latest["cms"]["signers"][0]["sid"], latest["cms"]["certificates"])
@@ -281,17 +285,38 @@ def renew_container(source, target, *, tsa_urls, fetch, roots=None, when=None):
     for index, certificate in enumerate(path, 1):
         validation["META-INF/validation/renewal%03d/certificate-%d.der" % (number + 1, index)] = \
             certificate.public_bytes(serialization.Encoding.DER)
-    names = [renamed.get(name, name) for name in order if name != MIMETYPE_NAME] + sorted(validation)
-    content = {**{renamed.get(name, name): data for name, data in files.items()}, **validation}
+    copies = [(name, renamed.get(name, name)) for name in order if name != MIMETYPE_NAME]
+    objects = [(dest, digests[src]) for src, dest in copies]
+    objects.extend((name, hashlib.sha256(validation[name]).hexdigest()) for name in sorted(validation))
     timestamp_name = "META-INF/timestamp%03d.tst" % (number + 1)
-    manifest = archive_manifest_xml([(name, hashlib.sha256(content[name]).hexdigest()) for name in names], timestamp_name)
+    output_names = [name for name, _ in objects] + [ARCHIVE_MANIFEST, timestamp_name]
+    if len(set(output_names)) != len(output_names):
+        raise ValueError("The new archive entries overlap existing names")
+    manifest = archive_manifest_xml(objects, timestamp_name)
     proof = stamp(manifest, tsa_urls, fetch, roots)
-    with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED) as out:
-        write_mimetype(out)
-        for name in names:
-            out.writestr(name, content[name])
-        out.writestr(ARCHIVE_MANIFEST, manifest)
-        out.writestr(timestamp_name, proof["token"])
+    target = Path(target)
+    stream = target.open("xb")
+    try:
+        with stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as out:
+            write_mimetype(out)
+            for original, dest in copies:
+                info = zipfile.ZipInfo(dest)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.file_size = archive.getinfo(original).file_size
+                digest = hashlib.sha256()
+                with archive.open(original) as src, out.open(info, "w") as dst:
+                    for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                        dst.write(chunk)
+                if digest.hexdigest() != digests[original]:
+                    raise ValueError("The source changed during renewal: " + original)
+            for name in sorted(validation):
+                out.writestr(name, validation[name])
+            out.writestr(ARCHIVE_MANIFEST, manifest)
+            out.writestr(timestamp_name, proof["token"])
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
     return {"operation": "renewed", "format": "ASiC-E", "archive_manifest": ARCHIVE_MANIFEST,
             "timestamp_file": timestamp_name, "renamed": renamed,
             "previous": {"kind": latest["kind"], "file": latest["name"],

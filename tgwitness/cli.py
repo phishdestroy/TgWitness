@@ -1328,12 +1328,14 @@ def renew(args):
     if args.out.exists():
         raise SystemExit("The output file exists already: " + str(args.out))
     try:
-        if args.file.read_bytes()[:5] == b"%PDF-":
+        with args.file.open("rb") as source:
+            header = source.read(5)
+        if header == b"%PDF-":
             data, outcome = renew_pdf(args.file.read_bytes(), tsa_urls=args.tsa, fetch=fetch)
             with open(args.out, "xb") as stream:
                 stream.write(data)
         else:
-            outcome = renew_container(args.file, args.out, tsa_urls=args.tsa, fetch=fetch)
+            outcome = renew_container(args.file, args.out, tsa_urls=args.tsa, fetch=fetch, max_gib=args.max_gib)
     except (OSError, ValueError) as exc:
         print(json.dumps({"renewed": False, "error": str(exc)}) if args.json else "RENEWAL FAILED: " + str(exc))
         return EXIT_USAGE
@@ -1439,6 +1441,7 @@ def main(argv=None):
     renewed.add_argument("file", type=Path, help="Signed PDF or ASiC-E container (.asice)")
     renewed.add_argument("--out", type=Path, required=True, help="New file to write; the original is not changed")
     renewed.add_argument("--tsa", action="append", required=True, help="RFC 3161 time-stamp authority URL (repeatable)")
+    renewed.add_argument("--max-gib", type=float, help="Maximum uncompressed ASiC-E size in GiB (default 4)")
     renewed.add_argument("--json", action="store_true", help="Print one JSON document on stdout")
     args = parser.parse_args(argv)
     if args.command == "renew":

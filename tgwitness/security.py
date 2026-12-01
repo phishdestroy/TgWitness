@@ -31,7 +31,7 @@ def windows_sid():
     return next(csv.reader([row.strip()]))[1]
 
 
-def owner_only(root: Path):
+def owner_only(root: Path, *, required=False):
     if os.name != "nt":
         try:
             os.chmod(root, 0o700)
@@ -42,7 +42,9 @@ def owner_only(root: Path):
         from .windows_acl import owner_acl
         if not owner_acl(root, windows_sid(), repair=True):
             raise OSError("The filesystem did not retain the owner-only ACL")
-    except (OSError, subprocess.SubprocessError, IndexError):
+    except (OSError, subprocess.SubprocessError, IndexError) as exc:
+        if required:
+            raise RuntimeError(f"Cannot secure {root}. Use a private NTFS data directory and restart.") from exc
         LOG.warning("Could not limit %s to this account; other local accounts may read it", root)
 
 
@@ -193,7 +195,7 @@ class InstanceLock:
     def __init__(self, root: Path):
 
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        owner_only(root)
+        owner_only(root, required=True)
         self.stream = (root / ".instance.lock").open("a+b")
         self.stream.seek(0)
         if not os.fstat(self.stream.fileno()).st_size:

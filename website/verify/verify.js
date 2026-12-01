@@ -401,7 +401,7 @@
     return {seen, changed};
   }
   async function checkContainer(source, names, hashes, objects) {
-    const result = {problems: [], references: 0, others: [], members: ['mimetype']};
+    const result = {problems: [], references: 0, others: [], unknown: [], renewal: false, members: ['mimetype']};
     const mimetype = await readAll(source, 'mimetype', 1024);
     if (new TextDecoder().decode(mimetype) !== ASIC_MIMETYPE) return null;
     if (source.kind === 'zip' && !await source.stored('mimetype')) result.problems.push(T('The mimetype file is not the first, uncompressed entry'));
@@ -425,6 +425,15 @@
       }
       result.members.push(name, target);
       result.others.push(target);
+    }
+    const renewalManifest = 'META-INF/ASiCArchiveManifest.xml';
+    if (names.includes(renewalManifest)) {
+      result.renewal = true;
+      for (const name of names) {
+        if (name === renewalManifest || /^META-INF\/(?:ASiCArchiveManifest\d{3}\.xml|timestamp\d{3}\.tst|validation\/renewal\d{3}\/(?:certificate|ocsp|crl)-\d+\.der)$/.test(name)) {
+          result.members.push(name);
+        }
+      }
     }
     result.unknown = names.filter(n => (n === 'mimetype' || n.startsWith('META-INF/')) && !result.members.includes(n));
     if (result.unknown.length) result.problems.push(T('Not in the manifest (not covered by the signature): {list}', {list: result.unknown.slice(0, 30).join(', ')}));
@@ -584,7 +593,9 @@
         if (!asic) {
           step('bad', T('The archive contains a mimetype entry that is not an ASiC-E container.'));
         } else {
-          step(asic.problems.length ? 'bad' : 'ok', asic.problems.length ? T('The ASiC-E container is damaged.')
+          result.renewal = asic.renewal;
+          step(asic.problems.length ? 'bad' : asic.renewal ? 'warn' : 'ok', asic.problems.length ? T('The ASiC-E container is damaged.')
+            : asic.renewal ? T('Use verify.py to check the archive time stamps of this renewed ASiC-E container.')
             : T('ASiC-E container recognized: its manifest lists {n} files and their SHA-256 match.', {n: asic.references}),
           [...asic.problems, T('The container signature (META-INF/signature.p7s) was not checked on this page.'),
            ...(asic.others.length ? [T('Other container signatures not checked on this page: {list}', {list: asic.others.join(', ')})] : []),
@@ -649,12 +660,13 @@
       return;
     }
     const wanted = normalized(), given = !!wanted.value && !wanted.invalid;
-    const integrity = result.checks.length > 0 && result.checks.every(check => check.status === 'ok') && !!result.fingerprint;
+    const integrity = result.checks.length > 0 && !result.checks.some(check => check.status === 'bad') && !!result.fingerprint;
     const foreign = given && result.fingerprint && wanted.value !== result.fingerprint;
-    const trusted = integrity && given && !foreign;
+    const trusted = integrity && given && !foreign && !result.renewal;
     const verdict = !integrity || foreign ? 'bad' : trusted ? 'ok' : 'warn';
     const heading = !integrity ? T('This archive did NOT pass the check.')
       : foreign ? T('The archive is signed by a different key than the fingerprint from the sender.')
+        : result.renewal ? T('Use verify.py to check the archive time stamps of this renewed ASiC-E container.')
         : trusted ? T('The archive is intact and signed by the key the sender named.')
           : T('The archive is intact, but its key has not been compared with a fingerprint from the sender.');
     const key = !result.fingerprint ? null : foreign
