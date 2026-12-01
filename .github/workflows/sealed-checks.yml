@@ -90,7 +90,7 @@ concurrency:
 jobs:
   synthetic-and-container:
     name: Check sealed release pins and build its image
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -105,9 +105,9 @@ jobs:
           python3 -I tools/lock_requirements.py --check
           python3 -I -S tools/build_standalone_verifier.py --check
       - name: Build the sealed collector image
-        run: docker build -f deploy/Dockerfile.sealed -t tgwitness-sealed:ci .
+        run: docker build -f deploy/Dockerfile.sealed -t tgwitness-sealed:ci-${{ github.run_id }}-${{ github.run_attempt }} .
       - name: Import the installed sealed collector without networking
         run: >-
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
-          tgwitness-sealed:ci python -I -c "import tgwitness.sealed, tgwitness.verify"
+          tgwitness-sealed:ci-${{ github.run_id }}-${{ github.run_attempt }} python -I -c "import tgwitness.sealed, tgwitness.verify"

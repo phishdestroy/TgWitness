@@ -20,7 +20,7 @@ concurrency:
 jobs:
   verifier:
     name: Fuzz the verifier's archive and JSON parsing
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - name: Build the fuzzers
@@ -36,3 +36,8 @@ jobs:
           fuzz-seconds: ${{ github.event_name == 'pull_request' && 300 || 1800 }}
           mode: ${{ github.event_name == 'pull_request' && 'code-change' || 'batch' }}
           sanitizer: address
+      - name: Return the workspace to the runner user
+        if: always() && runner.environment == 'self-hosted'
+        run: >-
+          docker run --rm --network none -v "$GITHUB_WORKSPACE:/w" --entrypoint chown
+          gcr.io/oss-fuzz-base/clusterfuzzlite-run-fuzzers:v1 -R "$(id -u):$(id -g)" /w

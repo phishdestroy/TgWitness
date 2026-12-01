@@ -7,7 +7,7 @@ permissions:
 jobs:
   evidence:
     name: Standalone verifier source and CLI smoke
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -16,10 +16,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
-          cache: pip
+          cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
           cache-dependency-path: |
             deploy/build.lock
             deploy/installer.lock
+      - name: Create an isolated Python environment
+        if: runner.environment == 'self-hosted'
+        run: |
+          check_venv=$(mktemp -d "$RUNNER_TEMP/tgwitness-venv.XXXXXX")
+          python -m venv "$check_venv"
+          echo "$check_venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$check_venv" >> "$GITHUB_ENV"
       - name: Check dependency inputs and standalone verifier source agreement
         run: |
           python -I tools/lock_requirements.py --check
