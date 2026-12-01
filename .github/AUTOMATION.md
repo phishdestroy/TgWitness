@@ -52,9 +52,13 @@ OpenSSF Scorecard runs weekly instead of on every push, and project-runner jobs 
 write to the Actions cache.
 
 Sealed capture ([`sealed-witness.yml`](workflows/sealed-witness.yml)) is the one feature that
-uses GitHub-hosted runners by design: GitHub's attestation of the run is what lets a recipient
-verify the capture. It starts only by hand, runs one capture per launch with no schedule or
-automatic trigger, and limits a session to 10–300 minutes with a hard job limit of 358 minutes.
+uses GitHub-hosted runners by design, and its purpose is evidence certification. It is not a
+substitute for hosting or compute: it is a reduced collector with no administration panel, no
+persistent storage and no long-running service, making one export per launch from a fresh
+Telegram session. GitHub's attestation of the exact workflow and commit is what lets a
+recipient verify that the archive came from reviewed code and was not altered afterwards.
+It starts only by hand, with no schedule or automatic trigger, and limits a session to
+10–300 minutes with a hard job limit of 358 minutes.
 In the 90 days before the review it ran 11 times in this repository. Ongoing collection belongs
 in a [persistent workspace](../docs/SEALED-ACTIONS.md#choose-this-mode-or-a-persistent-workspace)
 on the operator's own server; the sealed mode is for short, one-off sessions. A launch from a
