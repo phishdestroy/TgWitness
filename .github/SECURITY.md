@@ -18,11 +18,11 @@ Fixes target the latest release. Older versions are not maintained separately.
 | Evidence | Signatures detect changes against a trusted key. Review acquisition scope, coverage and external verification records together. Keep checkpoints separately. |
 | Exports | Archives contain collected content and identifiers. Treat them as sensitive. |
 
-[Security model and data handling](../docs/SECURITY-MODEL.md) · [Deployment](../docs/DEPLOYMENT.md) · [Hardening](../docs/HIGH-ASSURANCE.md)
+[Security model and data handling](https://github.com/phishdestroy/TgWitness/blob/main/docs/SECURITY-MODEL.md) · [Deployment](https://github.com/phishdestroy/TgWitness/blob/main/docs/DEPLOYMENT.md) · [Hardening](https://github.com/phishdestroy/TgWitness/blob/main/docs/HIGH-ASSURANCE.md)
 
 <!-- operator-notice:start -->
 
-[Author's position](../docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing) · [MIT License](../LICENSE)
+[Author's position](https://github.com/phishdestroy/TgWitness/blob/main/docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing) · [MIT License](https://github.com/phishdestroy/TgWitness/blob/main/LICENSE)
 
 
 <!-- operator-notice:end -->
