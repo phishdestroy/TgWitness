@@ -1,11 +1,12 @@
 import asyncio
+import threading
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from .fulltext import SOURCES, Query
+from .fulltext import SOURCES, Query, SnapshotGone
 from .store import JOURNAL_KIND_GROUPS
 from .workers import limited_in_thread
 
@@ -40,15 +41,35 @@ def register(app, authenticate, workspace_id):
     async def run(function, *args):
         try:
             return await limited_in_thread(reads, function, *args)
+        except SnapshotGone as exc:
+            raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except TimeoutError as exc:
             raise HTTPException(503, str(exc)) from None
 
+    async def watched(request, cancel, function):
+        async def listen():
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+            cancel.set()
+
+        listener = asyncio.ensure_future(listen())
+        try:
+            return await run(function)
+        except asyncio.CancelledError:
+            cancel.set()
+            raise
+        finally:
+            listener.cancel()
+
     @app.get("/api/search", dependencies=[Depends(authenticate)])
     async def search(request: Request, q: str = "", chat_id: int | None = None, source: str = "messages",
                      since: str | None = None, until: str | None = None, order: str = "relevance",
-                     match: str = "all", limit: int = 100, offset: int = 0, kind: str = "", similar: bool = False):
+                     match: str = "all", limit: int = 100, offset: int = 0, kind: str = "", similar: bool = False,
+                     snapshot: str | None = None):
+        if snapshot is not None and not 0 < len(snapshot) <= 64:
+            raise HTTPException(422, "Search again to see the current results.")
         allowed = request.state.principal.chats(workspace_id)
         if chat_id is not None and allowed is not None and chat_id not in allowed:
             raise HTTPException(403, "This chat is not open to this access.")
@@ -60,20 +81,22 @@ def register(app, authenticate, workspace_id):
         chats = {chat_id} if chat_id is not None else allowed
         kinds = list(dict.fromkeys(match for value in kind.split(",") if value.strip()
                                    for match in JOURNAL_KIND_GROUPS.get(value.strip(), (value.strip(),))))
+        cancel = threading.Event()
 
         def find():
             result = app.state.store.fulltext.search(
                 Query(q, match, similar), chat_ids=chats, since=start, until=end,
                 sources=SOURCES if source == "all" else (source,), order=order, limit=limit, offset=offset,
-                public=allowed is not None, kinds=kinds)
+                public=allowed is not None, kinds=kinds, snapshot=snapshot, cancel=cancel)
             events = []
             for hit in result["hits"]:
                 events.append({**hit["event"], "match": {key: hit[key] for key in MATCH_FIELDS if key in hit}})
             return {"events": events, "next_offset": result["next_offset"], "matched": result["matched"],
                     "query": result["query"], "index": result["index"], "order": result["order"],
+                    "snapshot": result["snapshot"], "newer_available": result["newer_available"],
                     "derived_note": "Recognized text is machine output linked to its media.saved record, "
                                     "not text sent in Telegram." if source != "messages" else None}
-        return await run(find)
+        return await watched(request, cancel, find)
 
     @app.get("/api/search/status", dependencies=[Depends(authenticate)])
     async def status(request: Request):

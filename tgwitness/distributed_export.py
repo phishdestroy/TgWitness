@@ -76,6 +76,8 @@ class DistributedExport:
         entry = self.profiles.entries.get(profile)
         if not entry or entry.get("app") is None:
             raise ValueError("Unknown or unavailable account workspace.")
+        if entry.get("leases"):
+            entry["leases"].check()
         return entry["app"]
 
     def directory(self, job_id):

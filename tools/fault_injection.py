@@ -916,6 +916,7 @@ class Panel:
         async def send(message):
             if message["type"] == "http.response.start":
                 parts["status"] = message["status"]
+                parts["headers"] = {key.decode().lower(): value.decode() for key, value in message.get("headers", [])}
             elif message["type"] == "http.response.body":
                 parts["body"].append(message.get("body", b""))
                 if not message.get("more_body"):
@@ -923,7 +924,7 @@ class Panel:
 
         await self.app(scope, receive, send)
         content = b"".join(parts["body"])
-        return types_module.SimpleNamespace(status_code=parts["status"], content=content,
+        return types_module.SimpleNamespace(status_code=parts["status"], content=content, headers=parts.get("headers", {}),
                                             text=content.decode("utf-8", "replace"),
                                             json=lambda: json.loads(content))
 
@@ -2022,7 +2023,9 @@ def analysis_versions(root):
     sent, answers = [], []
     original = ai.Provider.complete
 
-    async def answer(self, state, messages, expected=None, expected_route=None):
+    async def answer(self, state, messages, expected=None, expected_route=None, recheck=None):
+        if recheck is not None:
+            await recheck()
         config = ai.settings(state)
         sent.append(messages)
         return answers.pop(0), {"provider": config["provider"], "model": config["model"], "endpoint": config["endpoint"],
@@ -2092,7 +2095,7 @@ def analysis_versions(root):
                  "citations": [{"id": second_id, "quote": "it changed yesterday"}]}]})
             refused = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], headers=admin, json={"consent": False})
             second = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], headers=admin,
-                               json={"consent": True}).json()
+                               json=reanalysis_body(http, admin)).json()
             again = http.get("/api/analysis/reports/" + first["id"], headers=admin).json()
             compared = http.get("/api/analysis/reports/%s/compare/%s" % (second.get("id"), first["id"]),
                                 headers=admin).json()
@@ -3175,10 +3178,17 @@ def timeline_signed_package(root):
     store.close()
 
 
+def reanalysis_body(http, headers, request_id=None):
+    revision = http.get("/api/analysis/provider", headers=headers).json().get("settings_revision")
+    return {"consent": True, "settings_revision": revision, **({"request_id": request_id} if request_id else {})}
+
+
 def analysis_answers():
     answers = []
 
-    async def answer(self, state, messages, expected=None, expected_route=None):
+    async def answer(self, state, messages, expected=None, expected_route=None, recheck=None):
+        if recheck is not None:
+            await recheck()
         config = ai.settings(state)
         return answers.pop(0), {"provider": config["provider"], "model": config["model"], "endpoint": config["endpoint"],
                                 "tokens": {}, "cost": None, "processing": "configured-endpoint", "route": "direct",
@@ -3266,7 +3276,8 @@ def analysis_sealed(root):
                   {"history": str(history)[:200], "after": str(after)[:300]})
             answers.append({"claims": [{"type": "inference", "text": "The seller named wallet TQ1.",
                                         "citations": [{"id": first_id, "quote": "The wallet is TQ1"}]}]})
-            second = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], headers=admin, json={"consent": True}).json()
+            second = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], headers=admin,
+                               json=reanalysis_body(http, admin)).json()
             again = http.get("/api/analysis/reports/%s/verification" % second.get("id"), headers=admin).json()
             from tgwitness.store import canonical
             check("a re-analysis is signed, names the sealed version it repeats and is checked against its context",
@@ -4914,14 +4925,19 @@ def image_text_layout(root):
     from tgwitness import image_render
     root.mkdir()
     writer = image_render.Writer(28)
-    unit = re.compile("^(?:\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466|e\u0301\u0302|\U0001f1fa\U0001f1e6"
-                      "|\u0915\u094d\u0937|\U0001f44d\U0001f3fd)*$")
+    units = ("\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466", "e\u0301\u0302", "\U0001f1fa\U0001f1e6",
+             "\u0915\u094d\u0937", "\U0001f44d\U0001f3fd")
+
+    def whole(line):
+        for part in units:
+            line = line.replace(part, "")
+        return line == ""
     word = ("\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466" * 9 + "e\u0301\u0302" * 25
             + "\U0001f1fa\U0001f1e6" * 9 + "\u0915\u094d\u0937" * 12 + "\U0001f44d\U0001f3fd" * 9)
     lines = [getattr(line, "text", line) for line in writer.wrap(word, 260)]
     check("an image line never splits a ZWJ emoji, flag, skin tone, conjunct or combining sequence",
-          len(lines) > 3 and "".join(lines) == word and all(unit.match(line) for line in lines),
-          [line[:6] for line in lines if not unit.match(line)][:3])
+          len(lines) > 3 and "".join(lines) == word and all(whole(line) for line in lines),
+          [line[:6] for line in lines if not whole(line)][:3])
 
     spaced = "a  b   c    d\tend " * 12
     lines = [getattr(line, "text", line) for line in writer.wrap(spaced, 300)]
@@ -5745,6 +5761,2387 @@ def secret_steps_workspace(root):
            "matched": matched.status_code, "written": written[:1], "legacy": legacy.status_code, "allowed": allowed.status_code,
            "revoked": revoked.status_code})
 
+
+def analysis_generated(http, headers, answers):
+    preview = http.post("/api/analysis/preview", headers=headers, json={
+        "workspace": "default", "chats": [CHAT], "since": datetime.fromtimestamp(time.time() - 86400, timezone.utc).isoformat(),
+        "until": datetime.fromtimestamp(time.time() + 3600, timezone.utc).isoformat(), "question": "Which wallet?",
+        "query": "wallet"}).json()
+    ids = {s["text"][:20]: s["id"] for s in preview.get("sources", [])}
+    first_id = ids.get("The wallet is TQ1 ac")
+    answers.append({"claims": [{"type": "inference", "text": "The seller named wallet TQ1.",
+                                "citations": [{"id": first_id, "quote": "The wallet is TQ1"}]}]})
+    generated = http.post("/api/analysis/generate", headers=headers, json={"plan_id": preview.get("plan_id"),
+                                                                         "source_ids": [first_id], "consent": True})
+    return preview.get("plan_id"), generated
+
+
+def analysis_entries(store):
+    return {entry["id"]: entry for entry in store.get_setting("analysis_reports", [])}
+
+
+def analysis_publication(root):
+    from tgwitness.app import create_app
+    root.mkdir()
+    original = ai.Provider.complete
+    answer, answers = analysis_answers()
+    calls = []
+
+    async def counted(self, state, messages, expected=None, expected_route=None, recheck=None):
+        calls.append(len(messages))
+        return await answer(self, state, messages, expected, expected_route, recheck)
+    ai.Provider.complete = counted
+    try:
+        app = create_app(data_dir=root)
+        with Panel(app) as http:
+            analysis_panel(app)
+            store, vault = app.state.store, app.state.vault
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            plan, _ = analysis_generated(http, admin, answers)
+            first = http.post("/api/analysis/reports", headers=admin, json={"plan_id": plan}).json()
+            repeated = http.post("/api/analysis/reports", headers=admin, json={"plan_id": plan}).json()
+            check("saving the same reviewed answer twice keeps one report",
+                  first.get("id") and repeated.get("id") == first["id"]
+                  and [e["id"] for e in analysis_entries(store).values() if e.get("request") == plan] == [first["id"]],
+                  {"first": first.get("id"), "repeated": repeated.get("id")})
+            real_setting = store.set_setting
+            crash = {"request": None}
+
+            def failing(key, value):
+                if key == "analysis_reports" and any(e.get("request") == crash["request"] and e.get("state") == "visible"
+                                                     for e in value):
+                    raise sqlite3.OperationalError("disk I/O error")
+                return real_setting(key, value)
+            store.set_setting = failing
+            crashed_plan, _ = analysis_generated(http, admin, answers)
+            crash["request"] = crashed_plan
+            try:
+                saved = http.post("/api/analysis/reports", headers=admin, json={"plan_id": crashed_plan}).status_code
+            except Exception as exc:
+                saved = type(exc).__name__
+            again = "c" * 32
+            crash["request"] = again
+            try:
+                body = reanalysis_body(http, admin, again)
+                answers.append({"claims": [{"type": "inference", "text": "The seller named wallet TQ1.",
+                                            "citations": [{"id": first["sources"][0]["id"], "quote": "The wallet is TQ1"}]}]})
+                redone = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], headers=admin, json=body).status_code
+            except Exception as exc:
+                redone = type(exc).__name__
+            store.set_setting = real_setting
+            pending = {e["request"]: e for e in analysis_entries(store).values() if e.get("request") in (crashed_plan, again)}
+            left = pending.get(again, {}).get("state")
+            lost, stray = "d" * 32, "e" * 32
+            store.set_setting("analysis_reports", store.get_setting("analysis_reports", []) + [
+                {"id": lost, "title": "lost", "created_at": first["created_at"], "owner": first["owner"], "version": 1,
+                 "previous": None, "lineage": lost, "state": "pending", "request": "f" * 32, "seal_sha256": "0" * 64}])
+            vault.save("analysis-report-" + stray, {**first, "id": stray})
+            provider_calls = len(calls)
+        app = create_app(data_dir=root)
+        with Panel(app) as http:
+            store, vault = app.state.store, app.state.vault
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            listed = http.get("/api/analysis/reports", headers=admin).json()
+            entries = analysis_entries(store)
+            ids = [row["id"] for row in listed.get("reports", [])]
+            recovered = {key: entries.get(entry["id"], {}).get("state") for key, entry in pending.items()}
+            check("a report whose listing write failed after its file was stored is published once after a restart, "
+                  "for a save and for a re-analysis",
+                  saved != 200 and redone != 200 and set(pending) == {crashed_plan, again} and left == "pending"
+                  and recovered == {crashed_plan: "visible", again: "visible"}
+                  and all(ids.count(entry["id"]) == 1 for entry in pending.values()),
+                  {"saved": saved, "redone": redone, "left": left, "recovered": recovered, "listed": ids})
+            check("an unfinished publication without its file is marked failed and a stored file without a listing "
+                  "entry is set aside, neither is listed",
+                  entries.get(lost, {}).get("state") == "failed" and lost not in ids and stray not in ids
+                  and not (root / ("analysis-report-" + stray + ".enc")).exists()
+                  and (root / ("analysis-quarantine-" + stray + ".enc")).exists(),
+                  {"lost": entries.get(lost, {}).get("state"), "stray_kept": (root / ("analysis-report-" + stray + ".enc")).exists()})
+            same_save = http.post("/api/analysis/reports", headers=admin, json={"plan_id": crashed_plan}).json()
+            same_again = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], headers=admin,
+                                   json=reanalysis_body(http, admin, again)).json()
+            check("after a restart the same save or re-analysis request returns the published report without asking "
+                  "the model again",
+                  same_save.get("id") == pending[crashed_plan]["id"] and same_again.get("id") == pending[again]["id"]
+                  and len(calls) == provider_calls and len(analysis_entries(store)) == len(entries),
+                  {"save": same_save.get("id") or str(same_save)[:200], "again": same_again.get("id") or str(same_again)[:200],
+                   "calls": [provider_calls, len(calls)]})
+
+            later_id = pending[again]["id"]
+            deleted = http.delete("/api/analysis/reports/" + first["id"], headers=admin)
+            verified = http.get("/api/analysis/reports/%s/verification" % later_id, headers=admin)
+            result = verified.json() if verified.status_code == 200 else {}
+            gone = http.get("/api/analysis/reports/" + first["id"], headers=admin).status_code
+            tomb = analysis_entries(store).get(first["id"], {})
+            check("deleting an earlier version leaves a record, and the later version still verifies and names it as deleted",
+                  deleted.status_code == 200 and verified.status_code == 200 and gone == 403
+                  and (result.get("reanalysis") or {}).get("deleted_at") and result["reanalysis"].get("recorded_seal") is True
+                  and result.get("answer") == "signed" and tomb.get("state") == "deleted" and "title" not in tomb
+                  and not (root / ("analysis-report-" + first["id"] + ".enc")).exists(),
+                  {"deleted": deleted.status_code, "verified": verified.status_code, "result": str(result)[:300],
+                   "tomb": sorted(tomb)})
+
+            entries = store.get_setting("analysis_reports", [])
+            room = 100 - sum(e.get("state", "visible") in ("visible", "pending") for e in entries)
+            store.set_setting("analysis_reports", entries + [
+                {"id": "%032x" % (number + 1), "title": "filler", "created_at": "2026-12-01T00:00:00.000+00:00",
+                 "owner": "nobody", "version": 1, "previous": None, "lineage": "%032x" % (number + 1)}
+                for number in range(room)])
+            full_plan, _ = analysis_generated(http, admin, answers)
+            refused = http.post("/api/analysis/reports", headers=admin, json={"plan_id": full_plan})
+            archived = http.post("/api/analysis/reports/%s/archive" % later_id, headers=admin)
+            accepted = http.post("/api/analysis/reports", headers=admin, json={"plan_id": full_plan})
+            back = http.post("/api/analysis/reports/%s/restore" % later_id, headers=admin)
+            listed = http.get("/api/analysis/reports", headers=admin).json()
+            check("at the report limit saving is refused with a pointer to archiving; archiving one frees a place and an "
+                  "archived report stays listed apart and cannot be restored while the limit is reached",
+                  refused.status_code == 422 and "Archive or delete" in refused.text and archived.status_code == 200
+                  and accepted.status_code == 200 and back.status_code == 422
+                  and [row["id"] for row in listed.get("archived", [])] == [later_id] and listed.get("active") == 100
+                  and later_id not in [row["id"] for row in listed.get("reports", [])],
+                  {"refused": (refused.status_code, refused.text[:120]), "archived": archived.status_code,
+                   "accepted": accepted.status_code, "restore": back.status_code, "active": listed.get("active")})
+    finally:
+        ai.Provider.complete = original
+
+
+def analysis_rechecks(root):
+    from tgwitness import netclient
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    providers, sent, answers = [], [], []
+    init, request = ai.Provider.__init__, netclient.request
+
+    def capture(self):
+        init(self)
+        providers.append(self)
+
+    async def model(method, url, network, headers=None, body=b"", **options):
+        sent.append({"body": json.loads(body), "authorization": (headers or {}).get("Authorization", "")})
+        return 200, {}, json.dumps({"choices": [{"finish_reason": "stop", "message": {
+            "content": json.dumps(answers.pop(0))}}], "usage": {}}).encode()
+    ai.Provider.__init__, netclient.request = capture, model
+    try:
+        app = create_app(data_dir=root)
+        with Panel(app) as http:
+            analysis_panel(app)
+            store, access = app.state.store, app.state.access
+            admin = {"Authorization": "Bearer " + access.vault.token}
+            settings = {"enabled": True, "provider": "compatible", "endpoint": "https://model.invalid/v1", "model": "model-a"}
+            http.post("/api/analysis/provider", headers=admin, json={**settings, "api_key": "sk-rotation-one"})
+            before = http.get("/api/analysis/provider", headers=admin).json()
+            preview = http.post("/api/analysis/preview", headers=admin, json={
+                "workspace": "default", "chats": [CHAT], "since": datetime.fromtimestamp(time.time() - 86400, timezone.utc).isoformat(),
+                "until": datetime.fromtimestamp(time.time() + 3600, timezone.utc).isoformat(), "question": "Which wallet?",
+                "query": "wallet"}).json()
+            http.post("/api/analysis/provider", headers=admin, json={**settings, "api_key": "sk-rotation-two"})
+            after = http.get("/api/analysis/provider", headers=admin).json()
+            first_id = (preview.get("sources") or [{}])[0].get("id")
+            answers.append({"claims": [{"type": "inference", "text": "TQ1.", "citations": [{"id": first_id, "quote": "TQ1"}]}]})
+            stale = http.post("/api/analysis/generate", headers=admin,
+                              json={"plan_id": preview.get("plan_id"), "source_ids": [first_id], "consent": True})
+            exposed = json.dumps([before, after, ai.settings(app.state), store.get_setting("ai", {})])
+            check("a new API key changes the confirmed AI settings, so a preview made before it is not sent; the key "
+                  "itself is in no settings or fingerprint",
+                  stale.status_code == 422 and "settings changed" in stale.text and not sent
+                  and before.get("credentials_revision") and before["credentials_revision"] != after.get("credentials_revision")
+                  and before.get("settings_revision") != after.get("settings_revision")
+                  and "sk-rotation" not in exposed,
+                  {"status": stale.status_code, "text": stale.text[:160], "sent": len(sent)})
+            answers.clear()
+            plan, generated = analysis_generated(http, admin, answers)
+            saved = http.post("/api/analysis/reports", headers=admin, json={"plan_id": plan}).json()
+            check("the rotated key is used for the next request and is not stored in the report",
+                  generated.status_code == 200 and sent and sent[-1]["authorization"] == "Bearer sk-rotation-two"
+                  and saved.get("id") and "sk-rotation" not in json.dumps(saved),
+                  {"generated": generated.status_code, "sent": len(sent)})
+
+            def waiting(start):
+                outcome = {"gate": asyncio.Semaphore(0)}
+                for provider in providers:
+                    provider.slots = outcome["gate"]
+
+                def run():
+                    try:
+                        outcome["response"] = start()
+                    except Exception as exc:
+                        outcome["error"] = type(exc).__name__
+                worker = threading.Thread(target=run)
+                worker.start()
+                deadline = time.time() + 20
+                while time.time() < deadline and not any(provider.busy for provider in providers):
+                    time.sleep(0.02)
+                return worker, outcome
+
+            def release(worker, outcome):
+                http.loop.call_soon_threadsafe(outcome["gate"].release)
+                worker.join(60)
+                response = outcome.get("response")
+                return response.status_code if response is not None else outcome.get("error")
+
+            token, grant = access.issue(GrantSettings(label="analysis " + secrets.token_hex(3), permissions=["view"],
+                                                      workspaces={"default": [CHAT]}))
+            limited = {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+            answers.clear()
+            preview = http.post("/api/analysis/preview", headers=limited, json={
+                "workspace": "default", "chats": [CHAT], "since": datetime.fromtimestamp(time.time() - 86400, timezone.utc).isoformat(),
+                "until": datetime.fromtimestamp(time.time() + 3600, timezone.utc).isoformat(), "question": "Which wallet?",
+                "query": "wallet"}).json()
+            first_id = (preview.get("sources") or [{}])[0].get("id")
+            answers.append({"claims": [{"type": "inference", "text": "TQ1.", "citations": [{"id": first_id, "quote": "TQ1"}]}]})
+            count = len(sent)
+            worker, outcome = waiting(lambda: http.post("/api/analysis/generate", headers=limited, json={
+                "plan_id": preview.get("plan_id"), "source_ids": [first_id], "consent": True}))
+            access.revoke(grant["id"])
+            revoked = release(worker, outcome)
+            check("an access revoked while its AI request waits for a free slot sends nothing",
+                  revoked == 403 and len(sent) == count, {"status": revoked, "sent": len(sent) - count})
+
+            answers.clear()
+            preview = http.post("/api/analysis/preview", headers=admin, json={
+                "workspace": "default", "chats": [CHAT], "since": datetime.fromtimestamp(time.time() - 86400, timezone.utc).isoformat(),
+                "until": datetime.fromtimestamp(time.time() + 3600, timezone.utc).isoformat(), "question": "Which wallet?",
+                "query": "wallet"}).json()
+            first_id = (preview.get("sources") or [{}])[0].get("id")
+            answers.append({"claims": [{"type": "inference", "text": "TQ1.", "citations": [{"id": first_id, "quote": "TQ1"}]}]})
+            worker, outcome = waiting(lambda: http.post("/api/analysis/generate", headers=admin, json={
+                "plan_id": preview.get("plan_id"), "source_ids": [first_id], "consent": True}))
+            app.state.analysis_epoch = "replaced"
+            replaced = release(worker, outcome)
+            body = reanalysis_body(http, admin)
+            answers.append({"claims": [{"type": "inference", "text": "TQ1.", "citations": [{"id": saved["sources"][0]["id"],
+                                                                                           "quote": "TQ1"}]}]})
+            worker, outcome = waiting(lambda: http.post("/api/analysis/reports/%s/reanalyze" % saved["id"], headers=admin,
+                                                        json=body))
+            app.state.analysis_epoch = "replaced again"
+            redone = release(worker, outcome)
+            listed = http.get("/api/analysis/reports", headers=admin).json()
+            check("when the workspace is replaced while an AI request waits, nothing is sent and nothing is published",
+                  replaced == 403 and redone == 403 and len(sent) == count
+                  and [row["id"] for row in listed.get("reports", [])] == [saved["id"]],
+                  {"generate": replaced, "reanalyze": redone, "sent": len(sent) - count,
+                   "reports": len(listed.get("reports", []))})
+            for provider in providers:
+                provider.slots = asyncio.Semaphore(2)
+    finally:
+        ai.Provider.__init__, netclient.request = init, request
+
+def group_zip(source, target, drop=(), replace=None, add=None, statement=None, vault=None):
+    with zipfile.ZipFile(source) as old, zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as new:
+        for info in old.infolist():
+            if info.filename in drop:
+                continue
+            data = (replace or {}).get(info.filename)
+            if statement is not None and info.filename == "manifest.json":
+                data = json.dumps(statement).encode()
+            if statement is not None and info.filename == "manifest.signature.json":
+                data = json.dumps({"signature": vault.sign(store_module.canonical(statement)), "public_key": vault.public_key,
+                                   "signing_key_fingerprint": fingerprint(vault.public_key)}).encode()
+            new.writestr(info.filename, old.read(info.filename) if data is None else data)
+        for name, data in (add or {}).items():
+            new.writestr(name, data)
+    return target
+
+
+def group_verify(tool, *args):
+    run = subprocess.run([sys.executable, "-I", "-c", "import runpy, sys; sys.modules['tgwitness'] = None; "
+                          "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')", str(tool),
+                          *map(str, args), "--json"], capture_output=True, text=True)
+    try:
+        return run.returncode, json.loads(run.stdout)
+    except ValueError:
+        return run.returncode, {"error": (run.stdout + run.stderr)[-400:]}
+
+
+def group_members(app, http, admin, labels):
+    ids, keys = {}, {}
+    for label in labels:
+        made = http.post("/api/profiles", headers=admin, json={"label": label})
+        ids[label] = made.json().get("id") if made.status_code == 200 else None
+        member = app.state.profiles.entries[ids[label]]["app"].state
+        member.store.set_target(CHAT, label + " chat", "supergroup", True)
+        for number in range(1, 4):
+            member.store.append("message.new", {"text": "%s %d" % (label, number), "source": "live_update"}, CHAT, number)
+        keys[label] = fingerprint(member.vault.public_key)
+    return ids, keys
+
+
+def group_archive_verification(root):
+    from tgwitness.app import create_app
+    from tgwitness.verify import verify_group
+    root.mkdir()
+    (root / "standalone").mkdir()
+    (root / "panel").mkdir()
+    tool = shutil.copy(ROOT / "tgwitness" / "verify.py", root / "standalone" / "verify.py")
+    app = create_app(data_dir=root / "panel")
+    with Panel(app) as http:
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        ids, keys = group_members(app, http, admin, ("North", "South", "East"))
+        made = http.post("/api/profile-groups", headers=admin, json={"label": "Field team"}).json()
+        group_id = next((g["id"] for g in made.get("groups", []) if g["label"] == "Field team"), "-")
+        for label in ("North", "South"):
+            http.request("PUT", "/api/profiles/%s/group" % ids[label], admin, {"group": group_id})
+        got = http.get("/api/profile-groups/%s/export" % group_id, headers=admin)
+        chosen = http.get("/api/swarm/bulk-export?profiles=%s" % ids["East"], headers=admin)
+        vault, organizer = app.state.vault, fingerprint(app.state.vault.public_key)
+        whole, single = root / "group.zip", root / "east.zip"
+        whole.write_bytes(got.content)
+        single.write_bytes(chosen.content)
+        code, result = group_verify(tool, whole, "--fingerprint", organizer)
+        found = result.get("result") or {}
+        rows = {row["label"]: row for row in found.get("accounts", [])}
+        check("verify.py alone, without TgWitness installed, checks a group archive: the group key over its exact members "
+              "and each workspace archive with its own key, records and period",
+              got.status_code == 200 and code == 0 and result.get("kind") == "group" and set(rows) == {"North", "South"}
+              and all(rows[n]["fingerprint"] == keys[n] and rows[n]["key"] == "named_by_group_key" and rows[n]["events"] > 0
+                      and rows[n]["first_record"] and rows[n]["packing_check"]["status"] == "verified" for n in rows)
+              and found.get("complete") is True and found.get("group", {}).get("scope") == "group"
+              and found.get("files_checked") == 4 and found.get("index") == "index.html" and result.get("signer_pinned") is True,
+              {"status": got.status_code, "code": code, "result": str(result)[:400]})
+        code, result = group_verify(tool, whole, "--fingerprint", organizer, "--member-fingerprint", keys["North"])
+        keyed = {row["label"]: row["key"] for row in (result.get("result") or {}).get("accounts", [])}
+        code_single, picked = group_verify(tool, single, "--fingerprint", organizer)
+        check("a workspace key retained on its own is reported as pinned and the others as trusted only through the group "
+              "key; an export of selected workspaces states that scope",
+              code == 0 and keyed == {"North": "pinned", "South": "named_by_group_key"} and code_single == 0
+              and (picked.get("result") or {}).get("group", {}).get("scope") == "selection",
+              {"keyed": keyed, "single": code_single, "picked": str(picked)[:200]})
+        with zipfile.ZipFile(whole) as archive:
+            statement = json.loads(archive.read("manifest.json"))
+            page = archive.read("index.html").decode()
+            outer = sum(info.file_size for info in archive.infolist())
+            files = {item["label"]: item["file"] for item in statement["accounts"]}
+            inner = 0
+            for name in files.values():
+                with zipfile.ZipFile(io.BytesIO(archive.read(name))) as member:
+                    inner += sum(info.file_size for info in member.infolist())
+        with zipfile.ZipFile(single) as archive:
+            east = archive.read(json.loads(archive.read("manifest.json"))["accounts"][0]["file"])
+        check("the group archive carries an index page listing each workspace with its period, records, SHA-256 and key",
+              all(ids[n] in page and keys[n] in page and item["sha256"] in page
+                  for n, item in zip(("North", "South"), sorted(statement["accounts"], key=lambda a: a["label"])))
+              and organizer in page and all(item["period"]["from"] for item in statement["accounts"]), page[:200])
+        swapped, nested, partial = copy.deepcopy(statement), copy.deepcopy(statement), copy.deepcopy(statement)
+        next(a for a in swapped["accounts"] if a["label"] == "North")["signing_key_fingerprint"] = keys["East"]
+        next(a for a in nested["accounts"] if a["label"] == "North").update(
+            sha256=hashlib.sha256(single.read_bytes()).hexdigest(), bytes=single.stat().st_size)
+        partial["accounts"] = [a for a in partial["accounts"] if a["label"] == "North"]
+        north, south = "North (%s): " % ids["North"], "South (%s): " % ids["South"]
+        size = next(a for a in statement["accounts"] if a["label"] == "North")["bytes"]
+        with zipfile.ZipFile(whole) as archive:
+            flipped = bytearray(archive.read(files["North"]))
+        flipped[len(flipped) // 2] ^= 1
+        cases = {"substituted": (group_zip(whole, root / "t1.zip", replace={files["North"]: east}),
+                                 north + ("SHA-256 differs" if len(east) == size else "size differs from the group manifest")),
+                 "changed": (group_zip(whole, root / "t0.zip", replace={files["North"]: bytes(flipped)}),
+                             north + "SHA-256 differs from the group manifest"),
+                 "missing": (group_zip(whole, root / "t2.zip", drop={files["South"]}), south + "archive missing from the group"),
+                 "extra": (group_zip(whole, root / "t3.zip", add={"notes.txt": b"added later"}),
+                           "Unexpected ZIP member(s) in the group archive: notes.txt"),
+                 "other key": (group_zip(whole, root / "t4.zip", statement=swapped, vault=vault),
+                               north + "signed by another key than the group manifest names"),
+                 "nested": (group_zip(whole, root / "t5.zip", replace={files["North"]: single.read_bytes()},
+                                      statement=nested, vault=vault),
+                            north + "a group archive inside a group archive is not accepted")}
+        outcomes = {}
+        for name, (path, expected) in cases.items():
+            code, result = group_verify(tool, path, "--fingerprint", organizer)
+            outcomes[name] = (code, expected in str(result.get("error", "")), str(result.get("error", ""))[:160])
+        code, result = group_verify(tool, whole, "--fingerprint", keys["East"])
+        outcomes["group key"] = (code, "independently trusted fingerprint" in str(result.get("error", "")), "")
+        check("verify.py refuses a substituted, changed, missing, extra or nested workspace archive, one signed by another key than "
+              "the group names, and a group key other than the retained one, naming the workspace",
+              all(code == 1 and named for code, named, _ in outcomes.values()), outcomes)
+        code, result = group_verify(tool, group_zip(whole, root / "t6.zip", drop={files["South"]}, statement=partial,
+                                                    vault=vault), "--fingerprint", organizer)
+        found = result.get("result") or {}
+        check("a partial set signed by the group key verifies and names the workspaces it leaves out",
+              code == 0 and found.get("complete") is False and found.get("not_included") == [ids["South"]]
+              and any("Partial set: 1 of 2" in note for note in result.get("notes", [])), str(result)[:300])
+        legacy = {"format": "tgwitness-group-export-v1", "group": {k: statement["group"][k] for k in ("id", "label")},
+                  "created_at": statement["created_at"],
+                  "accounts": [{k: a[k] for k in ("workspace_id", "label", "file", "sha256", "bytes", "signing_key_fingerprint")}
+                               for a in statement["accounts"]]}
+        code, result = group_verify(tool, group_zip(whole, root / "t7.zip", drop={"index.html", "verify.py"},
+                                                    statement=legacy, vault=vault), "--fingerprint", organizer)
+        found = result.get("result") or {}
+        check("a group archive in the earlier v1 format still verifies and says it does not state the group's membership",
+              code == 0 and found.get("format") == "tgwitness-group-export-v1" and found.get("complete") is None
+              and len(found.get("accounts", [])) == 2, str(result)[:300])
+        try:
+            verify_group(whole, organizer, max_gib=(outer + (inner - outer) / 2) / 1024**3)
+            limited = "accepted"
+        except ValueError as exc:
+            limited = str(exc)
+        check("the verifier limits the unpacked size of all workspace archives together, not of each one alone",
+              inner > outer and "size limit" in limited, {"outer": outer, "inner": inner, "result": limited[:200]})
+
+
+def group_packing_cancel(root):
+    from tgwitness import group_export
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    calls, parts, started = [], [], threading.Event()
+    original, packing = group_export.check_member, group_export.bundle
+
+    def slow(path, public_key):
+        calls.append({"begin": time.monotonic()})
+        started.set()
+        found = original(path, public_key)
+        time.sleep(0.8)
+        calls[-1].update(end=time.monotonic(), present=path.exists())
+        return found
+
+    def recording(directory, group, members, inputs, vault, stop):
+        parts.extend(item[2] for item in inputs)
+        return packing(directory, group, members, inputs, vault, stop)
+
+    with Panel(app) as http:
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        ids, _ = group_members(app, http, admin, ("One", "Two", "Three"))
+
+        async def cancel_midway():
+            task = asyncio.ensure_future(http._request("GET", "/api/swarm/bulk-export?profiles=" + ",".join(ids.values()),
+                                                       admin, None))
+            while not started.is_set() and not task.done():
+                await asyncio.sleep(0.01)
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            return time.monotonic()
+
+        group_export.check_member, group_export.bundle = slow, recording
+        try:
+            finished = asyncio.run_coroutine_threadsafe(cancel_midway(), http.loop).result(300)
+            time.sleep(1.5)
+        finally:
+            group_export.check_member, group_export.bundle = original, packing
+        left = sorted(p.name for p in (root / "temporary-exports").glob("tgwitness-group-*.zip"))
+    check("cancelling a group export stops packing at the next workspace, waits for the worker before deleting its inputs "
+          "and leaves no partial group archive",
+          started.is_set() and len(calls) == 1 and calls[0].get("present") is True and calls[0]["end"] <= finished
+          and len(parts) == 3 and not any(path.exists() for path in parts) and not left,
+          {"calls": len(calls), "present": calls[0].get("present") if calls else None,
+           "after_end": round(finished - calls[0].get("end", finished), 3) if calls else None,
+           "inputs_left": sum(path.exists() for path in parts), "parts": len(parts), "left": left})
+
+
+class RecoveryEvent:
+    def __init__(self, message, update):
+        self.chat_id, self.chat, self.message, self.original_update = CHAT, None, message, update
+
+
+async def wait_recovery(collector, seconds=10):
+    if collector.disk_watch:
+        await asyncio.wait_for(asyncio.shield(collector.disk_watch), seconds)
+
+
+async def recovery_states(root):
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_setting("account", {"id": ACCOUNT})
+    store.set_target(CHAT, "Recovery chat", "supergroup", True)
+    collector = Collector(store, vault)
+    seen, calls, plan = [], [], []
+    track = collector.recovery_state
+
+    def tracked(state, **changes):
+        seen.append(state)
+        track(state, **changes)
+    collector.recovery_state = tracked
+
+    async def restart():
+        calls.append(time.monotonic())
+        outcome = plan.pop(0) if plan else None
+        if isinstance(outcome, BaseException):
+            raise outcome
+        if outcome == "start":
+            collector.running, collector.phase = True, "observing"
+    collector.restart_observation = restart
+
+    class Client:
+        async def disconnect(self):
+            pass
+
+    pace = (collector_module.DISK_RESUME_SECONDS, collector_module.RECOVERY_RETRY_SECONDS)
+    collector_module.DISK_RESUME_SECONDS = collector_module.RECOVERY_RETRY_SECONDS = 0.01
+    append = store.append
+    try:
+        kept = store.append("message.new", {"text": "written before the fault"}, CHAT, 601)
+
+        def partial(kind, *args, **kwargs):
+            if kind == "message.new":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return append(kind, *args, **kwargs)
+        store.append = partial
+        collector.running, collector.phase, collector.client = True, "observing", Client()
+        plan[:] = ["start"]
+        missed = types.UpdateNewChannelMessage(message=types.Message(id=602, peer_id=PEER, date=None, message="lost"),
+                                               pts=7, pts_count=1)
+        await collector.live_failure(OSError(errno.ENOSPC, "No space left on device"), "message.new",
+                                     collector.client, [CHAT], missed)
+        await wait_recovery(collector)
+        store.append = append
+        gap = next((event["payload"] for event in records(store, kept["seq"]) if event["kind"] == "coverage.gap"), {})
+        named = [item.get("message_ids") for item in gap.get("updates_not_recorded") or []]
+        check("a journal fault after a partial commit is signed with the records written, the known losses and "
+              "partial coverage",
+              gap.get("journal_seq_at_failure") == kept["seq"] and gap.get("journal_seq_at_recovery") == kept["seq"] + 1
+              and gap.get("records_written_during") == 1 and named == [[602]] and gap.get("coverage") == "partial"
+              and (gap.get("known_losses") or {}).get("updates") == 1
+              and "nothing could be recorded" not in gap.get("meaning", ""), gap)
+        check("recovery moves from unavailable storage through restart to observing",
+              seen[:2] == ["storage_unavailable", "storage_recovered"] and "reconnecting" in seen
+              and (collector.recovery or {}).get("state") == "observing" and collector.disk_watch is None,
+              (seen, collector.recovery))
+
+        before = head(store)
+        seen.clear()
+        calls.clear()
+        collector.running, collector.phase, collector.client = True, "observing", Client()
+        plan[:] = [ConnectionError("Telegram unreachable"), ConnectionError("Telegram unreachable"), "start"]
+        await collector.failure(OSError(errno.ENOSPC, "No space left on device"), "live update", fatal=True)
+        await wait_recovery(collector)
+        reasons = [event["payload"].get("reason") for event in records(store, before) if event["kind"] == "coverage.gap"]
+        check("when the disk frees while Telegram is unreachable, starting is retried until observation runs, "
+              "with one storage gap and one retry gap",
+              len(calls) == 3 and reasons == ["disk_full", "resume_failed"] and collector.running
+              and (collector.recovery or {}).get("state") == "observing" and seen.count("reconnecting") >= 3,
+              (len(calls), reasons, seen, collector.recovery))
+
+        calls.clear()
+        collector.running, collector.phase = False, "resume_failed"
+        plan[:] = [ConnectionError("Telegram unreachable"), errors.AuthKeyUnregisteredError(request=None)]
+        collector.recover("transient", "ConnectionError", gap_recorded=True)
+        await wait_recovery(collector)
+        await asyncio.sleep(0.1)
+        state = dict(collector.recovery or {})
+        check("an authorization error after a failed start ends recovery without further attempts",
+              len(calls) == 2 and state.get("state") == "permanent_failure" and state.get("cause") == "authorization"
+              and collector.disk_watch is None and not collector.running, (len(calls), state))
+
+        calls.clear()
+        collector.phase = "resume_failed"
+        plan[:] = [ValueError("Select at least one group or channel first.")]
+        collector.recover("transient", "ValueError", gap_recorded=True)
+        await wait_recovery(collector)
+        state = dict(collector.recovery or {})
+        check("a configuration error is not retried automatically",
+              len(calls) == 1 and state.get("state") == "permanent_failure" and state.get("cause") == "configuration",
+              (len(calls), state))
+
+        calls.clear()
+        collector.phase = "resume_failed"
+        collector_module.RECOVERY_RETRY_SECONDS = 0.3
+        plan[:] = [ConnectionError("Telegram unreachable")] * 20
+        collector.recover("transient", "ConnectionError", gap_recorded=True)
+        for _ in range(100):
+            if calls and (collector.recovery or {}).get("next_at"):
+                break
+            await asyncio.sleep(0.02)
+        waiting = dict(collector.recovery or {})
+        await collector.pause()
+        attempts = len(calls)
+        await asyncio.sleep(0.9)
+        check("an operator stop during the wait between attempts ends recovery and nothing restarts",
+              waiting.get("state") == "reconnecting" and waiting.get("next_at") and attempts == len(calls) == 1
+              and collector.disk_watch is None and collector.recovery is None and not collector.running,
+              (waiting, attempts, len(calls)))
+
+        before = head(store)
+        calls.clear()
+        plan[:] = ["start"]
+        collector_module.DISK_RESUME_SECONDS = 0.3
+        collector.phase = "storage_error"
+        collector.begin_storage_outage(OSError(errno.ENOSPC, "No space left on device"))
+        collector.watch_storage()
+        watch = collector.disk_watch
+        await collector.stop(shutdown=True)
+        finished = watch is not None and watch.done()
+        await asyncio.sleep(0.6)
+        try:
+            await collector.start()
+            refused = "started"
+        except ValueError as exc:
+            refused = str(exc)
+        reasons = [event["payload"].get("reason") for event in records(store, before) if event["kind"] == "coverage.gap"]
+        check("closing the workspace during recovery ends the recovery task first and nothing restarts",
+              finished and calls == [] and "resume_failed" not in reasons and "closing" in refused
+              and collector.disk_watch is None, (finished, len(calls), reasons, refused))
+
+        other = Collector(store, vault)
+        others = []
+
+        async def counted_restart():
+            others.append(True)
+        other.restart_observation = counted_restart
+        other.phase = "storage_error"
+        other.begin_storage_outage(OSError(errno.ENOSPC, "No space left on device"))
+        other.watch_storage()
+        watch = other.disk_watch
+
+        async def broken_stop(shutdown=False):
+            raise RuntimeError("synthetic stop failure")
+        other.stop_observation = broken_stop
+        try:
+            await other.stop(shutdown=True)
+            outcome = "stopped"
+        except RuntimeError:
+            outcome = "raised"
+        await asyncio.sleep(0.6)
+        check("a failing stop still leaves no recovery task that could restart observation",
+              outcome == "raised" and watch.done() and other.disk_watch is None and other.closing and others == [],
+              (outcome, watch.done(), others))
+
+        dedup = Collector(store, vault)
+        dedup.running = True
+        sent = types.Message(id=701, peer_id=PEER, date=datetime.now(timezone.utc), message="delivered once")
+        before = head(store)
+        await dedup.on_new(RecoveryEvent(sent, types.UpdateNewChannelMessage(message=sent, pts=11, pts_count=1)))
+        first = kinds(store, before)
+        again = types.UpdateNewChannelMessage(message=sent, pts=11, pts_count=1)
+        again.tgwitness_recovered = True
+        settled = head(store)
+        await dedup.on_new(RecoveryEvent(sent, again))
+        await dedup.on_edit(RecoveryEvent(sent, again))
+        check("updates received again after a rewind add no second message.new or edit",
+              first.count("message.new") == 1 and kinds(store, settled) == [], (first, kinds(store, settled)))
+        dedup.running = False
+    finally:
+        store.append = append
+        collector_module.DISK_RESUME_SECONDS, collector_module.RECOVERY_RETRY_SECONDS = pace
+        store.close()
+
+
+KILLED_WITH_BACKLOG = r"""
+import asyncio, errno, os, sys, time
+from collections import deque
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from telethon import types
+from telethon.sessions import StringSession
+from telethon._updates.messagebox import ENTRY_ACCOUNT
+from telethon._updates.session import SessionState
+from tgwitness.collector import Collector
+from tgwitness.security import Vault
+from tgwitness.store import Store
+from tgwitness.telegram_client import WitnessClient
+root = Path(sys.argv[2]); vault = Vault(root); store = Store(root); store.bind(vault)
+store.set_setting("account", {"id": 4242})
+
+
+async def main():
+    collector = Collector(store, vault)
+    client = collector.client = WitnessClient(StringSession(), 1, "0" * 32)
+    box = client._message_box
+    box.load(SessionState(0, 0, False, 100, 0, int(time.time()), 0, None), [])
+    await client._save_states_and_entities()
+    collector.save_update_state()
+    box.hold()
+    box.map[ENTRY_ACCOUNT].pts = 101
+    queued = types.UpdateNewMessage(message=types.Message(id=9, peer_id=types.PeerUser(7), date=None, message="queued"),
+                                    pts=101, pts_count=1)
+    await client._preprocess_updates([queued], [], [])
+    if sys.argv[3] == "outage":
+        async def broken(_):
+            raise RuntimeError("synthetic handler failure")
+
+        def refuse(*args, **kwargs):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        store.append = refuse
+        collector.running = True
+        collector.dispatch_queues[("killed", 1)] = deque([(1, False, client, broken, queued, (0, 0), lambda: None)])
+        await collector.drain_updates(("killed", 1))
+        client.update_dispatched()
+    await client._save_states_and_entities()
+    collector.save_update_state()
+    print(dict(client.session.get_update_states())[0].pts, flush=True)
+    os.kill(os.getpid(), 9)
+
+
+asyncio.run(main())
+"""
+
+
+def update_position_kill(root):
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.close()
+    for mode in ("backlog", "outage"):
+        done = subprocess.run([sys.executable, "-I", "-c", KILLED_WITH_BACKLOG, str(ROOT), str(root), mode],
+                              capture_output=True, text=True, timeout=120)
+        vault, store = open_workspace(root)
+        saved = (vault.read("update_state") or {}).get("account") or {}
+        collector = Collector(store, vault)
+        from telethon.sessions import StringSession
+        session = StringSession()
+        resumed = collector.load_update_state(session)
+        loaded = {key: state.pts for key, state in session.get_update_states()}
+        check("killed with an update still being handled (%s), the saved Telegram position is not ahead of it and a "
+              "restart asks for it again" % mode,
+              done.returncode == -9 and saved.get("pts") == 100 and resumed and loaded.get(0) == 100,
+              (done.returncode, saved, loaded, done.stdout.strip()[-80:], done.stderr.strip()[-300:]))
+        store.close()
+
+
+async def shutdown_steps(root):
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    stopped = []
+
+    class Refuses:
+        async def close(self):
+            raise RuntimeError("synthetic close failure")
+    async with app.router.lifespan_context(app):
+        collector = app.state.collector
+        original = collector.stop
+
+        async def stop(shutdown=False):
+            stopped.append(shutdown)
+            await original(shutdown)
+        collector.stop = stop
+        app.state.media_analysis, app.state.disclosures = Refuses(), Refuses()
+        collector.begin_storage_outage(OSError(errno.ENOSPC, "No space left on device"))
+        collector.phase = "storage_error"
+        collector.watch_storage()
+        watch = collector.disk_watch
+    vault, store = open_workspace(root)
+    last = [event["kind"] for event in records(store, max(0, head(store) - 5))]
+    check("a subsystem that fails to close does not skip stopping the collector, the shutdown record or the journal",
+          stopped == [True] and watch is not None and watch.done() and last[-1:] == ["process.stopped"],
+          (stopped, watch and watch.done(), last))
+    store.close()
+
+
+STORE_INTERRUPT = r"""
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from tgwitness import journal_index, storage_schema
+from tgwitness.store import Store
+if sys.argv[3] == "migration":
+    def interrupted(db):
+        db.execute("CREATE TABLE interrupted_probe (value INTEGER)")
+        os._exit(9)
+    storage_schema.MIGRATIONS = storage_schema.MIGRATIONS + (("test.interrupted", (), interrupted),)
+else:
+    original, calls = journal_index.JournalIndex.state, [0]
+    def state(self, event):
+        calls[0] += 1
+        if calls[0] > int(sys.argv[4]):
+            os._exit(9)
+        return original(self, event)
+    journal_index.JournalIndex.state = state
+Store(Path(sys.argv[2]))
+os._exit(0)
+"""
+DERIVED_TABLES = ("message_state_index", "chat_state_index", "known_chat_index", "event_kind_counts",
+                  "chat_event_kind_counts")
+
+
+def data_files(root):
+    return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(root.rglob("*")) if path.is_file() and path.name != ".instance.lock"}
+
+
+def journal_handles(root):
+    folder, found = Path("/proc/self/fd"), []
+    for item in folder.iterdir() if folder.is_dir() else ():
+        with contextlib.suppress(OSError):
+            target = os.readlink(item)
+            if target.startswith(str(root.resolve())) and "journal.sqlite3" in target:
+                found.append(target)
+    return found
+
+
+def raw_journal(root, *statements):
+    db = sqlite3.connect(root / "journal.sqlite3")
+    try:
+        for statement in statements:
+            db.execute(statement)
+        db.commit()
+        names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        return {"user_version": db.execute("PRAGMA user_version").fetchone()[0],
+                "schema_version": db.execute("PRAGMA schema_version").fetchone()[0],
+                "integrity": db.execute("PRAGMA integrity_check").fetchone()[0], "tables": names,
+                "events": db.execute("SELECT count(*), max(seq), (SELECT hash FROM events ORDER BY seq DESC LIMIT 1) "
+                                     "FROM events").fetchone(),
+                "markers": db.execute("SELECT name, applied_at FROM storage_migrations ORDER BY name").fetchall()
+                if "storage_migrations" in names else None,
+                "derived": dict(db.execute("SELECT component, version FROM storage_schema"))
+                if "storage_schema" in names else None,
+                "positions": dict(db.execute("SELECT name, seq FROM journal_read_index"))
+                if "journal_read_index" in names else {},
+                "rows": {table: sorted(db.execute("SELECT * FROM " + table).fetchall()) for table in DERIVED_TABLES
+                         if table in names},
+                "found": db.execute("SELECT count(*) FROM event_text_search WHERE event_text_search MATCH '\"needle\"'")
+                .fetchone()[0] if "event_text_search" in names else None}
+    finally:
+        db.close()
+
+
+def seeded_journal(root, count):
+    root.mkdir(parents=True)
+    vault, store = open_workspace(root)
+    with store.transaction():
+        for number in range(count):
+            store.append("message.new", {"text": "migration needle %d" % number if number % 7 == 0 else "plain %d" % number,
+                                         "sender_id": 7000 + number % 5}, CHAT - number % 3, 100 + number)
+            if number % 5 == 0:
+                store.append("message.edited", {"text": "edited %d" % number}, CHAT - number % 3, 100 + number)
+    store.close()
+    return vault
+
+
+def startup_refusal(root):
+    from tgwitness.app import create_app
+    panel = Panel(create_app(data_dir=root))
+    try:
+        panel.__enter__()
+        panel.__exit__(None, None, None)
+        return None
+    except Exception as exc:
+        return str(exc)
+    finally:
+        panel.loop.call_soon_threadsafe(panel.loop.stop)
+
+
+def store_refusal(root):
+    try:
+        Store(root).close()
+        return None
+    except Exception as exc:
+        return type(exc).__name__ + ": " + str(exc)
+
+
+def store_preflight(root):
+    from tgwitness import storage_schema
+    from tgwitness.security import InstanceLock
+    newer = root / "newer"
+    seeded_journal(newer, 40)
+    raw_journal(newer, "PRAGMA user_version=%d" % (storage_schema.PRIMARY_VERSION + 1))
+    before = data_files(newer)
+    refused = store_refusal(newer)
+    started = startup_refusal(newer)
+    lock = None
+    with contextlib.suppress(RuntimeError):
+        lock = InstanceLock(newer)
+        lock.close()
+    check("a journal of a newer storage schema is refused by the store and at startup with every file unchanged",
+          "newer TgWitness" in (refused or "") and "newer TgWitness" in (started or "") and data_files(newer) == before
+          and lock is not None and journal_handles(newer) == [],
+          {"store": refused, "startup": started, "same": data_files(newer) == before, "lock": lock is not None,
+           "open": journal_handles(newer)})
+
+    later = root / "later"
+    seeded_journal(later, 5)
+    store = Store(later)
+    store.bind(Vault(later))
+    store.append("process.started", {"version": "99.0.0"})
+    store.close()
+    before = data_files(later)
+    started = startup_refusal(later)
+    check("a journal last opened by a newer TgWitness is refused at startup before any file changes",
+          "last opened by TgWitness 99.0.0" in (started or "") and data_files(later) == before
+          and journal_handles(later) == [], {"startup": started, "same": data_files(later) == before})
+
+    other = root / "other"
+    seeded_journal(other, 1)
+    for name, change in (("mismatch", ("vault.key", "signing.enc")), ("missing", ())):
+        folder = root / name
+        seeded_journal(folder, 5)
+        for file in change:
+            shutil.copyfile(other / file, folder / file)
+        if not change:
+            (folder / "signing.enc").unlink()
+        before = data_files(folder)
+        started = startup_refusal(folder)
+        expected = "does not match this journal" if change else "signing.enc is missing"
+        check("startup refuses a journal whose signing key is " + ("different" if change else "missing")
+              + " before the vault creates or changes a key and before any file changes",
+              expected in (started or "") and data_files(folder) == before and journal_handles(folder) == [],
+              {"startup": started, "same": data_files(folder) == before,
+               "files": sorted(set(data_files(folder)) ^ set(before))})
+
+
+def store_migrations(root):
+    from tgwitness import storage_schema
+    folder = root / "legacy"
+    seeded_journal(folder, 60)
+    legacy = raw_journal(folder, "DROP TABLE storage_migrations", "DROP TABLE storage_schema", "PRAGMA user_version=0")
+    killed = subprocess.run([sys.executable, "-I", "-c", STORE_INTERRUPT, str(ROOT), str(folder), "migration"],
+                            capture_output=True, text=True, timeout=120)
+    after_kill = raw_journal(folder)
+    check("a process killed in the middle of a migration leaves the journal of 1.1.1 exactly as it was",
+          killed.returncode == 9 and after_kill["integrity"] == "ok" and "interrupted_probe" not in after_kill["tables"]
+          and "storage_migrations" not in after_kill["tables"] and after_kill["user_version"] == 0
+          and after_kill["events"] == legacy["events"] and after_kill["schema_version"] == legacy["schema_version"],
+          {"exit": killed.returncode, "stderr": killed.stderr[-300:], "user_version": after_kill["user_version"],
+           "tables": sorted(after_kill["tables"] - legacy["tables"])})
+    Store(folder).close()
+    first = raw_journal(folder)
+    Store(folder).close()
+    second = raw_journal(folder)
+    check("the next start applies every migration once, records it and sets both versions; another start is a no-op",
+          [name for name, _ in first["markers"]] == sorted(name for name, _, _ in storage_schema.MIGRATIONS)
+          and first["user_version"] == storage_schema.PRIMARY_VERSION
+          and first["derived"] == {"derived": storage_schema.DERIVED_VERSION} and first["events"] == legacy["events"]
+          and second["markers"] == first["markers"] and second["schema_version"] == first["schema_version"]
+          and second["rows"] == first["rows"] == legacy["rows"],
+          {"markers": first["markers"], "versions": (first["user_version"], first["derived"]),
+           "schema": (first["schema_version"], second["schema_version"])})
+
+    full = root / "full"
+    seeded_journal(full, 30)
+    legacy = raw_journal(full, "DROP TABLE storage_migrations", "DROP TABLE storage_schema")
+
+    def disk_full(db):
+        db.execute("CREATE TABLE never_kept (value INTEGER)")
+        raise sqlite3.OperationalError("database or disk is full")
+
+    saved = storage_schema.MIGRATIONS
+    storage_schema.MIGRATIONS = saved + (("test.disk_full", (), disk_full),)
+    try:
+        refused = store_refusal(full)
+    finally:
+        storage_schema.MIGRATIONS = saved
+    after = raw_journal(full)
+    reopened = store_refusal(full)
+    check("a disk-full error during a migration rolls the whole migration back and closes the journal; the next start "
+          "completes it",
+          "disk is full" in (refused or "") and journal_handles(full) == [] and "never_kept" not in after["tables"]
+          and "storage_migrations" not in after["tables"] and after["schema_version"] == legacy["schema_version"]
+          and reopened is None and len(raw_journal(full)["markers"]) == len(saved),
+          {"refused": refused, "after": sorted(after["tables"] - legacy["tables"]), "reopened": reopened})
+
+    guarded = root / "guarded"
+    seeded_journal(guarded, 10)
+    legacy = raw_journal(guarded, "DROP TABLE storage_migrations")
+
+    def rewrite(db):
+        db.execute("DROP TRIGGER immutable_update")
+        db.execute("UPDATE events SET payload='{}' WHERE seq=1")
+
+    storage_schema.MIGRATIONS = saved + (("test.rewrite", (), rewrite),)
+    try:
+        refused = store_refusal(guarded)
+    finally:
+        storage_schema.MIGRATIONS = saved
+    after = raw_journal(guarded)
+    check("a migration that would change a signed record is refused and rolled back",
+          "would change signed journal records" in (refused or "") and after["events"] == legacy["events"]
+          and after["schema_version"] == legacy["schema_version"],
+          {"refused": refused, "events": (after["events"], legacy["events"])})
+
+
+def store_index_rebuild(root):
+    from tgwitness import journal_index, storage_schema
+    folder = root / "indexed"
+    seeded_journal(folder, 5000)
+    reference = raw_journal(folder)
+    damaged = raw_journal(folder, "UPDATE journal_read_index SET seq=seq+100000 WHERE name='state'",
+                          "DELETE FROM message_state_index", "DROP TABLE known_chat_index")
+    Store(folder).close()
+    repaired = raw_journal(folder)
+    check("a derived index with a position beyond the journal or a missing table is rebuilt to the fresh result",
+          damaged["rows"] != reference["rows"] and repaired["rows"] == reference["rows"]
+          and repaired["found"] == reference["found"] and repaired["events"] == reference["events"],
+          {"tables": sorted(repaired["rows"]), "found": (repaired["found"], reference["found"])})
+
+    raw_journal(folder, "UPDATE storage_schema SET version=99 WHERE component='derived'")
+    killed = subprocess.run([sys.executable, "-I", "-c", STORE_INTERRUPT, str(ROOT), str(folder), "rebuild", "3000"],
+                            capture_output=True, text=True, timeout=300)
+    partial = raw_journal(folder)
+    head = reference["events"][1]
+    Store(folder).close()
+    resumed = raw_journal(folder)
+    check("a rebuild of another derived version killed midway keeps its committed batches and the next start "
+          "continues to the fresh result",
+          killed.returncode == 9 and partial["integrity"] == "ok" and 0 < partial["positions"].get("state", 0) < head
+          and partial["derived"]["derived"] == storage_schema.DERIVED_VERSION and resumed["rows"] == reference["rows"]
+          and resumed["found"] == reference["found"] and resumed["events"] == reference["events"],
+          {"exit": killed.returncode, "stderr": killed.stderr[-300:], "state": partial["positions"].get("state"),
+           "head": head})
+
+    raw_journal(folder, "UPDATE storage_schema SET version=99 WHERE component='derived'")
+    original, calls = journal_index.JournalIndex.state, [0]
+
+    def full_disk(self, event):
+        calls[0] += 1
+        if calls[0] > 3000:
+            raise sqlite3.OperationalError("database or disk is full")
+        return original(self, event)
+
+    journal_index.JournalIndex.state = full_disk
+    try:
+        refused = store_refusal(folder)
+    finally:
+        journal_index.JournalIndex.state = original
+    partial = raw_journal(folder)
+    handles = journal_handles(folder)
+    Store(folder).close()
+    resumed = raw_journal(folder)
+    check("a disk-full error during an index rebuild closes the journal, keeps the finished batches and the next "
+          "start completes the rebuild",
+          "disk is full" in (refused or "") and handles == [] and 0 < partial["positions"].get("state", 0) < head
+          and resumed["rows"] == reference["rows"] and resumed["events"] == reference["events"],
+          {"refused": refused, "open": handles, "state": partial["positions"].get("state")})
+
+    raw_journal(folder, "UPDATE storage_schema SET version=99 WHERE component='derived'")
+    before = data_files(folder)
+    limit, disk = storage_schema.SPACE_CHECK_FROM, storage_schema.shutil
+    storage_schema.SPACE_CHECK_FROM = 1000
+    storage_schema.shutil = types_module.SimpleNamespace(disk_usage=lambda path: types_module.SimpleNamespace(free=4096))
+    try:
+        refused = store_refusal(folder)
+    finally:
+        storage_schema.SPACE_CHECK_FROM, storage_schema.shutil = limit, disk
+    check("a rebuild that would not fit on the disk is refused before anything in the data directory changes",
+          "free disk space" in (refused or "") and data_files(folder) == before and journal_handles(folder) == [],
+          {"refused": refused, "same": data_files(folder) == before})
+    Store(folder).close()
+    check("after space is freed the same journal opens and the indexes equal a fresh rebuild",
+          raw_journal(folder)["rows"] == reference["rows"])
+
+
+def receipts_store(folder, notes=2):
+    folder.mkdir(parents=True)
+    store = Store(folder)
+    store.bind(Vault(folder))
+    store.set_target(CHAT, "Receipts chat", "supergroup", True)
+    for number in range(1, 5):
+        store.append("message.new", {"text": "receipt %d" % number, "source": "live_update"}, CHAT, number)
+    with store.transaction():
+        for number in range(1, notes + 1):
+            store.db.execute("INSERT INTO annotations VALUES(?,?,?)", (number, "note-%d-%s" % (number, folder.name), "{}"))
+    return store
+
+
+def receipts_verdict(store):
+    from tgwitness import export_history as history
+    with store.reading() as db:
+        return history.saved_evidence(db, store.root / "prepared-exports")
+
+
+def receipts_archive(store, seq, notes, board, deliver="received"):
+    from tgwitness import export_history as history
+    entry = {"id": secrets.token_hex(16), "sha256": secrets.token_hex(32), "bytes": 10, "format": "zip", "encrypted": False,
+             "created_at": "2026-12-01T00:00:00+00:00", "covers": {"seq": seq, "annotations": notes, "board": board}}
+    history.remember(store, entry)
+    if deliver:
+        token = history.DELIVERY.set({"how": deliver, "operation": secrets.token_hex(16)})
+        try:
+            history.delivered(store, entry)
+        finally:
+            history.DELIVERY.reset(token)
+    return entry
+
+
+def export_receipts_sufficiency(root):
+    """Each delivered archive keeps its own receipt; deletion needs one archive that holds the journal and the Case Board
+    up to now, or an explicitly confirmed pair, never maxima combined from different files."""
+    from tgwitness import export_history as history
+    stores = []
+    try:
+        first = receipts_store(root / "pair")
+        stores.append(first)
+        head = first.stats()["head"]["seq"]
+        newer = receipts_archive(first, head, 0, False)
+        alone = receipts_verdict(first)
+        older = receipts_archive(first, head - 2, 2, True)
+        both = receipts_verdict(first)
+        check("an archive with the newest journal but without the Case Board does not cover annotations held only in an "
+              "older archive; the two count only as a pair confirmed by both SHA-256 values",
+              not alone["sufficient"] and alone["missing"] == ["annotations"] and alone["blocked"] == history.BOARD_UNSAVED
+              and both["sufficient"] and [item["sha256"] for item in both["receipts"]] == [newer["sha256"], older["sha256"]]
+              and not history.confirmed(both, newer["sha256"]) and not history.confirmed(both, older["sha256"])
+              and history.confirmed(both, older["sha256"] + "," + newer["sha256"]),
+              {"alone": alone["missing"], "pair": [item["journal_seq"] for item in both["receipts"]]})
+        second = receipts_store(root / "older")
+        stores.append(second)
+        receipts_archive(second, second.stats()["head"]["seq"] - 2, 2, True)
+        old = receipts_verdict(second)
+        check("an older archive with the Case Board alone does not cover journal records written after it",
+              not old["sufficient"] and old["missing"] == ["journal"] and old["blocked"] == history.JOURNAL_UNSAVED, old["missing"])
+        third = receipts_store(root / "reverse")
+        stores.append(third)
+        head = third.stats()["head"]["seq"]
+        board = receipts_archive(third, head - 2, 2, True)
+        recent = receipts_archive(third, head, 0, False)
+        reverse = receipts_verdict(third)
+        full = receipts_archive(third, head, 2, True, deliver="sent")
+        single = receipts_verdict(third)
+        third.append("settings.changed", {"keys": ["receipts"]})
+        setup = receipts_verdict(third)
+        third.append("message.new", {"text": "after the archive", "source": "live_update"}, CHAT, 9)
+        newer_record = receipts_verdict(third)
+        check("archives delivered in reverse order give the same pair; one complete archive replaces the pair, setup "
+              "records do not need a new export, a new message does",
+              reverse["sufficient"] and [item["sha256"] for item in reverse["receipts"]] == [recent["sha256"], board["sha256"]]
+              and [item["sha256"] for item in single["receipts"]] == [full["sha256"]]
+              and single["receipts"][0]["delivered"]["how"] == "sent"
+              and [item["sha256"] for item in setup["receipts"]] == [full["sha256"]]
+              and not newer_record["sufficient"] and newer_record["missing"] == ["journal"],
+              {"reverse": len(reverse["receipts"]), "single": len(single["receipts"]), "after": newer_record["missing"]})
+        fourth = receipts_store(root / "tampered", notes=0)
+        stores.append(fourth)
+        whole = receipts_archive(fourth, fourth.stats()["head"]["seq"], 0, True)
+        before = receipts_verdict(fourth)
+        undelivered = receipts_archive(fourth, fourth.stats()["head"]["seq"], 0, True, deliver=None)
+        receipts = fourth.get_setting(history.RECEIPTS_KEY, [])
+        fourth.set_setting(history.RECEIPTS_KEY, [{**item, "journal": {**item["journal"], "hash": "0" * 64}}
+                                                  if item["id"] == whole["id"] else item for item in receipts])
+        changed = receipts_verdict(fourth)
+        check("a receipt counts only once its archive was delivered and only for the journal it was built from",
+              before["sufficient"] and [item["sha256"] for item in before["receipts"]] == [whole["sha256"]]
+              and not changed["sufficient"] and undelivered["sha256"] not in json.dumps(changed),
+              {"before": before["sufficient"], "changed": changed["missing"]})
+        fifth = receipts_store(root / "repeat", notes=0)
+        stores.append(fifth)
+        entry = receipts_archive(fifth, fifth.stats()["head"]["seq"], 0, True, deliver=None)
+        token = history.DELIVERY.set({"how": "received", "operation": "a" * 32})
+        try:
+            history.delivered(fifth, entry)
+            history.delivered(fifth, entry)
+        finally:
+            history.DELIVERY.reset(token)
+        check("confirming the same delivery twice records it once",
+              len(fifth.get_setting(history.DELIVERIES_KEY, [])) == 1, fifth.get_setting(history.DELIVERIES_KEY, []))
+        sixth = receipts_store(root / "cached", notes=0)
+        stores.append(sixth)
+        source = root / "cached-source.zip"
+        source.write_bytes(secrets.token_bytes(2048))
+        prepared = history.prepared(sixth, source, "zip", True, covers={"seq": sixth.stats()["head"]["seq"], "annotations": 0,
+                                                                         "board": True})
+        token = history.DELIVERY.set({"how": "received", "operation": secrets.token_hex(16)})
+        try:
+            history.delivered(sixth, prepared)
+        finally:
+            history.DELIVERY.reset(token)
+        kept = receipts_verdict(sixth)
+        (sixth.root / "prepared-exports" / prepared["id"]).unlink()
+        sixth.set_setting(history.KEY, [])
+        gone = receipts_verdict(sixth)
+        check("deleting the copy kept in the workspace keeps the archive's receipt and reports the kept copy as gone",
+              kept["sufficient"] and kept["receipts"][0]["kept_here"] and kept["receipts"][0]["sha256"] == prepared["sha256"]
+              and gone["sufficient"] and gone["receipts"][0]["sha256"] == prepared["sha256"] and not gone["receipts"][0]["kept_here"],
+              {"kept": kept["receipts"][:1], "gone": gone["receipts"][:1]})
+        seventh = receipts_store(root / "legacy", notes=0)
+        stores.append(seventh)
+        head = seventh.stats()["head"]["seq"]
+        seventh.set_setting(history.EVIDENCE_KEY, {"seq": head, "annotations": 0, "at": "2026-11-01T00:00:00+00:00",
+                                                   "archive": {"sha256": "b" * 64, "bytes": 5, "format": "zip",
+                                                               "created_at": "2026-11-01T00:00:00+00:00"}})
+        legacy = receipts_verdict(seventh)
+        seventh.set_setting(history.EVIDENCE_KEY, {"seq": head, "annotations": 0, "at": "2026-11-01T00:00:00+00:00"})
+        unnamed = receipts_verdict(seventh)
+        eighth = receipts_store(root / "legacy-board")
+        stores.append(eighth)
+        head = eighth.stats()["head"]["seq"]
+        mark = {"seq": head, "annotations": 2, "at": "2026-11-01T00:00:00+00:00",
+                "archive": {"sha256": "c" * 64, "bytes": 5, "format": "zip", "created_at": "2026-11-01T00:00:00+00:00"}}
+        eighth.set_setting(history.EVIDENCE_KEY, mark)
+        merged = receipts_verdict(eighth)
+        eighth.set_setting(history.KEY, [{"id": "d" * 32, "sha256": "c" * 64, "bytes": 5, "format": "zip", "encrypted": False,
+                                          "created_at": "2026-11-01T00:00:00+00:00", "covers": {"seq": head, "annotations": 2},
+                                          "cache_warning": "gone"}])
+        one = receipts_verdict(eighth)
+        check("an old export mark counts only when it names one archive: with its SHA-256 and without annotations, or "
+              "when that archive's own record covers the same journal and annotations",
+              legacy["sufficient"] and legacy["receipts"][0]["legacy"] and legacy["receipts"][0]["delivered"]["how"] == "legacy"
+              and legacy["receipts"][0]["sha256"] == "b" * 64 and not unnamed["sufficient"]
+              and not merged["sufficient"] and merged["missing"] == ["journal", "annotations"]
+              and one["sufficient"] and one["receipts"][0]["sha256"] == "c" * 64,
+              {"legacy": legacy["sufficient"], "unnamed": unnamed["missing"], "merged": merged["missing"], "one": one["sufficient"]})
+    finally:
+        for store in stores:
+            store.close()
+
+
+def export_delivery_binding(root):
+    """A held download counts after the panel confirms that delivery with the archive's SHA-256; an expired or unknown
+    delivery does not count; deletion needs the operator to name the archive that covers the journal."""
+    from tgwitness import export_history as history
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        ident = http.post("/api/profiles", headers=admin, json={"label": "Receipts"}).json().get("id")
+        child = app.state.profiles.entries[ident]["app"]
+        store = child.state.store
+        store.set_target(CHAT, "Receipts chat", "supergroup", True)
+        for number in range(1, 4):
+            store.append("message.new", {"text": "delivery %d" % number, "source": "live_update"}, CHAT, number)
+        base, confirm = "/profiles/%s/api" % ident, {**admin, "X-TgWitness-Delivery": "confirm"}
+
+        def listed():
+            return next((item for item in http.get("/api/profiles", headers=admin).json().get("profiles", [])
+                         if item["id"] == ident), {})
+
+        def received(export, body):
+            return http.post(base + "/exports/%s/received" % export, headers=admin, json=body)
+
+        first = http.post(base + "/export/zip", headers=confirm, json={})
+        eid, sha = first.headers.get("x-tgwitness-export-id"), first.headers.get("x-tgwitness-export-sha256")
+        operation, size = first.headers.get("x-tgwitness-delivery-id"), len(first.content)
+        held = listed()
+        wrong_sha = received(eid, {"bytes": size, "delivery": operation, "sha256": "0" * 64})
+        wrong_operation = received(eid, {"bytes": size, "delivery": "f" * 32, "sha256": sha})
+        bare = received(eid, {"bytes": size})
+        good = received(eid, {"bytes": size, "delivery": operation, "sha256": sha})
+        again = received(eid, {"bytes": size, "delivery": operation, "sha256": sha})
+        deliveries = store.get_setting(history.DELIVERIES_KEY, [])
+        after = listed()
+        copies = (after.get("evidence_copy") or {}).get("receipts", [])
+        check("a held download counts only after the panel confirms that delivery with the archive's SHA-256; a repeated "
+              "confirmation is accepted and recorded once",
+              first.status_code == 200 and first.headers.get("x-tgwitness-delivery") == "held" and len(operation or "") == 32
+              and held.get("deletion_blocked") == history.JOURNAL_UNSAVED and wrong_sha.status_code == 409
+              and wrong_operation.status_code == 409 and bare.status_code == 422 and good.status_code == 200
+              and again.status_code == 200 and len(deliveries) == 1 and deliveries[0]["how"] == "received"
+              and deliveries[0]["operation"] == operation and after.get("deletion_blocked") is None
+              and [item["sha256"] for item in copies] == [sha] and copies[0]["delivered"]["how"] == "received",
+              {"statuses": [first.status_code, wrong_sha.status_code, wrong_operation.status_code, bare.status_code,
+                            good.status_code, again.status_code], "deliveries": deliveries, "blocked": held.get("deletion_blocked"),
+               "after": after.get("deletion_blocked"), "copy": after.get("evidence_copy")})
+        late = http.post(base + "/export/zip", headers=confirm, json={})
+        late_id, late_operation = late.headers.get("x-tgwitness-export-id"), late.headers.get("x-tgwitness-delivery-id")
+        waiting = child.state.held_deliveries.get(late_operation)
+        if waiting:
+            child.state.held_deliveries[late_operation] = (time.monotonic() - 1, *waiting[1:])
+        expired = received(late_id, {"bytes": len(late.content), "delivery": late_operation,
+                                     "sha256": late.headers.get("x-tgwitness-export-sha256")})
+        counted = [item["receipt"] for item in store.get_setting(history.DELIVERIES_KEY, [])]
+        plain = http.post(base + "/export/zip", headers=admin, json={})
+        sent = [item for item in store.get_setting(history.DELIVERIES_KEY, [])
+                if item["receipt"] == plain.headers.get("x-tgwitness-export-id")]
+        check("an expired delivery confirmation does not count, and a download the server only finished sending is "
+              "recorded as sent, not as received",
+              waiting is not None and expired.status_code == 409 and late_id not in counted
+              and plain.status_code == 200 and "x-tgwitness-delivery-id" not in plain.headers
+              and [item["how"] for item in sent] == ["sent"],
+              {"expired": expired.status_code, "sent": sent})
+        chosen = [item["sha256"] for item in (listed().get("evidence_copy") or {}).get("receipts", [])]
+        refused = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, "e" * 64), headers=admin)
+        deleted = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, ",".join(chosen)), headers=admin)
+        with app.state.store.reading() as db:
+            started = [json.loads(row[0]) for row in db.execute(
+                "SELECT payload FROM events WHERE kind='profile.deletion_started' ORDER BY seq")]
+        check("deleting a workspace needs the SHA-256 of the archive that covers its journal, and the root journal records "
+              "which archive the operator confirmed",
+              refused.status_code == 409 and deleted.status_code == 200 and len(chosen) == 1
+              and started and started[-1].get("saved_copies") == chosen,
+              {"refused": refused.status_code, "deleted": deleted.status_code, "body": deleted.text[:200], "started": started[-1:]})
+
+
+def search_seed(store, start, count, word="перевод"):
+    with store.transaction():
+        for number in range(start, start + count):
+            store.append("message.new", {"text": " ".join([word] * (1 + number % 5)) + " платеж %d" % number}, CHAT, number)
+    return start + count
+
+
+def fulltext_threads(fulltext):
+    return [thread for thread in threading.enumerate() if thread.is_alive() and getattr(thread, "_target", None) == fulltext.run]
+
+
+def search_snapshot_paging(root):
+    from tgwitness.fulltext import Query
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Search chat", "supergroup", True)
+    number = search_seed(store, 1, 400)
+    fulltext = store.fulltext
+    fulltext.catch_up()
+    try:
+        for order in ("relevance", "newest"):
+            first = fulltext.search(Query("перевод"), order=order, limit=50)
+            bound, expected = first["index"]["indexed_seq"], first["matched"]["messages"]
+            seen, same, offset, last = [hit["event"]["seq"] for hit in first["hits"]], True, first["next_offset"], first
+            while offset is not None:
+                number = search_seed(store, number, 40)
+                fulltext.catch_up()
+                last = fulltext.search(Query("перевод"), order=order, limit=50, offset=offset, snapshot=first["snapshot"])
+                seen += [hit["event"]["seq"] for hit in last["hits"]]
+                same = same and last["index"]["indexed_seq"] == bound and last["snapshot"] == first["snapshot"]
+                offset = last["next_offset"]
+            fresh = fulltext.search(Query("перевод"), order=order, limit=50)
+            check("search %s: pages of one search stay on its index snapshot while new matching records arrive, without gaps "
+                  "or repeats, and say that newer records exist" % order,
+                  len(seen) == expected and len(set(seen)) == len(seen) and max(seen) <= bound and same
+                  and not first["newer_available"] and last["newer_available"]
+                  and fresh["index"]["indexed_seq"] > bound and fresh["snapshot"] != first["snapshot"],
+                  {"expected": expected, "seen": len(seen), "unique": len(set(seen)), "bound": bound,
+                   "max": max(seen), "same": same, "newer": last["newer_available"]})
+        stale = fulltext.search(Query("перевод"), order="newest", limit=50)
+        try:
+            fulltext.search(Query("платеж"), order="newest", limit=50, offset=50, snapshot=stale["snapshot"])
+            refused = False
+        except ValueError as exc:
+            refused = type(exc).__name__ == "SnapshotGone"
+        try:
+            fulltext.search(Query("перевод"), limit=50, offset=50, snapshot="unknown-snapshot")
+            unknown = False
+        except ValueError as exc:
+            unknown = type(exc).__name__ == "SnapshotGone"
+        check("a snapshot is served only for the same search and an unknown snapshot asks for a new search",
+              refused and unknown, {"other_query": refused, "unknown": unknown})
+    finally:
+        store.close()
+
+
+def search_snapshot_rebuild(root):
+    from tgwitness.fulltext import Query
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Search chat", "supergroup", True)
+    search_seed(store, 1, 300)
+    fulltext = store.fulltext
+    fulltext.start()
+    deadline = time.monotonic() + 30
+    while not fulltext.status()["complete"] and time.monotonic() < deadline:
+        time.sleep(0.1)
+    try:
+        first = fulltext.search(Query("перевод"), limit=50)
+        for _ in range(4):
+            fulltext.rebuild()
+        page = fulltext.search(Query("перевод"), limit=50, offset=50, snapshot=first["snapshot"])
+        deadline = time.monotonic() + 30
+        while not fulltext.status()["complete"] and time.monotonic() < deadline:
+            time.sleep(0.1)
+        time.sleep(1.5)
+        threads = fulltext_threads(fulltext)
+        status = fulltext.status()
+        again = fulltext.search(Query("перевод"), limit=50)
+        check("rebuilding the index keeps serving pages of an earlier search, gives the new index another generation and "
+              "leaves one indexing thread",
+              len(page["hits"]) == 50 and page["index"]["generation"] == first["index"]["generation"]
+              and status["generation"] != first["index"]["generation"] and len(threads) == 1
+              and again["matched"]["messages"] == first["matched"]["messages"],
+              {"page": len(page["hits"]), "threads": len(threads), "old": first["index"]["generation"],
+               "new": status["generation"], "matched": again["matched"]})
+    finally:
+        store.close()
+
+
+def search_close_bounded(root):
+    from tgwitness.fulltext import Query
+    (root / "one").mkdir(parents=True)
+    (root / "two").mkdir()
+    vault, store = open_workspace(root / "one")
+    store.set_target(CHAT, "Search chat", "supergroup", True)
+    search_seed(store, 1, 12000)
+    fulltext = store.fulltext
+    fulltext.start()
+    time.sleep(0.05)
+    building = fulltext.status()["state"] == "building"
+    began = time.monotonic()
+    store.close()
+    spent = time.monotonic() - began
+    journal_closed = False
+    try:
+        store.db.execute("SELECT 1")
+    except sqlite3.ProgrammingError:
+        journal_closed = True
+    try:
+        fulltext.search(Query("перевод"))
+        refused = False
+    except TimeoutError:
+        refused = True
+    check("closing a workspace while the index is being built stops the indexer, closes the journal and does not reopen "
+          "the index", building and spent < 20 and not fulltext_threads(fulltext) and fulltext.db is None
+          and fulltext.connection() is None and journal_closed and refused,
+          {"building": building, "seconds": round(spent, 2), "threads": len(fulltext_threads(fulltext)),
+           "journal_closed": journal_closed})
+    vault, store = open_workspace(root / "two")
+    search_seed(store, 1, 50)
+    fulltext = store.fulltext
+    fulltext.catch_up()
+    held, release, result = threading.Event(), threading.Event(), {}
+
+    def hold():
+        with fulltext.lock:
+            held.set()
+            release.wait(30)
+
+    def searching():
+        started = time.monotonic()
+        try:
+            fulltext.search(Query("перевод"), timeout_s=20)
+        except TimeoutError as exc:
+            result["error"] = str(exc)
+        result["seconds"] = time.monotonic() - started
+
+    threading.Thread(target=hold, daemon=True).start()
+    held.wait(5)
+    worker = threading.Thread(target=searching, daemon=True)
+    worker.start()
+    time.sleep(0.3)
+    began = time.monotonic()
+    fulltext.close(wait=1)
+    spent = time.monotonic() - began
+    worker.join(5)
+    release.set()
+    check("closing the index while it is busy waits a bounded time and ends a waiting search at once",
+          spent < 10 and result.get("seconds", 99) < 2 and "cancelled" in result.get("error", "")
+          and fulltext.connection() is None,
+          {"close_seconds": round(spent, 2), "search": result})
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("planned index failure")
+
+    store.fulltext.close = broken
+    try:
+        store.close()
+    except RuntimeError:
+        pass
+    try:
+        store.db.execute("SELECT 1")
+        journal_closed = False
+    except sqlite3.ProgrammingError:
+        journal_closed = True
+    check("the journal closes even when closing the search index fails", journal_closed)
+
+
+def search_snapshot_api(root):
+    import urllib.parse
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    word = urllib.parse.quote("перевод")
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(CHAT, "Search chat", "supergroup", True)
+        number = search_seed(store, 1, 120)
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        first = http.get("/api/search?q=%s&limit=50" % word, headers=admin).json()
+        number = search_seed(store, number, 5)
+        second = http.get("/api/search?q=%s&limit=50&offset=50&snapshot=%s" % (word, first["snapshot"]), headers=admin)
+        gone = http.get("/api/search?q=%s&limit=50&offset=50&snapshot=unknown" % word, headers=admin)
+        other = http.get("/api/search?q=%s&limit=50&offset=50&snapshot=%s" % (urllib.parse.quote("платеж"), first["snapshot"]),
+                         headers=admin)
+        check("search API: a later page keeps the first page's snapshot and reports newer records; a missing or foreign "
+              "snapshot answers 409",
+              second.status_code == 200 and second.json()["index"]["indexed_seq"] == first["index"]["indexed_seq"]
+              and second.json()["newer_available"] and not first["newer_available"]
+              and first["index"]["sources"]["messages"]["state"] == "ready"
+              and gone.status_code == 409 and other.status_code == 409,
+              {"second": second.status_code, "gone": gone.status_code, "other": other.status_code,
+               "sources": first["index"].get("sources")})
+        record = http.post("/api/search/record", headers=admin, json={"query": "перевод"}).json()
+        event = store.events(after=record["event"] - 1, limit=1)[0]
+        index = event["payload"]["index"]
+        check("a recorded search signs the index snapshot it used, with its generation and sources",
+              event["kind"] == "search.recorded" and index.get("generation") and "sources" in index
+              and all(item["seq"] <= index["indexed_seq"] for item in event["payload"]["top"]),
+              {"index": index})
+        off = http.post("/api/search/settings", headers=admin, json={"mode": "off"})
+        both = http.get("/api/search?q=%s&source=all" % word, headers=admin)
+        only = http.get("/api/search?q=%s&source=messages" % word, headers=admin)
+        http.post("/api/search/settings", headers=admin, json={"mode": "disk"})
+        check("with full-text search off a search of all sources reports the messages index as off instead of failing",
+              off.status_code == 200 and both.status_code == 200
+              and both.json()["index"]["sources"]["messages"]["state"] == "off" and only.status_code == 422,
+              {"off": off.status_code, "both": both.status_code, "only": only.status_code,
+               "sources": both.json().get("index", {}).get("sources") if both.status_code == 200 else both.text[:200]})
+        fulltext = store.fulltext
+        held, release = threading.Event(), threading.Event()
+
+        def hold():
+            with fulltext.lock:
+                held.set()
+                release.wait(30)
+
+        threading.Thread(target=hold, daemon=True).start()
+        held.wait(5)
+        began = time.monotonic()
+        slow = http.get("/api/search?q=%s" % word, headers=admin)
+        waited = time.monotonic() - began
+
+        async def abandoned():
+            sent, started = [], time.monotonic()
+            scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http",
+                     "path": "/api/search", "raw_path": b"/api/search", "query_string": ("q=" + word).encode(),
+                     "root_path": "", "client": ("testclient", 50001), "server": ("testserver", 80), "state": {},
+                     "headers": [(b"host", b"testserver"), (b"authorization", admin["Authorization"].encode())]}
+
+            async def receive():
+                if not sent:
+                    sent.append(True)
+                    return {"type": "http.request", "body": b"", "more_body": False}
+                await asyncio.sleep(max(0.0, started + 0.4 - time.monotonic()))
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                pass
+
+            await app(scope, receive, send)
+            return time.monotonic() - started
+
+        dropped = asyncio.run_coroutine_threadsafe(abandoned(), http.loop).result(30)
+        release.set()
+        check("a search waiting on a busy index answers 503 within its time limit, and a client that leaves ends the search "
+              "and frees its slot", slow.status_code == 503 and waited < 4.5 and dropped < 1.8 and not fulltext.searches,
+              {"status": slow.status_code, "waited": round(waited, 2), "abandoned": round(dropped, 2),
+               "active": len(fulltext.searches)})
+
+
+LIFECYCLE_CRASH = r"""
+import asyncio, os, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from tgwitness import profiles
+from tgwitness.app import create_app
+root, stage = Path(sys.argv[2]), sys.argv[3]
+app = create_app(data_dir=root)
+
+
+async def run():
+    async with app.router.lifespan_context(app):
+        registry = app.state.profiles
+        if stage == "create":
+            async def killed(self, entry):
+                os._exit(9)
+            profiles.Profiles.open_entry = killed
+            await registry.create("Crash create")
+        else:
+            def killed(path, *args, **kwargs):
+                os._exit(9)
+            profiles.shutil.rmtree = killed
+            await registry.delete(sys.argv[4], require_export=False)
+asyncio.run(run())
+"""
+
+
+def lifecycle_workspace(http, admin, label):
+    ident = http.post("/api/profiles", headers=admin, json={"label": label}).json().get("id")
+    store = http.app.state.profiles.entries[ident]["app"].state.store
+    store.set_target(CHAT, label + " chat", "supergroup", True)
+    with store.transaction():
+        for number in range(1, 4):
+            store.append("message.new", {"text": "lifecycle %d" % number, "source": "live_update"}, CHAT, number)
+    return ident, lifecycle_saved(http, admin, ident)
+
+
+def lifecycle_saved(http, admin, ident):
+    base = "/profiles/%s/api" % ident
+    first = http.post(base + "/export/zip", headers={**admin, "X-TgWitness-Delivery": "confirm"}, json={})
+    sha = first.headers.get("x-tgwitness-export-sha256")
+    http.post(base + "/exports/%s/received" % first.headers.get("x-tgwitness-export-id"), headers=admin,
+              json={"bytes": len(first.content), "delivery": first.headers.get("x-tgwitness-delivery-id"), "sha256": sha})
+    return sha
+
+
+def lifecycle_of(http, admin, ident):
+    return next((item for item in http.get("/api/profiles", headers=admin).json().get("profiles", [])
+                 if item["id"] == ident), {})
+
+
+def in_thread(call):
+    box = {}
+    thread = threading.Thread(target=lambda: box.setdefault("value", call()), daemon=True)
+    thread.start()
+    box["thread"] = thread
+    return box
+
+
+def until(predicate, seconds=15):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.05)
+    return None
+
+
+def workspace_lifecycle(root):
+    """Deleting a workspace stops new operations, waits for running ones, stops observation, checks the saved copy
+    against the final journal and only then removes it; a timeout or a missing copy leaves the workspace usable."""
+    from tgwitness import archive, downloads
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    gate = {"armed": None, "entered": threading.Event(), "release": threading.Event()}
+    answer, call = archive.ArchiveReader.answer, downloads.TemporaryDownload.__call__
+
+    def held_answer(self, query):
+        if gate["armed"] == ("read", query.workspace):
+            self.workspace(query, chat=query.chat_id is not None)
+            gate["entered"].set()
+            gate["release"].wait(30)
+        return answer(self, query)
+
+    async def held_call(self, scope, receive, send):
+        async def slow_send(message):
+            await send(message)
+            if message["type"] == "http.response.start" and gate["armed"] == ("stream", None):
+                gate["entered"].set()
+                await asyncio.to_thread(gate["release"].wait, 30)
+        return await call(self, scope, receive, slow_send)
+
+    archive.ArchiveReader.answer, downloads.TemporaryDownload.__call__ = held_answer, held_call
+    try:
+        with Panel(app) as http:
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            registry = app.state.profiles
+            built = type(app.state.build_export.__self__)
+            build = built.build_export
+
+            async def held_build(self, fmt, request, *args, **kwargs):
+                if fmt == "pdf" and gate["armed"] == ("pdf", None):
+                    gate["entered"].set()
+                    await asyncio.to_thread(gate["release"].wait, 30)
+                return await build(self, fmt, request, *args, **kwargs)
+            built.build_export = held_build
+            granted = [tool for tool in archive.MCP_TOOLS if tool != "get_media"]
+            seen = {}
+            for name in ("AI context read", "MCP read", "PDF preparation", "streaming download"):
+                ident, sha = lifecycle_workspace(http, admin, name)
+                base = "/profiles/%s/api" % ident
+                if name == "MCP read":
+                    token = http.post("/api/mcp/connections", headers=admin, json={
+                        "name": "lifecycle", "workspaces": {ident: [CHAT]}, "expires_in_seconds": 3600,
+                        "tools": granted}).json()["token"]
+                    bearer = {"Authorization": "Bearer " + token}
+                    operation = (lambda: http.post("/api/archive/query", headers=bearer,
+                                                   json={"tool": "list_chats", "workspace": ident}))
+                    gate["armed"] = ("read", ident)
+                elif name == "AI context read":
+                    operation = (lambda: http.post("/api/analysis/context", headers=admin, json={
+                        "tool": "get_message_context", "workspace": ident, "chat_id": CHAT, "message_id": 1}))
+                    gate["armed"] = ("read", ident)
+                elif name == "PDF preparation":
+                    operation = lambda: http.get(base + "/export/pdf", headers=admin)
+                    gate["armed"] = ("pdf", None)
+                else:
+                    operation = lambda: http.get(base + "/export/zip", headers=admin)
+                    gate["armed"] = ("stream", None)
+                gate["entered"].clear()
+                gate["release"].clear()
+                running = in_thread(operation)
+                entered = gate["entered"].wait(15)
+                deleting = in_thread(lambda: http.delete("/api/profiles/%s?kept_copy=%s" % (ident, sha), headers=admin))
+                waiting = until(lambda: lifecycle_of(http, admin, ident).get("lifecycle", {}).get("state") == "quiescing"
+                                and lifecycle_of(http, admin, ident))
+                fresh = http.get(base + "/status", headers=admin)
+                again = (http.post("/api/archive/query", headers=bearer, json={"tool": "list_chats", "workspace": ident})
+                         if name == "MCP read" else None)
+                still = deleting["thread"].is_alive()
+                gate["armed"] = None
+                gate["release"].set()
+                running["thread"].join(30)
+                deleting["thread"].join(60)
+                result = deleting.get("value")
+                if name == "streaming download" and result is not None and result.status_code == 409:
+                    newer = [item["sha256"] for item in (lifecycle_of(http, admin, ident).get("lifecycle") or {})
+                             .get("receipts", [])]
+                    seen[name + " awaiting"] = {"status": 409, "receipts": newer}
+                    result = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, ",".join(newer)), headers=admin)
+                seen[name] = {"entered": entered, "unfinished": ((waiting or {}).get("lifecycle") or {}).get("unfinished"),
+                              "new_request": fresh.status_code, "new_mcp": again.status_code if again else None,
+                              "delete_waited": still, "operation": running.get("value").status_code if running.get("value") else None,
+                              "deleted": result.status_code if result else None,
+                              "gone": ident not in registry.entries and not (root / "profiles" / ident).exists()}
+            check("deleting a workspace waits for a running AI read, MCP read, PDF preparation and streaming download, "
+                  "refuses new requests to it meanwhile and removes it only after they finish",
+                  all(item.get("entered") and item.get("unfinished") and item["new_request"] == 503 and item["delete_waited"]
+                      and item["deleted"] == 200 and item["gone"] for key, item in seen.items() if "awaiting" not in key)
+                  and seen["MCP read"]["new_mcp"] == 403, seen)
+            check("an archive delivered while the deletion waited is checked against the final journal and must be "
+                  "confirmed by its own SHA-256 before the workspace is removed",
+                  "streaming download awaiting" in seen and len(seen["streaming download awaiting"]["receipts"]) == 1,
+                  seen.get("streaming download awaiting"))
+            built.build_export = build
+
+            ident, sha = lifecycle_workspace(http, admin, "Timeout")
+            registry.QUIESCE_SECONDS = 1
+            gate["armed"], gate["entered"], gate["release"] = ("read", ident), threading.Event(), threading.Event()
+            running = in_thread(lambda: http.post("/api/analysis/context", headers=admin, json={
+                "tool": "get_message_context", "workspace": ident, "chat_id": CHAT, "message_id": 1}))
+            gate["entered"].wait(15)
+            timed = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, sha), headers=admin)
+            after = lifecycle_of(http, admin, ident)
+            usable = http.get("/profiles/%s/api/status" % ident, headers=admin)
+            gate["armed"] = None
+            gate["release"].set()
+            running["thread"].join(30)
+            registry.QUIESCE_SECONDS = 30
+            check("a task that does not finish in time stops the deletion: nothing is removed and the workspace accepts "
+                  "requests again", timed.status_code == 400 and "did not finish" in timed.text
+                  and after.get("lifecycle", {}).get("state") == "ready" and usable.status_code == 200
+                  and (root / "profiles" / ident).is_dir(),
+                  {"status": timed.status_code, "body": timed.text[:200], "after": after.get("lifecycle"),
+                   "usable": usable.status_code})
+            removed = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, sha), headers=admin)
+
+            ident, sha = lifecycle_workspace(http, admin, "Observing")
+            child = registry.entries[ident]["app"]
+            child.state.collector.running = True
+            first = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, sha), headers=admin)
+            waiting = lifecycle_of(http, admin, ident)
+            readable = http.get("/profiles/%s/api/status" % ident, headers=admin)
+            with child.state.store.reading() as db:
+                stopped = db.execute("SELECT COUNT(*) FROM events WHERE kind='observation.stopped'").fetchone()[0]
+            newer = lifecycle_saved(http, admin, ident)
+            second = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, newer), headers=admin)
+            with app.state.store.reading() as db:
+                started = [json.loads(row[0]) for row in db.execute(
+                    "SELECT payload FROM events WHERE kind='profile.deletion_started' ORDER BY seq")]
+            check("with observation running, deletion stops it first; the stop record is newer than the saved archive, so "
+                  "the workspace waits for an export and stays readable, and a new archive confirmed by SHA-256 lets it go "
+                  "with the final journal boundary recorded",
+                  first.status_code == 409 and waiting.get("lifecycle", {}).get("state") == "awaiting_export"
+                  and readable.status_code == 200 and stopped == 1 and not child.state.collector.running
+                  and second.status_code == 200 and removed.status_code == 200
+                  and started[-1].get("saved_copies") == [newer] and started[-1].get("boundary", {}).get("journal_seq"),
+                  {"first": first.status_code, "body": first.text[:200], "state": waiting.get("lifecycle"),
+                   "stopped": stopped, "second": second.status_code, "started": started[-1:]})
+
+            ident, sha = lifecycle_workspace(http, admin, "Shutdown error")
+            entry = registry.entries[ident]
+            close = entry["cm"].__aexit__
+
+            async def failing(*args):
+                await close(*args)
+                raise RuntimeError("shutdown step failed")
+            entry["cm"].__aexit__ = failing
+            broken = http.delete("/api/profiles/%s?kept_copy=%s" % (ident, sha), headers=admin)
+            check("a workspace whose shutdown raises is still closed and removed",
+                  broken.status_code == 200 and ident not in registry.entries and not (root / "profiles" / ident).exists(),
+                  {"status": broken.status_code, "body": broken.text[:200]})
+            kept = lifecycle_workspace(http, admin, "Crash delete")[0]
+            quiet = lifecycle_workspace(http, admin, "Crash quiesce")[0]
+    finally:
+        archive.ArchiveReader.answer, downloads.TemporaryDownload.__call__ = answer, call
+
+    def registered():
+        db = sqlite3.connect((root / "journal.sqlite3").as_uri() + "?mode=ro", uri=True)
+        try:
+            row = db.execute("SELECT value FROM settings WHERE key='profiles'").fetchone()
+            return {item["id"]: item.get("state") for item in json.loads(row[0])} if row else {}
+        finally:
+            db.close()
+
+    crashed, seen = {}, {}
+    for stage, args in (("create", []), ("delete", [kept])):
+        crashed[stage] = subprocess.run([sys.executable, "-I", "-c", LIFECYCLE_CRASH, str(ROOT), str(root), stage, *args],
+                                        capture_output=True, timeout=180).returncode
+        seen[stage] = registered()
+    created = next((ident for ident, state in seen["create"].items() if state == "creating"), None)
+    from tgwitness.store import Store
+    from tgwitness.security import Vault
+    store = Store(root)
+    store.bind(Vault(root))
+    items = store.get_setting("profiles", [])
+    for item in items:
+        if item["id"] == quiet:
+            item["state"] = "quiescing"
+    store.set_setting("profiles", items)
+    before = {item["id"]: item.get("state") for item in store.get_setting("profiles", [])}
+    store.db.close()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        registry = app.state.profiles
+        listed = {item["id"]: item.get("state") for item in app.state.store.get_setting("profiles", [])}
+        folders = {path.name for path in (root / "profiles").iterdir() if path.is_dir()}
+        with app.state.store.reading() as db:
+            kinds = [row[0] for row in db.execute(
+                "SELECT kind FROM events WHERE kind IN ('profile.created','profile.creation_failed','profile.deleted') "
+                "ORDER BY seq")]
+        check("after a crash while creating, while deleting and while quiescing, the next start completes or cleans the "
+              "new workspace, finishes the deletion and returns the quiescing workspace to service; no workspace runs or "
+              "stays on disk unregistered",
+              crashed == {"create": 9, "delete": 9} and created and seen["delete"].get(created) == "ready"
+              and before.get(kept) == "deleting" and listed.get(created) == "ready" and "profile.created" in kinds
+              and kept not in listed and kept not in folders and listed.get(quiet) == "ready"
+              and registry.entries[quiet].get("app") is not None and set(listed) == folders
+              and all(state == "ready" for state in listed.values())
+              and all(registry.entries[ident].get("app") is not None for ident in listed) and "profile.deleted" in kinds,
+              {"crashed": crashed, "seen": seen, "after": listed, "folders": sorted(folders), "kinds": kinds[-4:]})
+
+
+def installer_lock_and_sweep(root):
+    """The Linux installer recovers a lock or recovery guard left by a killed installer, lets one of several concurrent
+    installers through, removes unfinished releases no process uses, and says when only panel setup failed."""
+    if not sys.platform.startswith("linux") or not shutil.which("bash"):
+        print("SKIP installer lock and sweep need Linux and bash", flush=True)
+        return
+    root.mkdir(parents=True)
+    script = (ROOT / "deploy/installer/install.sh.in").read_text(encoding="utf-8").replace("\r\n", "\n")
+    functions = root / "functions.sh"
+    functions.write_text(script.rsplit('main "$@"', 1)[0], encoding="utf-8")
+    base = root / "install"
+    base.mkdir(mode=0o700)
+    env = dict(os.environ, FUNCS=str(functions), INSTALL_ROOT=str(base))
+
+    def shell(body, **extra):
+        return subprocess.run(["bash", "-c", 'set -euo pipefail; source "$FUNCS"; ' + body], env=dict(env, **extra),
+                              capture_output=True, text=True, timeout=60)
+
+    def holder(body):
+        process = subprocess.Popen(["bash", "-c", 'set -euo pipefail; source "$FUNCS"; ' + body
+                                    + '; touch "$INSTALL_ROOT/.held"; exec sleep 60'],
+                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (base / ".held").exists():
+            time.sleep(0.05)
+        (base / ".held").unlink(missing_ok=True)
+        time.sleep(0.1)
+        return process
+
+    def killed(body):
+        process = holder(body)
+        process.kill()
+        process.wait()
+
+    def reset():
+        for path in (base / ".install.lock", base / ".install-lock-recovery"):
+            shutil.rmtree(path, ignore_errors=True)
+
+    live = holder("acquire_lock")
+    busy = shell("acquire_lock")
+    live.kill()
+    live.wait()
+    recovered = shell("acquire_lock; cat \"$INSTALL_ROOT/.install.lock/owner\" | head -1; echo $$")
+    lines = recovered.stdout.split()
+    check("installer: a lock held by a running installer refuses a second one, and a killed installer's lock is recovered",
+          busy.returncode == 1 and "Another installation may be running" in busy.stderr and recovered.returncode == 0
+          and "Released the lock" in recovered.stderr and len(lines) == 2 and lines[0] == lines[1],
+          {"busy": busy.stderr[-160:], "recovered": recovered.stderr[-160:], "owner": lines})
+    reset()
+    (base / ".install.lock").mkdir(mode=0o700)
+    fresh = shell("acquire_lock")
+    os.utime(base / ".install.lock", (time.time() - 600, time.time() - 600))
+    old = shell("acquire_lock")
+    check("installer: a lock without an owner is respected for two minutes and recovered after that",
+          fresh.returncode == 1 and old.returncode == 0, {"fresh": fresh.returncode, "old": old.stderr[-160:]})
+    reset()
+    killed("acquire_lock")
+    killed('mkdir -m 700 "$INSTALL_ROOT/.install-lock-recovery"; lock_owner > "$INSTALL_ROOT/.install-lock-recovery/owner"')
+    guarded = shell("acquire_lock")
+    left = (base / ".install-lock-recovery").exists()
+    reset()
+    killed("acquire_lock")
+    (base / ".install-lock-recovery").mkdir(mode=0o700)
+    os.utime(base / ".install-lock-recovery", (time.time() - 600, time.time() - 600))
+    bare = shell("acquire_lock")
+    check("installer: a recovery guard left by an installer killed during lock recovery no longer blocks every later run",
+          guarded.returncode == 0 and not left and bare.returncode == 0 and not (base / ".install-lock-recovery").exists(),
+          {"guarded": guarded.stderr[-160:], "left": left, "bare": bare.stderr[-160:]})
+    reset()
+    killed("acquire_lock")
+    racers = [subprocess.Popen(["bash", "-c", 'set -euo pipefail; source "$FUNCS"; trap cleanup EXIT; acquire_lock; echo WON; sleep 4'],
+                               env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(6)]
+    outcomes = [racer.communicate(timeout=60) for racer in racers]
+    won = sum(out.count("WON") for out, _ in outcomes)
+    refused = sum("Another installation may be running" in err for _, err in outcomes)
+    check("installer: of six installers started together on a stale lock exactly one proceeds",
+          won == 1 and refused == 5, {"won": won, "refused": refused})
+    reset()
+    versions = base / "versions"
+    versions.mkdir()
+    ids = {name: secrets.token_hex(6) + "-" + secrets.token_hex(6) for name in ("unfinished", "running", "ready", "foreign")}
+    for name, ident in ids.items():
+        (versions / ident / "venv/bin").mkdir(parents=True)
+        (versions / ident / ".incomplete").write_text((ident if name != "foreign" else "other") + "\n")
+    (versions / ids["ready"] / ".ready").write_text("receipt\n")
+    staging = base / ".install.Ab12Cd"
+    staging.mkdir()
+    user = subprocess.Popen(["bash", "-c", 'exec -a "$1/venv/bin/python" sleep 60', "x", str(versions / ids["running"])])
+    time.sleep(0.3)
+    swept = shell("sweep_unfinished")
+    user.kill()
+    user.wait()
+    present = {name: (versions / ident).exists() for name, ident in ids.items()}
+    check("installer: unfinished releases and staging no process uses are removed; finished, foreign and in-use ones stay",
+          swept.returncode == 0 and present == {"unfinished": False, "running": True, "ready": True, "foreign": True}
+          and not staging.exists() and "Kept an unfinished installation" in swept.stderr,
+          {"present": present, "staging": staging.exists(), "out": swept.stdout[-200:], "err": swept.stderr[-200:]})
+    after = shell('LAUNCHER=/x/bin/tgwitness RELEASE_ID=r1 ACTIVATED=1; trap cleanup EXIT; exit 3')
+    before = shell('LAUNCHER=/x/bin/tgwitness RELEASE_ID=r1; trap cleanup EXIT; exit 3')
+    check("installer: a failed panel setup after the launcher switch is reported as such, not as an unfinished installation",
+          after.returncode == 3 and "panel setup did not finish" in after.stderr and "did not complete" not in after.stderr
+          and before.returncode == 3 and "Installation did not complete" in before.stderr,
+          {"after": after.stderr[-200:], "before": before.stderr[-200:]})
+
+
+def service_log_bounds(root):
+    """A process-managed panel keeps service.log and its rotated copies bounded while it keeps writing, and status
+    names the installed and the running release separately."""
+    from tgwitness import panelctl
+    root.mkdir(parents=True)
+    log = root / "logs" / "service.log"
+    log.parent.mkdir()
+    limit, count = 4000, 6000
+    writer = subprocess.Popen([sys.executable, "-I", "-c",
+                               "import os, sys, time\nfd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)\n"
+                               "for n in range(int(sys.argv[2])):\n    os.write(fd, b'line %06d\\n' % n)\n"
+                               "    if n % 50 == 0:\n        time.sleep(0.002)\n", str(log), str(count)])
+    peak = 0
+    while writer.poll() is None:
+        panelctl.bound_log(log, limit)
+        peak = max(peak, sum(path.stat().st_size for path in log.parent.iterdir()))
+        time.sleep(0.005)
+    panelctl.bound_log(log, limit)
+    files = sorted(path.name for path in log.parent.iterdir())
+    texts = [(log.parent / name).read_bytes() for name in files]
+    per_file = [[int(line.split()[1]) for line in text.decode().splitlines()] for text in texts]
+    numbers = [number for values in per_file for number in values]
+    ordered = all(all(b > a for a, b in zip(values, values[1:])) for values in per_file)
+    check("service.log: rotation while the panel writes keeps the log and three rotated copies bounded, ordered and "
+          "without zero-filled gaps",
+          files == ["service.log", "service.log.1", "service.log.2", "service.log.3"] and log.stat().st_size <= limit
+          and peak <= 4 * limit + 64 * 1024 and not any(b"\0" in text for text in texts) and ordered
+          and count - 1 in numbers, {"files": files, "peak": peak, "size": log.stat().st_size, "kept": len(numbers)})
+    windows = r"C:\Users\u\AppData\Local\TgWitness\versions\aaaaaaaaaaaa-bbbbbbbbbbbb-0123abcd\.venv\Scripts\python.exe"
+    unix = "/opt/tgwitness/versions/cccccccccccc-dddddddddddd/venv/bin/python -I -m tgwitness.panelctl --root /opt/tgwitness _serve"
+    saved = panelctl.sys, panelctl.background_pid, panelctl.process_command
+    try:
+        panelctl.sys = types_module.SimpleNamespace(executable=windows, platform="win32")
+        panelctl.background_pid, panelctl.process_command = (lambda _root: 4242), (lambda _pid: unix)
+        stale = panelctl.release_lines(root, {"port": 8787}, True)
+        idle = panelctl.release_lines(root, {"port": 8787}, False)
+    finally:
+        panelctl.sys, panelctl.background_pid, panelctl.process_command = saved
+    check("status: the installed and the running release are named separately, with how to apply an installed update",
+          panelctl.release_of(windows) == "aaaaaaaaaaaa-bbbbbbbbbbbb" and stale[0].endswith("release aaaaaaaaaaaa-bbbbbbbbbbbb")
+          and stale[1] == "Running: release cccccccccccc-dddddddddddd" and "tgwitness restart" in stale[2]
+          and idle[1] == "Running: no panel process", {"stale": stale, "idle": idle})
+
+
+ORDER_SCALE = r"""
+import json, os, resource, sys, time
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from tgwitness import account_report
+folder, mode, cap = Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+names = sorted("data/" + path.name for path in (folder / "data").iterdir())
+def pages(index):
+    with open("/proc/self/statm") as handle:
+        return int(handle.read().split()[index]) * os.sysconf("SC_PAGE_SIZE")
+if cap:
+    resource.setrlimit(resource.RLIMIT_AS, (pages(0) + cap * 1048576,) * 2)
+base, started, count, last, spill, outcome = pages(1), time.monotonic(), 0, None, 0, "ok"
+def walk(rows):
+    global count, last
+    for row in rows:
+        if last is not None and row["id"] < last:
+            raise SystemExit("out of order")
+        last, count = row["id"], count + 1
+try:
+    if mode == "new":
+        with account_report.chronological(folder, names) as ordered:
+            spill = ordered.spill.seek(0, 2) if ordered.spill else 0
+            walk(ordered())
+    else:
+        order = []
+        for index, name in enumerate(names):
+            with (folder / name).open("rb") as stream:
+                offset = 0
+                for line, raw in enumerate(stream, 1):
+                    identity = json.loads(raw).get("id")
+                    order.append((identity if type(identity) is int else -1, index, line, offset))
+                    offset += len(raw)
+        order.sort()
+        def rows():
+            opened, stream = None, None
+            for _, index, line, offset in order:
+                if opened != index:
+                    if stream:
+                        stream.close()
+                    stream, opened = (folder / names[index]).open("rb"), index
+                stream.seek(offset)
+                yield json.loads(stream.readline())
+            if stream:
+                stream.close()
+        walk(rows())
+except MemoryError:
+    outcome = "memory limit"
+with open("/proc/self/status") as handle:
+    peak = next(int(line.split()[1]) * 1024 for line in handle if line.startswith("VmHWM:"))
+print(json.dumps({"mode": mode, "rows": count, "outcome": outcome, "seconds": round(time.monotonic() - started, 1),
+                  "peak_growth_mb": round((peak - base) / 1048576, 1), "order_file_mb": round(spill / 1048576, 1)}))
+"""
+
+
+LOW_DISK = r"""
+import hashlib, json, resource, signal, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from types import SimpleNamespace
+from tgwitness import cli
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+source, bound, full, target, limit = sys.argv[2], sys.argv[3], Path(sys.argv[4]), sys.argv[5], int(sys.argv[6])
+lines = full.read_bytes().splitlines(keepends=True)
+class Replay:
+    def __init__(self):
+        self.source = source
+    def export(self, body):
+        kept = [line for line in lines if json.loads(line)["source"]["event_seq"] > (body.get("after") or 0)]
+        done = json.dumps({"export_complete": {"records": len(kept), "sha256": hashlib.sha256(b"".join(kept)).hexdigest()}},
+                          separators=(",", ":")).encode() + b"\n"
+        return bound, iter(kept + [done])
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+try:
+    cli.export(Replay(), SimpleNamespace(workspace="default", chat=None, since=None, until=None, output=target,
+                                         resume=False, json=True))
+    print(json.dumps({"finished": True}))
+except cli.Failure as exc:
+    print(json.dumps({"finished": False, "message": str(exc)}))
+"""
+
+
+def account_order_scale(root):
+    """Chat pages of an account archive are put in message order without holding every message of a chat in memory:
+    on mixed data the order and the rendered pages equal the earlier in-memory sort, and a large chat is ordered within
+    a memory cap while the order spills to a temporary file that is gone afterwards."""
+    from tgwitness import account_report, activity_maps
+    from tgwitness.verify import MessageGaps, gap_scope
+    root.mkdir()
+    (root / "data").mkdir()
+    files = {"a.jsonl": [{"id": n, "date": 1764500000 + n * 60, "text": "сообщение %d" % n} for n in range(300, 0, -1)]
+             + [{"id": 150, "date": 1764509000, "text": "same id again"}],
+             "b.jsonl": [{"id": (i * 7919) % 400 + 1, "date": 1764400000 + i * 90, "text": "b %d" % i} for i in range(400)],
+             "c.jsonl": [{"id": "x", "text": "no number"}, {"text": "no id"}, {"id": True, "text": "flag"},
+                         {"id": -5, "date": 1764300000, "text": "negative"}, {"id": 2 ** 70, "date": 1764600000, "text": "huge"}],
+             "d.jsonl": []}
+    for name, rows in files.items():
+        (root / "data" / name).write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+    names = ["data/" + name for name in files]
+
+    def earlier():
+        order = []
+        for index, name in enumerate(names):
+            with (root / name).open("rb") as stream:
+                offset = 0
+                for line, raw in enumerate(stream, 1):
+                    identity = json.loads(raw).get("id")
+                    order.append((identity if type(identity) is int else -1, index, line, offset))
+                    offset += len(raw)
+        order.sort()
+        for _, index, line, offset in order:
+            with (root / names[index]).open("rb") as stream:
+                stream.seek(offset)
+                raw = stream.readline()
+            row = account_report.Record(json.loads(raw))
+            row.source = (names[index], line, hashlib.sha256(raw.removesuffix(b"\n")).hexdigest())
+            yield row
+
+    def listed(rows):
+        return [(dict(row), row.source) for row in rows]
+
+    expected, same = listed(earlier()), []
+    for run in (3, 7, account_report.ORDER_RUN):
+        with account_report.chronological(root, names, run) as ordered:
+            same.append(listed(ordered()) == expected and listed(ordered()) == expected)
+    chat = {"id": CHAT, "kind": "supergroup", "title": "Order chat", "message_count": len(expected), "export_state": "complete"}
+    gap_scan, activity = MessageGaps(gap_scope({}, {"chats": [chat]}, set())), activity_maps.ActivityMap()
+    for row, _ in expected:
+        if type(row.get("id")) is not int or abs(row["id"]) < 2 ** 63:
+            gap_scan.add(CHAT, "supergroup", row)
+            activity.add(CHAT, "supergroup", row)
+    gap_map = gap_scan.result()
+
+    def rendered(rows):
+        base = {"report_language": "en", "archive": True, "presentation": {}, "options": {}, "archive_reference": "ab" * 16,
+                "archive_name": "tgwitness-account-order.zip", "fingerprint": "0" * 64, "limitations": []}
+        context = {**base, "chat_map": account_report.chat_map(base, activity, gap_map, chat),
+                   "gap_markers": activity_maps.MarkerPlacer(activity_maps.markers(gap_map, CHAT, "supergroup"))}
+        pages = {}
+        for name, content in account_report.account_chat_pages(context, chat, rows):
+            parts = [content] if isinstance(content, (bytes, str)) else content
+            pages[name] = b"".join(part.encode() if isinstance(part, str) else part for part in parts)
+        return pages, context["gap_markers"].locations
+
+    saved_limit = account_report.CHAT_PAGE_RECORDS
+    account_report.CHAT_PAGE_RECORDS = 100
+    try:
+        before = rendered(earlier)
+        with account_report.chronological(root, names, 7) as ordered:
+            after = rendered(ordered)
+    finally:
+        account_report.CHAT_PAGE_RECORDS = saved_limit
+    leftovers = [path.name for path in root.rglob(".order-*")]
+    check("account chat pages: the bounded order equals the earlier in-memory sort row for row and page for page, "
+          "with mixed, repeated, missing and out-of-range message IDs, and leaves no order file behind",
+          all(same) and before == after and len(before[0]) > 5 and not leftovers,
+          {"runs": same, "pages": len(after[0]), "identical": before == after, "leftovers": leftovers})
+
+    rows = int(os.environ.get("TGWITNESS_ORDER_ROWS", "200000"))
+    large = root / "large"
+    (large / "data").mkdir(parents=True)
+    for page in range(0, rows, 1000):
+        top = rows - page
+        (large / "data" / ("%08d.jsonl" % page)).write_text("".join(
+            '{"id":%d,"date":%d,"from_id":7001,"text":"message text number %d"}\n' % (n, 1764000000 + n, n)
+            for n in range(top, max(top - 1000, 0), -1)), encoding="utf-8")
+    runs = {}
+    for mode, cap in (("new", 96), ("old", 0), ("old", 96)):
+        done = subprocess.run([sys.executable, "-I", "-c", ORDER_SCALE, str(ROOT), str(large), mode, str(cap)],
+                              capture_output=True, text=True, timeout=1800)
+        runs[mode + (" capped" if cap else "")] = (json.loads(done.stdout.strip().splitlines()[-1]) if done.returncode == 0
+                                                   else {"error": done.stderr[-300:]})
+    fresh = runs.get("new capped", {})
+    check("a chat of %d messages is ordered for its pages within a 96 MB address-space cap, peak memory growth stays "
+          "under 64 MB and the order file is removed" % rows,
+          fresh.get("outcome") == "ok" and fresh.get("rows") == rows and fresh.get("peak_growth_mb", 999) < 64
+          and not [path.name for path in large.rglob(".order-*")], runs)
+
+
+def ndjson_export_stream(root):
+    """The archive export streams records in batches up to the bound fixed when it starts, ends with a receipt of the
+    count and SHA-256 of what it sent, continues after a given record only within the same bound and scope, reads no
+    further than the client takes, frees its worker slot while a slow client reads, and stops when the client is gone."""
+    from tgwitness import archive as archive_module
+    from tgwitness.app import create_app
+    root.mkdir()
+    total, other = int(os.environ.get("TGWITNESS_NDJSON_ROWS", "2400")), CHAT - 1
+    sent = "2026-11-30T10:00:00+00:00"
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(CHAT, "Export chat", "supergroup", True)
+        store.set_target(other, "Other chat", "supergroup", True)
+        with store.transaction():
+            for number in range(1, total + 1):
+                store.append("message.new", {"text": "line %d" % number, "sender_id": 7001, "sent_at": sent}, CHAT, number,
+                             7001, sent)
+            store.append("message.new", {"text": "other", "sender_id": 7002, "sent_at": sent}, other, 1, 7002, sent)
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        issued = http.post("/api/mcp/connections", headers=admin, json={
+            "name": "export", "workspaces": {"default": None}, "expires_in_seconds": 3600,
+            "tools": ["export_messages", "list_chats"]}).json()
+        bearer = {"Authorization": "Bearer " + issued["token"]}
+        query = {"tool": "export_messages", "workspace": "default", "chat_id": CHAT}
+        takes, reads, appended = [], [], []
+        take, events = archive_module.ExportLines.take, store.events
+
+        def counted_take(self, count):
+            chunk = take(self, count)
+            takes.append(len(chunk))
+            return chunk
+
+        def counted_events(*args, **kwargs):
+            reads.append(kwargs.get("after"))
+            result = events(*args, **kwargs)
+            if kwargs.get("after") is not None and grow and not appended:
+                for number in range(total + 1, total + 101):
+                    appended.append(store.append("message.new", {"text": "late %d" % number, "sender_id": 7001,
+                                                                 "sent_at": sent}, CHAT, number, 7001, sent))
+            return result
+
+        wal = root / "journal.sqlite3-wal"
+        wal_before = wal.stat().st_size if wal.exists() else 0
+        archive_module.ExportLines.take, store.events, grow = counted_take, counted_events, True
+        try:
+            full = http.post("/api/archive/export", headers=bearer, json=query)
+        finally:
+            archive_module.ExportLines.take = take
+            del store.events
+        wal_after = wal.stat().st_size if wal.exists() else 0
+        lines = full.content.split(b"\n")[:-1]
+        body, summary = lines[:-1], json.loads(lines[-1]).get("export_complete", {}) if lines else {}
+        seqs = [json.loads(line)["source"]["event_seq"] for line in body]
+        whole = b"".join(line + b"\n" for line in body)
+        bound = full.headers.get("x-tgwitness-export-bound")
+        check("the archive export sends %d records in batches with a receipt of their count and SHA-256 and keeps the "
+              "bound fixed at its start while 100 records arrive" % total,
+              full.status_code == 200 and len(body) == total and seqs == sorted(set(seqs)) and len(appended) == 100
+              and summary.get("records") == total and summary.get("sha256") == hashlib.sha256(whole).hexdigest()
+              and summary.get("bound") == bound and bound and bound.startswith("%d:" % seqs[-1])
+              and len(takes) <= total // 500 + 2,
+              {"status": full.status_code, "records": len(body), "takes": len(takes), "reads": len(reads),
+               "bound": bound, "wal_before": wal_before, "wal_after": wal_after})
+
+        cut, wal_before = total // 2, wal.stat().st_size if wal.exists() else 0
+        rest = http.post("/api/archive/export", headers=bearer, json={**query, "after": seqs[cut - 1], "bound": bound})
+        wal_after = wal.stat().st_size if wal.exists() else 0
+        rest_lines = rest.content.split(b"\n")[:-1]
+        rest_summary = json.loads(rest_lines[-1]).get("export_complete", {}) if rest_lines else {}
+        joined = b"".join(line + b"\n" for line in body[:cut] + rest_lines[:-1])
+        forged = http.post("/api/archive/export", headers=bearer,
+                           json={**query, "after": seqs[cut - 1], "bound": bound.split(":")[0] + ":" + "0" * 64})
+        unbound = http.post("/api/archive/export", headers=bearer, json={**query, "after": seqs[cut - 1]})
+        elsewhere = http.post("/api/archive/export", headers=bearer,
+                              json={**query, "chat_id": other, "after": 0, "bound": bound})
+        check("an export continued after a record within its bound sends exactly the rest, the two parts equal the whole "
+              "byte for byte, and a changed bound or scope is refused",
+              rest.status_code == 200 and joined == whole and rest_summary.get("records") == total - cut
+              and rest_summary.get("after") == seqs[cut - 1] and rest.headers.get("x-tgwitness-export-bound") == bound
+              and forged.status_code == 409 and unbound.status_code == 422 and elsewhere.status_code == 409,
+              {"rest": rest.status_code, "records": rest_summary.get("records"), "forged": forged.status_code,
+               "unbound": unbound.status_code, "elsewhere": elsewhere.status_code,
+               "wal_growth_during_read_only_export": wal_after - wal_before})
+
+        async def streamed(pause, drop_after):
+            payload = json.dumps(query).encode()
+            raw = [(b"host", b"testserver"), (b"user-agent", b"testclient"), (b"authorization", bearer["Authorization"].encode()),
+                   (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]
+            scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+                     "path": "/api/archive/export", "raw_path": b"/api/archive/export", "query_string": b"",
+                     "root_path": "", "headers": raw, "client": ("testclient", 50000), "server": ("testserver", 80),
+                     "state": {}}
+            delivered, gone, chunks = [False], asyncio.Event(), []
+
+            async def receive():
+                if not delivered[0]:
+                    delivered[0] = True
+                    return {"type": "http.request", "body": payload, "more_body": False}
+                await gone.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    if message.get("body"):
+                        chunks.append((len(message["body"]), len(takes)))
+                        if drop_after and len(chunks) >= drop_after:
+                            gone.set()
+                        await asyncio.sleep(pause)
+                    if not message.get("more_body"):
+                        gone.set()
+            await app(scope, receive, send)
+            return chunks
+
+        takes.clear()
+        archive_module.ExportLines.take = counted_take
+        try:
+            slow = asyncio.run_coroutine_threadsafe(streamed(0.5, 0), http.loop)
+            waits = []
+            while not slow.done() and len(waits) < 4:
+                started = time.monotonic()
+                answer = http.post("/api/archive/query", headers=bearer, json={"tool": "list_chats", "workspace": "default"})
+                waits.append((answer.status_code, round(time.monotonic() - started, 3)))
+                time.sleep(0.3)
+            slow_chunks = slow.result(120)
+        finally:
+            archive_module.ExportLines.take = take
+        ahead = max((taken - index - 1 for index, (_, taken) in enumerate(slow_chunks)), default=0)
+        check("a slow client is read no further than it takes and does not hold an archive worker slot: other archive "
+              "queries answer while it reads",
+              len(slow_chunks) >= 3 and ahead <= 1 and waits and all(status == 200 and wait < 1.5 for status, wait in waits),
+              {"chunks": len(slow_chunks), "read_ahead": ahead, "query_waits": waits})
+
+        reads.clear()
+        store.events, grow = counted_events, False
+        try:
+            dropped = asyncio.run_coroutine_threadsafe(streamed(0, 1), http.loop).result(120)
+            time.sleep(1)
+            settled = len(reads)
+            time.sleep(1)
+        finally:
+            del store.events
+        check("a client that disconnects after the first batch stops the export: at most one more page is read",
+              len(dropped) <= 2 and settled <= 3 and len(reads) == settled,
+              {"chunks": len(dropped), "reads": reads})
+
+
+def ndjson_cli_resume(root):
+    """The command-line export keeps an interrupted file as .partial with its scope, bound and position and never gives
+    it the final name; it continues only for the same workspace, chat, period and source, a full disk keeps the
+    records written before it, and the continued file equals an uninterrupted export byte for byte."""
+    from tgwitness import cli
+    root.mkdir()
+    vault, store = open_workspace(root)
+    total, sent = 12000, "2026-11-30T10:00:00+00:00"
+    with store.transaction():
+        for number in range(1, total + 1):
+            store.append("message.new", {"text": "cli line %d with some words" % number, "sender_id": 7001, "sent_at": sent},
+                         CHAT, number, 7001, sent)
+    store.close()
+    local = cli.Local(root, "default", 5)
+
+    def options(name, resume=False, chat=None):
+        return types_module.SimpleNamespace(workspace="default", chat=chat, since=None, until=None,
+                                            output=str(root / name), resume=resume, json=True)
+
+    class Cut:
+        def __init__(self, stop, error, source=None):
+            self.stop, self.error, self.source = stop, error, source or local.source
+
+        def export(self, body):
+            bound, lines = local.export(body)
+
+            def cut():
+                for number, line in enumerate(lines):
+                    if number == self.stop:
+                        raise self.error
+                    yield line
+            return bound, cut()
+
+    def attempt(archive, args):
+        try:
+            return cli.export(archive, args)[0], None
+        except (cli.Failure, KeyboardInterrupt) as exc:
+            return None, exc
+
+    try:
+        reference, _ = attempt(local, options("full.jsonl"))
+        whole = (root / "full.jsonl").read_bytes()
+        _, dropped = attempt(Cut(7000, cli.Failure("The export stream was interrupted (ChunkedEncodingError).")),
+                             options("part.jsonl"))
+        partial, record = root / "part.jsonl.partial", root / "part.jsonl.partial.json"
+        state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+        kept = partial.read_bytes() if partial.exists() else b""
+        check("an interrupted command-line export keeps its records in .partial with the scope, bound, position and "
+              "SHA-256 of what it holds, and no file under the final name",
+              reference and reference["records"] == total and isinstance(dropped, cli.Failure)
+              and not (root / "part.jsonl").exists() and state.get("records") == 7000 and kept == whole[:len(kept)]
+              and state.get("bytes") == len(kept) and state.get("sha256") == hashlib.sha256(kept).hexdigest()
+              and state.get("bound") and state.get("after"),
+              {"reference": reference and reference["records"], "state": {k: state.get(k) for k in ("records", "bytes", "after")}})
+
+        _, again = attempt(local, options("part.jsonl"))
+        _, chat = attempt(local, options("part.jsonl", True, chat=CHAT))
+        _, source = attempt(Cut(-1, None, source="http://127.0.0.1:9/elsewhere"), options("part.jsonl", True))
+        _, stopped = attempt(Cut(2000, KeyboardInterrupt()), options("part.jsonl", True))
+        state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+        check("a new export over a kept .partial, or a continuation with another chat or source, is refused and leaves "
+              "it unchanged; a continuation stopped with Ctrl+C keeps what it added",
+              isinstance(again, cli.Failure) and "--resume" in str(again) and isinstance(chat, cli.Failure)
+              and chat.code == cli.EXIT_USAGE and isinstance(source, cli.Failure) and source.code == cli.EXIT_USAGE
+              and isinstance(stopped, KeyboardInterrupt) and state.get("records") == 9000
+              and partial.read_bytes() == whole[:state.get("bytes", 0)],
+              {"again": str(again), "chat": str(chat), "source": str(source), "records": state.get("records")})
+
+        finished, failed = attempt(local, options("part.jsonl", True))
+        check("the continued export ends with the same bytes, count and SHA-256 as an uninterrupted one and removes "
+              "its .partial files",
+              failed is None and finished and finished["records"] == total and finished["sha256"] == reference["sha256"]
+              and (root / "part.jsonl").read_bytes() == whole and not partial.exists() and not record.exists(),
+              {"failed": str(failed), "records": finished and finished["records"]})
+
+        bound = local.export({"tool": "export_messages", "workspace": "default", "chat_id": None, "since": None,
+                              "until": None})[0]
+        limit = len(whole) // 3 + 123
+        done = subprocess.run([sys.executable, "-I", "-c", LOW_DISK, str(ROOT), local.source, bound,
+                               str(root / "full.jsonl"), str(root / "disk.jsonl"), str(limit)],
+                              capture_output=True, text=True, timeout=600)
+        outcome = json.loads(done.stdout.strip().splitlines()[-1]) if done.returncode == 0 and done.stdout.strip() else {}
+        partial, record = root / "disk.jsonl.partial", root / "disk.jsonl.partial.json"
+        state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+        kept = partial.read_bytes()[:state.get("bytes", 0)] if partial.exists() else b""
+        written = state.get("records", 0)
+        resumed, failed = attempt(local, options("disk.jsonl", True))
+        check("a disk that fills during the export keeps every complete record written before it and the export "
+              "continues from there to the same bytes",
+              outcome.get("finished") is False and "Could not write the export" in outcome.get("message", "")
+              and written > 1000 and len(kept) <= limit and kept == whole[:len(kept)]
+              and state.get("sha256") == hashlib.sha256(kept).hexdigest() and failed is None
+              and (root / "disk.jsonl").read_bytes() == whole,
+              {"outcome": outcome, "kept_records": written, "kept_bytes": len(kept), "limit": limit,
+               "failed": str(failed), "stderr": done.stderr[-300:]})
+    finally:
+        local.close()
+
+
 def main():
     logging.disable(logging.CRITICAL)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -5937,6 +8334,45 @@ def main():
         print("-- 44. bulk account operations and pseudo-secret steps per workspace", flush=True)
         account_bulk_server(Path(folder) / "account_bulk_server")
         secret_steps_workspace(Path(folder) / "secret_steps_workspace")
+
+        print("-- 45. search snapshots, paging and bounded waits", flush=True)
+        search_snapshot_paging(Path(folder) / "search_snapshot_paging")
+        search_snapshot_rebuild(Path(folder) / "search_snapshot_rebuild")
+        search_close_bounded(Path(folder) / "search_close_bounded")
+        search_snapshot_api(Path(folder) / "search_snapshot_api")
+
+        print("-- 46. collector recovery state machine and shutdown", flush=True)
+        asyncio.run(recovery_states(Path(folder) / "recovery_states"))
+        update_position_kill(Path(folder) / "update_position_kill")
+        asyncio.run(shutdown_steps(Path(folder) / "shutdown_steps"))
+        print("-- 47. AI report publication, re-checks and limits", flush=True)
+        analysis_publication(Path(folder) / "analysis_publication")
+        analysis_rechecks(Path(folder) / "analysis_rechecks")
+
+        print("-- 48. group archive verification and packing", flush=True)
+        group_archive_verification(Path(folder) / "group_archive_verification")
+        group_packing_cancel(Path(folder) / "group_packing_cancel")
+
+        print("-- 49. installation state and service log bounds", flush=True)
+        installer_lock_and_sweep(Path(folder) / "installer_lock_and_sweep")
+        service_log_bounds(Path(folder) / "service_log_bounds")
+
+        print("-- 50. export receipts and sufficiency before deletion", flush=True)
+        export_receipts_sufficiency(Path(folder) / "export_receipts_sufficiency")
+        export_delivery_binding(Path(folder) / "export_delivery_binding")
+
+        print("-- 51. large account and NDJSON exports", flush=True)
+        account_order_scale(Path(folder) / "account_order_scale")
+        ndjson_export_stream(Path(folder) / "ndjson_export_stream")
+        ndjson_cli_resume(Path(folder) / "ndjson_cli_resume")
+
+        print("-- 52. store preflight and migrations", flush=True)
+        store_preflight(Path(folder) / "store_preflight")
+        store_migrations(Path(folder) / "store_migrations")
+        store_index_rebuild(Path(folder) / "store_index_rebuild")
+
+        print("-- 53. workspace lifecycle, leases and recoverable delete", flush=True)
+        workspace_lifecycle(Path(folder) / "workspace_lifecycle")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

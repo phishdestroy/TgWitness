@@ -801,22 +801,19 @@ async def export_ticket(
 class DeliveryReceipt(BaseModel):
     model_config = {"extra": "forbid"}
     bytes: int = Field(strict=True, ge=0)
+    delivery: str = Field(pattern=r"^[0-9a-f]{32}$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 async def export_received(
     export_id: str, body: DeliveryReceipt, request: Request, *, ctx=Depends(current_context)
 ):
-    """The panel received every byte of a prepared export; count it for workspace deletion."""
-    from ..export_history import delivered
-
     entry = ctx.prepared_access(request, export_id)
-    if body.bytes != entry.get("bytes"):
+    if body.bytes != entry.get("bytes") or body.sha256 != entry.get("sha256"):
         raise HTTPException(409, "The received file is not the complete prepared export. Download it again.")
-    counted = confirm_delivery(ctx.app, export_id)
-    if not counted and entry.get("covers"):
-        delivered(ctx.app.state.store, entry)
-        counted = True
-    return {"counted": counted}
+    if not confirm_delivery(ctx.app, export_id, body.delivery):
+        raise HTTPException(409, "This download is no longer awaiting confirmation. Download the export again to count it.")
+    return {"counted": True}
 
 
 async def export_again(
@@ -1201,7 +1198,7 @@ class ExportOperations:
                 with self.app.state.store.reading() as db:
                     annotations = 0 if not include_board else (
                         sealed["annotations"] if sealed.get("through") else export_history.annotations_head(db))
-                covers = {"seq": sealed.get("through") or head, "annotations": annotations}
+                covers = {"seq": sealed.get("through") or head, "annotations": annotations, "board": include_board}
             if self.export_lock.locked() or self.app.state.storage.lock.locked():
                 stage("queued", seal=seal)
             async with self.export_lock, self.app.state.storage.lock:
@@ -1340,9 +1337,10 @@ class ExportOperations:
         from ..export_history import delivered, metadata
 
         store, ident = self.app.state.store, headers.get("X-TgWitness-Export-ID")
-        if not ident or not (metadata(store, ident) or {}).get("covers"):
+        entry = metadata(store, ident) if ident else None
+        if not (entry or {}).get("covers"):
             return None, {}
-        return delivery(self.app, request, ident, lambda: delivered(store, metadata(store, ident)))
+        return delivery(self.app, request, ident, lambda: delivered(store, entry))
 
     def require_prepared_access(self, request, entry):
         from ..export_history import permitted

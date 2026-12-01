@@ -1,21 +1,24 @@
 import asyncio
-from contextlib import ExitStack
+from collections import Counter
+from contextlib import ExitStack, contextmanager
+import contextvars
 import hashlib
+import logging
 import re
 import shutil
 import sqlite3
+import threading
+import time
 import uuid
 
 from starlette.responses import JSONResponse
 
 from . import health
 from .account_import import session_key
-from .export_history import delivered_archive, unexported
+from .export_history import confirmed, saved_evidence
 
 
 OPEN_AT_ONCE = 6
-UNEXPORTED = ("Export evidence before deleting: the journal has records that are not in a signed evidence ZIP yet. "
-              "Pause observation and download the signed ZIP under Export records.")
 COPY_UNCONFIRMED = ("Confirm that you keep a copy of the signed evidence archive outside this workspace before "
                     "deleting it.")
 UNREADABLE = ("This workspace could not start, so its journal cannot be exported here. Preserve its data directory: "
@@ -29,18 +32,101 @@ GROUP_SECTIONS = {
 }
 
 
+LOG = logging.getLogger(__name__)
+STATES = ("creating", "ready", "quiescing", "awaiting_export", "deleting", "deletion_failed")
+REMOVING = ("deleting", "deletion_failed")
+QUIESCING = "This workspace is being prepared for deletion and accepts no new operations. Try again if deletion is cancelled."
+HELD = contextvars.ContextVar("workspace_leases", default=None)
+
+
 class JournalNotExported(ValueError):
     pass
+
+
+class WorkspaceClosing(ValueError):
+    pass
+
+
+class Leases:
+    def __init__(self):
+        self.lock, self.active, self.refusal = threading.Lock(), {}, None
+
+    def take(self, kind):
+        with self.lock:
+            if self.refusal:
+                raise WorkspaceClosing(self.refusal)
+            token = object()
+            self.active[token] = kind
+            return token
+
+    def give(self, token):
+        with self.lock:
+            self.active.pop(token, None)
+
+    def check(self):
+        with self.lock:
+            if self.refusal:
+                raise WorkspaceClosing(self.refusal)
+
+    @contextmanager
+    def held(self, kind):
+        token = self.take(kind)
+        try:
+            yield
+        finally:
+            self.give(token)
+
+    def kinds(self):
+        with self.lock:
+            return Counter(kind for kind in self.active.values() if kind != "stream")
+
+    def refuse(self, reason):
+        with self.lock:
+            self.refusal = reason
+
+    def admit(self):
+        with self.lock:
+            self.refusal = None
+
+
+def hold(state, kind):
+    leases = getattr(state, "leases", None)
+    if leases is None:
+        return
+    bag = HELD.get()
+    if bag is None:
+        leases.check()
+    elif not any(item is leases for item, _ in bag):
+        bag.append((leases, leases.take(kind)))
+
+
+class LeaseScope:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        bag = []
+        mark = HELD.set(bag)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            HELD.reset(mark)
+            for leases, token in bag:
+                leases.give(token)
 
 
 class Profiles:
 
     MAX_PROFILES = None
+    QUIESCE_SECONDS = 30
 
     def __init__(self, app, root, factory):
         self.app, self.root, self.factory = app, root, factory
         label = app.state.store.get_setting("profile_label", "Main workspace")
-        self.entries = {"default": {"id": "default", "label": label, "app": app, "cm": None}}
+        self.entries = {"default": {"id": "default", "label": label, "app": app, "cm": None, "state": "ready"}}
         self.opening = {}
         self.session_reservations = {}
         self.account_reservations = {}
@@ -137,17 +223,52 @@ class Profiles:
         order = [*before, *(entry["id"] for entry in stored)]
         self.entries = {key: self.entries[key] for key in [*order, *(k for k in self.entries if k not in order)]
                         if key in self.entries}
+        for entry in list(self.entries.values()):
+            if entry.get("state") == "creating":
+                await self.finish_creation(entry)
+            elif entry.get("state") == "quiescing":
+                self.mark(entry, "ready")
+            elif entry.get("state") == "deleting":
+                try:
+                    await self.remove(entry)
+                except ValueError:
+                    pass
         from .group_settings import migrate
         migrate(self)
+
+    @staticmethod
+    def state_of(entry):
+        state = entry.get("state")
+        return state if state in STATES else "deleting" if entry.get("deleting") else "ready"
+
+    def mark(self, entry, state, **extra):
+        store = self.app.state.store
+        with store.transaction():
+            items = store.get_setting("profiles", [])
+            for item in items:
+                if item["id"] == entry["id"]:
+                    item["state"] = state
+                    if state in REMOVING:
+                        item["deleting"] = True
+                    else:
+                        item.pop("deleting", None)
+            store.set_setting("profiles", items)
+            for kind, payload in extra.items():
+                store.append(kind, payload)
+        entry["state"] = state
+        if state in REMOVING:
+            entry["deleting"] = True
+        else:
+            entry.pop("deleting", None)
 
     async def open_entry(self, entry):
         if not re.fullmatch(r"[a-f0-9]{32}", entry["id"]):
             raise ValueError("Invalid stored profile ID")
-        if entry.get("deleting"):
-
-
-            self.entries[entry["id"]] = {**entry, "app": None, "cm": None, "error_type": "DeletionPending"}
-            return
+        state = self.state_of(entry)
+        if state in REMOVING:
+            self.entries[entry["id"]] = {**entry, "state": state, "deleting": True, "app": None, "cm": None,
+                                         "error_type": "DeletionPending", "leases": Leases()}
+            return False
         child = self.factory(self.root / "profiles" / entry["id"],
                              token_override=self.app.state.vault.token, allow_profiles=False,
                              account_guard=self.check_account)
@@ -156,17 +277,44 @@ class Profiles:
         try:
             await cm.__aenter__()
         except Exception as exc:
-
-            self.entries[entry["id"]] = {**entry, "app": None, "cm": None, "error_type": type(exc).__name__}
+            self.entries[entry["id"]] = {**entry, "state": state, "app": None, "cm": None,
+                                         "error_type": type(exc).__name__, "leases": Leases()}
             self.app.state.store.append("profile.unavailable", {
                 "profile_id": entry["id"], "error_type": type(exc).__name__})
-            return
+            return False
         finally:
             self.opening.pop(entry["id"], None)
-        self.entries[entry["id"]] = {**entry, "app": child, "cm": cm}
+        child.state.leases = Leases()
+        self.entries[entry["id"]] = {**entry, "state": state, "app": child, "cm": cm, "leases": child.state.leases}
         child.state.group_link = lambda: self.inheritance(entry["id"])
         child.state.workspace_registry = self
         child.state.collector.profiling.registry = self
+        return True
+
+    async def finish_creation(self, entry):
+        if entry.get("app") is not None:
+            self.mark(entry, "ready", **{"profile.created": {k: v for k, v in entry.items()
+                                                              if k in ("id", "group")}})
+            return True
+        cm = entry.get("cm")
+        if cm is not None:
+            try:
+                await cm.__aexit__(None, None, None)
+            except Exception:
+                LOG.exception("A workspace that did not finish starting could not be closed")
+        directory = self.root / "profiles" / entry["id"]
+        try:
+            if directory.is_dir() and directory.resolve() == directory:
+                shutil.rmtree(directory)
+        except OSError:
+            LOG.exception("The files of a workspace that did not finish starting could not be removed")
+        store = self.app.state.store
+        with store.transaction():
+            store.set_setting("profiles", [e for e in store.get_setting("profiles", []) if e["id"] != entry["id"]])
+            store.append("profile.creation_failed", {"profile_id": entry["id"],
+                                                     "error_type": entry.get("error_type") or "Interrupted"})
+        self.entries.pop(entry["id"], None)
+        return False
 
     async def create(self, label, group=None):
         async with self.lock:
@@ -174,12 +322,20 @@ class Profiles:
                 raise ValueError("This installation allows up to " + str(self.MAX_PROFILES) + " account workspaces.")
             if group is not None:
                 self._group(group)
-            entry = {"id": uuid.uuid4().hex, "label": label, **({"group": group} if group else {})}
-            await self.open_entry(entry)
+            entry = {"id": uuid.uuid4().hex, "label": label, **({"group": group} if group else {}), "state": "creating"}
             with self.app.state.store.transaction():
                 items = self.app.state.store.get_setting("profiles", [])
                 self.app.state.store.set_setting("profiles", [*items, entry])
-                self.app.state.store.append("profile.created", {k: v for k, v in entry.items() if k != "label"})
+            try:
+                await self.open_entry(entry)
+            except BaseException:
+                self.entries.setdefault(entry["id"], {**entry, "app": None, "cm": None})
+                await self.finish_creation(self.entries[entry["id"]])
+                raise
+            opened = self.entries[entry["id"]]
+            if not await self.finish_creation(opened):
+                raise ValueError("The new workspace could not start (" + str(opened.get("error_type")) + "). Nothing was kept.")
+            entry = {k: v for k, v in entry.items() if k != "state"}
             if group is not None:
                 from .group_settings import adopt_all
                 await adopt_all(self, entry["id"], self._group(group))
@@ -210,14 +366,14 @@ class Profiles:
         if entry.get("app") is not None:
             store = entry["app"].state.store
             with store.reading() as db:
-                return UNEXPORTED if unexported(db) else None
+                return saved_evidence(db)["blocked"]
         journal = self.root / "profiles" / profile_id / "journal.sqlite3"
         if not journal.is_file():
             return None
         try:
             db = sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True)
             try:
-                return UNREADABLE if unexported(db) else None
+                return UNREADABLE if saved_evidence(db)["blocked"] else None
             finally:
                 db.close()
         except (sqlite3.Error, ValueError, KeyError, TypeError):
@@ -228,19 +384,37 @@ class Profiles:
         if profile_id == "default" or not entry:
             return None
         if entry.get("app") is not None:
-            with entry["app"].state.store.reading() as db:
-                return delivered_archive(db)
+            store = entry["app"].state.store
+            with store.reading() as db:
+                verdict = saved_evidence(db, store.root / "prepared-exports")
+            return verdict if verdict["needed"] else None
         journal = self.root / "profiles" / profile_id / "journal.sqlite3"
         if not journal.is_file():
             return None
         try:
             db = sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True)
             try:
-                return delivered_archive(db)
+                verdict = saved_evidence(db, journal.parent / "prepared-exports")
+                return verdict if verdict["needed"] else None
             finally:
                 db.close()
         except (sqlite3.Error, ValueError, KeyError, TypeError):
             return None
+
+    def unfinished(self, entry):
+        child = entry.get("app")
+        if child is None:
+            return []
+        state, tasks = child.state, Counter(entry["leases"].kinds())
+        multi = getattr(self.app.state, "multi_export", None)
+        for name, busy in (("download", bool(getattr(state, "account_downloads", None))),
+                           ("chat export", bool(state.collector.export_claim)),
+                           ("account export", bool(getattr(state, "account_export", None)) and state.account_export.busy()),
+                           ("disclosure packaging", bool(getattr(state, "disclosures", None)) and state.disclosures.busy()),
+                           ("multi-account export", bool(multi and multi.uses(entry["id"])))):
+            if busy:
+                tasks[name] += 1
+        return [{"kind": kind, "count": count} for kind, count in sorted(tasks.items())]
 
     async def delete(self, profile_id, require_export=True, kept_copy=None):
         async with self.lock:
@@ -252,59 +426,102 @@ class Profiles:
             directory = self.root / "profiles" / profile_id
             if not re.fullmatch(r"[a-f0-9]{32}", profile_id) or directory.resolve() != directory:
                 raise ValueError("Refusing to delete a workspace through a filesystem link. Inspect its data directory.")
-            reason = self.deletion_blocked(profile_id) if require_export else None
-            if reason:
-                raise JournalNotExported(reason)
-            archive = self.kept_copy(profile_id) if require_export else None
-            if archive is not None and kept_copy != (archive["sha256"] or "confirmed"):
-                raise JournalNotExported(COPY_UNCONFIRMED)
-
-
-            multi = getattr(self.app.state, "multi_export", None)
-            if multi and multi.uses(profile_id):
-                raise ValueError("This account is part of a running multi-account export. "
-                                 "Cancel the export or wait for it to finish, then delete the account.")
-            child = entry.get("app")
-            if child and getattr(child.state, "account_downloads", None):
-                raise ValueError("Finish active downloads before deleting this workspace.")
-            if child and (child.state.collector.export_claim
-                          or getattr(child.state, "operation_lock", None) and child.state.operation_lock.locked()
-                          or getattr(child.state, "account_export", None) and child.state.account_export.busy()
-                          or getattr(child.state, "disclosures", None) and child.state.disclosures.busy()):
-                raise ValueError("Pause the account export and wait for current workspace operations and disclosure packaging before deleting this workspace.")
-
-
-            if not entry.get("deleting"):
-                with self.app.state.store.transaction():
-                    items = self.app.state.store.get_setting("profiles", [])
-                    for item in items:
-                        if item["id"] == profile_id:
-                            item["deleting"] = True
-                    self.app.state.store.set_setting("profiles", items)
-                    self.app.state.store.append("profile.deletion_started", {"profile_id": profile_id})
-                entry["deleting"] = True
-            cm = entry.get("cm")
-            if child:
-                child.state.closing = True
-            entry.update(app=None, error_type="DeletionPending")
-            if cm is not None:
-
-                await cm.__aexit__(None, None, None)
-            entry.update(app=None, cm=None, error_type="DeletionPending")
-            try:
-                if directory.exists():
-                    shutil.rmtree(directory)
-            except OSError as exc:
-                self.app.state.store.append("profile.deletion_failed", {
-                    "profile_id": profile_id, "error_type": type(exc).__name__})
-                raise ValueError("Could not delete all workspace files. Close programs using them and retry "
-                                 "deleting this account. Its observation remains stopped.") from None
-            with self.app.state.store.transaction():
-                items = [e for e in self.app.state.store.get_setting("profiles", []) if e["id"] != profile_id]
-                self.app.state.store.set_setting("profiles", items)
-                self.app.state.store.append("profile.deleted", {"profile_id": profile_id})
-            self.entries.pop(profile_id, None)
+            if self.state_of(entry) not in REMOVING:
+                await self.quiesce(entry, require_export, kept_copy)
+            await self.remove(entry)
             return {"id": profile_id, "deleted": True}
+
+    async def quiesce(self, entry, require_export, kept_copy):
+        profile_id, child = entry["id"], entry.get("app")
+        progress = entry["progress"] = {"stage": "checking", "unfinished": [], "error": None}
+        if require_export:
+            reason = self.deletion_blocked(profile_id)
+            copy = None if reason else self.kept_copy(profile_id)
+            if reason or copy is not None and not confirmed(copy, kept_copy):
+                progress.update(stage="refused", error=reason or COPY_UNCONFIRMED)
+                raise JournalNotExported(reason or COPY_UNCONFIRMED)
+        if child is None:
+            self.mark(entry, "deleting", **{"profile.deletion_started": {"profile_id": profile_id}})
+            return
+        leases, deadline = entry["leases"], time.monotonic() + self.QUIESCE_SECONDS
+        progress["stage"] = "quiescing"
+        self.mark(entry, "quiescing")
+        leases.refuse(QUIESCING)
+        try:
+            while pending := self.unfinished(entry):
+                progress["unfinished"] = pending
+                if time.monotonic() >= deadline:
+                    names = ", ".join(item["kind"] + (" x" + str(item["count"]) if item["count"] > 1 else "")
+                                      for item in pending)
+                    raise ValueError("Deletion stopped: these tasks did not finish within " + str(self.QUIESCE_SECONDS)
+                                     + " s: " + names + ". Nothing was deleted and the workspace works as before.")
+                await asyncio.sleep(0.1)
+            progress.update(stage="stopping", unfinished=[])
+            async with asyncio.timeout(max(1.0, deadline - time.monotonic())):
+                async with child.state.operation_lock:
+                    await child.state.collector.pause()
+            progress["stage"] = "final_check"
+            store = child.state.store
+            with store.reading() as db:
+                verdict = saved_evidence(db, store.root / "prepared-exports")
+                head = verdict["boundary"]["journal"]
+                row = db.execute("SELECT hash FROM events WHERE seq=?", (head,)).fetchone()
+            boundary = {"journal_seq": head, "journal_hash": row[0] if row else None,
+                        "annotations_seq": verdict["boundary"]["annotations"]}
+            progress.update(boundary=boundary, receipts=verdict["receipts"], missing=verdict["missing"])
+            if require_export and verdict["needed"] and not (verdict["sufficient"] and confirmed(verdict, kept_copy)):
+                leases.admit()
+                self.mark(entry, "awaiting_export")
+                text = (verdict["blocked"] or COPY_UNCONFIRMED) + " Observation is stopped, so the journal no longer grows."
+                progress.update(stage="awaiting_export", error=text)
+                raise JournalNotExported(text)
+            self.mark(entry, "deleting", **{"profile.deletion_started": {
+                "profile_id": profile_id, "boundary": boundary,
+                **({"saved_copies": [item["sha256"] for item in verdict["receipts"]]} if verdict["needed"] else {})}})
+        except BaseException as exc:
+            if entry.get("state") == "quiescing":
+                leases.admit()
+                self.mark(entry, "ready")
+                progress.update(stage="cancelled", error=str(exc) if isinstance(exc, ValueError) else
+                                "Deletion stopped: " + type(exc).__name__ + ". Nothing was deleted.")
+            if isinstance(exc, TimeoutError):
+                raise ValueError("Deletion stopped: observation did not stop in time. Nothing was deleted.") from None
+            raise
+
+    async def remove(self, entry):
+        profile_id, child, cm = entry["id"], entry.get("app"), entry.get("cm")
+        progress = entry.setdefault("progress", {})
+        progress.update(stage="deleting", error=None)
+        directory = self.root / "profiles" / profile_id
+        if not re.fullmatch(r"[a-f0-9]{32}", profile_id) or directory.resolve() != directory:
+            raise ValueError("Refusing to delete a workspace through a filesystem link. Inspect its data directory.")
+        if entry.get("leases"):
+            entry["leases"].refuse("This workspace is being deleted.")
+        if child:
+            child.state.closing = True
+        entry.update(app=None, error_type="DeletionPending")
+        if cm is not None:
+            try:
+                await cm.__aexit__(None, None, None)
+            except Exception:
+                LOG.exception("A deleted workspace did not close cleanly")
+        entry.update(app=None, cm=None, error_type="DeletionPending")
+        try:
+            if directory.exists():
+                shutil.rmtree(directory)
+        except OSError as exc:
+            self.mark(entry, "deletion_failed", **{"profile.deletion_failed": {
+                "profile_id": profile_id, "error_type": type(exc).__name__}})
+            text = ("Could not delete all workspace files. Close programs using them and retry deleting this account. "
+                    "Its observation remains stopped.")
+            progress.update(stage="deletion_failed", error=text)
+            raise ValueError(text) from None
+        with self.app.state.store.transaction():
+            items = [e for e in self.app.state.store.get_setting("profiles", []) if e["id"] != profile_id]
+            self.app.state.store.set_setting("profiles", items)
+            self.app.state.store.append("profile.deleted", {"profile_id": profile_id})
+        self.entries.pop(profile_id, None)
+        progress["stage"] = "deleted"
 
     def groups(self):
         return self.app.state.store.get_setting("profile_groups", [])
@@ -466,6 +683,9 @@ class Profiles:
                     "error_type": profile.get("error_type"),
                     "deletion_blocked": self.deletion_blocked(profile["id"]),
                     "evidence_copy": self.kept_copy(profile["id"]),
+                    "lifecycle": {"state": self.state_of(profile), **(profile.get("progress") or {}),
+                                  **({"unfinished": self.unfinished(profile)}
+                                     if profile.get("state") == "quiescing" else {})},
                 })
             return result
 
@@ -473,12 +693,14 @@ class Profiles:
         for profile_id, entry in list(self.entries.items()):
             if profile_id == "default":
                 continue
+            if entry.get("leases"):
+                entry["leases"].refuse("The panel is shutting down.")
             cm = entry.get("cm")
             if cm is not None:
                 try:
                     await cm.__aexit__(None, None, None)
                 except Exception:
-                    pass
+                    LOG.exception("A workspace did not close cleanly at shutdown")
 
 
 class ProfileDispatch:
@@ -504,4 +726,17 @@ class ProfileDispatch:
                                status_code=503)(scope, receive, send)
             return
         child_scope = {**scope, "root_path": root + "/" + profile_id}
-        await entry["app"](child_scope, receive, send)
+        rest = relative.lstrip("/").split("/", 1)[1] if "/" in relative.lstrip("/") else ""
+        parts = rest.split("/")
+        kind = "stream" if rest == "api/stream" else parts[1] if len(parts) > 1 and parts[0] == "api" else "request"
+        try:
+            token = entry["leases"].take(kind) if entry.get("leases") else None
+        except WorkspaceClosing as exc:
+            await JSONResponse({"detail": str(exc), "lifecycle": entry.get("state")}, status_code=503)(
+                scope, receive, send)
+            return
+        try:
+            await entry["app"](child_scope, receive, send)
+        finally:
+            if token is not None:
+                entry["leases"].give(token)

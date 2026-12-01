@@ -66,7 +66,7 @@ through a private temporary copy of its journal that is removed afterwards; the 
 | `tgwitness messages CHAT_ID [--since] [--until] [--limit N] [--before SEQ]` | Saved messages of the chat, newest first |
 | `tgwitness messages CHAT_ID --message ID` | Every saved version and deletion record of one message |
 | `tgwitness stats [--chat ID] [--sender ID] [--since] [--until] [--top N]` | Activity statistics, below |
-| `tgwitness export [--chat ID] [--since] [--until] [--output FILE]` | Saved observations as JSON Lines in journal order |
+| `tgwitness export [--chat ID] [--since] [--until] [--output FILE [--resume]]` | Saved observations as JSON Lines in journal order |
 
 Dates are `2026-10-01` (UTC midnight) or ISO times with a timezone,
 `2026-10-01T09:00+03:00`. For `search`, `messages` and `export` they select
@@ -107,9 +107,11 @@ counted in that case.
 `export` writes one JSON object per saved observation (new messages, snapshots,
 edits, recovered messages, deletion notices, `missing_on_recheck` and saved media
 records) in journal order. Each line has the same fields as other results, with
-the full text. With `--output`, the file is written under a `.partial` name and
-renamed only after the panel's completion record; an interrupted export leaves no
-file and exits with code `1`. `--output` never overwrites an existing file. With
+the full text. With `--output`, records are written to `FILE.partial`; an interrupted
+export keeps them there with `FILE.partial.json` and exits with code `1`. `--resume`
+continues it for the same workspace, chat, period and source up to the journal bound
+fixed when it started. The file gets its name only after its record count and SHA-256
+match the panel's completion record. `--output` never overwrites an existing file. With
 `--output` and `--json`, stdout carries a summary: record count, last journal
 sequence and, for whole-workspace access, the journal head.
 
@@ -118,8 +120,8 @@ An export through the panel needs a connection that allows **Export messages
 handover use the signed export in **Exports**, which `python -m tgwitness.verify`
 checks.
 
-The panel rechecks access before emitting each record, including the completion
-record. Revoked or expired access leaves an incomplete export. Lazy page reads
+The panel rechecks access before each batch of up to 500 records and before the
+completion record. Revoked or expired access leaves an incomplete export. Lazy page reads
 share the archive worker limit with other queries and have a bounded wait.
 
 ### Index and backup

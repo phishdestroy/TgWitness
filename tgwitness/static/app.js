@@ -1,7 +1,7 @@
 "use strict";
 const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
-const WORKSPACE_SCRIPTS=["services.js?v=1-m","independent-capture.js?v=2","investigate.js?v=22","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=7","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
+const WORKSPACE_SCRIPTS=["services.js?v=1-m","independent-capture.js?v=2","investigate.js?v=22","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
 let workspaceScripts=null;
 let workspaceStyles=null;
 function loadWorkspaceStyles(){
@@ -2114,6 +2114,8 @@ function renderAccounts(){
         tr("Deletion is incomplete. Close programs using this workspace's files, then retry Delete. Observation remains stopped."):
         tr("This workspace could not start. Its data directory is preserved for inspection.")));
     }
+    if(p.lifecycle?.state==="awaiting_export"&&!p.error_type)card.append(node("p","access-warning",
+      tr("Deletion is waiting for a saved copy. Observation is stopped; export the account, then retry Delete.")));
     const actions=node("div","account-actions");const more=[];
     if(current)actions.append(node("span","account-current",tr("Current")));
     else{
@@ -2168,15 +2170,14 @@ function renderAccounts(){
         const kept=await confirmKeptCopy(p);if(kept===null)return;
         if(!(await askTyped(tr("Delete \"{name}\" permanently? This stops its collector and erases its journal, sources, signing key and the copy of its session kept here. The session stays active in Telegram: deleting does not sign it out. This cannot be undone.",{name:p.label}),p.label,{title:tr("Delete"),confirmText:tr("Delete")})))return;
         const revision=state.workspaceRevision;
-        try{
-          await api("profiles/"+encodeURIComponent(p.id)+(kept?"?kept_copy="+encodeURIComponent(kept):""),undefined,{root:true,method:"DELETE"});
-        }catch(error){
-          if(error instanceof StaleView||revision!==state.workspaceRevision)throw error;
+        const deleted=await deleteProgress(p,kept);
+        if(revision!==state.workspaceRevision)return;
+        if(!deleted){
           await loadProfiles().catch(()=>{});
           if(revision===state.workspaceRevision&&state.profile===p.id&&state.profiles.some(item=>item.id===p.id&&item.error_type)){
             await switchProfile("default").catch(()=>{});
           }
-          throw error;
+          return;
         }
         if(state.profile===p.id){await switchProfile("default");}
         toast(tr("Workspace deleted."));await loadProfiles();
@@ -2282,14 +2283,78 @@ $("account-add-form").addEventListener("submit",event=>{
 });
 $("accounts-refresh").addEventListener("click",e=>busy(e.currentTarget,async()=>{await loadProfiles();}));
 async function confirmKeptCopy(p){
-  const copy=p?.evidence_copy;
-  if(!copy)return "";
-  const facts=copy.sha256?tr("Last downloaded signed archive: {format}, {size}, prepared {time}. SHA-256: {sha256}",
-    {format:(copy.format||"zip").toUpperCase(),size:humanSize(copy.bytes||0),time:fmtFull(copy.created_at),sha256:copy.sha256}):
-    tr("The last signed archive was downloaded {time}; its SHA-256 was not recorded.",{time:fmtFull(copy.delivered_at)});
-  const ok=await askConfirm(facts+" "+tr("Deleting the workspace also deletes the copies kept in it. Continue only if this archive is saved outside this workspace."),
-    {title:tr("Copy outside this workspace"),confirmText:tr("The archive is saved elsewhere"),danger:true});
-  return ok?(copy.sha256||"confirmed"):null;
+  const copies=p?.evidence_copy?.receipts||[];
+  if(!copies.length)return "";
+  const how=r=>r.delivered.how==="received"?tr("This panel received the whole file {time}.",{time:fmtFull(r.delivered.at)}):
+    r.delivered.how==="sent"?tr("The server finished sending it {time}; it cannot tell whether the file was saved.",{time:fmtFull(r.delivered.at)}):
+    tr("An earlier version recorded its download {time}.",{time:fmtFull(r.delivered.at)});
+  const facts=copies.map(r=>tr("Last downloaded signed archive: {format}, {size}, prepared {time}. SHA-256: {sha256}",
+    {format:(r.format||"zip").toUpperCase(),size:humanSize(r.bytes||0),time:fmtFull(r.created_at),sha256:r.sha256})+" "+how(r));
+  const pair=copies.length>1;
+  const ok=await askConfirm((pair?tr("The newest journal and the Case Board are in two different archives; keep both.")+" ":"")+facts.join(" ")+" "
+    +tr(pair?"Deleting the workspace also deletes the copies kept in it. Continue only if both archives are saved outside this workspace.":
+      "Deleting the workspace also deletes the copies kept in it. Continue only if this archive is saved outside this workspace."),
+    {title:tr("Copy outside this workspace"),confirmText:tr(pair?"Both archives are saved elsewhere":"The archive is saved elsewhere"),danger:true});
+  return ok?copies.map(r=>r.sha256).join(","):null;
+}
+const DELETE_STAGES=[["quiescing","Stop new operations and let running tasks finish"],["stopping","Stop observation"],
+  ["final_check","Check the saved copy against the final journal"],["deleting","Delete the workspace files"]];
+function deleteProgress(p,kept){
+  return new Promise(resolve=>{
+    const dialog=node("dialog","export-dialog panel-dialog workspace-delete"),form=node("form");
+    const title=node("h2","",tr("Delete \"{name}\"",{name:p.label}));title.id="workspace-delete-title";
+    dialog.setAttribute("aria-labelledby",title.id);form.method="dialog";
+    const steps=node("ol","delete-stages"),tasks=node("p","panel-dialog-text"),outcome=node("div","delete-outcome");
+    outcome.setAttribute("role","status");tasks.setAttribute("aria-live","polite");
+    const items=DELETE_STAGES.map(([key,text])=>{const item=node("li","",tr(text));item.dataset.stage=key;steps.append(item);return item;});
+    const actions=node("div","export-dialog-actions"),close=node("button","secondary",tr("Close")),
+      exporter=node("button","secondary",tr("Export account")),retry=node("button","danger",tr("Retry"));
+    for(const button of [close,exporter,retry])button.type="button";
+    actions.append(exporter,close,retry);form.append(title,steps,tasks,outcome,actions);dialog.append(form);document.body.append(dialog);
+    let running=false,timer=null,result=false;
+    const show=life=>{
+      const at={awaiting_export:"final_check",cancelled:"quiescing",deletion_failed:"deleting"}[life?.stage]||life?.stage;
+      const index=DELETE_STAGES.findIndex(([key])=>key===at);
+      items.forEach((item,i)=>{item.className=index<0?"":i<index?"done":i===index&&running?"active":i===index?"failed":"";});
+      const pending=life?.unfinished||[];tasks.hidden=!running||!pending.length;
+      tasks.textContent=tr("Still running: {list}",{list:pending.map(task=>task.count>1?tr(task.kind)+" ×"+task.count:tr(task.kind)).join(", ")});
+    };
+    const lifecycle=async()=>((await json("profiles",undefined,{root:true})).profiles||[]).find(item=>item.id===p.id);
+    const poll=async()=>{if(!running)return;try{const fresh=await lifecycle();if(running&&fresh?.lifecycle)show(fresh.lifecycle);}catch{}
+      if(running)timer=setTimeout(poll,700);};
+    const report=(error,fresh)=>{
+      const life=fresh?.lifecycle||{},facts=[node("p","panel-dialog-text",error.message||String(error))];
+      if(life.boundary)facts.push(node("p","panel-dialog-text",tr("Final journal record: #{seq}. Case Board up to #{notes}.",
+        {seq:life.boundary.journal_seq,notes:life.boundary.annotations_seq||0})));
+      for(const copy of life.receipts||[])facts.push(node("p","panel-dialog-text mono",tr("Saved copy confirmed: SHA-256 {sha256}",{sha256:copy.sha256})));
+      if(life.missing?.length)facts.push(node("p","panel-dialog-text",tr("Not in a saved copy yet: {list}",
+        {list:life.missing.map(part=>tr(part==="journal"?"journal records":"Case Board annotations")).join(", ")})));
+      outcome.replaceChildren(...facts);
+      exporter.hidden=!fresh||!!fresh.error_type;retry.hidden=!fresh;close.disabled=false;
+      (retry.hidden?close:retry).focus();
+    };
+    const run=async()=>{
+      running=true;result=false;outcome.replaceChildren();exporter.hidden=retry.hidden=true;close.disabled=true;
+      show({stage:"quiescing"});timer=setTimeout(poll,400);
+      try{
+        await api("profiles/"+encodeURIComponent(p.id)+(kept?"?kept_copy="+encodeURIComponent(kept):""),undefined,{root:true,method:"DELETE"});
+        running=false;clearTimeout(timer);result=true;dialog.close();
+      }catch(error){
+        running=false;clearTimeout(timer);
+        let fresh=null;try{fresh=await lifecycle();}catch{}
+        show(fresh?.lifecycle);report(error,fresh);
+      }
+    };
+    dialog.addEventListener("cancel",event=>{if(running)event.preventDefault();});
+    dialog.addEventListener("close",()=>{clearTimeout(timer);dialog.remove();resolve(result);});
+    close.addEventListener("click",()=>dialog.close());
+    exporter.addEventListener("click",()=>{dialog.close();exportAccountFrom(p.id).catch(error=>toast(error.message,true));});
+    retry.addEventListener("click",async()=>{
+      let fresh=null;try{fresh=await lifecycle();}catch{}
+      const copy=fresh?await confirmKeptCopy(fresh):kept;if(copy===null)return;kept=copy;run();
+    });
+    dialog.showModal();run();
+  });
 }
 function accessName(p) {
   return p.access_id==="admin"||p.label==="Main administrator"?tr("Main administrator"):p.label||state.accessNames?.[p.access_id]||p.access_id||"";
@@ -2574,7 +2639,20 @@ function rankedParams(offset){
   if(state.source)params.set("chat_id",state.source);
   if(state.eventSince)params.set("since",state.eventSince);
   if(state.eventUntil)params.set("until",state.eventUntil);
+  if(offset>0&&state.searchSnapshot)params.set("snapshot",state.searchSnapshot);
   return params;
+}
+let rankedCheck=null;
+function checkRankedNewer(){
+  if(rankedCheck||!state.searchSnapshot||state.searchNewer)return;
+  const params=rankedParams(0);params.set("snapshot",state.searchSnapshot);params.set("limit","1");
+  rankedCheck=json("search?"+params,undefined,viewOptions('observations')).then(result=>{state.searchNewer=!!result.newer_available;})
+    .catch(error=>{if(error.status===409)state.searchNewer=true;})
+    .finally(()=>{rankedCheck=null;window.TgWitnessJournal.syncIndex();});
+}
+function rankedStale(error){
+  if(error.status!==409)return false;
+  state.searchSnapshot=null;state.searchNewer=true;window.TgWitnessJournal.syncIndex();return true;
 }
 async function refreshEvents(direction=false) {
   if(state.view!=='observations')return;
@@ -2582,7 +2660,8 @@ async function refreshEvents(direction=false) {
   const ranked=!!state.search&&state.searchMode==="relevance"&&!state.boardSlice,live=direction==="live";
   while(live&&journalList)await journalPending.catch(()=>{});
   if(state.view!=='observations')return;
-  if(live&&(state.eventBefore!==null||!state.events.length||ranked||state.boardSlice))return refreshEvents();
+  if(live&&ranked){checkRankedNewer();return;}
+  if(live&&(state.eventBefore!==null||!state.events.length||state.boardSlice))return refreshEvents();
   window.TgWitnessJournal.sync();
   if(ranked){await refreshRanked(++state.request,direction);return;}
   const paging=[true,"older","newer"].includes(direction);
@@ -2620,8 +2699,11 @@ async function loadMoreEvents(){
   await journalReady;
   const ranked=!!state.search&&state.searchMode==="relevance"&&!state.boardSlice,request=state.request,params=ranked?rankedParams(state.cursor):journalParams();
   if(!ranked)params.set("before",state.cursor);
-  const result=await journalRequest(ranked?"search":"events",params);
+  let result;
+  try{result=await journalRequest(ranked?"search":"events",params);}
+  catch(error){if(ranked&&request===state.request&&rankedStale(error))return false;throw error;}
   if(request!==state.request||state.view!=='observations')return false;
+  if(ranked){state.searchNewer=state.searchNewer||!!result.newer_available;window.TgWitnessJournal.syncIndex();}
   const seen=new Set(state.events.map(item=>item.seq)),added=result.events.filter(item=>!seen.has(item.seq));
   state.events=[...state.events,...added];
   state.cursor=ranked?(Number.isInteger(result.next_offset)?result.next_offset:null):result.next_before??null;
@@ -2643,8 +2725,11 @@ async function refreshRanked(request,direction=false) {
   window.TgWitnessJournal.setBusy(true);
   let result;
   try{result=await journalRequest("search",rankedParams(offset));}
+  catch(error){if(request===state.request&&offset>0&&rankedStale(error))return;throw error;}
   finally{if(request===state.request)window.TgWitnessJournal.setBusy(false);}
   if(request!==state.request)return;
+  if(offset===0||!state.searchSnapshot){state.searchSnapshot=result.snapshot||null;state.searchUsed=result.index||null;}
+  state.searchNewer=offset>0&&state.searchNewer||!!result.newer_available;
   const counts=Object.values(result.matched||{});
   state.events=result.events;state.cursor=Number.isInteger(result.next_offset)?result.next_offset:null;
   state.eventAfter=offset>0?Math.max(0,offset-JOURNAL_PAGE):null;state.eventBefore=offset>0?offset:null;
@@ -2653,10 +2738,10 @@ async function refreshRanked(request,direction=false) {
   state.searchIndex=result.index;
   renderEvents();
 }
-const journalReady=import('./components/journal.js?v=layout10m').then(({createJournal})=>{
+const journalReady=import('./components/journal.js?v=layout11m').then(({createJournal})=>{
   window.TgWitnessJournal=createJournal({get:$,state,node,icon,tr,invalidate:()=>{state.request++;},error:message=>toast(message,true),
     request:(path,body)=>json(path,body),admin:()=>!!state.me?.admin,
-    prepare:()=>{state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},
+    prepare:()=>{state.searchSnapshot=state.searchUsed=null;state.searchNewer=false;state.boardSlice=null;state.boardAdded=false;$('board-slice-context')?.remove();state.cursor=state.eventBefore=state.eventAfter=state.eventMatched=null;closeDetail({history:false,restoreFocus:false});},
     changed:async()=>{window.TgWitnessRouter?.record({seq:null});await refreshEvents();},
     page:direction=>{closeDetail({history:false});return refreshEvents(direction);},more:loadMoreEvents,step:stepRecord,openDetail,showBackdrop:visible=>show("drawer-backdrop",visible),
     openChat:async event=>{
@@ -3910,7 +3995,8 @@ async function download(path,filename,stream=false,root=false,body=undefined,pro
     current();if(writer){await writer.close();writer=null;}
     else saveBlob(new Blob(chunks,{type:response.headers.get("Content-Type")||"application/octet-stream"}),filename);
     if(preparedId&&response.headers.get('X-TgWitness-Delivery')==='held')
-      await json('exports/'+encodeURIComponent(preparedId)+'/received',{bytes:total},root?{root:true,token}:{profile,token}).catch(()=>{});
+      await json('exports/'+encodeURIComponent(preparedId)+'/received',{bytes:total,delivery:response.headers.get('X-TgWitness-Delivery-ID'),
+        sha256:response.headers.get('X-TgWitness-Export-SHA256')},root?{root:true,token}:{profile,token}).catch(()=>{});
     progress({phase:handle?'done':'browser',total,expected});
     if(stream)toast(tr(handle?'File saved.':'Download started. Check your browser’s downloads.'));
     return handle?true:'browser';

@@ -35,6 +35,7 @@ from .console import Console, console_language, reader_message, verifier_languag
 from .coverage import coverage_lines
 from .password import password_command
 from .distributed import verify_distributed_work
+from .group import group_format, group_lines, verify_group
 from .handover import verify_handover
 from .languages import VERIFIER_LANGUAGES
 from .live import live_archive, verify_live_export
@@ -158,7 +159,7 @@ def interactive_verify(args):
     command = [str(path), "--pretty", "--explain", "--lang", lang, "--max-gib", str(args.max_gib), "--jobs", str(args.jobs)]
     if fp:
         command += ["--fingerprint", fp]
-    for name in ("checkpoint", "tsa_ca", "witness", "witness_fingerprint", "channel", "evidence",
+    for name in ("checkpoint", "member_fingerprint", "tsa_ca", "witness", "witness_fingerprint", "channel", "evidence",
                  "require", "require_tier", "sealed_attestation", "sealed_policy", "sealed_repo", "range"):
         value = getattr(args, name)
         for item in value if isinstance(value, list) else [value] if value else ():
@@ -225,6 +226,8 @@ def verification_parser():
                         help="Evidence/chat/account/disclosure/witness ZIP, report JSON/HTML, or a stopped distributed acquisition directory")
     parser.add_argument("--fingerprint", type=fingerprint_argument, help="Public key fingerprint retained independently")
     parser.add_argument("--checkpoint", type=Path, help="Previously retained signed checkpoint JSON")
+    parser.add_argument("--member-fingerprint", type=fingerprint_argument, action="append",
+                        help="With a group archive: a workspace key fingerprint retained independently; repeat for several")
     parser.add_argument("--tsa-ca", type=Path, action="append",
                         help="Root certificate(s) of a timestamp authority (PEM); repeat for several authorities. "
                              "Tokens from an authority without a root here are reported as not checked")
@@ -436,6 +439,9 @@ def verification_json(args):
 def verification_archive(args):
     notes = []
     pinned = bool(args.fingerprint or args.witness_fingerprint)
+    if group_format(args.bundle, args.max_gib):
+        result = verify_group(args.bundle, args.fingerprint, getattr(args, "member_fingerprint", None), args.max_gib)
+        return CheckResult("group", result, bool(args.fingerprint), group_lines(result))
     if (archive_format := bundle_format(args.bundle)) in DISCLOSURE_FORMATS:
         if args.checkpoint or args.witness or args.tsa_ca or args.channel:
             raise ValueError("Journal checkpoint/witness/timestamp options do not apply to disclosure archives")
@@ -550,10 +556,12 @@ def refuse_inapplicable(args, kind):
     refused = [flag for name, flag in REQUESTED_CHECKS
                if getattr(args, name, None) and name not in implied and name not in APPLICABLE_CHECKS.get(kind, ())]
     if getattr(args, "evidence", None) and kind in ("evidence", "chat", "handover", "witness", "account", "distributed",
-                                                    "attestation", "live"):
+                                                    "attestation", "live", "group"):
         refused.append("--evidence")
     if getattr(args, "compare_fingerprint", None):
         refused.append("--compare-fingerprint without --compare")
+    if getattr(args, "member_fingerprint", None) and kind != "group":
+        refused.append("--member-fingerprint")
     if getattr(args, "witness_fingerprint", None) and kind not in ("evidence", "witness", "proof"):
         refused.append("--witness-fingerprint")
     if kind == "evidence" and not getattr(args, "witness", None):

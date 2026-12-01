@@ -22,7 +22,7 @@ EXPORT_STATEMENTS = ("partial.json", "file-results.json")
 RESTORE_OK = ("\nFit for a restore: no problem found in the journal, its checkpoint, attachments, vault key "
               "or unfinished exports.")
 EXIT_FAILURE, EXIT_USAGE, EXIT_BUSY, EXIT_REFUSED = 1, 2, 3, 4
-HTTP_EXITS = {401: EXIT_REFUSED, 403: EXIT_REFUSED, 404: EXIT_USAGE, 422: EXIT_USAGE, 429: EXIT_BUSY, 503: EXIT_BUSY}
+HTTP_EXITS = {401: EXIT_REFUSED, 403: EXIT_REFUSED, 404: EXIT_USAGE, 409: EXIT_USAGE, 422: EXIT_USAGE, 429: EXIT_BUSY, 503: EXIT_BUSY}
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
@@ -175,6 +175,7 @@ class Local:
             raise Failure("No workspace " + repr(workspace) + " with a journal in " + str(root) + ".")
         self.copy = None
         folder = paths[workspace]
+        self.source = "local:" + str(folder.resolve())
         if not (os.access(folder, os.W_OK) and os.access(folder / "journal.sqlite3", os.W_OK)):
             self.lock = None
             self.copy = Path(tempfile.mkdtemp(prefix="tgwitness-readonly-"))
@@ -233,8 +234,11 @@ class Local:
     def export(self, body):
         from .archive import ArchiveQuery
         lines = self.guarded(lambda: self.reader.export(ArchiveQuery(**body)))
-        while (line := self.guarded(lambda: next(lines, None))) is not None:
-            yield line
+
+        def raw():
+            while (line := self.guarded(lambda: next(lines, None))) is not None:
+                yield line
+        return lines.bound, raw()
 
     def close(self):
         self.store.close()
@@ -261,6 +265,7 @@ class Remote:
             self.url = endpoint(url[:-4] if url.endswith("/mcp") else url)
         except ValueError as exc:
             raise Failure(str(exc), EXIT_USAGE) from None
+        self.source = self.url
         self.requests = requests
         self.session = requests.Session()
         self.session.trust_env = False
@@ -290,14 +295,17 @@ class Remote:
 
     def export(self, body):
         response = self.post("/api/archive/export", body, stream=True)
-        try:
-            for line in response.iter_lines():
-                if line:
-                    yield json.loads(line)
-        except (self.requests.RequestException, ValueError) as exc:
-            raise Failure("The export stream was interrupted (" + type(exc).__name__ + ").") from None
-        finally:
-            response.close()
+
+        def raw():
+            try:
+                for line in response.iter_lines(chunk_size=1 << 16, delimiter=b"\n"):
+                    if line:
+                        yield line + b"\n"
+            except self.requests.RequestException as exc:
+                raise Failure("The export stream was interrupted (" + type(exc).__name__ + ").") from None
+            finally:
+                response.close()
+        return response.headers.get("X-TgWitness-Export-Bound"), raw()
 
     def close(self):
         self.session.close()
@@ -489,50 +497,170 @@ def stats(archive, args):
                           "sender_id": args.sender, "limit": args.top, **period(args)}), print_stats
 
 
+EXPORT_DONE = b'{"export_complete":'
+
+
+def export_state(path, state):
+    staged = path.with_name(path.name + ".tmp")
+    with open(staged, "w", encoding="utf-8") as handle:
+        json.dump(state, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(staged, path)
+
+
 def export(archive, args):
     body = {"tool": "export_messages", "workspace": args.workspace, "chat_id": args.chat, **period(args)}
     target = Path(args.output) if args.output else None
-    if target is not None and target.exists():
-        raise Failure("The output file exists. Choose a new name.", EXIT_USAGE)
-    partial = target.with_name(target.name + ".partial") if target else None
-    if partial is not None and partial.exists():
-        raise Failure("An interrupted export left " + str(partial) + ". Remove it or choose another name.", EXIT_USAGE)
-    stream = (open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="\n")
-              if partial else sys.stdout)
-    summary = None
-    try:
-        for line in archive.export(body):
-            if "export_complete" in line:
-                summary = line["export_complete"]
+    if target is None:
+        if args.resume:
+            raise Failure("--resume continues an export written with --output.", EXIT_USAGE)
+        _, lines = archive.export(body)
+        write = sys.stdout.buffer.write if hasattr(sys.stdout, "buffer") else lambda data: sys.stdout.write(data.decode())
+        digest, count, summary = hashlib.sha256(), 0, None
+        for line in lines:
+            if line.startswith(EXPORT_DONE):
+                summary = json.loads(line)["export_complete"]
                 break
-            stream.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+            write(line)
+            digest.update(line)
+            count += 1
+        sys.stdout.flush()
+        if summary is None or summary["records"] != count or summary.get("sha256") not in (None, digest.hexdigest()):
+            raise Failure("The export ended before its completion record; the output is incomplete.")
+        print("Exported " + str(count) + " records (SHA-256 " + digest.hexdigest() + ").", file=sys.stderr)
+        return None, None
+    if target.exists():
+        raise Failure("The output file exists. Choose a new name.", EXIT_USAGE)
+    partial, record = target.with_name(target.name + ".partial"), target.with_name(target.name + ".partial.json")
+    scope = {"query": body, "source": archive.source}
+    if args.resume:
+        try:
+            state = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise Failure("No interrupted export to continue at " + str(partial) + ".", EXIT_USAGE) from None
+        if {"query": state.get("query"), "source": state.get("source")} != scope:
+            raise Failure("The interrupted export in " + str(partial) + " has a different workspace, chat, period or "
+                          "source. Run it with its own options, or remove it and start again.", EXIT_USAGE)
+        if not state.get("bound"):
+            raise Failure("The interrupted export in " + str(partial) + " has no journal bound and cannot be continued. "
+                          "Remove it and start again.", EXIT_USAGE)
+        try:
+            stream = open(os.open(partial, os.O_RDWR), "r+b")
+        except OSError:
+            raise Failure("The interrupted export file " + str(partial) + " is missing.", EXIT_USAGE) from None
+        digest, size = hashlib.sha256(), 0
+        while size < state["bytes"] and (block := stream.read(min(1 << 20, state["bytes"] - size))):
+            digest.update(block)
+            size += len(block)
+        if size != state["bytes"] or digest.hexdigest() != state["sha256"]:
+            stream.close()
+            raise Failure("The interrupted export file " + str(partial) + " no longer matches its record. Remove it and "
+                          "start again.", EXIT_USAGE)
+        stream.truncate(size)
+        stream.seek(size)
+        body = {**body, "after": state["after"], "bound": state["bound"]}
+    else:
+        if partial.exists() or record.exists():
+            raise Failure("An interrupted export left " + str(partial) + ". Continue it with --resume, or remove it or "
+                          "choose another name.", EXIT_USAGE)
+        stream = open(os.open(partial, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), "r+b")
+        state, digest = {**scope, "bound": None, "after": None, "records": 0, "bytes": 0,
+                         "sha256": hashlib.sha256().hexdigest()}, hashlib.sha256()
+    kept, summary, segment, count, last, started = dict(state), None, hashlib.sha256(), 0, None, False
+    written, base = state["bytes"], digest.copy()
+
+    def checkpoint():
+        nonlocal base
+        stream.flush()
+        saved = dict(kept)
+        if last is not None:
+            saved.update(after=json.loads(last)["source"]["event_seq"], records=state["records"] + count,
+                         bytes=written, sha256=digest.hexdigest())
+        export_state(record, saved)
+        kept.update(saved)
+        base = digest.copy()
+
+    def salvage():
+        with open(partial, "rb") as reader:
+            reader.seek(kept["bytes"])
+            tail = reader.read(max(0, min(os.fstat(reader.fileno()).st_size, written) - kept["bytes"]))
+        cut = tail.rfind(b"\n") + 1
+        if cut:
+            done = base.copy()
+            done.update(tail[:cut])
+            saved = {**kept, "after": json.loads(tail[:cut - 1].rsplit(b"\n", 1)[-1])["source"]["event_seq"],
+                     "records": kept["records"] + tail[:cut].count(b"\n"), "bytes": kept["bytes"] + cut,
+                     "sha256": done.hexdigest()}
+            export_state(record, saved)
+            kept.update(saved)
+
+    try:
+        bound, lines = archive.export(body)
+        if args.resume and bound != state["bound"]:
+            raise Failure("The panel answered with a different journal bound. Remove " + str(partial) + " and start again.")
+        kept["bound"], started = bound, True
+        checkpoint()
+        for line in lines:
+            if line.startswith(EXPORT_DONE):
+                summary = json.loads(line)["export_complete"]
+                break
+            stream.write(line)
+            count, last, written = count + 1, line, written + len(line)
+            digest.update(line)
+            segment.update(line)
+            if count % 5000 == 0:
+                checkpoint()
         if summary is None:
             raise Failure("The export ended before its completion record; the output is incomplete.")
-    except BaseException:
-        if partial:
-            stream.close()
-            partial.unlink(missing_ok=True)
-        raise
-    if partial:
-        stream.close()
+        if summary["records"] != count or summary.get("sha256") not in (None, segment.hexdigest()):
+            last, written, digest = None, state["bytes"], hashlib.sha256()
+            stream.truncate(state["bytes"])
+            kept.update({key: state[key] for key in ("after", "records", "bytes", "sha256")})
+            raise Failure("The received records do not match the panel's completion record; the records of this run "
+                          "were discarded.")
+        checkpoint()
+    except BaseException as exc:
         try:
-            os.link(partial, target)
+            checkpoint()
+        except (OSError, ValueError):
+            try:
+                salvage()
+            except (OSError, ValueError):
+                pass
+        try:
+            stream.close()
+        except OSError:
+            pass
+        if not kept["records"] or not kept["bound"]:
+            partial.unlink(missing_ok=True)
+            record.unlink(missing_ok=True)
+        elif started:
+            print("The export stopped before it finished: " + str(kept["records"]) + " records are kept in " + str(partial)
+                  + ". Run the same command with --resume to continue.", file=sys.stderr)
+        if isinstance(exc, OSError):
+            raise Failure("Could not write the export (" + (os.strerror(exc.errno) if exc.errno else type(exc).__name__)
+                          + ").") from None
+        raise
+    stream.close()
+    try:
+        os.link(partial, target)
+    except FileExistsError:
+        raise Failure("The output file exists. Choose a new name.", EXIT_USAGE) from None
+    except OSError:
+        try:
+            open(target, "x").close()
         except FileExistsError:
             raise Failure("The output file exists. Choose a new name.", EXIT_USAGE) from None
-        except OSError:
-            try:
-                open(target, "x").close()
-            except FileExistsError:
-                raise Failure("The output file exists. Choose a new name.", EXIT_USAGE) from None
-            partial.replace(target)
-        else:
-            partial.unlink()
+        partial.replace(target)
     else:
-        stream.flush()
-    summary = {**summary, "output": str(target) if target else "stdout", "format": "jsonl"}
-    print("Exported " + str(summary["records"]) + " records" + (" to " + str(target) if target else "") + ".",
+        partial.unlink()
+    record.unlink(missing_ok=True)
+    summary = {**summary, "records": kept["records"], "sha256": kept["sha256"], "bytes": kept["bytes"],
+               "output": str(target), "format": "jsonl", "resumed": bool(args.resume)}
+    print("Exported " + str(summary["records"]) + " records to " + str(target) + " (SHA-256 " + summary["sha256"] + ").",
           file=sys.stderr)
-    if target is not None and args.json:
+    if args.json:
         return summary, None
     return None, None
 
@@ -1295,6 +1423,8 @@ def main(argv=None):
     dumped = commands.add_parser("export", parents=[common, dates], help="Saved observations as JSON Lines in journal order")
     dumped.add_argument("--chat", type=identifier, help="Chat ID (default: every chat in scope)")
     dumped.add_argument("--output", help="Write to this new file instead of stdout")
+    dumped.add_argument("--resume", action="store_true",
+                        help="Continue an interrupted export into --output from where it stopped")
     saved = commands.add_parser("backup", help="Copy the whole data directory while the panel keeps running")
     saved.add_argument("destination", type=Path, help="New or empty folder outside the data directory")
     saved.add_argument("--data-dir", type=Path, default=None,

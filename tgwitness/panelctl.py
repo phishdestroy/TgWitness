@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 import webbrowser
 
 PRIVATE_LOCATIONS = ("/root", "/home", "/tmp", "/var/tmp")
+LOG_LIMIT, LOG_KEEP = 5 * 1024**2, 3
 QUICK_URL = re.compile(r"https://[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com(?=$|[\s\"'|])")
 TOOLS = {
     "cloudflared": {
@@ -305,6 +306,22 @@ def background_pid(root):
     return pid if process_command(pid).endswith(" " + " ".join(serve_args(root))) else None
 
 
+def bound_log(log, limit=LOG_LIMIT):
+    try:
+        if not log.is_file() or log.stat().st_size <= limit:
+            return
+        for number in range(LOG_KEEP, 1, -1):
+            older = log.with_name(log.name + "." + str(number - 1))
+            if older.is_file():
+                os.replace(older, log.with_name(log.name + "." + str(number)))
+        copy = os.open(log.with_name(log.name + ".1"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with log.open("rb") as source, open(copy, "wb") as target:
+            shutil.copyfileobj(source, target)
+            os.truncate(log, 0)
+    except OSError:
+        pass
+
+
 def start_background(root, config):
     if background_pid(root) is not None:
         return
@@ -313,8 +330,7 @@ def start_background(root, config):
     logs.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     logs.mkdir(mode=0o700, exist_ok=True)
     log = logs / "service.log"
-    if log.is_file() and log.stat().st_size > 5 * 1024**2:
-        os.replace(log, logs / "service.log.1")
+    bound_log(log)
     output = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
         process = subprocess.Popen([sys.executable, *serve_args(root)], stdin=subprocess.DEVNULL, stdout=output,
@@ -463,19 +479,25 @@ def reachable(url, expected=None):
 
 
 def release_of(text):
-    found = re.search(r"[\\/]versions[\\/]([0-9a-f]{12}-[0-9a-f]{12})[\\/]", text or "")
+    found = re.search(r"[\\/]versions[\\/]([0-9a-f]{12}-[0-9a-f]{12})(?:-[0-9a-f]{8})?[\\/]", text or "")
     return found.group(1) if found else None
 
 
-def release_note(root, config):
+def release_lines(root, config, active):
     from . import __version__
     installed = release_of(sys.executable)
-    pid = background_pid(root) or listening_pid(config.get("port", 8787))
-    running = release_of(process_command(pid)) if pid else None
-    if running and installed and running != installed:
-        return ("Running release " + running + "; release " + installed + " is installed. Apply it with: "
-                "tgwitness restart")
-    return "Version " + __version__ + (" (release " + installed + ")" if installed else "")
+    lines = ["Installed: version " + __version__ + (", release " + installed if installed else "")]
+    if not active:
+        return lines + ["Running: no panel process"]
+    try:
+        pid = background_pid(root) or listening_pid(config.get("port", 8787))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pid = None
+    current = release_of(process_command(pid)) if pid else None
+    lines.append("Running: " + ("release " + current if current else "release not identified"))
+    if current and installed and current != installed:
+        lines.append("The installed release is not running yet. Apply it with: tgwitness restart")
+    return lines
 
 
 def show(root, credentials=False, wait=0, link_patience=None):
@@ -507,6 +529,7 @@ def show(root, credentials=False, wait=0, link_patience=None):
     if not ready:
         print("The panel is not running. Start it with: tgwitness start\nIf it does not stay running, see: tgwitness logs" if stopped
               else "Panel is starting or needs attention. Run: tgwitness logs\nThen: tgwitness open")
+        print("Readiness: not confirmed\n" + "\n".join(release_lines(root, config, active)))
         if url:
             print("Configured address (this panel is not yet confirmed there): " + url)
         if config["mode"] == "domain":
@@ -515,7 +538,7 @@ def show(root, credentials=False, wait=0, link_patience=None):
             raise ValueError("Panel readiness was not confirmed. Your installation and data were kept.")
         return
     print("\nYour panel is ready\n\n  Open: " + url)
-    print("  " + release_note(root, config))
+    print("\n".join("  " + line for line in release_lines(root, config, True)))
     if credentials:
         print("  Access key: " + (data / "panel-token.txt").read_text().strip())
     print("\nData: " + str(data) + "\n\nManage: tgwitness status | open | restart | stop | logs\n"
@@ -652,7 +675,10 @@ def serve(root):
                     atomic(address, json.dumps({"url": match.group(0), "id": installation_id,
                                                 "tunnel_revision": revision, "tunnel_enabled": True}))
 
+        log = data / "logs" / "service.log" if config["manager"] == "process" else None
         while not stopping.wait(0.5):
+            if log is not None:
+                bound_log(log)
             if app.poll() is not None:
                 if config["manager"] != "process":
                     raise RuntimeError("The panel exited; systemd will restart the service.")
@@ -748,8 +774,9 @@ def main():
             config = read_config(root)
             if config["manager"] == "process":
                 log = Path(config["data"]) / "logs" / "service.log"
-                lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-80:] if log.is_file() else []
-                print("\n".join(lines) or "The panel has not written a log yet.")
+                lines = [line for path in (log.with_name(log.name + ".1"), log) if path.is_file()
+                         for line in path.read_text(encoding="utf-8", errors="replace").splitlines()]
+                print("\n".join(lines[-80:]) or "The panel has not written a log yet.")
             else:
                 command(["journalctl", *([] if config["system"] else ["--user"]), "-u", config["service"], "-n", "80", "--no-pager"])
         elif args.action == "doctor":

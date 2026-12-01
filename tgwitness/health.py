@@ -185,6 +185,11 @@ def connection(c, now):
               "telegram_pause_method": c.get("rpc_backoff_method")}
     if c.get("authorization_required"):
         return part("failed", "signed_out", cause=(c.get("account_loss") or {}).get("cause"), **detail)
+    recovery = c.get("recovery") or {}
+    if not c.get("running") and recovery.get("state") in ("storage_recovered", "reconnecting", "catching_up"):
+        detail.update(attempts=recovery.get("attempt") or 0, next_reconnect_at=iso(parse(recovery.get("next_at"))),
+                      error=recovery.get("last_error") or detail["error"])
+        return part("degraded", "reconnecting", recovery=recovery["state"], **detail)
     if c.get("phase") in FAILED_PHASES:
         if c["phase"] == "authorization_required":
             detail["cause"] = (c.get("account_loss") or {}).get("cause")

@@ -252,6 +252,20 @@ different message IDs. In that case the message ID is not counted as a differenc
 reply target counts as equal when it points to the paired message. `numbers_compared` in
 `--json` shows whether message IDs were compared.
 
+## Group archives
+
+```sh
+python verify.py group.zip --fingerprint GROUP_KEY_SHA256 --member-fingerprint WORKSPACE_KEY_SHA256
+```
+
+A group archive (`tgwitness-group-export-v1` or `-v2`) holds one signed evidence archive per
+workspace. `verify.py` checks the group key's signature over the exact list of member archives,
+their sizes and SHA-256, and verifies each member with its own workspace key. The result names
+the workspaces whose keys were pinned with `--member-fingerprint` and those trusted only because
+the group key lists them, and states whether the set is complete, partial or, for `-v1`, not
+stated. Journals of different workspaces are not chained together. Version 2 archives add an
+`index.html` with the workspaces, periods, record counts and fingerprints, and a copy of `verify.py`.
+
 ## Investigation handoff
 
 1. Record the case reference, operator, numeric Telegram account ID, selected

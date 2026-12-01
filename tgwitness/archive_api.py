@@ -9,7 +9,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 from .access import Refused
-from .archive import ArchiveQuery, ArchiveReader, Connections, ConnectionSettings, MAX_RESPONSE, RateLimited, TOOLS
+from .archive import (ArchiveQuery, ArchiveReader, Connections, ConnectionSettings, EXPORT_PAGE, ExportChanged, MAX_RESPONSE,
+                      RateLimited, TOOLS)
 from .workers import limited_in_thread
 
 QUERY_TIMEOUT = 8
@@ -211,6 +212,8 @@ def register(app, authenticate):
             lines = await limited_in_thread(app.state.archive_slots, reader.export, body)
         except Refused as exc:
             raise HTTPException(403, str(exc)) from None
+        except ExportChanged as exc:
+            raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except TimeoutError:
@@ -220,16 +223,17 @@ def register(app, authenticate):
             try:
                 while True:
                     async with asyncio.timeout(QUERY_TIMEOUT):
-                        line = await limited_in_thread(app.state.archive_slots, next, lines, None)
-                    if line is None:
+                        chunk = await limited_in_thread(app.state.archive_slots, lines.take, EXPORT_PAGE)
+                    if not chunk:
                         return
                     connections(app).resolve(token, count=False, tool=body.tool)
-                    yield (json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+                    yield chunk
             except (Refused, TimeoutError):
                 return
             finally:
                 stopped.set()
-        return StreamingResponse(stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+        headers = {"Cache-Control": "no-store"} | ({"X-TgWitness-Export-Bound": lines.bound} if lines.bound else {})
+        return StreamingResponse(stream(), media_type="application/x-ndjson", headers=headers)
 
     from .mcp_transport import Endpoint
     app.add_route("/mcp", Endpoint(app), methods=["GET", "POST", "DELETE"])

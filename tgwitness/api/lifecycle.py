@@ -13,7 +13,7 @@ from ..account_export import AccountExport
 from ..history_forward import HistoryForward
 from ..anchoring import anchor_loop
 from ..app import create_app
-from ..collector import Collector, storage_failed
+from ..collector import Collector, storage_busy, storage_failed
 from ..demo import seed_demo
 from ..disclosure import Disclosures
 from ..distributed_export import DistributedExport
@@ -32,8 +32,8 @@ from ..provenance import run_receipt
 from ..security import InstanceLock
 from ..security import Vault
 from ..storage import Storage, remote_media
+from .. import storage_schema
 from ..store import Store
-from ..store import version_key
 from ..workers import complete_in_thread
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -90,12 +90,16 @@ class LifecycleOperations:
         journal_ready = False
         profiles = None
         try:
+            found = await complete_in_thread(storage_schema.inspect, self.root, __version__,
+                                             os.environ.get("TGWITNESS_ALLOW_DOWNGRADE") == "1")
+            storage_schema.check_keys(self.root, found)
+            vault = Vault(self.root)
+            storage_schema.check_identity(found, vault.public_key)
             cleanup_exports(self.root)
             repair_live_exports(self.root)
             threading.Thread(
                 target=pdf_report.available, name="pdf-preload", daemon=True
             ).start()
-            vault = Vault(self.root)
             if self.token_override:
                 vault.token = self.token_override
 
@@ -214,13 +218,6 @@ class LifecycleOperations:
                 if quote is not None:
                     app.state.run_receipt["tdx_start"] = quote
             collector.run_id = app.state.run_receipt["run_id"]
-            last_version = store.last_software_version()
-            if (last_version and version_key(last_version) > version_key(__version__)
-                    and os.environ.get("TGWITNESS_ALLOW_DOWNGRADE") != "1"):
-                raise RuntimeError(
-                    "This journal was last opened by TgWitness " + last_version + ", newer than this "
-                    + __version__ + ". Start " + last_version + " or newer. To go back on purpose, restore the "
-                    "backup made before the update (tgwitness backup), or set TGWITNESS_ALLOW_DOWNGRADE=1 for this start.")
             from .. import rollback
 
             rolled_back = await asyncio.to_thread(rollback.check, store, vault.public_key)
@@ -324,12 +321,17 @@ class LifecycleOperations:
                     self.shared_pool.catalog.changed()
                     pool_task = asyncio.create_task(self.shared_pool.run())
 
+            async def restart():
+                async with self.op_lock:
+                    if app.state.closing or collector.closing:
+                        return
+                    await collector.start()
+
             async def resume():
                 try:
-                    async with self.op_lock:
-                        await collector.start()
+                    await restart()
                 except Exception as exc:
-                    if storage_failed(exc):
+                    if storage_failed(exc) and not storage_busy(exc):
                         collector.storage_stopped(exc)
                         return
                     collector.phase = (
@@ -338,6 +340,8 @@ class LifecycleOperations:
                         else "resume_failed"
                     )
                     collector.last_error = type(exc).__name__
+                    if app.state.closing:
+                        return
                     try:
                         store.append(
                             "coverage.gap",
@@ -347,8 +351,13 @@ class LifecycleOperations:
                         if not storage_failed(write_error):
                             raise
                         collector.storage_stopped(write_error)
+                        return
+                    if not collector.authorization_required and (
+                        not isinstance(exc, ValueError) or collector.account_busy()
+                    ):
+                        collector.recover("transient", type(exc).__name__, gap_recorded=True)
 
-            collector.restart_observation = resume
+            collector.restart_observation = restart
             if not store.get_setting("demo", False):
                 try:
                     collector.close_interrupted_export("process_ended")
@@ -394,30 +403,32 @@ class LifecycleOperations:
                             app.state.access.save()
                     except Exception:
                         LOG.exception("Panel sessions could not be saved at shutdown")
+            if collector:
+                collector.closing = True
+            interrupted = []
+
+            async def close_step(name, step):
+                try:
+                    await step()
+                except asyncio.CancelledError as exc:
+                    interrupted.append(exc)
+                except Exception:
+                    LOG.exception("%s did not close cleanly at shutdown", name)
+
             try:
                 if self.allow_profiles:
                     from ..archive_api import shutdown as stop_mcp
 
-                    await stop_mcp(app)
-                if getattr(app.state, "media_analysis", None):
-                    await app.state.media_analysis.close()
-                if getattr(app.state, "swarm_bulk", None):
-                    await app.state.swarm_bulk.close()
-                if getattr(app.state, "account_bulk", None):
-                    await app.state.account_bulk.close()
-                if getattr(app.state, "swarm_exports", None):
-                    await app.state.swarm_exports.close()
-                if getattr(app.state, "multi_export", None):
-                    await app.state.multi_export.close()
+                    await close_step("MCP", lambda: stop_mcp(app))
+                for name in ("media_analysis", "swarm_bulk", "account_bulk", "swarm_exports", "multi_export"):
+                    if getattr(app.state, name, None):
+                        await close_step(name, getattr(app.state, name).close)
                 if profiles:
-                    await app.state.connection.halt()
-                    await profiles.close()
-                if getattr(app.state, "disclosures", None):
-                    await app.state.disclosures.close()
-                if getattr(app.state, "history_forward", None):
-                    await app.state.history_forward.close()
-                if getattr(app.state, "account_export", None):
-                    await app.state.account_export.close()
+                    await close_step("connection", app.state.connection.halt)
+                    await close_step("workspaces", profiles.close)
+                for name in ("disclosures", "history_forward", "account_export"):
+                    if getattr(app.state, name, None):
+                        await close_step(name, getattr(app.state, name).close)
                 check_task = (
                     self.shared_pool.check_task if self.proxy_pool is None else None
                 )
@@ -438,20 +449,30 @@ class LifecycleOperations:
                 ):
                     if task:
                         task.cancel()
-                        await asyncio.gather(task, return_exceptions=True)
+                        await close_step("background task", lambda task=task: asyncio.gather(task, return_exceptions=True))
                 if collector:
-                    await collector.stop(shutdown=True)
+                    await close_step("collector", lambda: collector.stop(shutdown=True))
                 if getattr(app.state, "connection", None):
-                    await app.state.connection.close()
+                    await close_step("connection", app.state.connection.close)
                 if store and journal_ready:
-                    store.append("process.stopped", {"reason": "graceful shutdown"})
-                    retain_checkpoint(store, vault)
+                    try:
+                        store.append("process.stopped", {"reason": "graceful shutdown"})
+                        retain_checkpoint(store, vault)
+                    except Exception:
+                        LOG.exception("The shutdown record could not be written")
             finally:
                 from ..network_observer import detach
 
-                detach(collector)
-                if store:
-                    store.close()
-                instance.close()
-                if self.console:
-                    self.console.detach()
+                try:
+                    detach(collector)
+                except Exception:
+                    LOG.exception("The network observer could not be detached at shutdown")
+                try:
+                    if store:
+                        store.close()
+                finally:
+                    instance.close()
+                    if self.console:
+                        self.console.detach()
+            if interrupted:
+                raise interrupted[0]

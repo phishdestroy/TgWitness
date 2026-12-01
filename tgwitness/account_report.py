@@ -1,6 +1,9 @@
+import heapq
 import html
 import hashlib
 import json
+import struct
+import tempfile
 from itertools import islice
 import re
 from datetime import datetime
@@ -709,34 +712,95 @@ def account_chat_index(context, chat, counts, months):
     yield ending(say)
 
 
-def chronological(directory, data_files):
-    order = []
-    for index, data_file in enumerate(data_files):
-        with (directory / data_file).open('rb') as stream:
-            offset = 0
-            for line, raw in enumerate(stream, 1):
-                identity = json.loads(raw).get('id')
-                order.append((identity if type(identity) is int else -1, index, line, offset))
-                offset += len(raw)
-    order.sort()
+ORDER_RUN = 65536
+ORDER_BLOCK = 4096
+ORDER_ENTRY = struct.Struct('>qIIQ')
 
-    def rows():
-        opened, stream = None, None
+
+class Chronological:
+    def __init__(self, directory, data_files, run=ORDER_RUN):
+        self.directory, self.data_files, self.runs, self.spill, self.memory = directory, list(data_files), [], None, []
         try:
-            for _, index, line, offset in order:
-                if opened != index:
-                    if stream:
-                        stream.close()
-                    stream, opened = (directory / data_files[index]).open('rb'), index
+            chunk = []
+            for index, data_file in enumerate(self.data_files):
+                with (directory / data_file).open('rb') as stream:
+                    offset = 0
+                    for line, raw in enumerate(stream, 1):
+                        identity = json.loads(raw).get('id')
+                        chunk.append((min(max(identity, -2 ** 63), 2 ** 63 - 1) if type(identity) is int else -1,
+                                      index, line, offset))
+                        offset += len(raw)
+                        if len(chunk) >= run:
+                            self.save(chunk)
+                            chunk = []
+            if self.runs:
+                self.save(chunk)
+            else:
+                chunk.sort()
+                self.memory = chunk
+        except BaseException:
+            self.close()
+            raise
+
+    def save(self, chunk):
+        if not chunk:
+            return
+        chunk.sort()
+        if self.spill is None:
+            self.spill = tempfile.TemporaryFile(prefix='.order-', dir=self.directory)
+        start = self.spill.seek(0, 2)
+        for at in range(0, len(chunk), ORDER_BLOCK):
+            self.spill.write(b''.join(ORDER_ENTRY.pack(*entry) for entry in chunk[at:at + ORDER_BLOCK]))
+        self.runs.append((start, len(chunk)))
+
+    def run(self, start, count):
+        while count:
+            take = min(count, ORDER_BLOCK)
+            self.spill.seek(start)
+            block = self.spill.read(take * ORDER_ENTRY.size)
+            if len(block) != take * ORDER_ENTRY.size:
+                raise ValueError('The message order file was cut short while rendering chat pages')
+            yield from ORDER_ENTRY.iter_unpack(block)
+            start, count = start + len(block), count - take
+
+    def entries(self):
+        if self.spill is None:
+            return iter(self.memory)
+        return heapq.merge(*(self.run(start, count) for start, count in self.runs))
+
+    def __call__(self):
+        handles = {}
+        try:
+            for _, index, line, offset in self.entries():
+                stream = handles.pop(index, None)
+                if stream is None:
+                    if len(handles) >= 8:
+                        handles.pop(next(iter(handles))).close()
+                    stream = (self.directory / self.data_files[index]).open('rb')
+                handles[index] = stream
                 stream.seek(offset)
                 raw = stream.readline()
                 row = Record(json.loads(raw))
-                row.source = (data_files[index], line, hashlib.sha256(raw.removesuffix(b'\n')).hexdigest())
+                row.source = (self.data_files[index], line, hashlib.sha256(raw.removesuffix(b'\n')).hexdigest())
                 yield row
         finally:
-            if stream:
+            for stream in handles.values():
                 stream.close()
-    return rows
+
+    def close(self):
+        if self.spill is not None:
+            self.spill.close()
+        self.spill, self.runs, self.memory = None, [], []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def chronological(directory, data_files, run=ORDER_RUN):
+    return Chronological(directory, data_files, run)
 
 
 def account_chat_pages(context, chat, rows):

@@ -131,8 +131,28 @@ function Check-Python([string]$Python) {
     Invoke-Checked $Python @('-I', '-c', $Code)
 }
 
+function Remove-Unfinished([string]$Path) {
+    $Doomed = $Path + '.removing-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+    try { [IO.Directory]::Move($Path, $Doomed) } catch { Write-Host "Kept an unfinished installation that is still in use: $Path"; return }
+    try { [IO.Directory]::Delete($Doomed, $true) } catch { Write-Host "Part of $Doomed could not be removed; the next installation removes it." }
+}
+function Clear-Unfinished([string]$Versions) {
+    foreach ($Entry in @(Get-ChildItem -LiteralPath $Versions -Directory -Force)) {
+        if (($Entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        if ($Entry.Name -match '^[a-f0-9]{12}-[a-f0-9]{12}-[a-f0-9]{8}$' -and
+            (Test-Path -LiteralPath (Join-Path $Entry.FullName '.install-pending') -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $Entry.FullName '.install-complete.json'))) {
+            Remove-Unfinished $Entry.FullName
+            if (-not (Test-Path -LiteralPath $Entry.FullName)) { Write-Host "Removed an unfinished installation: $($Entry.Name)" }
+        } elseif ($Entry.Name -match '^[a-f0-9]{12}-[a-f0-9]{12}-[a-f0-9]{8}\.removing-[a-f0-9]{8}$') {
+            try { [IO.Directory]::Delete($Entry.FullName, $true) } catch { }
+        }
+    }
+}
+
 $InstallLock = $null
 $Stage = $null
+$CreatedVersion = $null
 $TemporaryFiles = New-Object 'System.Collections.Generic.List[string]'
 $SavedEnvironment = @{}
 $OldTls = [Net.ServicePointManager]::SecurityProtocol
@@ -170,6 +190,7 @@ try {
     Assert-ManagedLauncher
     $Versions = Join-Path $InstallRoot 'versions'
     foreach ($Directory in @($Versions, (Join-Path $InstallRoot 'bin'), (Join-Path $InstallRoot 'data\live'))) { Ensure-Directory $Directory }
+    Clear-Unfinished $Versions
     $Selected = $null
     foreach ($Candidate in @(Get-ChildItem -LiteralPath $Versions -Directory -Force | Where-Object { $_.Name -match ('^' + [regex]::Escape($Release) + '-[a-f0-9]{8}$') })) {
         Assert-OrdinaryPath $Candidate.FullName
@@ -227,6 +248,7 @@ try {
         foreach ($Directory in @($Environment.UV_PYTHON_INSTALL_DIR, $Environment.UV_PYTHON_BIN_DIR, $Environment.UV_CACHE_DIR)) { Ensure-Directory $Directory }
         $VersionPath = Join-Path $Versions ($Release + '-' + $Attempt.Substring(0, 8))
         Ensure-Directory $VersionPath
+        $CreatedVersion = $VersionPath
         Write-NewText (Join-Path $VersionPath '.install-pending') $Release
         $Venv = Join-Path $VersionPath '.venv'
         Invoke-Checked $UvExe @('--no-config', 'venv', '--managed-python', '--python', '3.12', $Venv)
@@ -291,11 +313,16 @@ endlocal & exit /b %TGWITNESS_EXIT%
         try { if (Test-Path -LiteralPath $File -PathType Leaf) { Remove-Item -LiteralPath $File -Force } } catch { }
     }
     if ($Stage) { try { [IO.Directory]::Delete($Stage, $false) } catch { } }
+    if ($ExitCode -ne 0 -and $CreatedVersion -and (Test-Path -LiteralPath (Join-Path $CreatedVersion '.install-pending') -PathType Leaf) -and
+        -not (Test-Path -LiteralPath (Join-Path $CreatedVersion '.install-complete.json'))) { Remove-Unfinished $CreatedVersion }
     if ($InstallLock) { $InstallLock.Dispose() }
 }
 if ($ExitCode -eq 0 -and -not $NoStart -and $env:TGWITNESS_NO_SETUP -ne '1') {
     $PanelPython = Join-Path $Selected.FullName '.venv\Scripts\python.exe'
     & $PanelPython -I -m tgwitness.panelctl --root $InstallRoot setup
     $ExitCode = $LASTEXITCODE
+    if ($ExitCode -ne 0) {
+        [Console]::Error.WriteLine("Release $Release is installed and the launcher starts it, but panel setup did not finish. Your data was kept. Check: `"$Launcher`" status")
+    }
 }
 exit $ExitCode

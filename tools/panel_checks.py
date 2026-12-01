@@ -115,7 +115,7 @@ def analysis_panel_view(root, shots=None):
         first, first_id, _ = analysis_first_report(http, {}, answers)
         answers.append({"claims": [{"type": "inference", "text": "The seller named wallet TQ1.",
                                     "citations": [{"id": first_id, "quote": "The wallet is TQ1"}]}]})
-        second = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], json={"consent": True}).json()
+        second = http.post("/api/analysis/reports/%s/reanalyze" % first["id"], json=fi.reanalysis_body(http, {})).json()
         http.patch("/api/analysis/reports/" + first["id"], json={"title": "First report", "analyst_note": "Checked."})
         http.patch("/api/analysis/reports/" + second["id"], json={"title": "Second version"})
         tampered, _, _ = analysis_first_report(http, {}, answers)
