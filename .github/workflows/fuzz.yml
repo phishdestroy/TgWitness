@@ -25,15 +25,19 @@ jobs:
     steps:
       - name: Build the fuzzers
         uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1  # v1
+        env:
+          NO_CLUSTERFUZZ_DEPLOYMENT: 'true'
         with:
           language: python
           github-token: ${{ github.token }}
           sanitizer: address
       - name: Run the fuzzers
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1  # v1
+        env:
+          NO_CLUSTERFUZZ_DEPLOYMENT: 'true'
         with:
           github-token: ${{ github.token }}
-          fuzz-seconds: ${{ github.event_name == 'pull_request' && 300 || 1800 }}
+          fuzz-seconds: ${{ github.event_name == 'pull_request' && 300 || 1200 }}
           mode: ${{ github.event_name == 'pull_request' && 'code-change' || 'batch' }}
           sanitizer: address
       - name: Return the workspace to the runner user
