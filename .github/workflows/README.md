@@ -17,7 +17,7 @@ maintained privately; these workflows do not run or attest that private suite.
 | --- | --- |
 | [`checks.yml`](checks.yml) | Lint, publication allowlist, source/wheel/container builds, installed CLI readiness and optional Windows/macOS packaging |
 | [`evidence-checks.yml`](evidence-checks.yml) | Standalone verifier source agreement and command-interface smoke |
-| [`pr-check.yml`](pr-check.yml) | Hosted PR/merge-queue lint, source packaging, installed-package smoke and dependency audits |
+| [`pr-check.yml`](pr-check.yml) | PR/merge-queue lint, source packaging, installed-package smoke, fault injection and dependency audits |
 | [`security-audit.yml`](security-audit.yml) | CodeQL, dependency advisories, OCR upstream advisories and built-image Trivy scans |
 | [`pages.yml`](pages.yml) | Public website build and configured Pages deployment |
 | [`release.yml`](release.yml) | Release source/wheel/portable/container publication, immutable version guard and download checksums |
@@ -28,11 +28,20 @@ maintained privately; these workflows do not run or attest that private suite.
 | [`fuzz.yml`](fuzz.yml) | ClusterFuzzLite fuzzing of the verifier's archive, manifest and JSON parsing on verifier pull requests and weekly |
 | [`provenance.yml`](provenance.yml) | Public source archive, dependency SBOM and hosted build attestations |
 | [`wiki.yml`](wiki.yml) | Downloadable Wiki bundle; does not publish the separate GitHub Wiki |
+| [`container-locks.yml`](container-locks.yml) | Container package lock resolution on x86 and arm64 when package lists change |
+| [`workflow-audit.yml`](workflow-audit.yml) | zizmor audit of the workflow definitions |
+| [`scorecard.yml`](scorecard.yml) | Weekly OpenSSF Scorecard |
+| [`sealed-witness.yml`](sealed-witness.yml) | Manual sealed capture through the approved collector release |
+| [`sealed-collector.yml`](sealed-collector.yml) | Approved sealed collector called by `sealed-witness.yml` |
+| [`sealed-dev-capture.yml`](sealed-dev-capture.yml) | Manual sealed capture with a collector built from the current branch, for testing only |
 
-Pull-request code runs on disposable GitHub-hosted runners without repository
-secrets or persisted checkout credentials. The project runner handles reviewed
-main/release builds. Action references remain pinned to full commit hashes;
-publication jobs retain their individual permissions and environment gates.
+Linux jobs run on the project runners (`tgwitness-ci`), including pull requests from
+branches of this repository. Pull requests from forks run on GitHub-hosted runners, so
+outside code never runs on project machines. Pull-request jobs get no repository secrets
+or persisted checkout credentials. The [runner table](../AUTOMATION.md#where-jobs-run)
+lists which jobs stay on GitHub-hosted runners and why. Action references remain pinned
+to full commit hashes; publication jobs retain their individual permissions and
+environment gates.
 
 Installer publication requires package and security workflows for the exact main
 revision. Signature checks use the pinned release key; ephemeral keys are accepted
