@@ -71,6 +71,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Make the GitHub CLI available
+        env:
+          GH_VERSION: 2.106.0
+          GH_SHA256: a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
+        run: |
+          command -v gh >/dev/null && exit 0
+          archive="$RUNNER_TEMP/gh.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz"
+          echo "$GH_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gh_${GH_VERSION}_linux_amd64/bin" >> "$GITHUB_PATH"
       - name: Wait for package and security checks; retain the previous download on failure
         id: checks
         env:
