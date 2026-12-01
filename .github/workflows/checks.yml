@@ -23,7 +23,7 @@ jobs:
     uses: ./.github/workflows/evidence-checks.yml
   quality:
     name: Dependencies, lint and source
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, tgwitness-ci]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -87,7 +87,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.full_platforms && '["linux", "windows-latest", "macos-latest"]' || '["linux"]') }}
         python: ${{ fromJSON(inputs.full_platforms && '["3.11", "3.12", "3.13"]' || '["3.12"]') }}
-    runs-on: ${{ matrix.os == 'linux' && 'ubuntu-latest' || matrix.os }}
+    runs-on: ${{ matrix.os == 'linux' && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -219,7 +219,7 @@ jobs:
       - name: Validate source and image configurations with HTTPS
         env:
           TGWITNESS_DOMAIN: watch.example.org
-          TGWITNESS_IMAGE: tgwitness:test
+          TGWITNESS_IMAGE: tgwitness:test-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           docker compose -f compose.yaml -f deploy/compose/compose.https.yaml config --quiet
           docker compose --project-directory . -f deploy/compose/compose.image.yaml -f deploy/compose/compose.https.yaml config --quiet
@@ -227,15 +227,15 @@ jobs:
           docker run --rm --network none -e TGWITNESS_DOMAIN=watch.example.org \
             --mount type=bind,source="$GITHUB_WORKSPACE/deploy/Caddyfile.docker",target=/etc/caddy/Caddyfile,readonly \
             caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-      - run: docker build -f deploy/Dockerfile -t tgwitness:test .
+      - run: docker build -f deploy/Dockerfile -t tgwitness:test-${{ github.run_id }}-${{ github.run_attempt }} .
       - name: Check the installed container CLI without networking
         run: >-
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
-          tgwitness:test python -I -m tgwitness --check --json --data-dir /tmp/readiness
+          tgwitness:test-${{ github.run_id }}-${{ github.run_attempt }} python -I -m tgwitness --check --json --data-dir /tmp/readiness
   media:
     name: Media worker build and import smoke
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, tgwitness-ci]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -245,9 +245,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build the OCR and transcription image
-        run: docker build -f deploy/media-worker/Dockerfile -t tgwitness-media:test .
+        run: docker build -f deploy/media-worker/Dockerfile -t tgwitness-media:test-${{ github.run_id }}-${{ github.run_attempt }} .
       - name: Import the installed worker dependencies without networking
         run: >-
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
-          --entrypoint python tgwitness-media:test -I -c "import faster_whisper, PIL"
+          --entrypoint python tgwitness-media:test-${{ github.run_id }}-${{ github.run_attempt }} -I -c "import faster_whisper, PIL"

@@ -14,7 +14,7 @@ concurrency:
 jobs:
   official-container:
     name: Official client image build and audit
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -24,13 +24,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: docker compose --project-directory . -f addons/capture/compose.official.yaml --profile official config --quiet
-      - run: docker build -f addons/capture/deploy/Dockerfile.official -t tgwitness-official-check .
+      - run: docker build -f addons/capture/deploy/Dockerfile.official -t tgwitness-official-check:${{ github.run_id }}-${{ github.run_attempt }} .
       - name: Audit the official-client image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           version: v0.76.1
           scan-type: image
-          image-ref: tgwitness-official-check
+          image-ref: tgwitness-official-check:${{ github.run_id }}-${{ github.run_attempt }}
           scanners: vuln
           vuln-type: os,library
           severity: HIGH,CRITICAL
@@ -49,7 +49,7 @@ jobs:
           retention-days: 7
   capture:
     name: Capture image builds and installed recorder smoke
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -68,7 +68,7 @@ jobs:
           if [ -z "$recorder_image" ]; then recorder_image=tgwitness-capture-browser-recorder; fi
           docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777 --entrypoint python "$recorder_image" -c 'import tgwitness_capture; from pathlib import Path; from tgwitness_capture.service import Config, Recorder; import tempfile; r=Recorder(Path(tempfile.mkdtemp()), Config()); assert not r.settings["enabled"]; assert "lang=\"en\"" in (Path(tgwitness_capture.__file__).parent/"static/index.html").read_text(); r.journal.close()'
       - name: Build pinned official-client Trusted Live image
-        run: docker build -f addons/capture/deploy/Dockerfile.trusted -t tgwitness-trusted-ci .
+        run: docker build -f addons/capture/deploy/Dockerfile.trusted -t tgwitness-trusted-ci:${{ github.run_id }}-${{ github.run_attempt }} .
       - name: Prepare the image audit directory
         run: mkdir -p build/trusted-container-audit
       - name: Audit the Desktop and Web image
@@ -76,7 +76,7 @@ jobs:
         with:
           version: v0.76.1
           scan-type: image
-          image-ref: tgwitness-trusted-ci
+          image-ref: tgwitness-trusted-ci:${{ github.run_id }}-${{ github.run_attempt }}
           scanners: vuln
           vuln-type: os,library
           severity: HIGH,CRITICAL

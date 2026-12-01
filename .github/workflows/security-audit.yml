@@ -22,7 +22,7 @@ jobs:
   dependencies:
     name: Advisory audit (${{ matrix.name }})
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -53,6 +53,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+      - name: Create an isolated Python environment
+        if: runner.environment == 'self-hosted'
+        run: |
+          check_venv=$(mktemp -d "$RUNNER_TEMP/tgwitness-venv.XXXXXX")
+          python -m venv "$check_venv"
+          echo "$check_venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$check_venv" >> "$GITHUB_ENV"
       - run: 'python -m pip install --require-hashes --only-binary=:all: -r deploy/audit.lock'
       - name: Audit exact versions against current advisories
         env:
@@ -70,7 +77,7 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -96,7 +103,7 @@ jobs:
   containers:
     name: Container vulnerabilities (${{ matrix.name }})
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
     permissions:
       contents: read
@@ -136,7 +143,7 @@ jobs:
         id: build_image
         env:
           AUDIT_DOCKERFILE: ${{ matrix.dockerfile }}
-          AUDIT_IMAGE: tgwitness-security:${{ matrix.name }}
+          AUDIT_IMAGE: tgwitness-security:${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           AUDIT_PLATFORM: ${{ matrix.platform }}
         run: |
           python3 tools/build_source.py
@@ -155,7 +162,7 @@ jobs:
       - name: Check the installed runtime CLI without networking
         if: matrix.name == 'runtime' || matrix.name == 'runtime-arm64'
         env:
-          AUDIT_IMAGE: tgwitness-security:${{ matrix.name }}
+          AUDIT_IMAGE: tgwitness-security:${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           AUDIT_PLATFORM: ${{ matrix.platform }}
         run: >-
           docker run --rm --platform "$AUDIT_PLATFORM" --network none --read-only --cap-drop=ALL
@@ -167,7 +174,7 @@ jobs:
         with:
           version: v0.76.1
           scan-type: image
-          image-ref: tgwitness-security:${{ matrix.name }}
+          image-ref: tgwitness-security:${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           scanners: vuln
           vuln-type: os,library
           severity: HIGH,CRITICAL
