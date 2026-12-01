@@ -26,9 +26,24 @@ status or evidence that a release has been published.
 For current qualification, consult the [verification record](../docs/VERIFICATION.md).
 
 Pull requests run lint, packaging, installed-package smoke and dependency audits on
-disposable hosted runners. Browser suites run in the private validation environment
+the project's own runners. Browser suites run in the private validation environment
 with synthetic accounts. Pull-request jobs receive no operator credentials and cannot
 publish a release.
+
+## Runners and GitHub resources
+
+Linux jobs run on self-hosted runners operated by the project (label `tgwitness-ci`):
+pull-request checks, fault injection, security and dependency audits, CodeQL, fuzzing,
+container builds, and the website and wiki builds. Pull requests from forks stay on
+GitHub-hosted runners, so code from outside the repository never runs on project machines.
+
+GitHub-hosted runners are used only where a fresh or GitHub-attested machine is the purpose
+of the check: installer acceptance on clean Linux and Windows, arm64 lock resolution,
+Windows and macOS release builds, release provenance and the weekly OpenSSF Scorecard.
+
+Jobs on project runners do not write to the GitHub Actions cache: packages, tools and image
+layers are cached on the runners. Each job uses its own virtual environment and per-run
+image tags, and every job has a time limit.
 
 The release workflow also calls the dependency, CodeQL and actual-container audits
 from the same revision. Source, wheel, portable and container publication all depend
