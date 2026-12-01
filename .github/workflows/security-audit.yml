@@ -2,8 +2,10 @@ name: Security audit
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
   merge_group:
     types: [checks_requested]
   schedule:

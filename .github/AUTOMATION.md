@@ -53,6 +53,11 @@ is the purpose of the job, or where the project has no machine of that platform.
 | Release | Linux checks, security audits, sealed image checks, container image | Tag validation, Windows and macOS builds, portable verifiers, release acceptance, package publication, provenance |
 | Manual sealed capture | None | The whole run, in the account that starts it |
 
+A pull request that changes only Markdown files or `docs/` runs the website build and the
+documentation, allowlist and source-archive checks; code checks, fault injection, audits and
+CodeQL are skipped. Merging it does not rebuild packages, containers or the installer: those
+workflows ignore documentation-only pushes to `main`.
+
 A job meant for the project runners waits in the queue when none of them is online.
 It does not fall back to GitHub-hosted runners, and GitHub cancels a job that has
 waited 24 hours.
