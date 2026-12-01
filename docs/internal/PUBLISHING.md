@@ -131,6 +131,8 @@ Do not change the Pages upload path to the repository root.
 An optional Actions variable `TGWITNESS_SITE_URL` sets the canonical URL for a custom
 domain. Configure the domain and DNS in GitHub Pages separately; the variable alone
 does not configure hosting or DNS.
+`TGWITNESS_GOOGLE_SITE_VERIFICATION` holds the `content` value of Google Search Console's
+meta tag; the builder adds the tag to the root homepage only.
 
 ## Check before publication
 
