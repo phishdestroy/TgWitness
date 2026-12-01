@@ -81,13 +81,13 @@ jobs:
       - name: Export a synthetic journal, verify it and refuse changed copies
         run: python -I tools/evidence_roundtrip.py
   fault-injection:
-    name: Fault injection (${{ matrix.part }}/3)
+    name: Fault injection (${{ matrix.part }}/4)
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -109,7 +109,7 @@ jobs:
           python -m pip install --no-deps build/wheels/tgwitness-*.whl
       - name: Inject media, FloodWait, cancel, handler, disk and crash faults into a synthetic workspace
         env:
-          TGWITNESS_FI_PART: ${{ matrix.part }}/3
+          TGWITNESS_FI_PART: ${{ matrix.part }}/4
         run: python -I tools/fault_injection.py
   dependencies:
     name: Locked dependency audit
