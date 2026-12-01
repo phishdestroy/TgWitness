@@ -45,6 +45,34 @@ Jobs on project runners do not write to the GitHub Actions cache: packages, tool
 layers are cached on the runners. Each job uses its own virtual environment and per-run
 image tags, and every job has a time limit.
 
+In December 2026 we reviewed this repository's Actions usage: about 63,600 minutes over
+90 days, mostly security audits, pull-request checks and container builds on hosted runners.
+Every job that does not need a GitHub machine has since moved to the project runners, the
+OpenSSF Scorecard runs weekly instead of on every push, and project-runner jobs no longer
+write to the Actions cache.
+
+Sealed capture ([`sealed-witness.yml`](workflows/sealed-witness.yml)) is the one feature that
+uses GitHub-hosted runners by design, and its purpose is evidence certification. It is not a
+substitute for hosting or compute: it is a reduced collector with no administration panel, no
+persistent storage and no long-running service, making one export per launch from a fresh
+Telegram session. GitHub's attestation of the exact workflow and commit is what lets a
+recipient verify that the archive came from reviewed code and was not altered afterwards.
+It starts only by hand, with no schedule or automatic trigger, and limits a session to
+10–300 minutes with a hard job limit of 358 minutes.
+In the 90 days before the review it ran 11 times in this repository. Ongoing collection belongs
+in a [persistent workspace](../docs/SEALED-ACTIONS.md#choose-this-mode-or-a-persistent-workspace)
+on the operator's own server; the sealed mode is for short, one-off sessions. A launch from a
+fork runs in that fork's account.
+The [capture guide](https://phishdestroy.io/tgwitness/docs/capture/) tells users that the mode
+is not intended for repeated, scheduled or continuous runs, bulk harvesting of channels or
+groups, collecting accounts that are not theirs, or offering capture to others as a service, and
+that every run executes in their own GitHub account under the GitHub Terms for Actions. It
+directs continuous or large-scale collection to Phala Cloud (Intel TDX) or a self-hosted panel.
+The capture wizard shows the link that starts the workflow only after the user confirms that the
+run is a one-off export of their own data. The maintainer guide adds that a fork does not lift
+GitHub's terms and that the mode must not be presented as free production hosting
+([scope and validation](../docs/SEALED-ACTIONS.md#scope-and-validation)).
+
 The release workflow also calls the dependency, CodeQL and actual-container audits
 from the same revision. Source, wheel, portable and container publication all depend
 on that audit succeeding. The HIGH/CRITICAL image gate includes unfixed findings;
