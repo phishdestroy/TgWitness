@@ -70,6 +70,7 @@ jobs:
       - name: Build the isolated public site
         env:
           TGWITNESS_SITE_URL: ${{ vars.TGWITNESS_SITE_URL }}
+          TGWITNESS_GOOGLE_SITE_VERIFICATION: ${{ vars.TGWITNESS_GOOGLE_SITE_VERIFICATION }}
         run: python tools/build_site.py
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         if: vars.TGWITNESS_PAGES_DEPLOYMENT == 'actions' || github.event_name == 'workflow_dispatch'

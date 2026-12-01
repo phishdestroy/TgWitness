@@ -389,7 +389,12 @@ def validate_demo_assets(root):
                 raise ValueError("Referenced panel asset is missing from the demo: " + target)
 
 
-def build_site(root=ROOT, *, repository="phishdestroy/TgWitness", base_url=None, branch="main", output=None):
+def build_site(root=ROOT, *, repository="phishdestroy/TgWitness", base_url=None, branch="main", output=None,
+               google_verification=None):
+    if google_verification and not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", google_verification):
+        raise ValueError("Google site verification must be the content value of its meta tag")
+    verification = (f'<meta name="google-site-verification" content="{google_verification}">'
+                    if google_verification else "")
     root = Path(root).resolve()
     validate_demo_assets(root)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", repository):
@@ -630,7 +635,7 @@ def build_site(root=ROOT, *, repository="phishdestroy/TgWitness", base_url=None,
                 "OG_LOCALE": site_i18n.LANGUAGES[lang][3], "OG_DESCRIPTION": html.escape(t(HOME_OG), quote=True),
                 "OG_IMAGE_ALT": html.escape(t(HOME_IMAGE_ALT), quote=True),
                 "LANGUAGE_MENU": language_menu(base, ""), "THEME_TOGGLE": theme_toggle(),
-                "EXTRA_HEAD": seo(base_url, base, t(HOME_TITLE), t(HOME_DESCRIPTION), lang, alternates(""), extra_only=True, software=repo_url, version=version)}), base), lang))
+                "EXTRA_HEAD": ("" if base else verification) + seo(base_url, base, t(HOME_TITLE), t(HOME_DESCRIPTION), lang, alternates(""), extra_only=True, software=repo_url, version=version)}), base), lang))
 
         texts = {}
 
@@ -1008,7 +1013,8 @@ def main():
     parser.add_argument("--branch", default="main")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    output = build_site(repository=args.repository, base_url=args.base_url, branch=args.branch, output=args.output)
+    output = build_site(repository=args.repository, base_url=args.base_url, branch=args.branch, output=args.output,
+                        google_verification=os.environ.get("TGWITNESS_GOOGLE_SITE_VERIFICATION") or None)
     files = [p for p in output.rglob("*") if p.is_file()]
     print(f"Built {len(files)} public files ({sum(p.stat().st_size for p in files):,} bytes): {output}")
 
