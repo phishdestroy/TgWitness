@@ -63,6 +63,10 @@ In the 90 days before the review it ran 11 times in this repository. Ongoing col
 in a [persistent workspace](../docs/SEALED-ACTIONS.md#choose-this-mode-or-a-persistent-workspace)
 on the operator's own server; the sealed mode is for short, one-off sessions. A launch from a
 fork runs in that fork's account.
+The capture guide gives users the same limits and warns that GitHub's terms restrict hosted
+runners to the project's lifecycle, that a fork does not lift them, and that the mode must not be
+used or presented as free production hosting
+([scope and validation](../docs/SEALED-ACTIONS.md#scope-and-validation)).
 
 The release workflow also calls the dependency, CodeQL and actual-container audits
 from the same revision. Source, wheel, portable and container publication all depend
