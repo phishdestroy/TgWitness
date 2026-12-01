@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.1.2 · 1 December 2026](#112--1-december-2026)
 - [1.1.1 · 30 November 2026](#111--30-november-2026)
 - [1.1.0 · 30 November 2026](#110--30-november-2026)
 - [1.0.2 · 26 November 2026](#102--26-november-2026)
@@ -27,7 +28,7 @@
 
 </details>
 
-## Unreleased
+## 1.1.2 · 1 December 2026
 
 - Large account archives order chat pages through a temporary file instead of memory: a million-message chat stays under 10 MB of extra memory. The command-line export keeps an interrupted file as `.partial`, continues it with `--resume` up to the journal bound fixed when it started, and names the file only after its count and SHA-256 match the panel's completion record.
 - Installers: an interrupted installation no longer blocks later ones or leaves unfinished release folders behind (folders a running process uses are kept), a failed panel setup after the switch is reported as such, a process-managed panel keeps `service.log` bounded while it runs, and `tgwitness status` names the installed and the running release separately with whether readiness was confirmed.

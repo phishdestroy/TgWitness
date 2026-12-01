@@ -1463,7 +1463,6 @@ details.detail-block pre { max-height: 360px; overflow: auto; margin-top: 10px; 
 }
 .toast.error { background: var(--danger-solid); color: #fff; }
 .view:not([hidden]) { animation: rise .3s cubic-bezier(.2, .7, .3, 1); }
-.login-card { animation: rise .45s cubic-bezier(.2, .7, .3, 1); }
 details[open] > :not(summary) { animation: unfold .22s ease-out; }
 .export-dialog[open] { animation: pop .25s cubic-bezier(.2, .8, .3, 1.1); }
 .export-dialog[open]::backdrop { animation: fade .2s ease-out; }
