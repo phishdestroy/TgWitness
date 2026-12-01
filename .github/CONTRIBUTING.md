@@ -2,9 +2,9 @@
 
 Contributions to TgWitness should preserve the distinction
 between an observed Telegram update, an inference, and an unknown fact. Read the
-[evidence model](../docs/EVIDENCE.md) before changing collection or export behavior.
+[evidence model](https://github.com/phishdestroy/TgWitness/blob/main/docs/EVIDENCE.md) before changing collection or export behavior.
 
-The [code and validation map](../docs/CODE-MAP.md) links the main modules,
+The [code and validation map](https://github.com/phishdestroy/TgWitness/blob/main/docs/CODE-MAP.md) links the main modules,
 technical references and checks for each kind of change.
 
 ## Development setup
@@ -36,14 +36,14 @@ excluded from the public repository and source archive. Preserve the local valid
 workspace when preparing a release. Record the revision and checks actually completed;
 public source alone does not include the private validation harness.
 An encrypted copy of the tests and of the run for a revision, with its SHA-256, is kept in
-[validation](../validation/README.md).
+[validation](https://github.com/phishdestroy/TgWitness/blob/main/validation/README.md).
 Use an authorized test host and synthetic accounts; live-service checks require explicit scope.
 
 ## Public project website
 
 Edit `website/`, run `python tools/build_site.py`, then validate the result in the
 authorized browser environment using fictional data. Preview and publishing instructions
-are in [the publishing guide](../docs/internal/PUBLISHING.md). Keep public assets separate from
+are in [the publishing guide](https://github.com/phishdestroy/TgWitness/blob/main/docs/internal/PUBLISHING.md). Keep public assets separate from
 account data, and preserve the no-JavaScript fallback and keyboard navigation.
 
 ## Wiki and user support
@@ -51,7 +51,7 @@ account data, and preserve the no-JavaScript fallback and keyboard navigation.
 Edit the English pages in `docs/wiki/` and run `python tools/build_wiki.py`.
 The builder prepares a separate GitHub Wiki bundle and checks local link targets.
 Keep procedures consistent with the technical references; use fictional examples.
-The [wiki maintenance guide](../docs/internal/WIKI.md) covers page additions, checks and publication.
+The [wiki maintenance guide](https://github.com/phishdestroy/TgWitness/blob/main/docs/internal/WIKI.md) covers page additions, checks and publication.
 Use [SUPPORT.md](SUPPORT.md) for help requests and documentation issue reporting.
 
 ## Reporting issues
@@ -103,4 +103,4 @@ Private release validation checks repeatability, exact source bytes, private-fil
 exclusions and preservation of the previous ZIP after a failed write.
 
 Confirm that validation ran for a revision from its Actions results.
-See [release readiness](../docs/internal/READINESS.md).
+See [release readiness](https://github.com/phishdestroy/TgWitness/blob/main/docs/internal/READINESS.md).

@@ -116,7 +116,8 @@ def outputs(root):
     }
     for name, notice, licence, raw in (
         ('README.md', 'docs/OPERATOR-INCOMPATIBILITY.md', 'LICENSE', 'NOTICE'),
-        ('.github/SECURITY.md', '../docs/OPERATOR-INCOMPATIBILITY.md', '../LICENSE', '../NOTICE'),
+        ('.github/SECURITY.md', 'https://github.com/phishdestroy/TgWitness/blob/main/docs/OPERATOR-INCOMPATIBILITY.md',
+         'https://github.com/phishdestroy/TgWitness/blob/main/LICENSE', '../NOTICE'),
     ):
         source = (root / name).read_text(encoding='utf-8')
         if source.count(START) != 1 or source.count(END) != 1:
