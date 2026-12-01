@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: phishdestroy/TgWitness
-          ref: c45c774a0391ee9f9a27708c45dd4469f21a9566
+          ref: dd71b5dcd4a9b366c517725bd02593ccd9db93cd
           path: trusted-source
           persist-credentials: false
           submodules: false
