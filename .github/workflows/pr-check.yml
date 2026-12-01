@@ -40,7 +40,7 @@ jobs:
   evidence:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    uses: ./.github/workflows/evidence-checks.yml
+    uses: $/.github/workflows/evidence-checks.yml
   website:
     name: Build public website
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
