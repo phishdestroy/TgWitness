@@ -25,10 +25,10 @@ or opening account data.
 
 ## Languages
 
-Translated pages name their language versions (`hreflang`, plus `x-default` for English)
-and the sitemap lists their canonical URLs. The English-only changelog keeps working
+Translated pages name their language versions in their HTML heads (`hreflang`, plus
+`x-default` for English); the sitemap lists only the English pages. The English-only changelog keeps working
 inside each language's navigation, but those copies canonicalize to the English page
-and are excluded from language alternates and the sitemap. Arabic, Persian, Urdu and Hebrew pages are right-to-left; the
+and are excluded from language alternates. Arabic, Persian, Urdu and Hebrew pages are right-to-left; the
 stylesheets use logical properties and pick fonts that carry each script. A language
 menu in the header leads to the same page in another language, and a theme button
 switches light and dark (the system's choice until the reader picks one, kept in
@@ -89,7 +89,7 @@ the page's actual language inventory. English-only copies use English metadata.
 
 JSON-LD describes `WebSite`, `WebPage`, guide `BreadcrumbList` entries and the
 homepage's `SoftwareSourceCode`: repository, language, runtime, author and MIT license.
-The sitemap includes canonical HTML pages; text editions and the synthetic demo
+The sitemap includes the canonical English HTML pages; text editions and the synthetic demo
 are not separate sitemap entries. HTML heads link to the sitemap, text edition and
 LLM index. All assets and navigation work under a project subpath or a custom domain.
 

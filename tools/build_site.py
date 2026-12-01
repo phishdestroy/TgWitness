@@ -930,21 +930,12 @@ def build_site(root=ROOT, *, repository="phishdestroy/TgWitness", base_url=None,
         write(base + "llms-full.md", translated_handbook)
     (output / ".nojekyll").write_text("", encoding="utf-8")
     (output / "robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: " + base_url + "/sitemap.xml\n", encoding="utf-8")
+    english = [local for lang, local in PAGE_LOCALES if lang == "en" and canonical_path(local) == local]
     (output / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
-        + ''.join('<url><loc>' + html.escape(base_url + '/' + prefix(lang) + local) + '</loc>' + ''.join(
-            f'<xhtml:link rel="alternate" hreflang="{page_languages(local)[other][1]}" '
-            f'href="{html.escape(base_url + "/" + prefix(other) + local)}"/>' for other in page_languages(local)
-            if canonical_path(prefix(other) + local) == prefix(other) + local)
-            + f'<xhtml:link rel="alternate" hreflang="x-default" href="{html.escape(base_url + "/" + local)}"/></url>\n'
-            for lang, local in PAGE_LOCALES if canonical_path(prefix(lang) + local) == prefix(lang) + local)
-        + ''.join('<url><loc>' + html.escape(base_url + '/' + path) + '</loc>' + ''.join(
-            f'<xhtml:link rel="alternate" hreflang="{site_modes.LANGUAGES[other][1]}" '
-            f'href="{html.escape(base_url + "/" + ("" if other == "en" else other + "/") + site_modes.LOCAL)}"/>'
-            for other in site_modes.LANGUAGES)
-            + f'<xhtml:link rel="alternate" hreflang="x-default" href="{html.escape(base_url + "/" + site_modes.LOCAL)}"/></url>\n'
-            for path in MODES_PAGES)
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + ''.join('<url><loc>' + html.escape(base_url + '/' + local) + '</loc></url>\n'
+                  for local in [*english, site_modes.LOCAL])
         + '</urlset>\n', encoding="utf-8")
     return output
 
