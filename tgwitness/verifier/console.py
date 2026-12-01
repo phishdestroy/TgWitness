@@ -22,7 +22,7 @@ KINDS = {"evidence": "Evidence archive", "chat": "Chat export", "account": "Acco
          "dossier": "People profiles", "proof": "Public proof", "report": "Sealed report",
          "history": "History report", "handover": "Handover extract", "selection": "Viewer selection",
          "distributed": "Distributed acquisition", "board": "Case Board", "attestation": "Collector attestation",
-         "live": "Live chat export"}
+         "live": "Live chat export", "group": "Group archive"}
 CONSOLE_LIST_LIMIT = 10
 
 
@@ -578,6 +578,13 @@ class Console:
                 self.check("ok", "Record chain", self.t("{n} records · head {hash}", n=self.number(result["records_proven"]),
                                                         hash=root[:8] + "…" + root[-8:]))
             self.seal(result, "report.html")
+        elif shown == "group":
+            self.check("ok", "Manifest signature", self.t("Ed25519 · valid"))
+            self.check("ok", "Workspace archives", self.t("{n} archives · each verified with its own key",
+                                                          n=self.number(len(result["accounts"]))))
+            if result["complete"] is not None:
+                self.check("ok" if result["complete"] else "warn", "Group", self.t("complete") if result["complete"]
+                           else self.t("partial set · not included: {n}", n=self.number(len(result["not_included"]))))
         elif shown == "selection":
             self.check("ok", "Described archive", self.t("verified and matches the seal"))
             self.check("ok", "Items", str(result["items_checked"]))
@@ -619,6 +626,12 @@ class Console:
             for label, field in (("Messages", "messages"), ("Chats", "chats"), ("Media", "media")):
                 self.field(label, self.number(result["counts"][field]))
             self.explain("Minimised records")
+        elif shown == "group":
+            self.heading("Workspaces")
+            for row in result["accounts"]:
+                self.check("ok" if row["key"] == "pinned" else "warn", row["label"],
+                           self.t("{n} records", n=self.number(row["events"])) + " · " + str(row["first_record"]) + " – "
+                           + str(row["last_record"]) + " · " + row["fingerprint"][:16] + "…")
         elif shown not in ("chat", "report", "handover"):
             facts = [key + ": " + json.dumps(value, ensure_ascii=False) for key, value in result.items()
                      if isinstance(value, (str, int, bool)) and key != "fingerprint"]

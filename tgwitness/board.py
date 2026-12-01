@@ -16,14 +16,15 @@ SELECTION_CARDS = 50000
 
 
 def initialize(db):
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS annotations(seq INTEGER PRIMARY KEY, hash TEXT UNIQUE NOT NULL, record TEXT NOT NULL);
-        CREATE TRIGGER IF NOT EXISTS annotations_immutable_update BEFORE UPDATE ON annotations
-          BEGIN SELECT RAISE(ABORT, 'Annotations are append-only'); END;
-        CREATE TRIGGER IF NOT EXISTS annotations_immutable_delete BEFORE DELETE ON annotations
-          BEGIN SELECT RAISE(ABORT, 'Annotations are append-only'); END;
-        CREATE INDEX IF NOT EXISTS event_hash_lookup ON events(hash);
-    """)
+    for statement in (
+        "CREATE TABLE IF NOT EXISTS annotations(seq INTEGER PRIMARY KEY, hash TEXT UNIQUE NOT NULL, record TEXT NOT NULL)",
+        "CREATE TRIGGER IF NOT EXISTS annotations_immutable_update BEFORE UPDATE ON annotations"
+        " BEGIN SELECT RAISE(ABORT, 'Annotations are append-only'); END",
+        "CREATE TRIGGER IF NOT EXISTS annotations_immutable_delete BEFORE DELETE ON annotations"
+        " BEGIN SELECT RAISE(ABORT, 'Annotations are append-only'); END",
+        "CREATE INDEX IF NOT EXISTS event_hash_lookup ON events(hash)",
+    ):
+        db.execute(statement)
     projection.initialize(db)
 
 

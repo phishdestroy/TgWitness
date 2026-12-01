@@ -1,11 +1,15 @@
+import hashlib
 import json
 import logging
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
 import unicodedata
+from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -22,6 +26,9 @@ TOKENIZE = "unicode61 remove_diacritics 0 categories 'L* N* Co M* Pc' tokenchars
 RANK = "bm25(fulltext, 1.0, 1.5, 0.0)"
 BATCH = 2000
 CATCH_UP = 5000
+REACH = 1000
+SNAPSHOTS = 32
+SNAPSHOT_TTL = 600
 MAX_CLAUSES = 24
 MAX_FORMS = 8
 KIND_TAGS = {"message.new": "new", "message.snapshot": "snapshot", "message.edited": "edited",
@@ -632,11 +639,19 @@ def configured_mode(store):
     return value if value in MODES else "disk"
 
 
+class Off(ValueError):
+    pass
+
+
+class SnapshotGone(ValueError):
+    pass
+
+
 class FullText:
     def __init__(self, store):
-        self.store, self.lock = store, threading.RLock()
-        self.db, self.mode, self.thread, self.error = None, None, None, None
-        self.stopping, self.wake = threading.Event(), threading.Event()
+        self.store, self.lock, self.held_lock = store, threading.RLock(), threading.Lock()
+        self.db, self.mode, self.thread, self.token, self.error, self.closed = None, None, None, None, None, False
+        self.wake, self.snapshots, self.searches = threading.Event(), OrderedDict(), set()
         self.derived = DerivedIndex(store)
         store.listeners.append(self.notify)
 
@@ -653,6 +668,8 @@ class FullText:
             Path(str(self.path) + suffix).unlink(missing_ok=True)
 
     def connection(self):
+        if self.closed:
+            return None
         if self.db is not None or self.mode == "unavailable":
             return self.db
         mode = configured_mode(self.store)
@@ -695,42 +712,60 @@ class FullText:
             db.execute("DROP TABLE IF EXISTS fulltext")
             db.execute("DELETE FROM fulltext_state")
             state = {"analyzer": analyzer_id(), "seq": 0, "hash": None, "documents": 0,
-                     "created_at": iso(datetime.now(timezone.utc))}
+                     "created_at": iso(datetime.now(timezone.utc)), "generation": secrets.token_hex(8)}
             for key, value in state.items():
                 db.execute("INSERT INTO fulltext_state VALUES (?,?)", (key, json.dumps(value)))
             db.execute("CREATE VIRTUAL TABLE fulltext USING fts5(body, ref, meta, content='', tokenize=\"" + TOKENIZE + "\")")
+        elif "generation" not in state:
+            db.execute("INSERT INTO fulltext_state VALUES ('generation',?)", (json.dumps(secrets.token_hex(8)),))
 
     @staticmethod
     def state(db):
         return {row[0]: json.loads(row[1]) for row in db.execute("SELECT key,value FROM fulltext_state")}
 
+    @contextmanager
+    def waiting(self, deadline, cancel=None):
+        while not self.lock.acquire(timeout=max(0.0, min(0.1, deadline - time.monotonic()))):
+            if cancel is not None and cancel.is_set():
+                raise TimeoutError("The search was cancelled.")
+            if time.monotonic() >= deadline:
+                raise TimeoutError("The search index is busy. Search again in a moment.")
+        try:
+            yield
+        finally:
+            self.lock.release()
+
     def start(self):
         with self.lock:
-            if self.thread is not None and self.thread.is_alive():
+            if self.token is not None and self.thread is not None and self.thread.is_alive():
                 return
             if self.connection() is None:
                 return
-            self.stopping.clear()
-            self.thread = threading.Thread(target=self.run, name="tgwitness-fulltext", daemon=True)
+            self.token = token = threading.Event()
+            self.thread = threading.Thread(target=self.run, args=(token,), name="tgwitness-fulltext", daemon=True)
             self.thread.start()
 
-    def run(self):
-        while not self.stopping.is_set():
+    def run(self, token):
+        while not token.is_set():
             try:
-                more = self.step()
+                more = self.step(token=token)
                 self.error = None
             except Exception as exc:
+                if token.is_set():
+                    return
                 self.error = "Indexing stopped: " + type(exc).__name__
                 LOG.warning("Full-text indexing failed (%s); retrying in one minute", type(exc).__name__)
-                self.stopping.wait(60)
+                token.wait(60)
                 continue
-            if not more:
+            if not more and not token.is_set():
                 self.wake.wait(30)
                 self.wake.clear()
-                self.stopping.wait(0.25)
+                token.wait(0.25)
 
-    def step(self, batch=BATCH):
+    def step(self, batch=BATCH, token=None):
         with self.lock:
+            if token is not None and token is not self.token:
+                return False
             db = self.connection()
             if db is None:
                 return False
@@ -754,6 +789,7 @@ class FullText:
                 db.execute("COMMIT")
                 return end < head["seq"]
             except BaseException:
+                db.set_progress_handler(None, 0)
                 db.execute("ROLLBACK")
                 raise
 
@@ -763,6 +799,21 @@ class FullText:
                 progress(self.status())
         return self.status()
 
+    def catch_up_within(self, deadline, cancel):
+        db = self.connection()
+        if db is None or not 0 < self.lag() <= CATCH_UP:
+            return
+        limit = deadline - min(1.0, (deadline - time.monotonic()) / 2)
+        db.set_progress_handler(lambda: int(time.monotonic() >= limit or cancel.is_set()), 1000)
+        try:
+            while time.monotonic() < limit and not cancel.is_set() and self.step():
+                pass
+        except sqlite3.OperationalError:
+            if time.monotonic() < limit and not cancel.is_set():
+                raise
+        finally:
+            db.set_progress_handler(None, 0)
+
     def lag(self):
         db = self.connection()
         if db is None:
@@ -770,54 +821,87 @@ class FullText:
         head = db.execute("SELECT coalesce(max(seq),0) FROM j.events").fetchone()[0]
         return head - self.state(db)["seq"]
 
-    def current(self, public=False):
-        with self.lock:
-            if self.connection() is not None and 0 < self.lag() <= CATCH_UP:
-                self.catch_up()
+    def current(self, public=False, timeout_s=3):
+        deadline = time.monotonic() + timeout_s
+        with self.waiting(deadline):
+            self.catch_up_within(deadline, threading.Event())
         return self.status(public)
 
-    def status(self, public=False):
-        with self.lock:
+    def status(self, public=False, deadline=None):
+        with self.waiting(time.monotonic() + 5 if deadline is None else deadline):
             db = self.connection()
             if db is None:
+                if self.closed:
+                    return {"mode": None, "state": "closed", "complete": False, "error": None}
                 return {"mode": configured_mode(self.store), "state": self.mode or "off", "complete": False,
                         "error": self.error}
             state = self.state(db)
             head = db.execute("SELECT coalesce(max(seq),0) FROM j.events").fetchone()[0]
+        return self.described(state, head, public)
+
+    def described(self, state, head, public):
         building = state["seq"] < head
         result = {"mode": self.mode, "state": "building" if building else "ready", "complete": not building,
                   "error": self.error}
         if not public:
             result.update(analyzer=state["analyzer"], indexed_seq=state["seq"], indexed_hash=state["hash"],
-                          head_seq=head, documents=state["documents"],
+                          head_seq=head, documents=state["documents"], generation=state.get("generation"),
                           progress=round(state["seq"] / head, 4) if head else 1.0)
         return result
 
-    def close(self):
-        self.stopping.set()
-        self.wake.set()
-        thread = self.thread
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=15)
+    def halt(self):
         with self.lock:
+            if self.token is not None:
+                self.token.set()
+            self.token = None
+            self.wake.set()
             if self.db is not None:
                 self.db.close()
-            self.db, self.thread, self.mode = None, None, None
+            self.db, self.mode = None, None
         self.derived.reset()
+
+    def close(self, wait=15):
+        self.closed = True
+        with self.held_lock:
+            for cancel in self.searches:
+                cancel.set()
+        token, thread, deadline = self.token, self.thread, time.monotonic() + wait
+        if token is not None:
+            token.set()
+        self.wake.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=wait)
+        held = self.lock.acquire(timeout=max(0.1, deadline - time.monotonic()))
+        if not held and self.db is not None:
+            self.db.interrupt()
+            held = self.lock.acquire(timeout=5)
+        if held:
+            try:
+                if self.db is not None:
+                    self.db.close()
+                self.db, self.thread, self.token, self.mode = None, None, None, None
+            finally:
+                self.lock.release()
+        else:
+            LOG.warning("The full-text index was still busy when the workspace closed")
+        with self.held_lock:
+            self.snapshots.clear()
+        self.derived.reset(timeout=5)
 
     def configure(self, mode):
         if mode not in MODES:
             raise ValueError("Choose disk, memory or off.")
-        self.close()
-        self.store.set_setting("fulltext", {"mode": mode})
-        if mode != "disk":
-            self.remove_files()
+        with self.lock:
+            self.halt()
+            self.store.set_setting("fulltext", {"mode": mode})
+            if mode != "disk":
+                self.remove_files()
         self.start()
         return self.status()
 
     def rebuild(self, background=True, progress=None):
-        self.close()
         with self.lock:
+            self.halt()
             self.remove_files()
         if background:
             self.start()
@@ -825,37 +909,126 @@ class FullText:
         return self.catch_up(progress)
 
     def search(self, query, *, chat_ids=None, since=None, until=None, sources=None, order="relevance",
-               limit=50, offset=0, timeout_s=3, public=False, kinds=None):
+               limit=50, offset=0, timeout_s=3, public=False, kinds=None, snapshot=None, cancel=None):
         query = query if isinstance(query, Query) else Query(query)
         if order not in ("relevance", "newest"):
             raise ValueError("Order results by relevance or newest.")
-        if not 1 <= limit <= 200 or not 0 <= offset <= 1000:
+        if not 1 <= limit <= 200 or not 0 <= offset <= REACH:
             raise ValueError("Choose at most 200 results from the first 1,000.")
+        if self.closed:
+            raise TimeoutError("This workspace is closing. Search again in a moment.")
         chats = narrowed(query.chats or None, chat_ids)
         since = max(filter(None, (since, query.since)), default=None)
         until = min(filter(None, (until, query.until)), default=None)
         wanted = set(query.sources or sources or ("messages",))
         if not wanted <= set(SOURCES):
             raise ValueError("Choose messages, ocr or transcription sources.")
-        found, matched = [], {}
-        end = min(offset + limit, 1000)
-        wanted_hits = end + 1
+        key = json.dumps([query.text, query.match, query.similar, sorted(chats) if chats is not None else None,
+                          iso(since) if since else None, iso(until) if until else None, sorted(wanted), order,
+                          sorted(kinds or ()), bool(public)])
+        cancel = cancel or threading.Event()
+        end = min(offset + limit, REACH)
+        with self.held_lock:
+            self.searches.add(cancel)
+        try:
+            entry = self.held(snapshot, key) if snapshot else self.collect(
+                query, chats, since, until, wanted, order, kinds, public, key, end + 1,
+                time.monotonic() + timeout_s, cancel)
+            page = self.hydrate(entry["hits"][offset:end], query)
+            newer = self.newer(entry)
+        finally:
+            with self.held_lock:
+                self.searches.discard(cancel)
+        hits = entry["hits"]
+        return {"hits": page, "next_offset": end if len(hits) > end and end < REACH else None,
+                "truncated": len(hits) > end and end >= REACH or entry["partial"] and len(hits) <= end,
+                "matched": entry["matched"], "query": query.explain(), "index": entry["index"], "order": order,
+                "snapshot": entry["token"], "newer_available": newer}
+
+    def held(self, token, key):
+        with self.held_lock:
+            entry, now = self.snapshots.get(token), time.monotonic()
+            if entry is None or entry["key"] != key or now - entry["used"] > SNAPSHOT_TTL:
+                raise SnapshotGone("These search results are no longer held. Search again to see the current results.")
+            entry["used"] = now
+            self.snapshots.move_to_end(token)
+            return entry
+
+    def collect(self, query, chats, since, until, wanted, order, kinds, public, key, needed, deadline, cancel):
+        found, matched, sources, index, seq, digest, partial = [], {}, {}, None, None, None, False
         if "messages" in wanted:
-            hits, matched["messages"] = self.messages(query, chats, since, until, order, wanted_hits, timeout_s, kinds)
-            found.append(hits)
+            try:
+                hits, matched["messages"], state, head, partial = self.messages(
+                    query, chats, since, until, order, REACH + 1, deadline, kinds, cancel, needed)
+            except Off as exc:
+                if wanted == {"messages"}:
+                    raise
+                sources["messages"] = {"state": self.mode or "off", "error": str(exc)}
+            else:
+                found.append(hits)
+                index, seq = self.described(state, head, public), state["seq"]
+                sources["messages"] = {"state": index["state"]}
+        if partial:
+            deadline = max(deadline, time.monotonic() + 0.5)
         derived = wanted & {"ocr", "transcription"}
         if derived:
-            hits = self.derived.search(query, chats, since, until, derived, wanted_hits, order=order, kinds=kinds)
+            hits, used = self.derived.find(query, chats, since, until, derived, REACH + 1, order=order, kinds=kinds,
+                                           deadline=deadline)
             matched.update({name: sum(hit["source"] == name for hit in hits) for name in sorted(derived)})
             found.append(hits)
+            digest = used["digest"]
+            for name in sorted(derived):
+                sources[name] = {"state": "ready"} if public else {"state": "ready", "files": used["files"].get(name, 0)}
         merged = found[0] if len(found) == 1 else fused(found, order)
-        more = len(merged) > end and end < 1000
         if query.alike:
-            self.mark_similar(query, merged[offset:end])
-        return {"hits": merged[offset:end], "next_offset": end if more else None,
-                "truncated": len(merged) > end and end >= 1000, "matched": matched, "query": query.explain(), "index": self.status(public=public), "order": order}
+            self.mark_similar(query, merged, deadline, cancel)
+        if index is None:
+            index = self.status(public, deadline)
+        index["sources"] = sources
+        entry = {"token": secrets.token_urlsafe(12), "key": key, "used": time.monotonic(), "hits": merged,
+                 "matched": matched, "index": index, "seq": seq, "digest": digest, "partial": partial}
+        with self.held_lock:
+            now = time.monotonic()
+            for token in [token for token, held in self.snapshots.items() if now - held["used"] > SNAPSHOT_TTL]:
+                del self.snapshots[token]
+            self.snapshots[entry["token"]] = entry
+            while len(self.snapshots) > SNAPSHOTS:
+                self.snapshots.popitem(last=False)
+        return entry
 
-    def mark_similar(self, query, hits):
+    def hydrate(self, hits, query):
+        seqs = [hit["seq"] for hit in hits if hit["source"] == "messages"]
+        rows = {}
+        if seqs:
+            with self.store.reading() as db:
+                rows = {row["seq"]: row for row in db.execute(
+                    "SELECT * FROM events WHERE seq IN (" + ",".join("?" * len(seqs)) + ")", seqs)}
+        page = []
+        for hit in hits:
+            if hit["source"] != "messages":
+                page.append({key: value for key, value in hit.items() if key != "seq"})
+                continue
+            row = rows.get(hit["seq"])
+            if row is None:
+                continue
+            event = dict(row)
+            event["payload"] = json.loads(event["payload"])
+            text = event["payload"].get("text") if isinstance(event["payload"].get("text"), str) else ""
+            item = {"source": "messages", "score": hit["score"], "event": event, "focus": focus(text, query)}
+            if "similar_spelling" in hit:
+                item["similar_spelling"] = hit["similar_spelling"]
+            page.append(item)
+        return page
+
+    def newer(self, entry):
+        if entry["seq"] is not None:
+            with self.store.reading() as db:
+                if db.execute("SELECT 1 FROM events WHERE seq>? AND kind IN (" + ",".join("?" * len(SEARCH_KINDS))
+                              + ") LIMIT 1", (entry["seq"], *SEARCH_KINDS)).fetchone() is not None:
+                    return True
+        return entry["digest"] is not None and self.derived.digest() != entry["digest"]
+
+    def mark_similar(self, query, hits, deadline, cancel):
         """Flag hits that only the similar-spelling forms found, so they are never shown as exact matches."""
         core = query.exact().core()
         if core is None:
@@ -863,119 +1036,144 @@ class FullText:
                 hit["similar_spelling"] = True
             return
         exact = set()
-        messages = [hit["event"]["seq"] for hit in hits if hit["source"] == "messages"]
+        messages = [hit["seq"] for hit in hits if hit["source"] == "messages"]
         if messages:
-            with self.lock:
-                exact |= {("messages", row[0]) for row in self.ready().execute(
-                    "SELECT rowid FROM fulltext WHERE fulltext MATCH ? AND rowid IN (" + ",".join("?" * len(messages)) + ")",
-                    (core, *messages))}
+            with self.waiting(deadline, cancel):
+                db = self.ready()
+                db.set_progress_handler(lambda: int(time.monotonic() >= deadline or cancel.is_set()), 1000)
+                try:
+                    exact |= {("messages", row[0]) for row in db.execute(
+                        "SELECT rowid FROM fulltext WHERE fulltext MATCH ? AND rowid IN (" + ",".join("?" * len(messages))
+                        + ")", (core, *messages))}
+                except sqlite3.OperationalError:
+                    if time.monotonic() >= deadline or cancel.is_set():
+                        raise TimeoutError("Search timed out. Add words or narrow the chats and period.") from None
+                    raise
+                finally:
+                    db.set_progress_handler(None, 0)
         derived = [hit["job_id"] for hit in hits if hit["source"] != "messages"]
         if derived:
-            exact |= {("derived", job) for job in self.derived.exact(core, derived)}
+            exact |= {("derived", job) for job in self.derived.exact(core, derived, deadline)}
         for hit in hits:
-            key = ("messages", hit["event"]["seq"]) if hit["source"] == "messages" else ("derived", hit.get("job_id"))
+            key = ("messages", hit["seq"]) if hit["source"] == "messages" else ("derived", hit.get("job_id"))
             hit["similar_spelling"] = key not in exact
 
     def ready(self):
         db = self.connection()
         if db is None:
-            raise ValueError("Full-text search is off for this workspace." if self.mode == "off"
-                             else self.error or "Full-text search is unavailable.")
+            if self.closed:
+                raise TimeoutError("This workspace is closing. Search again in a moment.")
+            raise Off("Full-text search is off for this workspace." if self.mode == "off"
+                      else self.error or "Full-text search is unavailable.")
         return db
 
-    def messages(self, query, chats, since, until, order, limit, timeout_s, kinds=None):
-        if chats is not None and not chats:
-            return [], 0
+    def messages(self, query, chats, since, until, order, limit, deadline, kinds=None, cancel=None, needed=None):
+        cancel = cancel or threading.Event()
         meta_chats = chats if chats is not None and len(chats) <= 500 else None
         expression = query.expression(meta_chats, query.senders, query.usernames, query.kinds)
         where, params = [], []
         if kinds:
             where.append("(" + " OR ".join("e.kind LIKE ?" if kind.endswith(".") else "e.kind=?" for kind in kinds) + ")")
             params += [kind + "%" if kind.endswith(".") else kind for kind in kinds]
-        if since is not None or until is not None:
-            low, high = iso(since) if since else "", iso(until) if until else "9999"
-            with self.lock:
-                first, last, inside = self.ready().execute(
-                    "SELECT min(seq), max(seq), count(*) FROM j.events WHERE observed_at>=? AND observed_at<=?",
-                    (low, high)).fetchone()
-            if not inside:
-                return [], 0
-            where.append("fulltext.rowid>=? AND fulltext.rowid<=?")
-            params += [first, last]
-            if inside != last - first + 1:
-                where.append("e.observed_at>=? AND e.observed_at<=?")
-                params += [low, high]
         if chats is not None and meta_chats is None:
             where.append("e.chat_id IN (" + ",".join("?" * len(chats)) + ")")
             params += sorted(chats)
         if query.message_ids:
             where.append("e.message_id IN (" + ",".join("?" * len(query.message_ids)) + ")")
             params += sorted(query.message_ids)
-        joined = any("e." in condition for condition in where)
-        source = (" FROM fulltext" + (" JOIN j.events e ON e.seq=fulltext.rowid" if joined else "")
-                  + " WHERE fulltext MATCH ?" + "".join(" AND " + condition for condition in where))
-        params = [expression, *params]
-        ordering = " ORDER BY score, fulltext.rowid DESC" if order == "relevance" else " ORDER BY fulltext.rowid DESC"
-        selected = []
-        with self.lock:
+        selected, total, partial = [], 0, False
+        with self.waiting(deadline, cancel):
             db = self.ready()
-            if 0 < self.lag() <= CATCH_UP:
-                self.catch_up()
-            deadline = time.monotonic() + timeout_s
-            db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+            self.catch_up_within(deadline, cancel)
+            db.set_progress_handler(lambda: int(time.monotonic() >= deadline or cancel.is_set()), 1000)
+            db.execute("PRAGMA busy_timeout=" + str(max(1, int((deadline - time.monotonic()) * 1000))))
             try:
-                cursor = db.execute("SELECT fulltext.rowid, " + RANK + " AS score" + source + ordering
-                                    + ("" if query.phrases else " LIMIT " + str(int(limit))), params)
-                while len(selected) < limit and (batch := cursor.fetchmany(max(limit, 200))):
-                    rows = {row["seq"]: row for row in db.execute(
-                        "SELECT * FROM j.events WHERE seq IN (" + ",".join("?" * len(batch)) + ")", [b[0] for b in batch])}
-                    for seq, score in batch:
-                        row = rows.get(seq)
-                        if row is None or row["kind"] not in SEARCH_KINDS or chats is not None and row["chat_id"] not in chats:
-                            continue
-                        if query.phrases and not all(p in payload_text(row["payload"]) for p in query.phrases):
-                            continue
-                        selected.append((row, score))
-                        if len(selected) >= limit:
-                            break
-                cursor.close()
+                state = self.state(db)
+                head = db.execute("SELECT coalesce(max(seq),0) FROM j.events").fetchone()[0]
+                if chats is None or chats:
+                    selected, total, partial = self.matching(
+                        db, query, chats, meta_chats, since, until, order, limit, needed or limit, deadline, cancel,
+                        expression, [*where, "fulltext.rowid<=?"], [*params, state["seq"]])
             except sqlite3.OperationalError as exc:
-                db.set_progress_handler(None, 0)
+                if cancel.is_set():
+                    raise TimeoutError("The search was cancelled.") from None
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Search timed out. Add words or narrow the chats and period.") from None
                 if "fts5" in str(exc) or "syntax" in str(exc):
                     raise ValueError("This search could not be read. Remove special characters and retry.") from None
                 raise
-            except BaseException:
+            finally:
                 db.set_progress_handler(None, 0)
+                db.execute("PRAGMA busy_timeout=5000")
+        return [{"source": "messages", "score": round(-score, 6), "seq": seq} for seq, score in selected], \
+            total, state, head, partial
+
+    @staticmethod
+    def matching(db, query, chats, meta_chats, since, until, order, limit, needed, deadline, cancel, expression, where,
+                 params):
+        if since is not None or until is not None:
+            low, high = iso(since) if since else "", iso(until) if until else "9999"
+            first, last, inside = db.execute(
+                "SELECT min(seq), max(seq), count(*) FROM j.events WHERE observed_at>=? AND observed_at<=?",
+                (low, high)).fetchone()
+            if not inside:
+                return [], 0, False
+            where.append("fulltext.rowid>=? AND fulltext.rowid<=?")
+            params += [first, last]
+            if inside != last - first + 1:
+                where.append("e.observed_at>=? AND e.observed_at<=?")
+                params += [low, high]
+        joined = any("e." in condition for condition in where)
+        source = (" FROM fulltext" + (" JOIN j.events e ON e.seq=fulltext.rowid" if joined else "")
+                  + " WHERE fulltext MATCH ?" + "".join(" AND " + condition for condition in where))
+        params = [expression, *params]
+        ordering = " ORDER BY score, fulltext.rowid DESC" if order == "relevance" else " ORDER BY fulltext.rowid DESC"
+        checked = chats is not None or bool(query.phrases)
+        columns = "seq,chat_id" + (",payload" if query.phrases else "")
+        selected, partial = [], False
+        cursor = db.execute("SELECT fulltext.rowid, " + RANK + " AS score" + source + ordering
+                            + ("" if query.phrases else " LIMIT " + str(int(limit))), params)
+        try:
+            while len(selected) < limit and (batch := cursor.fetchmany(max(limit, 200))):
+                rows = {row[0]: row for row in db.execute(
+                    "SELECT " + columns + " FROM j.events WHERE seq IN (" + ",".join("?" * len(batch)) + ")",
+                    [b[0] for b in batch])} if checked else None
+                for seq, score in batch:
+                    if rows is not None:
+                        row = rows.get(seq)
+                        if row is None or chats is not None and row[1] not in chats:
+                            continue
+                        if query.phrases and not all(p in payload_text(row[2]) for p in query.phrases):
+                            continue
+                    selected.append((seq, score))
+                    if len(selected) >= limit:
+                        break
+        except sqlite3.OperationalError:
+            if cancel.is_set() or time.monotonic() < deadline or len(selected) < needed:
                 raise
-            total = None
-            if not query.phrases:
-                counted = min(deadline, time.monotonic() + 0.5)
-                db.set_progress_handler(lambda: int(time.monotonic() >= counted), 1000)
-                try:
-                    total = db.execute("SELECT count(*)" + source, params).fetchone()[0]
-                except sqlite3.OperationalError:
-                    total = None
-            db.set_progress_handler(None, 0)
-        hits = []
-        for row, score in selected:
-            event = dict(row)
-            event["payload"] = json.loads(event["payload"])
-            text = event["payload"].get("text") if isinstance(event["payload"].get("text"), str) else ""
-            hits.append({"source": "messages", "score": round(-score, 6), "event": event, "focus": focus(text, query)})
-        return hits, total
+            partial = True
+        finally:
+            cursor.close()
+        total = None
+        if not query.phrases and not partial:
+            counted = min(deadline, time.monotonic() + 0.5)
+            db.set_progress_handler(lambda: int(time.monotonic() >= counted or cancel.is_set()), 1000)
+            try:
+                total = db.execute("SELECT count(*)" + source, params).fetchone()[0]
+            except sqlite3.OperationalError:
+                total = None
+        return selected, total, partial
 
 
 def fused(lists, order, k=60):
     scored = {}
     for hits in lists:
         for rank, hit in enumerate(hits, 1):
-            key = (hit["source"], hit.get("job_id"), hit["event"]["seq"])
+            key = (hit["source"], hit.get("job_id"), hit["seq"])
             scored[key] = (scored.get(key, (0, hit))[0] + 1 / (k + rank), hit)
     if order == "newest":
-        return [hit for _, hit in sorted(scored.values(), key=lambda item: -item[1]["event"]["seq"])]
-    return [hit for _, hit in sorted(scored.values(), key=lambda item: (-item[0], -item[1]["event"]["seq"]))]
+        return [hit for _, hit in sorted(scored.values(), key=lambda item: -item[1]["seq"])]
+    return [hit for _, hit in sorted(scored.values(), key=lambda item: (-item[0], -item[1]["seq"]))]
 
 
 class DerivedIndex:
@@ -984,55 +1182,82 @@ class DerivedIndex:
         self.store, self.lock = store, threading.Lock()
         self.db, self.signature, self.items = None, None, {}
 
-    def reset(self):
-        with self.lock:
+    def reset(self, timeout=-1):
+        if not self.lock.acquire(timeout=timeout):
+            return
+        try:
             if self.db is not None:
                 self.db.close()
             self.db, self.signature, self.items = None, None, {}
+        finally:
+            self.lock.release()
 
-    def refresh(self):
-        jobs = [e for e in self.store.get_setting("media_analysis_jobs", []) if e.get("status") == "completed"]
+    def completed(self):
+        return [e for e in self.store.get_setting("media_analysis_jobs", []) if e.get("status") == "completed"]
+
+    def digest(self, signature=None):
+        ids = sorted(e["id"] for e in self.completed()) if signature is None else signature
+        return hashlib.sha256("\n".join(ids).encode()).hexdigest()[:16]
+
+    def acquire(self, deadline):
+        if not self.lock.acquire(timeout=-1 if deadline is None else max(0.0, deadline - time.monotonic())):
+            raise TimeoutError("Recognized text is being indexed. Search again in a moment.")
+
+    def refresh(self, deadline=None):
+        jobs = self.completed()
         signature = tuple(sorted(e["id"] for e in jobs))
         if self.db is not None and signature == self.signature:
             return
         vault = self.store.signer
         db = sqlite3.connect(":memory:", check_same_thread=False)
-        db.execute("CREATE VIRTUAL TABLE fulltext USING fts5(body, ref, meta, content='', tokenize=\"" + TOKENIZE + "\")")
-        items = {}
-        for number, entry in enumerate(jobs, 1):
-            try:
-                artifact = vault.read("media-analysis-" + entry["id"]) if vault is not None else {}
-            except (RuntimeError, ValueError):
-                artifact = {}
-            text = artifact.get("text") if isinstance(artifact.get("text"), str) else ""
-            request = entry.get("request") or {}
-            if not text or type(request.get("chat_id")) is not int:
-                continue
-            engine = request.get("engine") if request.get("engine") in ("ocr", "transcription") else "ocr"
-            db.execute("INSERT INTO fulltext(rowid,body,ref,meta) VALUES (?,?,?,?)", (
-                number, " ".join(t for t, _, _ in tokens(text)), " ".join(references(text) + alike_terms(text)),
-                "c:" + str(request["chat_id"]) + " k:" + engine))
-            items[number] = {"job_id": entry["id"], "source": engine, "chat_id": request["chat_id"],
-                             "event_seq": (entry.get("source") or {}).get("event_seq"),
-                             "media_sha256": artifact.get("media_sha256"), "text": text,
-                             "engine": artifact.get("engine"), "model_version": artifact.get("model_version"),
-                             "language": artifact.get("language"), "completed_at": artifact.get("completed_at")}
+        try:
+            db.execute("CREATE VIRTUAL TABLE fulltext USING fts5(body, ref, meta, content='', tokenize=\"" + TOKENIZE + "\")")
+            items = {}
+            for number, entry in enumerate(jobs, 1):
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise TimeoutError("Search timed out while recognized text was indexed. Search again in a moment.")
+                try:
+                    artifact = vault.read("media-analysis-" + entry["id"]) if vault is not None else {}
+                except (RuntimeError, ValueError):
+                    artifact = {}
+                text = artifact.get("text") if isinstance(artifact.get("text"), str) else ""
+                request = entry.get("request") or {}
+                if not text or type(request.get("chat_id")) is not int:
+                    continue
+                engine = request.get("engine") if request.get("engine") in ("ocr", "transcription") else "ocr"
+                db.execute("INSERT INTO fulltext(rowid,body,ref,meta) VALUES (?,?,?,?)", (
+                    number, " ".join(t for t, _, _ in tokens(text)), " ".join(references(text) + alike_terms(text)),
+                    "c:" + str(request["chat_id"]) + " k:" + engine))
+                items[number] = {"job_id": entry["id"], "source": engine, "chat_id": request["chat_id"],
+                                 "event_seq": (entry.get("source") or {}).get("event_seq"),
+                                 "media_sha256": artifact.get("media_sha256"), "text": text,
+                                 "engine": artifact.get("engine"), "model_version": artifact.get("model_version"),
+                                 "language": artifact.get("language"), "completed_at": artifact.get("completed_at")}
+        except BaseException:
+            db.close()
+            raise
         if self.db is not None:
             self.db.close()
         self.db, self.signature, self.items = db, signature, items
 
-    def search(self, query, chats, since, until, engines, limit, *, order="relevance", kinds=None):
+    def find(self, query, chats, since, until, engines, limit, *, order="relevance", kinds=None, deadline=None):
         if chats is not None and not chats or query.senders or query.usernames or query.message_ids or query.kinds:
-            return []
+            return [], {"digest": self.digest(), "files": {}}
         expression = query.expression(chats if chats is not None and len(chats) <= 500 else None, None, None, engines)
-        with self.lock:
-            self.refresh()
+        self.acquire(deadline)
+        try:
+            self.refresh(deadline)
             try:
                 rows = self.db.execute("SELECT rowid, " + RANK + " FROM fulltext WHERE fulltext MATCH ? ORDER BY 2, rowid",
                                        (expression,)).fetchall()
             except sqlite3.OperationalError:
                 raise ValueError("This search could not be read. Remove special characters and retry.") from None
-            items = dict(self.items)
+            items, signature = dict(self.items), self.signature
+        finally:
+            self.lock.release()
+        files = {}
+        for item in items.values():
+            files[item["source"]] = files.get(item["source"], 0) + 1
         if order == "newest":
             def observed_seq(row):
                 seq = items.get(row[0], {}).get("event_seq")
@@ -1040,6 +1265,8 @@ class DerivedIndex:
             rows.sort(key=observed_seq, reverse=True)
         hits = []
         for rowid, score in rows:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("Search timed out. Add words or narrow the chats and period.")
             item = items.get(rowid)
             if item is None or chats is not None and item["chat_id"] not in chats:
                 continue
@@ -1058,7 +1285,7 @@ class DerivedIndex:
             if since is not None and when < since or until is not None and when > until:
                 continue
             begin = max(0, (focus(item["text"], query) or 0) - 80)
-            hits.append({"source": item["source"], "score": round(-score, 6), "event": events[0],
+            hits.append({"source": item["source"], "score": round(-score, 6), "seq": events[0]["seq"], "event": events[0],
                          "job_id": item["job_id"], "machine_recognition": True,
                          "excerpt": item["text"][begin:begin + 320],
                          "excerpt_truncated": begin > 0 or len(item["text"]) > begin + 320,
@@ -1066,17 +1293,23 @@ class DerivedIndex:
                          "language": item["language"], "completed_at": item["completed_at"]})
             if len(hits) >= limit:
                 break
-        return hits
+        return hits, {"digest": self.digest(signature), "files": files}
 
-    def exact(self, core, jobs):
-        with self.lock:
-            self.refresh()
+    def search(self, query, chats, since, until, engines, limit, *, order="relevance", kinds=None, deadline=None):
+        return self.find(query, chats, since, until, engines, limit, order=order, kinds=kinds, deadline=deadline)[0]
+
+    def exact(self, core, jobs, deadline=None):
+        self.acquire(deadline)
+        try:
+            self.refresh(deadline)
             wanted = set(jobs)
             numbers = {number: item["job_id"] for number, item in self.items.items() if item["job_id"] in wanted}
             if not numbers:
                 return set()
             rows = self.db.execute("SELECT rowid FROM fulltext WHERE fulltext MATCH ? AND rowid IN ("
                                    + ",".join("?" * len(numbers)) + ")", (core, *numbers)).fetchall()
+        finally:
+            self.lock.release()
         return {numbers[row[0]] for row in rows}
 
     def matching(self, text):

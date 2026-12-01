@@ -141,12 +141,21 @@ class JournalIndex:
         self.search_enabled = self.create_search()
         self.payload_search_enabled = self.create_search("event_payload_search", "document")
         self.people = PeopleIndex(db)
-        people_seq = self.position("people_v1")
+
+    def positions(self):
         state_seq = self.position("state")
-        search_seq = self.position("search") if self.search_enabled else state_seq
-        payload_seq = self.position("payload_search") if self.payload_search_enabled else state_seq
-        for row in db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq",
-                              (min(state_seq, search_seq, payload_seq, people_seq),)):
+        return (state_seq, self.position("people_v1"), self.position("search") if self.search_enabled else state_seq,
+                self.position("payload_search") if self.payload_search_enabled else state_seq)
+
+    def pending(self):
+        return max(0, self.db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0] - min(self.positions()))
+
+    def catch_up(self, limit):
+        state_seq, people_seq, search_seq, payload_seq = self.positions()
+        done = 0
+        for row in self.db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?",
+                                   (min(state_seq, search_seq, payload_seq, people_seq), limit)):
+            done += 1
             if row["seq"] > state_seq or row["seq"] > people_seq or self.search_enabled and row["seq"] > search_seq:
                 event = dict(row)
                 event["payload"] = json.loads(row["payload"])
@@ -159,10 +168,18 @@ class JournalIndex:
                 self.search(event)
             if self.payload_search_enabled and row["seq"] > payload_seq:
                 self.search_payload(row["seq"], row["payload"])
+        return done
+
+    def finish(self):
+        db = self.db
         self.initialize_counts()
         for row in db.execute("SELECT seq,kind,payload FROM events WHERE kind='media.saved' AND seq>? ORDER BY seq",
                               (self.position("media_identity"),)):
             self.media_identity({"seq": row["seq"], "kind": row["kind"], "payload": json.loads(row["payload"])})
+        head = db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0]
+        if self.position("media_identity") < head or not db.execute(
+                "SELECT 1 FROM journal_read_index WHERE name='media_identity'").fetchone():
+            self.advance("media_identity", head)
         if not self.position("missing_recovery"):
             db.execute("UPDATE message_state_index SET missing=0 WHERE missing=1 AND text_seq > "
                        "(SELECT max(seq) FROM events WHERE events.chat_id=message_state_index.chat_id "
@@ -174,11 +191,12 @@ class JournalIndex:
     def repair_missing_tables(self):
         existing = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         has_positions = "journal_read_index" in existing
-        positions = {row[0] for row in self.db.execute("SELECT name FROM journal_read_index")} if has_positions else set()
+        positions = dict(self.db.execute("SELECT name,seq FROM journal_read_index")) if has_positions else {}
+        head = self.db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0]
         state_columns = {row[1] for row in self.db.execute("PRAGMA table_info(chat_state_index)")}             if "chat_state_index" in existing else set()
         for name, tables in READ_GROUPS.items():
             current = name != "state" or "chat_state_index" not in existing or "deleted_saved" in state_columns
-            if name in positions and all(table in existing for table in tables) and current:
+            if name in positions and positions[name] <= head and all(table in existing for table in tables) and current:
                 continue
             for table in tables:
                 self.db.execute("DROP TABLE IF EXISTS " + table)

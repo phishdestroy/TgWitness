@@ -64,6 +64,7 @@ class ArchiveQuery(BaseModel):
     offset: int = Field(default=0, ge=0, le=100000)
     limit: int = Field(default=20, ge=1, le=50)
     ranked: bool = False
+    snapshot: str | None = Field(default=None, min_length=1, max_length=64)
     match: Literal["all", "any"] = "all"
     gaps: bool = True
     date: str | None = Field(default=None, max_length=10)
@@ -231,6 +232,11 @@ class ArchiveReader:
         app, first = self.opened.setdefault(query.workspace, (entry["app"], scope))
         if app is not entry["app"]:
             raise Refused("Workspace is unavailable.")
+        from .profiles import WorkspaceClosing, hold
+        try:
+            hold(app.state, query.tool)
+        except WorkspaceClosing as exc:
+            raise Refused(str(exc)) from None
         if not chat and scope is not None and (first is None or not first <= scope):
             raise Refused("The chats open to this access changed while the request ran.")
         return entry["app"].state
@@ -356,15 +362,17 @@ class ArchiveReader:
         chats = allowed if query.chat_id is None else {query.chat_id}
         result = store.fulltext.search(Query(query.query, query.match), chat_ids=chats, since=query.since,
                                        until=query.until, limit=query.limit, offset=query.offset,
-                                       public=allowed is not None)
+                                       public=allowed is not None, snapshot=query.snapshot)
         items = []
         for hit in result["hits"]:
             items.append({**event_view(query.workspace, hit["event"], hit["focus"]), "score": hit["score"]})
         while len(json.dumps(items, ensure_ascii=False).encode()) > MAX_RESPONSE - 4096:
             items.pop()
         complete = len(items) == len(result["hits"])
-        index = {key: result["index"][key] for key in ("complete", "indexed_seq", "indexed_hash") if key in result["index"]}
-        return {"items": items, "next_before": None, "ranked": True, "index": index,
+        index = {key: result["index"][key] for key in ("complete", "indexed_seq", "indexed_hash", "generation")
+                 if key in result["index"]}
+        return {"items": items, "next_before": None, "ranked": True, "index": index, "snapshot": result["snapshot"],
+                "newer_available": result["newer_available"],
                 "next_offset": result["next_offset"] if complete else query.offset + len(items),
                 "truncated": result["truncated"] and complete, "query": result["query"], "untrusted_content": True,
                 "coverage": "Ranked over indexed saved observations; edits and deletion notices are separate records."}

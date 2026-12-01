@@ -1,13 +1,16 @@
 import asyncio
+import secrets
 import time
 import weakref
 from pathlib import Path
 
 from starlette.responses import FileResponse
 
+from .export_history import DELIVERY
 from .workers import complete_in_thread
 
 DELIVERY_HEADER = "X-TgWitness-Delivery"
+DELIVERY_ID_HEADER = "X-TgWitness-Delivery-ID"
 HOLD_SECONDS = 6 * 3600
 HOLD_LIMIT = 200
 HEAVY_BUILDS = 2
@@ -21,24 +24,42 @@ def delivery(app, request, export_id, mark):
     whole file. The panel asks to confirm the download itself; the mark then waits for that receipt."""
     if mark is None or request is None or not export_id or request.headers.get(DELIVERY_HEADER) != "confirm":
         return mark, {}
-    held, now = getattr(app.state, "held_deliveries", None), time.monotonic()
-    if held is None:
-        held = app.state.held_deliveries = {}
-    for key, (until, _) in list(held.items()):
-        if until < now:
-            held.pop(key, None)
+    held, now = holding(app, "held_deliveries"), time.monotonic()
     while len(held) >= HOLD_LIMIT:
         held.pop(next(iter(held)))
-    held[export_id] = (now + HOLD_SECONDS, mark)
-    return None, {DELIVERY_HEADER: "held"}
+    operation = secrets.token_hex(16)
+    held[operation] = (now + HOLD_SECONDS, export_id, mark)
+    return None, {DELIVERY_HEADER: "held", DELIVERY_ID_HEADER: operation}
 
 
-def confirm_delivery(app, export_id):
-    held = getattr(app.state, "held_deliveries", None) or {}
-    until, mark = held.pop(export_id, (0, None))
-    if mark is None or until < time.monotonic():
+def holding(app, name):
+    items, now = getattr(app.state, name, None), time.monotonic()
+    if items is None:
+        items = {}
+        setattr(app.state, name, items)
+    for key, value in list(items.items()):
+        if value[0] < now:
+            items.pop(key, None)
+    return items
+
+
+def confirm_delivery(app, export_id, operation):
+    held, done = holding(app, "held_deliveries"), holding(app, "confirmed_deliveries")
+    if operation in done:
+        return done[operation][1] == export_id
+    if operation not in held or held[operation][1] != export_id:
         return False
-    mark()
+    until, _, mark = held.pop(operation)
+    if until < time.monotonic():
+        return False
+    token = DELIVERY.set({"how": "received", "operation": operation})
+    try:
+        mark()
+    finally:
+        DELIVERY.reset(token)
+    while len(done) >= HOLD_LIMIT:
+        done.pop(next(iter(done)))
+    done[operation] = (until, export_id)
     return True
 
 

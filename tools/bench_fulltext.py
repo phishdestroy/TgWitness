@@ -129,7 +129,6 @@ def main():
     else:
         vault, store, journal_seconds = build_journal(args.work, args.messages, args.chats)
     try:
-        store.fulltext.close()
         started = time.perf_counter()
         status = store.fulltext.rebuild(background=False, progress=lambda s: print(
             "  index:", s["indexed_seq"], "of", s["head_seq"], file=sys.stderr, flush=True))

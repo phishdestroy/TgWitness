@@ -2,8 +2,9 @@
   "use strict";
   let config=null, plan=null, report=null, workspace=null, generation=0;
   let loaded=false,loading=null,providerPending=null,capabilityKey="";
-  let providerEpoch=0,editRevision=0,saving=null;
+  let providerEpoch=0,editRevision=0,saving=null,reanalysis=null;
   const edits=new Map();
+  const requestId=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
   const numberFields={context:"context_chars",output:"output_tokens",timeout:"timeout_seconds",budget:"daily_requests","input-price":"input_per_million","output-price":"output_per_million"};
   const call=(path,body,options={})=>json("analysis/"+path,body,{root:true,...options});
   const scoped=path=>path+(path.includes("?")?"&":"?")+"workspace_id="+encodeURIComponent(workspace);
@@ -200,13 +201,34 @@
       result.answer==="signed"?tr("Model answer: sealed with the workspace key"):tr("Model answer: not signed, the report was saved before analysis seals"),
       !revisions.entries?tr("Analyst revisions: none"):revisions.unsealed_before===null?tr("Analyst revisions: {n}, not signed",{n:revisions.entries}):tr("Analyst revisions: {sealed} sealed, {earlier} written before revision seals",{sealed:revisions.sealed,earlier:revisions.unsealed_before}),
       result.request==="recomputed from the saved context"?tr("Request sent to the model: recomputed from the saved context"):tr("Request sent to the model: not recomputed")];
-    if(result.reanalysis)lines.push(result.reanalysis.checked?tr("Version {n}, a re-analysis of report {id}: repeats its saved context",{n:data.version||1,id:result.reanalysis.previous.slice(0,12)}):tr("Version {n}, a re-analysis of report {id}: the earlier report could not be checked",{n:data.version||1,id:result.reanalysis.previous.slice(0,12)}));
+    if(result.reanalysis?.deleted_at)lines.push(tr("Version {n}, a re-analysis of report {id}: that report was deleted on {date}",{n:data.version||1,id:result.reanalysis.previous.slice(0,12),date:fmtFull(result.reanalysis.deleted_at)})+" · "+(result.reanalysis.recorded_seal?tr("this version names the seal recorded for it"):tr("no recorded seal to compare")));
+    else if(result.reanalysis)lines.push(result.reanalysis.checked?tr("Version {n}, a re-analysis of report {id}: repeats its saved context",{n:data.version||1,id:result.reanalysis.previous.slice(0,12)}):tr("Version {n}, a re-analysis of report {id}: the earlier report could not be checked",{n:data.version||1,id:result.reanalysis.previous.slice(0,12)}));
     const list=node("ul");for(const line of lines)list.append(node("li","",line));
     target.dataset.integrity=result.answer==="signed"?"sealed":"unsealed";target.replaceChildren(node("h3","",tr("Integrity check")),list,node("p","hint",tr(result.meaning)));
     const findings=summary.querySelectorAll("article");
     result.claims.forEach((claim,index)=>{if(!findings[index])return;const note=node("p","hint",tr("Quotations: each found in the saved record it cites")+" · "+tr("Conclusion: {kind}, not verified",{kind:category(claim.category)}));note.dataset.integrity="finding";findings[index].append(note);});
   }
-  async function reports(){if(!capabilities().enabled)return;const turn=generation,data=await call(scoped("reports"));if(!current(turn))return;const box=$("ask-reports");box.replaceChildren();for(const row of data.reports){const button=node("button","text-link",row.title+" · "+fmtFull(row.created_at));button.type="button";button.addEventListener("click",()=>busy(button,async()=>{const turn=generation;let data;try{data=await call(scoped("reports/"+row.id));}catch(error){if(integrityFailed(error)&&current(turn)){failedReport(error.detail);return;}throw error;}if(current(turn))renderReport(data);}));box.append(button);if(row.integrity==="failed"){const mark=node("p","notice error",tr("Integrity check failed")+": "+integrityReason(row.error));mark.dataset.integrity="failed";box.append(mark);}}if(!data.reports.length)box.append(viewState("empty",tr("No analytical reports"),tr("Save a reviewed answer to create a separate report.")));}
+  function reportAction(row,label,action,ask){
+    const button=node("button","quiet",label);button.type="button";button.dataset.reportAction=action;
+    button.addEventListener("click",()=>busy(button,async()=>{
+      if(ask&&!(await askConfirm(ask,{confirmText:label,danger:action==="delete"})))return;
+      const turn=generation;
+      await call(scoped("reports/"+row.id+(action==="delete"?"":"/"+action)),action==="delete"?undefined:{},action==="delete"?{method:"DELETE"}:{});
+      if(!current(turn))return;
+      if(report?.id===row.id&&action!=="restore"){report=null;show("ask-report",false);}
+      await reports();
+    }));
+    return button;
+  }
+  async function reports(){if(!capabilities().enabled)return;const turn=generation,data=await call(scoped("reports"));if(!current(turn))return;const box=$("ask-reports");box.replaceChildren();
+    const limit=data.limit??100,used=data.active??data.reports.length,count=node("p",used>=limit?"notice":"hint",tr("Reports: {n} of {limit}",{n:used,limit})+(used>=limit?" · "+tr("Archive or delete reports you no longer need to save new ones."):""));count.dataset.reportCount=String(used);box.append(count);
+    const removal=tr("Delete this AI report? Its saved file is removed. Later versions that repeat it stay and name it as deleted. Journal records are not changed.");
+    for(const row of data.reports){const item=node("div","analysis-report-row"),button=node("button","text-link",row.title+" · "+fmtFull(row.created_at));button.type="button";button.addEventListener("click",()=>busy(button,async()=>{const turn=generation;let data;try{data=await call(scoped("reports/"+row.id));}catch(error){if(integrityFailed(error)&&current(turn)){failedReport(error.detail);return;}throw error;}if(current(turn))renderReport(data);}));item.append(button);if(row.integrity==="failed"){const mark=node("p","notice error",tr("Integrity check failed")+": "+integrityReason(row.error));mark.dataset.integrity="failed";item.append(mark);}
+      const actions=node("div","route-actions");actions.append(reportAction(row,tr("Archive"),"archive"),reportAction(row,tr("Delete"),"delete",removal));item.append(actions);box.append(item);}
+    if(data.archived?.length){const details=node("details","analysis-archived");details.append(node("summary","",tr("Archived reports: {n}",{n:data.archived.length})));
+      for(const row of data.archived){const item=node("div","analysis-report-row"),actions=node("div","route-actions");item.append(node("p","",row.title+" · "+fmtFull(row.created_at)));actions.append(reportAction(row,tr("Restore"),"restore"),reportAction(row,tr("Delete"),"delete",removal));item.append(actions);details.append(item);}
+      box.append(details);}
+    if(!data.reports.length&&!data.archived?.length)box.append(viewState("empty",tr("No analytical reports"),tr("Save a reviewed answer to create a separate report.")));}
   function renderReport(data){
     report=data;show("ask-report",true);const box=$("ask-report-content");box.replaceChildren();$("ask-report-form").hidden=false;$("report-reanalyze").closest(".route-actions").hidden=false;
     const summary=node("div");claims(data.model_summary,summary);
@@ -222,13 +244,17 @@
     $("report-compare").hidden=!data.previous;$("report-comparison").replaceChildren();$("report-conclusion").value="";$("report-conclusion-sources").value="";$("report-review").value="";
     const latest=data.analyst_revisions.at(-1);$("report-title").value=data.title;$("report-summary").value=latest?.revised_summary||"";$("report-note").value=latest?.analyst_note||"";$("report-download").hidden=!may("export");
   }
-  $("ask-save-report").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(plan&&capabilities().enabled){const turn=generation,data=await call("reports",{plan_id:plan.plan_id});if(current(turn)){renderReport(data);await reports();}}}));
+  $("ask-save-report").addEventListener("click",event=>busy(event.currentTarget,async()=>{if(plan&&capabilities().enabled){const turn=generation,data=await call("reports",{plan_id:plan.plan_id,workspace});if(current(turn)){renderReport(data);await reports();}}}));
   $("ask-refresh-reports").addEventListener("click",event=>busy(event.currentTarget,reports));
   $("ask-report-form").addEventListener("submit",event=>{event.preventDefault();busy(event.submitter,async()=>{if(report&&capabilities().enabled){const turn=generation,data=await call(scoped("reports/"+report.id),{title:$("report-title").value,revised_summary:$("report-summary").value,analyst_note:$("report-note").value,expected_revision:report.analyst_revisions.length,review_state:$("report-review").value||null,conclusions:$("report-conclusion").value.trim()?[{category:$("report-conclusion-kind").value,text:$("report-conclusion").value.trim(),source_ids:$("report-conclusion-sources").value.split(/[\s,]+/).filter(Boolean)}]:[]},{method:"PATCH"});if(current(turn)){renderReport(data);await reports();}}});});
   $("report-reanalyze").addEventListener("click",event=>busy(event.currentTarget,async()=>{
     if(!report||!capabilities().enabled)return;
-    if(!(await askConfirm(tr("The saved sources of this report are sent to the configured model again. This report stays unchanged; the answer is saved as a new version."),{confirmText:tr("Analyze the saved context again")})))return;
-    const turn=generation,data=await call(scoped("reports/"+report.id+"/reanalyze"),{consent:true});if(current(turn)){renderReport(data);await reports();}
+    const turn=generation,source=report,provider=await call(scoped("provider"));if(!current(turn)||report!==source)return;
+    const target=tr("Model: {model} · {provider} · route: {route}",{model:provider.model,provider:provider.provider,route:provider.route});
+    if(!(await askConfirm(tr("The saved sources of this report are sent to the configured model again. This report stays unchanged; the answer is saved as a new version.")+"\n\n"+target,{confirmText:tr("Analyze the saved context again")})))return;
+    if(reanalysis?.report!==source.id||reanalysis.revision!==provider.settings_revision)reanalysis={report:source.id,revision:provider.settings_revision,id:requestId()};
+    const data=await call(scoped("reports/"+source.id+"/reanalyze"),{consent:true,settings_revision:provider.settings_revision,request_id:reanalysis.id});
+    reanalysis=null;if(current(turn)){renderReport(data);await reports();}
   }));
   $("report-compare").addEventListener("click",event=>busy(event.currentTarget,async()=>{
     if(!report?.previous)return;const turn=generation,data=await call(scoped("reports/"+report.id+"/compare/"+report.previous));if(!current(turn))return;

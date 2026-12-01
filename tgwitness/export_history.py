@@ -1,3 +1,4 @@
+import contextvars
 import hashlib
 import json
 import os
@@ -15,40 +16,67 @@ MAX_CACHE_BYTES = 2 * 1024**3
 KEY = "prepared_exports"
 CLEANUP_KEY = "prepared_exports_cleanup"
 EVIDENCE_KEY = "evidence_exported"
+RECEIPTS_KEY = "export_receipts"
+DELIVERIES_KEY = "export_deliveries"
+RECEIPT_LIMIT = 100
+DELIVERY_LIMIT = 300
+DELIVERY = contextvars.ContextVar("export_delivery", default=None)
 SETUP_KINDS = ("process.*", "network.*", "connection.*", "account.authorized", "account.connection_checked",
                "export.failed", "settings.changed",
                "parameters.changed", "capture.changed", "monitoring.changed", "scope.changed", "recheck.changed",
                "alerts.changed", "workspace.mode_changed", "setup.applied", "group.settings_applied",
                "group.settings_inherited", "anchor.*", "evidence_record.*")
+JOURNAL_UNSAVED = ("Export evidence before deleting: the journal has records that are not in a signed evidence ZIP yet. "
+                   "Pause observation and download the signed ZIP under Export records.")
+BOARD_UNSAVED = ("Export evidence before deleting: the Case Board has annotations that are not in a delivered signed "
+                 "evidence ZIP with the Case Board. Download the signed ZIP under Export records with Case Board access.")
 
 
-def evidence_exported(store, seq, annotations=0, archive=None):
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def receipt(db, entry):
+    covers = entry["covers"]
+    board = covers.get("board", (covers.get("annotations") or 0) > 0) is True
+    row = db.execute("SELECT hash FROM events WHERE seq=?", (covers["seq"],)).fetchone()
+    about = entry.get("about") or {}
+    return {"id": entry["id"], "sha256": entry["sha256"], "bytes": entry["bytes"], "format": entry["format"],
+            "encrypted": entry["encrypted"], "created_at": entry["created_at"], "scope": "workspace journal",
+            "journal": {"seq": covers["seq"], "hash": row[0] if row else None},
+            "annotations": {"seq": (covers.get("annotations") or 0) if board else 0, "included": board},
+            "contents": {"case_board": board, "media": "partial" if about.get("absent") else "complete",
+                         "report_selection": bool(about.get("selection"))}}
+
+
+def remember(store, entry):
     with store.transaction():
-        previous = store.get_setting(EVIDENCE_KEY, None) or {}
-        value = {"seq": max(seq, previous.get("seq", 0)),
-                 "annotations": max(annotations, previous.get("annotations", 0)),
-                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        latest = archive if archive and seq >= previous.get("seq", 0) else previous.get("archive")
-        if latest:
-            value["archive"] = latest
-        store.set_setting(EVIDENCE_KEY, value)
+        receipts = store.get_setting(RECEIPTS_KEY, [])
+        if not any(item.get("id") == entry["id"] for item in receipts):
+            with store.reading() as db:
+                receipts = [receipt(db, entry)] + receipts[:RECEIPT_LIMIT - 1]
+            store.set_setting(RECEIPTS_KEY, receipts)
+        return receipts
+
+
+def covered(entry):
+    covers = (entry or {}).get("covers")
+    return isinstance(covers, dict) and type(covers.get("seq")) is int and bool(entry.get("sha256"))
 
 
 def delivered(store, entry):
-    covers = (entry or {}).get("covers")
-    if isinstance(covers, dict) and type(covers.get("seq")) is int:
-        archive = {key: entry[key] for key in ("sha256", "bytes", "format", "encrypted", "created_at") if key in entry}
-        evidence_exported(store, covers["seq"], covers.get("annotations") or 0, archive or None)
-
-
-def delivered_archive(db):
-    row = db.execute("SELECT value FROM settings WHERE key=?", (EVIDENCE_KEY,)).fetchone()
-    saved = json.loads(row[0]) if row else {}
-    if not saved.get("seq"):
-        return None
-    archive = saved.get("archive") if isinstance(saved.get("archive"), dict) else {}
-    return {"sha256": archive.get("sha256"), "bytes": archive.get("bytes"), "format": archive.get("format"),
-            "created_at": archive.get("created_at"), "delivered_at": saved.get("at")}
+    if not covered(entry):
+        return
+    how = DELIVERY.get() or {}
+    operation = how.get("operation") or secrets.token_hex(16)
+    with store.transaction():
+        kept = {item["id"] for item in remember(store, entry)}
+        deliveries = store.get_setting(DELIVERIES_KEY, [])
+        if any(item.get("operation") == operation for item in deliveries):
+            return
+        store.set_setting(DELIVERIES_KEY, [{"receipt": entry["id"], "sha256": entry["sha256"], "operation": operation,
+                                            "how": how.get("how", "sent"), "at": now()}]
+                          + [item for item in deliveries if item.get("receipt") in kept][:DELIVERY_LIMIT - 1])
 
 
 def annotations_head(db):
@@ -59,13 +87,88 @@ def annotations_head(db):
     return row[0] or 0
 
 
-def unexported(db):
-    row = db.execute("SELECT value FROM settings WHERE key=?", (EVIDENCE_KEY,)).fetchone()
-    saved = json.loads(row[0]) if row else {}
-    if db.execute("SELECT 1 FROM events WHERE seq>? AND " + " AND ".join("kind NOT GLOB ?" for _ in SETUP_KINDS)
-                  + " LIMIT 1", (saved.get("seq", 0), *SETUP_KINDS)).fetchone() is not None:
-        return True
-    return annotations_head(db) > saved.get("annotations", 0)
+def later(db, seq):
+    return db.execute("SELECT 1 FROM events WHERE seq>? AND " + " AND ".join("kind NOT GLOB ?" for _ in SETUP_KINDS)
+                      + " LIMIT 1", (seq, *SETUP_KINDS)).fetchone() is not None
+
+
+def legacy(setting):
+    saved = setting(EVIDENCE_KEY, None) or {}
+    archive = saved.get("archive") if isinstance(saved.get("archive"), dict) else {}
+    if type(saved.get("seq")) is not int or saved["seq"] <= 0 or not archive.get("sha256"):
+        return None
+    notes = saved.get("annotations") or 0
+    if notes:
+        entry = next((item for item in setting(KEY, []) if item.get("sha256") == archive["sha256"]), None)
+        covers = (entry or {}).get("covers") or {}
+        if covers.get("seq") != saved["seq"] or covers.get("annotations") != notes:
+            return None
+    return {"id": "legacy", "legacy": True, "sha256": archive["sha256"], "bytes": archive.get("bytes"),
+            "format": archive.get("format"), "encrypted": bool(archive.get("encrypted")),
+            "created_at": archive.get("created_at"), "journal": {"seq": saved["seq"], "hash": None},
+            "annotations": {"seq": notes, "included": notes > 0}, "contents": {"case_board": notes > 0},
+            "delivery": {"how": "legacy", "at": saved.get("at")}}
+
+
+def public(item):
+    return {"id": item["id"], "sha256": item["sha256"], "bytes": item.get("bytes"), "format": item.get("format"),
+            "encrypted": item.get("encrypted", False), "created_at": item.get("created_at"),
+            "journal_seq": item["journal"]["seq"], "annotations_seq": item["annotations"]["seq"],
+            "case_board": item["annotations"]["included"], "legacy": item.get("legacy", False),
+            "delivered": {"how": item["delivery"]["how"], "at": item["delivery"].get("at")},
+            "kept_here": item.get("kept_here", False)}
+
+
+def saved_evidence(db, folder=None):
+    def setting(key, default):
+        row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    receipts = {item["id"]: item for item in setting(RECEIPTS_KEY, []) if isinstance(item, dict) and item.get("id")}
+    sent = {}
+    for item in setting(DELIVERIES_KEY, []):
+        known = receipts.get(item.get("receipt"))
+        if known and item.get("sha256") == known["sha256"] and (
+                item["receipt"] not in sent
+                or item.get("how") == "received" and sent[item["receipt"]].get("how") != "received"):
+            sent[item["receipt"]] = item
+    cached = {item.get("id") for item in setting(KEY, []) if not item.get("cache_warning")}
+    candidates = [{**receipts[ident], "delivery": item,
+                   "kept_here": ident in cached and (folder is None or (folder / ident).is_file())}
+                  for ident, item in sent.items()]
+    old = legacy(setting)
+    if old and not any(item["sha256"] == old["sha256"] for item in candidates):
+        candidates.append(old)
+    candidates.sort(key=lambda item: (item["journal"]["seq"], item["delivery"].get("at") or ""), reverse=True)
+    notes = annotations_head(db)
+    head = db.execute("SELECT MAX(seq) FROM events").fetchone()[0] or 0
+    verdict = {"needed": bool(notes) or later(db, 0), "boundary": {"journal": head, "annotations": notes},
+               "candidates": len(candidates)}
+    if not verdict["needed"]:
+        return {**verdict, "sufficient": True, "receipts": [], "missing": [], "blocked": None}
+
+    def journal_ok(item):
+        seq, digest = item["journal"]["seq"], item["journal"].get("hash")
+        if seq <= 0 or later(db, seq):
+            return False
+        row = db.execute("SELECT hash FROM events WHERE seq=?", (seq,)).fetchone()
+        return row is not None and (digest is None or row[0] == digest)
+
+    def notes_ok(item):
+        return not notes or item["annotations"]["included"] and item["annotations"]["seq"] >= notes
+
+    journals = [item for item in candidates if journal_ok(item)]
+    single = next((item for item in journals if notes_ok(item)), None)
+    boards = [item for item in candidates if notes and notes_ok(item)]
+    chosen = [single] if single else [journals[0], boards[0]] if journals and boards else []
+    missing = [] if chosen else ["journal"] * (not journals) + ["annotations"] * (bool(notes) and not boards)
+    return {**verdict, "sufficient": bool(chosen), "receipts": [public(item) for item in chosen], "missing": missing,
+            "blocked": None if chosen else JOURNAL_UNSAVED if "journal" in missing else BOARD_UNSAVED}
+
+
+def confirmed(verdict, answer):
+    wanted = {item["sha256"] for item in verdict["receipts"]}
+    return bool(wanted) and wanted <= set((answer or "").split(","))
 
 
 def about(kind, options=None, selection=None, records=None):
@@ -142,6 +245,8 @@ def prepared(store, path, fmt, encrypted, *, owner=None, workspace=None, require
         remove.update(retry)
         store.set_setting(CLEANUP_KEY, sorted(remove))
         store.set_setting(KEY, keep)
+        if covered(entry):
+            remember(store, entry)
     sweep(store, folder, remove.difference(retry))
     from . import export_catalog
     export_catalog.record(store, entry, path, request)

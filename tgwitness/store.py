@@ -15,8 +15,9 @@ from . import keyboard
 from . import message_content
 from . import message_details
 from . import continuity
+from . import storage_schema
 from .fulltext import FullText
-from .journal_index import CHAT_KINDS, MEDIA_KINDS, STORED_MEDIA_KINDS, TEXT_KINDS, JournalIndex, migrate_media, nul_text, search_text
+from .journal_index import CHAT_KINDS, MEDIA_KINDS, STORED_MEDIA_KINDS, TEXT_KINDS, JournalIndex, nul_text, search_text
 from .journal_index import GONE_KINDS as GONE_KINDS
 from .journal_index import NUL_PAYLOAD
 from .journal_index import media_transfer_key
@@ -36,17 +37,14 @@ JOURNAL_KIND_GROUPS = {"membership": ("membership.",), "media": ("media.",), "ac
 RECEPTION = ContextVar("journal_reception", default=None)
 CHAT_SETTINGS = ("recheck_last", "recheck_floor", "recheck_walked", "recheck_cursor")
 
-SCHEMA_VERSION = 1
 SEARCH_PROBE = 2000
+INDEX_BATCH = 2000
+INDEX_REPORT = 20000
 
 
 def message_text(payload):
     return ("CASE WHEN instr(" + payload + ",'\\u0000')>0 AND json_type(" + payload + ",'$.text')='text' "
             "THEN nul_text(" + payload + ") ELSE COALESCE(json_extract(" + payload + ",'$.text'),'') END")
-
-
-def version_key(version):
-    return tuple(int(part) for part in re.findall(r"\d+", str(version).split("+", 1)[0])[:3])
 
 
 def utcnow():
@@ -123,64 +121,23 @@ class Store:
     def __init__(self, root: Path):
         self.root = root
         self.lock = threading.RLock()
+        storage_schema.inspect(root)
         self.db = sqlite3.connect(root / "journal.sqlite3", check_same_thread=False)
-        found = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if found > SCHEMA_VERSION:
+        try:
+            self.prepare()
+        except BaseException:
             self.db.close()
-            raise RuntimeError("This journal was written by a newer TgWitness (storage schema %d; this program knows "
-                               "%d). Start that version or newer. Older versions can damage data they do not know."
-                               % (found, SCHEMA_VERSION))
+            raise
+
+    def prepare(self):
         self.db.create_function("search_text", 1, search_text, deterministic=True)
         self.db.create_function("nul_text", 1, nul_text, deterministic=True)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript("""
-            PRAGMA journal_mode=WAL;
-            PRAGMA synchronous=FULL;
-            PRAGMA busy_timeout=5000;
-            CREATE TABLE IF NOT EXISTS events (
-              seq INTEGER PRIMARY KEY, observed_at TEXT NOT NULL, source_at TEXT,
-              kind TEXT NOT NULL, chat_id INTEGER, message_id INTEGER, actor_id INTEGER,
-              payload TEXT NOT NULL, previous_hash TEXT NOT NULL, hash TEXT NOT NULL,
-              signature TEXT NOT NULL);
-            CREATE INDEX IF NOT EXISTS event_chat ON events(chat_id, seq);
-            CREATE INDEX IF NOT EXISTS event_message ON events(chat_id, message_id, seq);
-            CREATE INDEX IF NOT EXISTS event_kind ON events(kind, seq);
-            CREATE INDEX IF NOT EXISTS event_observed ON events(observed_at, seq);
-            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS chat_settings (
-              name TEXT NOT NULL, chat_id INTEGER NOT NULL, value TEXT NOT NULL,
-              PRIMARY KEY (name, chat_id)) WITHOUT ROWID;
-            CREATE TABLE IF NOT EXISTS targets (
-              chat_id INTEGER PRIMARY KEY, title TEXT NOT NULL, enabled INTEGER NOT NULL,
-              kind TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS media_jobs (
-              message_event INTEGER PRIMARY KEY REFERENCES events(seq),
-              account_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
-              descriptor BLOB NOT NULL, descriptor_hash TEXT NOT NULL, max_bytes INTEGER NOT NULL,
-              state TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
-              next_attempt REAL NOT NULL DEFAULT 0, last_error TEXT);
-            CREATE INDEX IF NOT EXISTS media_ready ON media_jobs(state, next_attempt, message_event);
-            CREATE TRIGGER IF NOT EXISTS immutable_update BEFORE UPDATE ON events
-              BEGIN SELECT RAISE(ABORT, 'Journal is append-only'); END;
-            CREATE TRIGGER IF NOT EXISTS immutable_delete BEFORE DELETE ON events
-              BEGIN SELECT RAISE(ABORT, 'Journal is append-only'); END;
-        """)
+        self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;")
         # A reader holding an old snapshot (an export, a full check) lets the write-ahead log grow. Once it is copied
         # back, SQLite writes the file again from the start but keeps its size; the limit returns that space to the disk.
         self.db.execute("PRAGMA journal_size_limit=%d" % WAL_SIZE_LIMIT)
-
-        columns = {r[1] for r in self.db.execute("PRAGMA table_info(targets)")}
-        if "origin" not in columns:
-            self.db.execute("ALTER TABLE targets ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'")
-        if "priority" not in columns:
-            self.db.execute("ALTER TABLE targets ADD COLUMN priority INTEGER NOT NULL DEFAULT 1")
-
-
-        self.db.execute("CREATE INDEX IF NOT EXISTS event_message_id ON events(message_id)")
-        self.db.commit()
         self.signer = None
-        from .board import initialize as initialize_board
-        initialize_board(self.db)
         self.targets_revision = 0
         self.listeners = []
         self.committed = []
@@ -188,31 +145,28 @@ class Store:
         self.readers = threading.local()
         self.read_connections = weakref.WeakSet()
         with self.transaction():
+            storage_schema.migrate(self.db)
             continuity.initialize(self.db)
-            migrate_media(self.db)
-            self.migrate_chat_settings()
             self.read_index = JournalIndex(self.db)
-        if found < SCHEMA_VERSION:
-            self.db.execute("PRAGMA user_version=%d" % SCHEMA_VERSION)
+        self.rebuild_indexes()
         self.fulltext = FullText(self)
 
-    def last_software_version(self):
-        with self.reading() as db:
-            row = db.execute("SELECT payload FROM events WHERE kind='process.started' ORDER BY seq DESC LIMIT 1").fetchone()
-        try:
-            version = json.loads(row[0]).get("version") if row else None
-        except ValueError:
-            return None
-        return version if isinstance(version, str) else None
-
-    def migrate_chat_settings(self):
-        for name in CHAT_SETTINGS:
-            row = self.db.execute("SELECT value FROM settings WHERE key=?", (name,)).fetchone()
-            if row is None:
-                continue
-            self.db.executemany("INSERT OR REPLACE INTO chat_settings VALUES (?,?,?)",
-                                chat_rows(name, json.loads(row[0])))
-            self.db.execute("DELETE FROM settings WHERE key=?", (name,))
+    def rebuild_indexes(self):
+        index, done = self.read_index, 0
+        total = index.pending()
+        if total >= INDEX_REPORT:
+            LOG.info("Rebuilding journal indexes for %d records; an interrupted rebuild continues where it stopped", total)
+        while True:
+            with self.transaction():
+                moved = index.catch_up(INDEX_BATCH)
+            if not moved:
+                break
+            done += moved
+            if total >= INDEX_REPORT:
+                LOG.info("Rebuilding journal indexes: %d of %d records (%d%%)", min(done, total), total,
+                         100 * min(done, total) // total)
+        with self.transaction():
+            index.finish()
 
     @contextmanager
     def reading(self):
@@ -836,10 +790,10 @@ class Store:
         return [dict(r) for r in self.bounded_read(sql, [*params, limit, offset], 3)]
 
     def bounded_read(self, sql, params, timeout_s):
+        deadline = None if timeout_s is None else time.monotonic() + timeout_s
         with self.reading() as db:
-            if timeout_s is None:
+            if deadline is None:
                 return db.execute(sql, params).fetchall()
-            deadline = time.monotonic() + timeout_s
             db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
             try:
                 return db.execute(sql, params).fetchall()
@@ -1232,10 +1186,12 @@ class Store:
         return result
 
     def close(self):
-        for reader in list(self.read_connections):
-            reader.db.close()
-        self.fulltext.close()
-        self.db.close()
+        try:
+            for reader in list(self.read_connections):
+                reader.db.close()
+            self.fulltext.close()
+        finally:
+            self.db.close()
 
 
 class JournalSnapshot:

@@ -34,7 +34,7 @@ from ..watchlists import register as register_watchlists
 from ..middleware import RequestLimit
 from ..panel_assets import PanelFiles
 from ..panel_routes import register as register_panel
-from ..profiles import ProfileDispatch
+from ..profiles import LeaseScope, ProfileDispatch
 from ..request_security import RequestSecurity
 from ..search_api import register as register_search
 from ..settings_hub import register as register_settings
@@ -956,6 +956,7 @@ def register(app, ctx):
 
         register_media_analysis(app, authenticate)
         app.mount("/profiles", ProfileDispatch(app), name="profiles")
+        app.add_middleware(LeaseScope)
     register_settings(
         app,
         authenticate,

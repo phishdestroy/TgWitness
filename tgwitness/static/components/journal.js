@@ -124,6 +124,9 @@ export function createJournal(context){
     if(status.state==="unavailable")return tr("Full-text search is unavailable on this server.");
     return status.state==="ready"?tr("Search index is up to date."):"";
   }
+  const searchState=node("div","journal-search-state"),fresh=button("New records available — refresh results","quiet small"),boundary=node("small","journal-search-boundary");
+  searchState.id="journal-search-state";searchState.role="status";fresh.id="journal-search-fresh";boundary.id="journal-search-boundary";searchState.append(fresh,boundary);searchState.hidden=true;
+  fresh.addEventListener("click",()=>{state.searchNewer=false;change();});
   function syncIndex(){
     const status=state.searchIndex,ranked=state.searchMode==="relevance";
     indexBox.hidden=!context.admin();
@@ -131,6 +134,15 @@ export function createJournal(context){
     indexState.textContent=status?describeIndex(status):"";
     indexNote.textContent=status&&ranked?describeIndex(status):"";
     indexNote.hidden=!ranked||!status||status.state==="ready";
+    const used=ranked&&state.search&&!state.boardSlice?state.searchUsed:null,parts=[];
+    if(Number.isFinite(used?.indexed_seq))parts.push(tr("Searched up to record #{seq}",{seq:used.indexed_seq.toLocaleString()}));
+    const messages=used?.sources?.messages?.state;
+    if(messages&&!["ready","building"].includes(messages))parts.push(tr("Messages")+": "+describeIndex({state:messages}));
+    for(const [name,label] of [["ocr","Recognized images (OCR)"],["transcription","Transcripts"]]){
+      const files=used?.sources?.[name]?.files;if(Number.isFinite(files))parts.push(tr("{source}: {n} files",{source:tr(label),n:files.toLocaleString()}));
+    }
+    boundary.textContent=parts.join(" · ");boundary.hidden=!parts.length;
+    fresh.hidden=!used||!state.searchNewer;searchState.hidden=boundary.hidden&&fresh.hidden;
   }
   const dates=node("div","journal-date-filters");dates.role="group";dates.setAttribute("aria-label",tr("Observed period"));
   const ranges=[["","Any time",null],["1h","1 hour",3600000],["24h","24 hours",86400000],["7d","7 days",604800000],["custom","Custom",null]];
@@ -166,7 +178,7 @@ export function createJournal(context){
   const searchOptions=node('details','journal-search-options');searchOptions.append(node('summary','',tr('Search options')),ranking,indexBox);
   more.append(moreTitle,dates,custom,systemLine,searchOptions);
   const filterRow=node('div','journal-filter-row'),several=node('small','journal-type-hint',tr("You can select several"));filterRow.append(types,more);
-  root.replaceChildren(controls,several,filterRow,error,chips);
+  root.replaceChildren(controls,several,filterRow,error,chips,searchState);
   const older=$("load-more"),footer=older.closest(".table-footer"),shown=$("shown-count"),range=node("span","journal-window-range");
   const pager=node("div","journal-pager"),newer=button("Newer records","quiet"),latest=button("Latest","quiet");
   newer.id="journal-newer";latest.id="journal-latest";older.textContent=tr("Older records");older.hidden=false;
@@ -338,7 +350,7 @@ export function createJournal(context){
       label.textContent=Number.isFinite(count)?count.toLocaleString():"";label.hidden=!Number.isFinite(count);}
   }
   function syncPage(){
-    syncCounts();
+    syncCounts();syncIndex();
     shown.textContent=Number.isFinite(state.eventMatched)?tr("{shown} of {total} matching records",{shown:state.events.length,total:state.eventMatched.toLocaleString()}):
       tr("{shown} records in this window",{shown:state.events.length});
     const ranked=state.search&&state.searchMode==="relevance"&&!state.boardSlice&&state.events.length&&(state.eventBefore!==null||state.cursor!==null);
@@ -358,8 +370,8 @@ export function createJournal(context){
   },{rootMargin:"400px"});watcher.observe(sentinel);
   function setBusy(on){listBusy=on;syncPage();}
   window.addEventListener("tgwitness:lock",leave);
-  sync();syncPage();return {sync,leave,renderRows,skeleton,syncPage,setBusy,countKeys:()=>TYPES.map(([key])=>key).join(","),openDetail:openInspector,closeDetail:closeInspector,
+  sync();syncPage();return {sync,syncIndex,leave,renderRows,skeleton,syncPage,setBusy,countKeys:()=>TYPES.map(([key])=>key).join(","),openDetail:openInspector,closeDetail:closeInspector,
     signedRecord:value=>signedRecordPreview(value,{node,tr}),
     canRefresh:()=>!root.contains(document.activeElement)&&!picker.contains(document.activeElement),
-    reset(){leave();expanded.clear();rowCache.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=null;}};
+    reset(){leave();expanded.clear();rowCache.clear();selectedSeq=null;pageTicket++;pageBusy=false;state.searchIndex=state.searchSnapshot=state.searchUsed=null;state.searchNewer=false;}};
 }

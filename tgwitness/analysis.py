@@ -103,6 +103,8 @@ class ReportEdit(BaseModel):
 class Reanalysis(BaseModel):
     model_config = ConfigDict(extra="forbid")
     consent: bool = False
+    settings_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 def terms(body):
@@ -449,14 +451,14 @@ class Analysis:
         self.provider = ai.Provider()
         self.plans = {}
 
-    def remember(self, principal, body, result, config, route):
+    def remember(self, principal, body, result, config, route, workspace_epoch=None):
         now = time.time()
         self.plans = {key: p for key, p in self.plans.items() if p["expires"] > now}
         if len(self.plans) >= 100 or sum(p["owner"] == principal.owner for p in self.plans.values()) >= 10:
             raise ValueError("Too many pending previews. Retry after they expire.")
         ident = secrets.token_hex(16)
         plan = {**result, "owner": principal.owner, "question": body.question, "workspace": body.workspace,
-                "provider_fingerprint": ai.fingerprint(config),
+                "provider_fingerprint": ai.fingerprint(config), "workspace_epoch": workspace_epoch,
                 "route_fingerprint": ai.route_fingerprint(route), "expires": now + 600}
         self.plans[ident] = plan
         return {**result, "plan_id": ident, "expires_at": plan["expires"],

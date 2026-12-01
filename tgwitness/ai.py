@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import urlsplit
@@ -110,12 +111,15 @@ def public(state):
 
 def configure(state, body):
     secret = state.vault.read("ai")
+    revision = state.store.get_setting("ai", {}).get("credentials_revision")
+    if body.api_key or (body.clear_key and secret.get("api_key")) or not revision:
+        revision = secrets.token_hex(16)
     if body.clear_key:
         secret.pop("api_key", None)
     if body.api_key:
         secret["api_key"] = body.api_key.get_secret_value()
+    state.store.set_setting("ai", {**body.model_dump(exclude={"api_key", "clear_key"}), "credentials_revision": revision})
     state.vault.save("ai", secret)
-    state.store.set_setting("ai", body.model_dump(exclude={"api_key", "clear_key"}))
     return public(state)
 
 
@@ -124,7 +128,7 @@ class Provider:
         self.slots = asyncio.Semaphore(2)
         self.busy = set()
 
-    async def complete(self, state, messages, expected=None, expected_route=None):
+    async def complete(self, state, messages, expected=None, expected_route=None, recheck=None):
         config = settings(state)
         if not config["enabled"]:
             raise ValueError("AI is disabled for this workspace.")
@@ -146,6 +150,8 @@ class Provider:
         try:
             async with asyncio.timeout(config["timeout_seconds"]):
                 async with self.slots:
+                    if recheck is not None:
+                        await recheck()
                     current = settings(state)
                     if not enabled(state, current):
                         raise ValueError("AI is disabled for this workspace.")
