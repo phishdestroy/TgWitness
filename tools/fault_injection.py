@@ -4925,14 +4925,19 @@ def image_text_layout(root):
     from tgwitness import image_render
     root.mkdir()
     writer = image_render.Writer(28)
-    unit = re.compile("^(?:\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466|e\u0301\u0302|\U0001f1fa\U0001f1e6"
-                      "|\u0915\u094d\u0937|\U0001f44d\U0001f3fd)*$")
+    units = ("\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466", "e\u0301\u0302", "\U0001f1fa\U0001f1e6",
+             "\u0915\u094d\u0937", "\U0001f44d\U0001f3fd")
+
+    def whole(line):
+        for part in units:
+            line = line.replace(part, "")
+        return line == ""
     word = ("\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466" * 9 + "e\u0301\u0302" * 25
             + "\U0001f1fa\U0001f1e6" * 9 + "\u0915\u094d\u0937" * 12 + "\U0001f44d\U0001f3fd" * 9)
     lines = [getattr(line, "text", line) for line in writer.wrap(word, 260)]
     check("an image line never splits a ZWJ emoji, flag, skin tone, conjunct or combining sequence",
-          len(lines) > 3 and "".join(lines) == word and all(unit.match(line) for line in lines),
-          [line[:6] for line in lines if not unit.match(line)][:3])
+          len(lines) > 3 and "".join(lines) == word and all(whole(line) for line in lines),
+          [line[:6] for line in lines if not whole(line)][:3])
 
     spaced = "a  b   c    d\tend " * 12
     lines = [getattr(line, "text", line) for line in writer.wrap(spaced, 300)]
