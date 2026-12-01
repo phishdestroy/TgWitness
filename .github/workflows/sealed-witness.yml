@@ -40,7 +40,7 @@ jobs:
       contents: read
       id-token: write
       attestations: write
-    uses: phishdestroy/TgWitness/.github/workflows/sealed-collector.yml@48755c210493564d5fccdabb9a52fb70e869ef58  # sealed-collector-v1.1.1
+    uses: phishdestroy/TgWitness/.github/workflows/sealed-collector.yml@03012d69f270522d858a72436b2afc2c62799ef6  # sealed-collector-v1.1.2
     with:
       recipient: ${{ inputs.recipient }}
       session_minutes: ${{ inputs.session_minutes }}
