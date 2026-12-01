@@ -8143,236 +8143,280 @@ def ndjson_cli_resume(root):
 
 
 def main():
+    part, parts = map(int, os.environ.get("TGWITNESS_FI_PART", "1/1").split("/"))
     logging.disable(logging.CRITICAL)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        root = Path(folder) / "workspace"
-        root.mkdir()
-        vault, store = open_workspace(root)
-        asyncio.run(scenarios(root, vault, store))
-        settled = head(store)
-        store.close()
+        if part == 1:
+            root = Path(folder) / "workspace"
+            root.mkdir()
+            vault, store = open_workspace(root)
+            asyncio.run(scenarios(root, vault, store))
+            settled = head(store)
+            store.close()
 
-        print("-- 6. process killed between writes", flush=True)
-        code = crash(root, 200, "after-commit")
-        wal = root / "journal.sqlite3-wal"
-        check("the process died without closing the journal", code == 9 and wal.exists(),
-              "exit %d, wal %s" % (code, wal.stat().st_size if wal.exists() else None))
-        vault, store = open_workspace(root)
-        check("every committed record is there after reopening", head(store) == settled + 201, (settled, head(store)))
-        check("the reopened journal verifies", store.verify(vault.public_key).get("events") == head(store))
-        check("the unclean stop is detectable", store.unclean_stop() is not None)
-        committed = head(store)
-        store.close()
-        code = crash(root, 0, "mid-transaction")
-        vault, store = open_workspace(root)
-        texts = [event["payload"].get("text", "") for event in records(store, committed)]
-        check("records of a transaction cut by the crash are absent, not half-written",
-              code == 9 and not any(text.startswith("never committed") for text in texts), texts)
-        check("the journal verifies after the cut transaction", store.verify(vault.public_key).get("events") == head(store))
-        event = store.append("message.new", {"text": "after the crash"}, CHAT, 30000)
-        check("the next record continues the chain", event["seq"] == head(store) and store.verify(vault.public_key)
-              .get("events") == event["seq"])
+            print("-- 6. process killed between writes", flush=True)
+            code = crash(root, 200, "after-commit")
+            wal = root / "journal.sqlite3-wal"
+            check("the process died without closing the journal", code == 9 and wal.exists(),
+                  "exit %d, wal %s" % (code, wal.stat().st_size if wal.exists() else None))
+            vault, store = open_workspace(root)
+            check("every committed record is there after reopening", head(store) == settled + 201, (settled, head(store)))
+            check("the reopened journal verifies", store.verify(vault.public_key).get("events") == head(store))
+            check("the unclean stop is detectable", store.unclean_stop() is not None)
+            committed = head(store)
+            store.close()
+            code = crash(root, 0, "mid-transaction")
+            vault, store = open_workspace(root)
+            texts = [event["payload"].get("text", "") for event in records(store, committed)]
+            check("records of a transaction cut by the crash are absent, not half-written",
+                  code == 9 and not any(text.startswith("never committed") for text in texts), texts)
+            check("the journal verifies after the cut transaction", store.verify(vault.public_key).get("events") == head(store))
+            event = store.append("message.new", {"text": "after the crash"}, CHAT, 30000)
+            check("the next record continues the chain", event["seq"] == head(store) and store.verify(vault.public_key)
+                  .get("events") == event["seq"])
 
-        print("-- 7. export after the faults", flush=True)
-        retain_checkpoint(store, vault)
-        archive = export_file(store, vault, "zip", report.resolved(store, "en"), include_board=False, require_records=False)
-        run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(archive), "--fingerprint",
-                              fingerprint(vault.public_key), "--json"], capture_output=True, text=True)
-        try:
-            result = json.loads(run.stdout)
-        except ValueError:
-            result = {"output": (run.stdout + run.stderr)[-300:]}
-        check("the archive verifies with the retained fingerprint", run.returncode == 0 and result.get("verified") is True,
-              "exit %d" % run.returncode)
-        with zipfile.ZipFile(archive) as bundle:
-            rows = [json.loads(line) for line in bundle.read("events.jsonl").decode().splitlines()]
-            coverage = json.loads(bundle.read("coverage.json"))
-        reasons = {(row["payload"] if isinstance(row["payload"], dict) else json.loads(row["payload"])).get("reason")
-                   for row in rows if row["kind"] == "coverage.gap"}
-        check("the archive carries the signed gaps", {"handler_failed", "disk_full"} <= reasons, sorted(map(str, reasons)))
-        media = [row["kind"] for row in rows if row["kind"].startswith("media.")]
-        check("the archive carries the attachment failures and none is shown as saved",
-              "media.failed" in media and "media.saved" not in media, sorted(set(media)))
-        noted = {note.get("reason") for note in coverage.get("notes", [])} | {gap.get("reason") for gap in coverage["gaps"]}
-        check("coverage.json lists the gaps", {"handler_failed", "disk_full"} <= noted, sorted(map(str, noted)))
-        store.close()
+            print("-- 7. export after the faults", flush=True)
+            retain_checkpoint(store, vault)
+            archive = export_file(store, vault, "zip", report.resolved(store, "en"), include_board=False, require_records=False)
+            run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(archive), "--fingerprint",
+                                  fingerprint(vault.public_key), "--json"], capture_output=True, text=True)
+            try:
+                result = json.loads(run.stdout)
+            except ValueError:
+                result = {"output": (run.stdout + run.stderr)[-300:]}
+            check("the archive verifies with the retained fingerprint", run.returncode == 0 and result.get("verified") is True,
+                  "exit %d" % run.returncode)
+            with zipfile.ZipFile(archive) as bundle:
+                rows = [json.loads(line) for line in bundle.read("events.jsonl").decode().splitlines()]
+                coverage = json.loads(bundle.read("coverage.json"))
+            reasons = {(row["payload"] if isinstance(row["payload"], dict) else json.loads(row["payload"])).get("reason")
+                       for row in rows if row["kind"] == "coverage.gap"}
+            check("the archive carries the signed gaps", {"handler_failed", "disk_full"} <= reasons, sorted(map(str, reasons)))
+            media = [row["kind"] for row in rows if row["kind"].startswith("media.")]
+            check("the archive carries the attachment failures and none is shown as saved",
+                  "media.failed" in media and "media.saved" not in media, sorted(set(media)))
+            noted = {note.get("reason") for note in coverage.get("notes", [])} | {gap.get("reason") for gap in coverage["gaps"]}
+            check("coverage.json lists the gaps", {"handler_failed", "disk_full"} <= noted, sorted(map(str, noted)))
+            store.close()
 
-        print("-- 8. backup manifests", flush=True)
-        backups(root, Path(folder) / "backups", fingerprint(vault.public_key))
+            print("-- 8. backup manifests", flush=True)
+            backups(root, Path(folder) / "backups", fingerprint(vault.public_key))
 
-        print("-- 9. panel sessions across a restart", flush=True)
-        vault, store = open_workspace(root)
-        sessions(vault, store)
+            print("-- 9. panel sessions across a restart", flush=True)
+            vault, store = open_workspace(root)
+            sessions(vault, store)
 
-        print("-- 10. a model that misbehaves", flush=True)
-        asyncio.run(model_faults(vault, store))
-        store.close()
+            print("-- 10. a model that misbehaves", flush=True)
+            asyncio.run(model_faults(vault, store))
+            store.close()
 
-        print("-- 11. moving the vault key out of the data directory, interrupted", flush=True)
-        master_moves(root, Path(folder) / "keys", vault)
+            print("-- 11. moving the vault key out of the data directory, interrupted", flush=True)
+            master_moves(root, Path(folder) / "keys", vault)
 
-        print("-- 12. a session Telegram ended before a restart, and Swarm export", flush=True)
-        asyncio.run(swarm_signed_out(Path(folder) / "signed-out"))
+        if 0 % parts == part - 1:
+            print("-- 12. a session Telegram ended before a restart, and Swarm export", flush=True)
+            asyncio.run(swarm_signed_out(Path(folder) / "signed-out"))
 
-        print("-- 13. a route check while the journal cannot be written", flush=True)
-        asyncio.run(route_check_during_storage_fault(Path(folder) / "route-check"))
+        if 1 % parts == part - 1:
+            print("-- 13. a route check while the journal cannot be written", flush=True)
+            asyncio.run(route_check_during_storage_fault(Path(folder) / "route-check"))
 
-        print("-- 14. search pages of a chat", flush=True)
-        chat_search_pages(Path(folder) / "search-pages")
+        if 2 % parts == part - 1:
+            print("-- 14. search pages of a chat", flush=True)
+            chat_search_pages(Path(folder) / "search-pages")
 
-        print("-- 15. access and MCP connections limited to one chat", flush=True)
-        scoped_access(Path(folder) / "scoped")
+        if 3 % parts == part - 1:
+            print("-- 15. access and MCP connections limited to one chat", flush=True)
+            scoped_access(Path(folder) / "scoped")
 
-        print("-- 16. two exports while records are written", flush=True)
-        concurrent_exports(Path(folder) / "concurrent")
+        if 4 % parts == part - 1:
+            print("-- 16. two exports while records are written", flush=True)
+            concurrent_exports(Path(folder) / "concurrent")
 
-        print("-- 17. journal writes while the panel is busy", flush=True)
-        asyncio.run(busy_journal(Path(folder) / "busy"))
-        wal_returns(Path(folder) / "wal")
-        panel_switch_interval(Path(folder) / "serve")
+        if 5 % parts == part - 1:
+            print("-- 17. journal writes while the panel is busy", flush=True)
+            asyncio.run(busy_journal(Path(folder) / "busy"))
+            wal_returns(Path(folder) / "wal")
+            panel_switch_interval(Path(folder) / "serve")
 
-        print("-- 18. the update sequence when the journal fails", flush=True)
-        sequence_flush(Path(folder) / "sequence")
+        if 6 % parts == part - 1:
+            print("-- 18. the update sequence when the journal fails", flush=True)
+            sequence_flush(Path(folder) / "sequence")
 
-        print("-- 19. chat images drawn on the server", flush=True)
-        server_images(Path(folder) / "images")
+        if 7 % parts == part - 1:
+            print("-- 19. chat images drawn on the server", flush=True)
+            server_images(Path(folder) / "images")
 
-        print("-- 20. storage trust domains of saved files", flush=True)
-        storage_domains(Path(folder) / "domains")
+        if 8 % parts == part - 1:
+            print("-- 20. storage trust domains of saved files", flush=True)
+            storage_domains(Path(folder) / "domains")
 
-        print("-- 21. provenance of the pseudo-secret module", flush=True)
-        secret_module_provenance(Path(folder) / "secret-module")
+        if 9 % parts == part - 1:
+            print("-- 21. provenance of the pseudo-secret module", flush=True)
+            secret_module_provenance(Path(folder) / "secret-module")
 
-        print("-- 22. one verdict for verify.py, the panel and the report", flush=True)
-        shared_verdict(Path(folder) / "verdict")
+        if 10 % parts == part - 1:
+            print("-- 22. one verdict for verify.py, the panel and the report", flush=True)
+            shared_verdict(Path(folder) / "verdict")
 
-        print("-- 23. renewing the evidential value of signed documents", flush=True)
-        evidence_renewal(Path(folder) / "renewal")
+        if 11 % parts == part - 1:
+            print("-- 23. renewing the evidential value of signed documents", flush=True)
+            evidence_renewal(Path(folder) / "renewal")
 
-        print("-- 24. Case Board feed from its indexed projection", flush=True)
-        board_feed_projection(Path(folder) / "board")
+        if 12 % parts == part - 1:
+            print("-- 24. Case Board feed from its indexed projection", flush=True)
+            board_feed_projection(Path(folder) / "board")
 
-        print("-- 25. failed webhook deliveries kept and sent again", flush=True)
-        webhook_failures(Path(folder) / "webhooks")
+        if 13 % parts == part - 1:
+            print("-- 25. failed webhook deliveries kept and sent again", flush=True)
+            webhook_failures(Path(folder) / "webhooks")
 
-        print("-- 26. versioned AI analysis context", flush=True)
-        analysis_versions(Path(folder) / "analysis")
+        if 14 % parts == part - 1:
+            print("-- 26. versioned AI analysis context", flush=True)
+            analysis_versions(Path(folder) / "analysis")
 
-        print("-- 27. one list of long-running work", flush=True)
-        operations_view(Path(folder) / "operations")
+        if 15 % parts == part - 1:
+            print("-- 27. one list of long-running work", flush=True)
+            operations_view(Path(folder) / "operations")
 
-        print("-- 28. investigation links in the topology", flush=True)
-        investigation_links(Path(folder) / "links")
+        if 16 % parts == part - 1:
+            print("-- 28. investigation links in the topology", flush=True)
+            investigation_links(Path(folder) / "links")
 
-        print("-- 29. one message as several accounts observed it", flush=True)
-        observation_comparison(Path(folder) / "comparison")
+        if 17 % parts == part - 1:
+            print("-- 29. one message as several accounts observed it", flush=True)
+            observation_comparison(Path(folder) / "comparison")
 
-        print("-- 30. catalog of evidence packages", flush=True)
-        export_catalog_check(Path(folder) / "catalog")
+        if 18 % parts == part - 1:
+            print("-- 30. catalog of evidence packages", flush=True)
+            export_catalog_check(Path(folder) / "catalog")
 
-        print("-- 31. portable evidence references", flush=True)
-        evidence_references(Path(folder) / "refs")
+        if 19 % parts == part - 1:
+            print("-- 31. portable evidence references", flush=True)
+            evidence_references(Path(folder) / "refs")
 
-        print("-- 32. investigation timeline for DFIR tools", flush=True)
-        investigation_timeline(Path(folder) / "timeline")
+        if 20 % parts == part - 1:
+            print("-- 32. investigation timeline for DFIR tools", flush=True)
+            investigation_timeline(Path(folder) / "timeline")
 
-        print("-- 33. account exports: a period, and work not reached", flush=True)
-        period_history()
+        if 21 % parts == part - 1:
+            print("-- 33. account exports: a period, and work not reached", flush=True)
+            period_history()
 
-        print("-- 34. users and channels in older Telegram layouts", flush=True)
-        legacy_layouts()
+        if 22 % parts == part - 1:
+            print("-- 34. users and channels in older Telegram layouts", flush=True)
+            legacy_layouts()
 
-        print("-- 35. evidence verdict scope and package composition", flush=True)
-        evidence_verdict_scope(Path(folder) / "evidence_verdict_scope")
-        evidence_absences(Path(folder) / "evidence_absences")
-        absence_tampering(Path(folder) / "absence_tampering")
-        absence_old_archives(Path(folder) / "absence_old_archives")
+        if 23 % parts == part - 1:
+            print("-- 35. evidence verdict scope and package composition", flush=True)
+            evidence_verdict_scope(Path(folder) / "evidence_verdict_scope")
+            evidence_absences(Path(folder) / "evidence_absences")
+            absence_tampering(Path(folder) / "absence_tampering")
+            absence_old_archives(Path(folder) / "absence_old_archives")
 
-        print("-- 36. investigation timeline: selection, period, time bases, scopes, signed package", flush=True)
-        timeline_independent_rows(Path(folder) / "timeline_independent_rows")
-        timeline_time_filters(Path(folder) / "timeline_time_filters")
-        timeline_case_scopes(Path(folder) / "timeline_case_scopes")
-        timeline_signed_package(Path(folder) / "timeline_signed_package")
+        if 24 % parts == part - 1:
+            print("-- 36. investigation timeline: selection, period, time bases, scopes, signed package", flush=True)
+            timeline_independent_rows(Path(folder) / "timeline_independent_rows")
+            timeline_time_filters(Path(folder) / "timeline_time_filters")
+            timeline_case_scopes(Path(folder) / "timeline_case_scopes")
+            timeline_signed_package(Path(folder) / "timeline_signed_package")
 
-        print("-- 37. AI analysis seals, revisions and re-analysis", flush=True)
-        analysis_sealed(Path(folder) / "analysis_sealed")
-        analysis_earlier_report(Path(folder) / "analysis_earlier_report")
+        if 25 % parts == part - 1:
+            print("-- 37. AI analysis seals, revisions and re-analysis", flush=True)
+            analysis_sealed(Path(folder) / "analysis_sealed")
+            analysis_earlier_report(Path(folder) / "analysis_earlier_report")
 
-        print("-- 38. current access for recognition jobs and archive reads; recognition limits", flush=True)
-        media_queue_access(Path(folder) / "media_queue_access")
-        media_queue_limits(Path(folder) / "media_queue_limits")
-        archive_access_midway(Path(folder) / "archive_access_midway")
+        if 26 % parts == part - 1:
+            print("-- 38. current access for recognition jobs and archive reads; recognition limits", flush=True)
+            media_queue_access(Path(folder) / "media_queue_access")
+            media_queue_limits(Path(folder) / "media_queue_limits")
+            archive_access_midway(Path(folder) / "archive_access_midway")
 
-        print("-- 39. backup integrity and fitness for restore", flush=True)
-        backup_restore_fitness(Path(folder) / "backup_restore_fitness")
+        if 27 % parts == part - 1:
+            print("-- 39. backup integrity and fitness for restore", flush=True)
+            backup_restore_fitness(Path(folder) / "backup_restore_fitness")
 
-        print("-- 40. export catalog, research context, heavy builds and the export snapshot", flush=True)
-        export_catalog_paging(Path(folder) / "export_catalog_paging")
-        research_context_check(Path(folder) / "research_context_check")
-        heavy_slots_check(Path(folder) / "heavy_slots_check")
-        export_snapshot_check(Path(folder) / "export_snapshot_check")
+        if 28 % parts == part - 1:
+            print("-- 40. export catalog, research context, heavy builds and the export snapshot", flush=True)
+            export_catalog_paging(Path(folder) / "export_catalog_paging")
+            research_context_check(Path(folder) / "research_context_check")
+            heavy_slots_check(Path(folder) / "heavy_slots_check")
+            export_snapshot_check(Path(folder) / "export_snapshot_check")
 
-        print("-- 41. Telegram Desktop export, indicators and evidence graphs", flush=True)
-        desktop_export_fidelity(Path(folder) / "desktop_export_fidelity")
-        indicator_formats(Path(folder) / "indicator_formats")
-        graph_consistency(Path(folder) / "graph_consistency")
-        evidence_graph_export(Path(folder) / "evidence_graph_export")
-        analyzer_graph_grounds(Path(folder) / "analyzer_graph_grounds")
+        if 29 % parts == part - 1:
+            print("-- 41. Telegram Desktop export, indicators and evidence graphs", flush=True)
+            desktop_export_fidelity(Path(folder) / "desktop_export_fidelity")
+            indicator_formats(Path(folder) / "indicator_formats")
+            graph_consistency(Path(folder) / "graph_consistency")
+            evidence_graph_export(Path(folder) / "evidence_graph_export")
+            analyzer_graph_grounds(Path(folder) / "analyzer_graph_grounds")
 
-        print("-- 42. evidence images, PDF layout and specialised reports", flush=True)
-        image_text_layout(Path(folder) / "image_text_layout")
-        image_versions(Path(folder) / "image_versions")
-        pdf_layout(Path(folder) / "pdf_layout")
-        special_reports(Path(folder) / "special_reports")
-        pdf_bidi(Path(folder) / "pdf_bidi")
+        if 30 % parts == part - 1:
+            print("-- 42. evidence images, PDF layout and specialised reports", flush=True)
+            image_text_layout(Path(folder) / "image_text_layout")
+            image_versions(Path(folder) / "image_versions")
+            pdf_layout(Path(folder) / "pdf_layout")
+            special_reports(Path(folder) / "special_reports")
+            pdf_bidi(Path(folder) / "pdf_bidi")
 
-        print("-- 43. Case Board report selection fixed on the server", flush=True)
-        board_report_selection(Path(folder) / "board_report_selection")
-        board_selection_access(Path(folder) / "board_selection_access")
-        board_selection_large(Path(folder) / "board_selection_large")
+        if 31 % parts == part - 1:
+            print("-- 43. Case Board report selection fixed on the server", flush=True)
+            board_report_selection(Path(folder) / "board_report_selection")
+            board_selection_access(Path(folder) / "board_selection_access")
+            board_selection_large(Path(folder) / "board_selection_large")
 
-        print("-- 44. bulk account operations and pseudo-secret steps per workspace", flush=True)
-        account_bulk_server(Path(folder) / "account_bulk_server")
-        secret_steps_workspace(Path(folder) / "secret_steps_workspace")
+        if 32 % parts == part - 1:
+            print("-- 44. bulk account operations and pseudo-secret steps per workspace", flush=True)
+            account_bulk_server(Path(folder) / "account_bulk_server")
+            secret_steps_workspace(Path(folder) / "secret_steps_workspace")
 
-        print("-- 45. search snapshots, paging and bounded waits", flush=True)
-        search_snapshot_paging(Path(folder) / "search_snapshot_paging")
-        search_snapshot_rebuild(Path(folder) / "search_snapshot_rebuild")
-        search_close_bounded(Path(folder) / "search_close_bounded")
-        search_snapshot_api(Path(folder) / "search_snapshot_api")
+        if 33 % parts == part - 1:
+            print("-- 45. search snapshots, paging and bounded waits", flush=True)
+            search_snapshot_paging(Path(folder) / "search_snapshot_paging")
+            search_snapshot_rebuild(Path(folder) / "search_snapshot_rebuild")
+            search_close_bounded(Path(folder) / "search_close_bounded")
+            search_snapshot_api(Path(folder) / "search_snapshot_api")
 
-        print("-- 46. collector recovery state machine and shutdown", flush=True)
-        asyncio.run(recovery_states(Path(folder) / "recovery_states"))
-        update_position_kill(Path(folder) / "update_position_kill")
-        asyncio.run(shutdown_steps(Path(folder) / "shutdown_steps"))
-        print("-- 47. AI report publication, re-checks and limits", flush=True)
-        analysis_publication(Path(folder) / "analysis_publication")
-        analysis_rechecks(Path(folder) / "analysis_rechecks")
+        if 34 % parts == part - 1:
+            print("-- 46. collector recovery state machine and shutdown", flush=True)
+            asyncio.run(recovery_states(Path(folder) / "recovery_states"))
+            update_position_kill(Path(folder) / "update_position_kill")
+            asyncio.run(shutdown_steps(Path(folder) / "shutdown_steps"))
+        if 35 % parts == part - 1:
+            print("-- 47. AI report publication, re-checks and limits", flush=True)
+            analysis_publication(Path(folder) / "analysis_publication")
+            analysis_rechecks(Path(folder) / "analysis_rechecks")
 
-        print("-- 48. group archive verification and packing", flush=True)
-        group_archive_verification(Path(folder) / "group_archive_verification")
-        group_packing_cancel(Path(folder) / "group_packing_cancel")
+        if 36 % parts == part - 1:
+            print("-- 48. group archive verification and packing", flush=True)
+            group_archive_verification(Path(folder) / "group_archive_verification")
+            group_packing_cancel(Path(folder) / "group_packing_cancel")
 
-        print("-- 49. installation state and service log bounds", flush=True)
-        installer_lock_and_sweep(Path(folder) / "installer_lock_and_sweep")
-        service_log_bounds(Path(folder) / "service_log_bounds")
+        if 37 % parts == part - 1:
+            print("-- 49. installation state and service log bounds", flush=True)
+            installer_lock_and_sweep(Path(folder) / "installer_lock_and_sweep")
+            service_log_bounds(Path(folder) / "service_log_bounds")
 
-        print("-- 50. export receipts and sufficiency before deletion", flush=True)
-        export_receipts_sufficiency(Path(folder) / "export_receipts_sufficiency")
-        export_delivery_binding(Path(folder) / "export_delivery_binding")
+        if 38 % parts == part - 1:
+            print("-- 50. export receipts and sufficiency before deletion", flush=True)
+            export_receipts_sufficiency(Path(folder) / "export_receipts_sufficiency")
+            export_delivery_binding(Path(folder) / "export_delivery_binding")
 
-        print("-- 51. large account and NDJSON exports", flush=True)
-        account_order_scale(Path(folder) / "account_order_scale")
-        ndjson_export_stream(Path(folder) / "ndjson_export_stream")
-        ndjson_cli_resume(Path(folder) / "ndjson_cli_resume")
+        if 39 % parts == part - 1:
+            print("-- 51. large account and NDJSON exports", flush=True)
+            account_order_scale(Path(folder) / "account_order_scale")
+            ndjson_export_stream(Path(folder) / "ndjson_export_stream")
+            ndjson_cli_resume(Path(folder) / "ndjson_cli_resume")
 
-        print("-- 52. store preflight and migrations", flush=True)
-        store_preflight(Path(folder) / "store_preflight")
-        store_migrations(Path(folder) / "store_migrations")
-        store_index_rebuild(Path(folder) / "store_index_rebuild")
+        if 40 % parts == part - 1:
+            print("-- 52. store preflight and migrations", flush=True)
+            store_preflight(Path(folder) / "store_preflight")
+            store_migrations(Path(folder) / "store_migrations")
+            store_index_rebuild(Path(folder) / "store_index_rebuild")
 
-        print("-- 53. workspace lifecycle, leases and recoverable delete", flush=True)
-        workspace_lifecycle(Path(folder) / "workspace_lifecycle")
+        if 41 % parts == part - 1:
+            print("-- 53. workspace lifecycle, leases and recoverable delete", flush=True)
+            workspace_lifecycle(Path(folder) / "workspace_lifecycle")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
