@@ -63,9 +63,14 @@ In the 90 days before the review it ran 11 times in this repository. Ongoing col
 in a [persistent workspace](../docs/SEALED-ACTIONS.md#choose-this-mode-or-a-persistent-workspace)
 on the operator's own server; the sealed mode is for short, one-off sessions. A launch from a
 fork runs in that fork's account.
-The capture guide gives users the same limits and warns that GitHub's terms restrict hosted
-runners to the project's lifecycle, that a fork does not lift them, and that the mode must not be
-used or presented as free production hosting
+The [capture guide](https://phishdestroy.io/tgwitness/docs/capture/) tells users that the mode
+is not intended for repeated, scheduled or continuous runs, bulk harvesting of channels or
+groups, collecting accounts that are not theirs, or offering capture to others as a service, and
+that every run executes in their own GitHub account under the GitHub Terms for Actions. It
+directs continuous or large-scale collection to Phala Cloud (Intel TDX) or a self-hosted panel.
+The capture wizard shows the link that starts the workflow only after the user confirms that the
+run is a one-off export of their own data. The maintainer guide adds that a fork does not lift
+GitHub's terms and that the mode must not be presented as free production hosting
 ([scope and validation](../docs/SEALED-ACTIONS.md#scope-and-validation)).
 
 The release workflow also calls the dependency, CodeQL and actual-container audits
