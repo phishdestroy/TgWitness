@@ -2003,9 +2003,9 @@ def tap_targets_and_states(root, port=18989):
                 if spot:
                     covered.append(spot)
             seen["under top bar"] = {"covered": covered, "scrolled": scrolled}
-            held = page.evaluate("() => { scrollTo(0, 1e5); return Math.round(scrollY); }")
+            parked = page.evaluate("() => { scrollTo(0, 1e5); return Math.round(scrollY); }")
             page.locator(".topbar button:visible").first.focus()
-            seen["top bar focus"] = {"before": held, "after": page.evaluate("() => Math.round(scrollY)")}
+            seen["top bar focus"] = {"before": parked, "after": page.evaluate("() => Math.round(scrollY)")}
             context.close()
             call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC"})
             context = browser.new_context(viewport={"width": 360, "height": 780}, is_mobile=True, has_touch=True)
@@ -2073,9 +2073,9 @@ def tap_targets_and_states(root, port=18989):
     check("at 1920 x 1080, with unsaved Parameters and the save bar shown, Tab never leaves the focused control under the "
           "sticky top bar",
           under.get("scrolled", 0) > 0 and under.get("covered") == [], under)
-    held = seen.get("top bar focus") or {}
+    parked = seen.get("top bar focus") or {}
     check("at 1920 x 1080, focusing a top bar button keeps the scrolled page where it was",
-          held.get("before", 0) > 0 and held.get("after") == held.get("before"), held)
+          parked.get("before", 0) > 0 and parked.get("after") == parked.get("before"), parked)
     touched = seen.get("touched card")
     check("on a touch screen a tapped Home card keeps no hover lift or turned icon",
           isinstance(touched, list) and all(value in ("none", "matrix(1, 0, 0, 1, 0, 0)") for value in touched)
