@@ -27,6 +27,29 @@ class RateLimited(Refused):
     pass
 
 
+class ExportChanged(ValueError):
+    pass
+
+
+class ExportLines:
+    def __init__(self, bound, lines):
+        self.bound, self.lines = bound, lines
+
+    def __iter__(self):
+        return self.lines
+
+    def __next__(self):
+        return next(self.lines)
+
+    def take(self, count):
+        chunk = []
+        for line in self.lines:
+            chunk.append(line)
+            if len(chunk) >= count:
+                break
+        return b"".join(chunk)
+
+
 class ConnectionSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=80)
@@ -70,6 +93,8 @@ class ArchiveQuery(BaseModel):
     date: str | None = Field(default=None, max_length=10)
     timezone: str | None = Field(default=None, max_length=64)
     media_sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+    after: int | None = Field(default=None, ge=0)
+    bound: str | None = Field(default=None, pattern=r"^[0-9]{1,19}:[0-9a-f]{64}$")
 
     @field_validator("since", "until")
     @classmethod
@@ -328,27 +353,45 @@ class ArchiveReader:
         state = self.workspace(query, chat=query.chat_id is not None)
         store, allowed = state.store, self.principal.chats(query.workspace)
         head = store.stats()["head"]
+        scope = {"chat_id": query.chat_id, "chat_ids": allowed, "since": query.since, "until": query.until,
+                 "timeout_s": 10, "message_only": True}
+        if query.bound is None:
+            if query.after is not None:
+                raise ValueError("Continue an export with the bound of the export it continues.")
+            newest = store.events(before=head["seq"] + 1, limit=1, **scope) if head else []
+            top = newest[0] if newest else None
+        else:
+            seq, digest = query.bound.split(":")
+            found = store.events(before=int(seq) + 1, limit=1, **scope)
+            top = found[0] if found and found[0]["seq"] == int(seq) and found[0]["hash"] == digest else None
+            if top is None:
+                raise ExportChanged("The journal or the records open to this access changed since the interrupted "
+                                    "export. Start a new export.")
+        bound = "%d:%s" % (top["seq"], top["hash"]) if top else None
 
         def lines():
-            cursor, count = 0, 0
-            limit = head["seq"] + 1 if head else 1
-            while True:
+            cursor, count, first, digest = query.after or 0, 0, None, hashlib.sha256()
+            limit = top["seq"] + 1 if top else 1
+            while cursor < limit - 1:
                 if self.recheck is not None:
                     self.workspace(query, chat=query.chat_id is not None)
-                records = sorted(store.events(chat_id=query.chat_id, chat_ids=allowed, since=query.since,
-                                              until=query.until, after=cursor, before=limit, limit=page, timeout_s=10,
-                                              message_only=True), key=lambda event: event["seq"])
+                records = sorted(store.events(after=cursor, before=limit, limit=page, **scope), key=lambda event: event["seq"])
                 if not records:
                     break
                 for event in records:
-                    yield event_view(query.workspace, event, size=None)
+                    line = (json.dumps(event_view(query.workspace, event, size=None), ensure_ascii=False,
+                                       separators=(",", ":")) + "\n").encode()
+                    digest.update(line)
+                    yield line
+                first = first or records[0]["seq"]
                 cursor, count = records[-1]["seq"], count + len(records)
             summary = {"records": count, "last_event_seq": cursor or None, "untrusted_content": True,
-                       "coverage": "Only saved observations are included; edits and deletion notices are separate records."}
+                       "coverage": "Only saved observations are included; edits and deletion notices are separate records.",
+                       "bound": bound, "after": query.after, "first_event_seq": first, "sha256": digest.hexdigest()}
             if allowed is None and head:
                 summary["journal_head"] = {"seq": head["seq"], "hash": head["hash"]}
-            yield {"export_complete": summary}
-        return lines()
+            yield (json.dumps({"export_complete": summary}, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        return ExportLines(bound, lines())
 
     @staticmethod
     def page(entries, query):

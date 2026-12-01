@@ -108,11 +108,18 @@ cleanup() {
           "$(cat "$VERSION_DIR/.incomplete")" == "$RELEASE_ID" ]]; then
         rm -rf -- "$VERSION_DIR"
     fi
+    if [[ "${GUARDED:-0}" == 1 ]]; then
+        rm -f -- "$INSTALL_ROOT/.install-lock-recovery/owner"
+        rmdir -- "$INSTALL_ROOT/.install-lock-recovery" 2>/dev/null
+    fi
     if [[ "${LOCKED:-0}" == 1 ]]; then
         rm -f -- "$INSTALL_ROOT/.install.lock/owner"
         rmdir -- "$INSTALL_ROOT/.install.lock" 2>/dev/null
     fi
-    if [[ "$status" != 0 ]]; then
+    if [[ "$status" != 0 && "${ACTIVATED:-0}" == 1 ]]; then
+        printf 'Release %s is installed and %s starts it, but panel setup did not finish (see above). Your data was kept. Check: %s status\n' \
+            "$RELEASE_ID" "$LAUNCHER" "$LAUNCHER" >&2
+    elif [[ "$status" != 0 ]]; then
         printf 'Installation did not complete. Any previous launcher and data were kept.\n' >&2
     fi
     return "$status"
@@ -148,25 +155,75 @@ lock_is_stale() {
     [[ "$boot" != "$(boot_id)" || "$(process_start "$pid")" != "$start" ]]
 }
 
+abandoned() {
+    local owner
+    owner=$(cat -- "$1/owner" 2>/dev/null) || owner=
+    if [[ -n "$owner" ]]; then
+        lock_is_stale "$owner" || return 1
+    else
+        [[ -n "$(find "$1" -maxdepth 0 -mmin +2 2>/dev/null)" ]] || return 1
+    fi
+    printf '%s\n' "$owner"
+}
+
+release_dir() {
+    [[ "$(cat -- "$1/owner" 2>/dev/null)" == "$2" ]] || return 1
+    rm -f -- "$1/owner"
+    rmdir -- "$1" 2>/dev/null
+}
+
 acquire_lock() {
-    local lock="$INSTALL_ROOT/.install.lock" guard="$INSTALL_ROOT/.install-lock-recovery" owner
+    local lock="$INSTALL_ROOT/.install.lock" guard="$INSTALL_ROOT/.install-lock-recovery" owner held
     local busy="Another installation may be running. Lock: $lock. If interrupted, confirm it has stopped before removing this lock."
     if ! mkdir -m 700 -- "$lock" 2>/dev/null; then
-        owner=$(cat -- "$lock/owner" 2>/dev/null) || owner=
-        [[ -n "$owner" ]] && lock_is_stale "$owner" && mkdir -m 700 -- "$guard" 2>/dev/null || fail "$busy"
-        if [[ "$(cat -- "$lock/owner" 2>/dev/null)" == "$owner" ]]; then
-            rm -f -- "$lock/owner"
-            rmdir -- "$lock" 2>/dev/null
+        owner=$(abandoned "$lock") || fail "$busy"
+        if ! mkdir -m 700 -- "$guard" 2>/dev/null; then
+            held=$(abandoned "$guard") && release_dir "$guard" "$held" && mkdir -m 700 -- "$guard" 2>/dev/null || fail "$busy"
         fi
-        if ! mkdir -m 700 -- "$lock" 2>/dev/null; then
-            rmdir -- "$guard"
-            fail "$busy"
-        fi
+        GUARDED=1
+        lock_owner > "$guard/owner"
+        release_dir "$lock" "$owner" || true
+        mkdir -m 700 -- "$lock" 2>/dev/null || fail "$busy"
+        rm -f -- "$guard/owner"
         rmdir -- "$guard"
+        GUARDED=0
         printf 'Released the lock of an earlier installation that stopped without finishing.\n' >&2
     fi
     LOCKED=1
     lock_owner > "$lock/owner"
+}
+
+in_use() {
+    local entry line listing
+    if [[ -r /proc/self/cmdline ]]; then
+        for entry in /proc/[0-9]*/cmdline; do
+            line=$(tr '\0' ' ' 2>/dev/null < "$entry") || continue
+            if [[ "$line" == *"$1/"* ]]; then return 0; fi
+        done
+        return 1
+    fi
+    listing=$(ps -axww -o command= 2>/dev/null) || return 0
+    [[ "$listing" == *"$1/"* ]]
+}
+
+sweep_unfinished() {
+    local entry
+    for entry in "$INSTALL_ROOT"/.install.*; do
+        if [[ -d "$entry" && ! -L "$entry" && "${entry##*/}" =~ ^\.install\.[A-Za-z0-9]{6}$ ]] && ! in_use "$entry"; then
+            rm -rf -- "$entry"
+        fi
+    done
+    for entry in "$INSTALL_ROOT"/versions/*; do
+        if [[ -d "$entry" && ! -L "$entry" && "${entry##*/}" =~ ^[0-9a-f]{12}-[0-9a-f]{12}$ && ! -e "$entry/.ready" &&
+              -f "$entry/.incomplete" && ! -L "$entry/.incomplete" && "$(cat -- "$entry/.incomplete")" == "${entry##*/}" ]]; then
+            if in_use "$entry"; then
+                printf 'Kept an unfinished installation that a running process still uses: %s\n' "$entry" >&2
+            else
+                rm -rf -- "$entry"
+                printf 'Removed an unfinished installation: %s\n' "${entry##*/}"
+            fi
+        fi
+    done
 }
 
 prepare_root() {
@@ -182,7 +239,7 @@ prepare_root() {
         printf '%s\n' tgwitness-managed-install-v1 > "$INSTALL_ROOT/.tgwitness-installer"
     fi
     INSTALL_ROOT=$(cd -P -- "$INSTALL_ROOT" && pwd -P)
-    STAGING= LOCKED=0 CREATED_VERSION=0
+    STAGING= LOCKED=0 GUARDED=0 CREATED_VERSION=0 ACTIVATED=0
     VERSION_DIR="$INSTALL_ROOT/versions/$RELEASE_ID"
     trap cleanup EXIT
     trap 'exit 130' INT
@@ -195,6 +252,7 @@ prepare_root() {
     managed_directory "$INSTALL_ROOT/tools/python"
     managed_directory "$INSTALL_ROOT/tools/python-bin"
     managed_directory "$INSTALL_ROOT/versions"
+    sweep_unfinished
     LAUNCHER="$INSTALL_ROOT/bin/tgwitness"
     if [[ -e "$LAUNCHER" || -L "$LAUNCHER" ]]; then
         [[ -f "$LAUNCHER" && ! -L "$LAUNCHER" ]] && grep -qx '# TgWitness managed launcher v1' "$LAUNCHER" ||
@@ -307,6 +365,7 @@ activate() {
     } > "$temporary"
     chmod 700 "$temporary"
     mv -f -- "$temporary" "$LAUNCHER"
+    ACTIVATED=1
     shortcut="$HOME/.local/bin/tgwitness"
     if [[ "$(uname -s)" == Linux && "$EUID" == 0 ]]; then shortcut=/usr/local/bin/tgwitness; fi
     if [[ "${TGWITNESS_NO_LINK:-0}" == 1 ]]; then
@@ -322,7 +381,7 @@ activate() {
     else
         printf 'Existing %s was left unchanged.\n' "$shortcut"
     fi
-    step 4 Ready
+    step 4 'Program files installed'
     printf 'Launch: %q\nOperator guide: %s/START-HERE.html\nRead in terminal: %q guide --print\n' "$LAUNCHER" "$INSTALL_ROOT" "$LAUNCHER"
     printf 'Program files are ready. Your panel access is chosen next.\n'
 }

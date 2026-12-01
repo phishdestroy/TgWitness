@@ -7562,6 +7562,581 @@ def workspace_lifecycle(root):
               {"crashed": crashed, "seen": seen, "after": listed, "folders": sorted(folders), "kinds": kinds[-4:]})
 
 
+def installer_lock_and_sweep(root):
+    """The Linux installer recovers a lock or recovery guard left by a killed installer, lets one of several concurrent
+    installers through, removes unfinished releases no process uses, and says when only panel setup failed."""
+    if not sys.platform.startswith("linux") or not shutil.which("bash"):
+        print("SKIP installer lock and sweep need Linux and bash", flush=True)
+        return
+    root.mkdir(parents=True)
+    script = (ROOT / "deploy/installer/install.sh.in").read_text(encoding="utf-8").replace("\r\n", "\n")
+    functions = root / "functions.sh"
+    functions.write_text(script.rsplit('main "$@"', 1)[0], encoding="utf-8")
+    base = root / "install"
+    base.mkdir(mode=0o700)
+    env = dict(os.environ, FUNCS=str(functions), INSTALL_ROOT=str(base))
+
+    def shell(body, **extra):
+        return subprocess.run(["bash", "-c", 'set -euo pipefail; source "$FUNCS"; ' + body], env=dict(env, **extra),
+                              capture_output=True, text=True, timeout=60)
+
+    def holder(body):
+        process = subprocess.Popen(["bash", "-c", 'set -euo pipefail; source "$FUNCS"; ' + body
+                                    + '; touch "$INSTALL_ROOT/.held"; exec sleep 60'],
+                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (base / ".held").exists():
+            time.sleep(0.05)
+        (base / ".held").unlink(missing_ok=True)
+        time.sleep(0.1)
+        return process
+
+    def killed(body):
+        process = holder(body)
+        process.kill()
+        process.wait()
+
+    def reset():
+        for path in (base / ".install.lock", base / ".install-lock-recovery"):
+            shutil.rmtree(path, ignore_errors=True)
+
+    live = holder("acquire_lock")
+    busy = shell("acquire_lock")
+    live.kill()
+    live.wait()
+    recovered = shell("acquire_lock; cat \"$INSTALL_ROOT/.install.lock/owner\" | head -1; echo $$")
+    lines = recovered.stdout.split()
+    check("installer: a lock held by a running installer refuses a second one, and a killed installer's lock is recovered",
+          busy.returncode == 1 and "Another installation may be running" in busy.stderr and recovered.returncode == 0
+          and "Released the lock" in recovered.stderr and len(lines) == 2 and lines[0] == lines[1],
+          {"busy": busy.stderr[-160:], "recovered": recovered.stderr[-160:], "owner": lines})
+    reset()
+    (base / ".install.lock").mkdir(mode=0o700)
+    fresh = shell("acquire_lock")
+    os.utime(base / ".install.lock", (time.time() - 600, time.time() - 600))
+    old = shell("acquire_lock")
+    check("installer: a lock without an owner is respected for two minutes and recovered after that",
+          fresh.returncode == 1 and old.returncode == 0, {"fresh": fresh.returncode, "old": old.stderr[-160:]})
+    reset()
+    killed("acquire_lock")
+    killed('mkdir -m 700 "$INSTALL_ROOT/.install-lock-recovery"; lock_owner > "$INSTALL_ROOT/.install-lock-recovery/owner"')
+    guarded = shell("acquire_lock")
+    left = (base / ".install-lock-recovery").exists()
+    reset()
+    killed("acquire_lock")
+    (base / ".install-lock-recovery").mkdir(mode=0o700)
+    os.utime(base / ".install-lock-recovery", (time.time() - 600, time.time() - 600))
+    bare = shell("acquire_lock")
+    check("installer: a recovery guard left by an installer killed during lock recovery no longer blocks every later run",
+          guarded.returncode == 0 and not left and bare.returncode == 0 and not (base / ".install-lock-recovery").exists(),
+          {"guarded": guarded.stderr[-160:], "left": left, "bare": bare.stderr[-160:]})
+    reset()
+    killed("acquire_lock")
+    racers = [subprocess.Popen(["bash", "-c", 'set -euo pipefail; source "$FUNCS"; trap cleanup EXIT; acquire_lock; echo WON; sleep 4'],
+                               env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(6)]
+    outcomes = [racer.communicate(timeout=60) for racer in racers]
+    won = sum(out.count("WON") for out, _ in outcomes)
+    refused = sum("Another installation may be running" in err for _, err in outcomes)
+    check("installer: of six installers started together on a stale lock exactly one proceeds",
+          won == 1 and refused == 5, {"won": won, "refused": refused})
+    reset()
+    versions = base / "versions"
+    versions.mkdir()
+    ids = {name: secrets.token_hex(6) + "-" + secrets.token_hex(6) for name in ("unfinished", "running", "ready", "foreign")}
+    for name, ident in ids.items():
+        (versions / ident / "venv/bin").mkdir(parents=True)
+        (versions / ident / ".incomplete").write_text((ident if name != "foreign" else "other") + "\n")
+    (versions / ids["ready"] / ".ready").write_text("receipt\n")
+    staging = base / ".install.Ab12Cd"
+    staging.mkdir()
+    user = subprocess.Popen(["bash", "-c", 'exec -a "$1/venv/bin/python" sleep 60', "x", str(versions / ids["running"])])
+    time.sleep(0.3)
+    swept = shell("sweep_unfinished")
+    user.kill()
+    user.wait()
+    present = {name: (versions / ident).exists() for name, ident in ids.items()}
+    check("installer: unfinished releases and staging no process uses are removed; finished, foreign and in-use ones stay",
+          swept.returncode == 0 and present == {"unfinished": False, "running": True, "ready": True, "foreign": True}
+          and not staging.exists() and "Kept an unfinished installation" in swept.stderr,
+          {"present": present, "staging": staging.exists(), "out": swept.stdout[-200:], "err": swept.stderr[-200:]})
+    after = shell('LAUNCHER=/x/bin/tgwitness RELEASE_ID=r1 ACTIVATED=1; trap cleanup EXIT; exit 3')
+    before = shell('LAUNCHER=/x/bin/tgwitness RELEASE_ID=r1; trap cleanup EXIT; exit 3')
+    check("installer: a failed panel setup after the launcher switch is reported as such, not as an unfinished installation",
+          after.returncode == 3 and "panel setup did not finish" in after.stderr and "did not complete" not in after.stderr
+          and before.returncode == 3 and "Installation did not complete" in before.stderr,
+          {"after": after.stderr[-200:], "before": before.stderr[-200:]})
+
+
+def service_log_bounds(root):
+    """A process-managed panel keeps service.log and its rotated copies bounded while it keeps writing, and status
+    names the installed and the running release separately."""
+    from tgwitness import panelctl
+    root.mkdir(parents=True)
+    log = root / "logs" / "service.log"
+    log.parent.mkdir()
+    limit, count = 4000, 6000
+    writer = subprocess.Popen([sys.executable, "-I", "-c",
+                               "import os, sys, time\nfd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)\n"
+                               "for n in range(int(sys.argv[2])):\n    os.write(fd, b'line %06d\\n' % n)\n"
+                               "    if n % 50 == 0:\n        time.sleep(0.002)\n", str(log), str(count)])
+    peak = 0
+    while writer.poll() is None:
+        panelctl.bound_log(log, limit)
+        peak = max(peak, sum(path.stat().st_size for path in log.parent.iterdir()))
+        time.sleep(0.005)
+    panelctl.bound_log(log, limit)
+    files = sorted(path.name for path in log.parent.iterdir())
+    texts = [(log.parent / name).read_bytes() for name in files]
+    per_file = [[int(line.split()[1]) for line in text.decode().splitlines()] for text in texts]
+    numbers = [number for values in per_file for number in values]
+    ordered = all(all(b > a for a, b in zip(values, values[1:])) for values in per_file)
+    check("service.log: rotation while the panel writes keeps the log and three rotated copies bounded, ordered and "
+          "without zero-filled gaps",
+          files == ["service.log", "service.log.1", "service.log.2", "service.log.3"] and log.stat().st_size <= limit
+          and peak <= 4 * limit + 64 * 1024 and not any(b"\0" in text for text in texts) and ordered
+          and count - 1 in numbers, {"files": files, "peak": peak, "size": log.stat().st_size, "kept": len(numbers)})
+    windows = r"C:\Users\u\AppData\Local\TgWitness\versions\aaaaaaaaaaaa-bbbbbbbbbbbb-0123abcd\.venv\Scripts\python.exe"
+    unix = "/opt/tgwitness/versions/cccccccccccc-dddddddddddd/venv/bin/python -I -m tgwitness.panelctl --root /opt/tgwitness _serve"
+    saved = panelctl.sys, panelctl.background_pid, panelctl.process_command
+    try:
+        panelctl.sys = types_module.SimpleNamespace(executable=windows, platform="win32")
+        panelctl.background_pid, panelctl.process_command = (lambda _root: 4242), (lambda _pid: unix)
+        stale = panelctl.release_lines(root, {"port": 8787}, True)
+        idle = panelctl.release_lines(root, {"port": 8787}, False)
+    finally:
+        panelctl.sys, panelctl.background_pid, panelctl.process_command = saved
+    check("status: the installed and the running release are named separately, with how to apply an installed update",
+          panelctl.release_of(windows) == "aaaaaaaaaaaa-bbbbbbbbbbbb" and stale[0].endswith("release aaaaaaaaaaaa-bbbbbbbbbbbb")
+          and stale[1] == "Running: release cccccccccccc-dddddddddddd" and "tgwitness restart" in stale[2]
+          and idle[1] == "Running: no panel process", {"stale": stale, "idle": idle})
+
+
+ORDER_SCALE = r"""
+import json, os, resource, sys, time
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from tgwitness import account_report
+folder, mode, cap = Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+names = sorted("data/" + path.name for path in (folder / "data").iterdir())
+def pages(index):
+    with open("/proc/self/statm") as handle:
+        return int(handle.read().split()[index]) * os.sysconf("SC_PAGE_SIZE")
+if cap:
+    resource.setrlimit(resource.RLIMIT_AS, (pages(0) + cap * 1048576,) * 2)
+base, started, count, last, spill, outcome = pages(1), time.monotonic(), 0, None, 0, "ok"
+def walk(rows):
+    global count, last
+    for row in rows:
+        if last is not None and row["id"] < last:
+            raise SystemExit("out of order")
+        last, count = row["id"], count + 1
+try:
+    if mode == "new":
+        with account_report.chronological(folder, names) as ordered:
+            spill = ordered.spill.seek(0, 2) if ordered.spill else 0
+            walk(ordered())
+    else:
+        order = []
+        for index, name in enumerate(names):
+            with (folder / name).open("rb") as stream:
+                offset = 0
+                for line, raw in enumerate(stream, 1):
+                    identity = json.loads(raw).get("id")
+                    order.append((identity if type(identity) is int else -1, index, line, offset))
+                    offset += len(raw)
+        order.sort()
+        def rows():
+            opened, stream = None, None
+            for _, index, line, offset in order:
+                if opened != index:
+                    if stream:
+                        stream.close()
+                    stream, opened = (folder / names[index]).open("rb"), index
+                stream.seek(offset)
+                yield json.loads(stream.readline())
+            if stream:
+                stream.close()
+        walk(rows())
+except MemoryError:
+    outcome = "memory limit"
+with open("/proc/self/status") as handle:
+    peak = next(int(line.split()[1]) * 1024 for line in handle if line.startswith("VmHWM:"))
+print(json.dumps({"mode": mode, "rows": count, "outcome": outcome, "seconds": round(time.monotonic() - started, 1),
+                  "peak_growth_mb": round((peak - base) / 1048576, 1), "order_file_mb": round(spill / 1048576, 1)}))
+"""
+
+
+LOW_DISK = r"""
+import hashlib, json, resource, signal, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from types import SimpleNamespace
+from tgwitness import cli
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+source, bound, full, target, limit = sys.argv[2], sys.argv[3], Path(sys.argv[4]), sys.argv[5], int(sys.argv[6])
+lines = full.read_bytes().splitlines(keepends=True)
+class Replay:
+    def __init__(self):
+        self.source = source
+    def export(self, body):
+        kept = [line for line in lines if json.loads(line)["source"]["event_seq"] > (body.get("after") or 0)]
+        done = json.dumps({"export_complete": {"records": len(kept), "sha256": hashlib.sha256(b"".join(kept)).hexdigest()}},
+                          separators=(",", ":")).encode() + b"\n"
+        return bound, iter(kept + [done])
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+try:
+    cli.export(Replay(), SimpleNamespace(workspace="default", chat=None, since=None, until=None, output=target,
+                                         resume=False, json=True))
+    print(json.dumps({"finished": True}))
+except cli.Failure as exc:
+    print(json.dumps({"finished": False, "message": str(exc)}))
+"""
+
+
+def account_order_scale(root):
+    """Chat pages of an account archive are put in message order without holding every message of a chat in memory:
+    on mixed data the order and the rendered pages equal the earlier in-memory sort, and a large chat is ordered within
+    a memory cap while the order spills to a temporary file that is gone afterwards."""
+    from tgwitness import account_report, activity_maps
+    from tgwitness.verify import MessageGaps, gap_scope
+    root.mkdir()
+    (root / "data").mkdir()
+    files = {"a.jsonl": [{"id": n, "date": 1764500000 + n * 60, "text": "сообщение %d" % n} for n in range(300, 0, -1)]
+             + [{"id": 150, "date": 1764509000, "text": "same id again"}],
+             "b.jsonl": [{"id": (i * 7919) % 400 + 1, "date": 1764400000 + i * 90, "text": "b %d" % i} for i in range(400)],
+             "c.jsonl": [{"id": "x", "text": "no number"}, {"text": "no id"}, {"id": True, "text": "flag"},
+                         {"id": -5, "date": 1764300000, "text": "negative"}, {"id": 2 ** 70, "date": 1764600000, "text": "huge"}],
+             "d.jsonl": []}
+    for name, rows in files.items():
+        (root / "data" / name).write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+    names = ["data/" + name for name in files]
+
+    def earlier():
+        order = []
+        for index, name in enumerate(names):
+            with (root / name).open("rb") as stream:
+                offset = 0
+                for line, raw in enumerate(stream, 1):
+                    identity = json.loads(raw).get("id")
+                    order.append((identity if type(identity) is int else -1, index, line, offset))
+                    offset += len(raw)
+        order.sort()
+        for _, index, line, offset in order:
+            with (root / names[index]).open("rb") as stream:
+                stream.seek(offset)
+                raw = stream.readline()
+            row = account_report.Record(json.loads(raw))
+            row.source = (names[index], line, hashlib.sha256(raw.removesuffix(b"\n")).hexdigest())
+            yield row
+
+    def listed(rows):
+        return [(dict(row), row.source) for row in rows]
+
+    expected, same = listed(earlier()), []
+    for run in (3, 7, account_report.ORDER_RUN):
+        with account_report.chronological(root, names, run) as ordered:
+            same.append(listed(ordered()) == expected and listed(ordered()) == expected)
+    chat = {"id": CHAT, "kind": "supergroup", "title": "Order chat", "message_count": len(expected), "export_state": "complete"}
+    gap_scan, activity = MessageGaps(gap_scope({}, {"chats": [chat]}, set())), activity_maps.ActivityMap()
+    for row, _ in expected:
+        if type(row.get("id")) is not int or abs(row["id"]) < 2 ** 63:
+            gap_scan.add(CHAT, "supergroup", row)
+            activity.add(CHAT, "supergroup", row)
+    gap_map = gap_scan.result()
+
+    def rendered(rows):
+        base = {"report_language": "en", "archive": True, "presentation": {}, "options": {}, "archive_reference": "ab" * 16,
+                "archive_name": "tgwitness-account-order.zip", "fingerprint": "0" * 64, "limitations": []}
+        context = {**base, "chat_map": account_report.chat_map(base, activity, gap_map, chat),
+                   "gap_markers": activity_maps.MarkerPlacer(activity_maps.markers(gap_map, CHAT, "supergroup"))}
+        pages = {}
+        for name, content in account_report.account_chat_pages(context, chat, rows):
+            parts = [content] if isinstance(content, (bytes, str)) else content
+            pages[name] = b"".join(part.encode() if isinstance(part, str) else part for part in parts)
+        return pages, context["gap_markers"].locations
+
+    saved_limit = account_report.CHAT_PAGE_RECORDS
+    account_report.CHAT_PAGE_RECORDS = 100
+    try:
+        before = rendered(earlier)
+        with account_report.chronological(root, names, 7) as ordered:
+            after = rendered(ordered)
+    finally:
+        account_report.CHAT_PAGE_RECORDS = saved_limit
+    leftovers = [path.name for path in root.rglob(".order-*")]
+    check("account chat pages: the bounded order equals the earlier in-memory sort row for row and page for page, "
+          "with mixed, repeated, missing and out-of-range message IDs, and leaves no order file behind",
+          all(same) and before == after and len(before[0]) > 5 and not leftovers,
+          {"runs": same, "pages": len(after[0]), "identical": before == after, "leftovers": leftovers})
+
+    rows = int(os.environ.get("TGWITNESS_ORDER_ROWS", "200000"))
+    large = root / "large"
+    (large / "data").mkdir(parents=True)
+    for page in range(0, rows, 1000):
+        top = rows - page
+        (large / "data" / ("%08d.jsonl" % page)).write_text("".join(
+            '{"id":%d,"date":%d,"from_id":7001,"text":"message text number %d"}\n' % (n, 1764000000 + n, n)
+            for n in range(top, max(top - 1000, 0), -1)), encoding="utf-8")
+    runs = {}
+    for mode, cap in (("new", 96), ("old", 0), ("old", 96)):
+        done = subprocess.run([sys.executable, "-I", "-c", ORDER_SCALE, str(ROOT), str(large), mode, str(cap)],
+                              capture_output=True, text=True, timeout=1800)
+        runs[mode + (" capped" if cap else "")] = (json.loads(done.stdout.strip().splitlines()[-1]) if done.returncode == 0
+                                                   else {"error": done.stderr[-300:]})
+    fresh = runs.get("new capped", {})
+    check("a chat of %d messages is ordered for its pages within a 96 MB address-space cap, peak memory growth stays "
+          "under 64 MB and the order file is removed" % rows,
+          fresh.get("outcome") == "ok" and fresh.get("rows") == rows and fresh.get("peak_growth_mb", 999) < 64
+          and not [path.name for path in large.rglob(".order-*")], runs)
+
+
+def ndjson_export_stream(root):
+    """The archive export streams records in batches up to the bound fixed when it starts, ends with a receipt of the
+    count and SHA-256 of what it sent, continues after a given record only within the same bound and scope, reads no
+    further than the client takes, frees its worker slot while a slow client reads, and stops when the client is gone."""
+    from tgwitness import archive as archive_module
+    from tgwitness.app import create_app
+    root.mkdir()
+    total, other = int(os.environ.get("TGWITNESS_NDJSON_ROWS", "2400")), CHAT - 1
+    sent = "2026-11-30T10:00:00+00:00"
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store = app.state.store
+        store.set_target(CHAT, "Export chat", "supergroup", True)
+        store.set_target(other, "Other chat", "supergroup", True)
+        with store.transaction():
+            for number in range(1, total + 1):
+                store.append("message.new", {"text": "line %d" % number, "sender_id": 7001, "sent_at": sent}, CHAT, number,
+                             7001, sent)
+            store.append("message.new", {"text": "other", "sender_id": 7002, "sent_at": sent}, other, 1, 7002, sent)
+        admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+        issued = http.post("/api/mcp/connections", headers=admin, json={
+            "name": "export", "workspaces": {"default": None}, "expires_in_seconds": 3600,
+            "tools": ["export_messages", "list_chats"]}).json()
+        bearer = {"Authorization": "Bearer " + issued["token"]}
+        query = {"tool": "export_messages", "workspace": "default", "chat_id": CHAT}
+        takes, reads, appended = [], [], []
+        take, events = archive_module.ExportLines.take, store.events
+
+        def counted_take(self, count):
+            chunk = take(self, count)
+            takes.append(len(chunk))
+            return chunk
+
+        def counted_events(*args, **kwargs):
+            reads.append(kwargs.get("after"))
+            result = events(*args, **kwargs)
+            if kwargs.get("after") is not None and grow and not appended:
+                for number in range(total + 1, total + 101):
+                    appended.append(store.append("message.new", {"text": "late %d" % number, "sender_id": 7001,
+                                                                 "sent_at": sent}, CHAT, number, 7001, sent))
+            return result
+
+        wal = root / "journal.sqlite3-wal"
+        wal_before = wal.stat().st_size if wal.exists() else 0
+        archive_module.ExportLines.take, store.events, grow = counted_take, counted_events, True
+        try:
+            full = http.post("/api/archive/export", headers=bearer, json=query)
+        finally:
+            archive_module.ExportLines.take = take
+            del store.events
+        wal_after = wal.stat().st_size if wal.exists() else 0
+        lines = full.content.split(b"\n")[:-1]
+        body, summary = lines[:-1], json.loads(lines[-1]).get("export_complete", {}) if lines else {}
+        seqs = [json.loads(line)["source"]["event_seq"] for line in body]
+        whole = b"".join(line + b"\n" for line in body)
+        bound = full.headers.get("x-tgwitness-export-bound")
+        check("the archive export sends %d records in batches with a receipt of their count and SHA-256 and keeps the "
+              "bound fixed at its start while 100 records arrive" % total,
+              full.status_code == 200 and len(body) == total and seqs == sorted(set(seqs)) and len(appended) == 100
+              and summary.get("records") == total and summary.get("sha256") == hashlib.sha256(whole).hexdigest()
+              and summary.get("bound") == bound and bound and bound.startswith("%d:" % seqs[-1])
+              and len(takes) <= total // 500 + 2,
+              {"status": full.status_code, "records": len(body), "takes": len(takes), "reads": len(reads),
+               "bound": bound, "wal_before": wal_before, "wal_after": wal_after})
+
+        cut, wal_before = total // 2, wal.stat().st_size if wal.exists() else 0
+        rest = http.post("/api/archive/export", headers=bearer, json={**query, "after": seqs[cut - 1], "bound": bound})
+        wal_after = wal.stat().st_size if wal.exists() else 0
+        rest_lines = rest.content.split(b"\n")[:-1]
+        rest_summary = json.loads(rest_lines[-1]).get("export_complete", {}) if rest_lines else {}
+        joined = b"".join(line + b"\n" for line in body[:cut] + rest_lines[:-1])
+        forged = http.post("/api/archive/export", headers=bearer,
+                           json={**query, "after": seqs[cut - 1], "bound": bound.split(":")[0] + ":" + "0" * 64})
+        unbound = http.post("/api/archive/export", headers=bearer, json={**query, "after": seqs[cut - 1]})
+        elsewhere = http.post("/api/archive/export", headers=bearer,
+                              json={**query, "chat_id": other, "after": 0, "bound": bound})
+        check("an export continued after a record within its bound sends exactly the rest, the two parts equal the whole "
+              "byte for byte, and a changed bound or scope is refused",
+              rest.status_code == 200 and joined == whole and rest_summary.get("records") == total - cut
+              and rest_summary.get("after") == seqs[cut - 1] and rest.headers.get("x-tgwitness-export-bound") == bound
+              and forged.status_code == 409 and unbound.status_code == 422 and elsewhere.status_code == 409,
+              {"rest": rest.status_code, "records": rest_summary.get("records"), "forged": forged.status_code,
+               "unbound": unbound.status_code, "elsewhere": elsewhere.status_code,
+               "wal_growth_during_read_only_export": wal_after - wal_before})
+
+        async def streamed(pause, drop_after):
+            payload = json.dumps(query).encode()
+            raw = [(b"host", b"testserver"), (b"user-agent", b"testclient"), (b"authorization", bearer["Authorization"].encode()),
+                   (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]
+            scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+                     "path": "/api/archive/export", "raw_path": b"/api/archive/export", "query_string": b"",
+                     "root_path": "", "headers": raw, "client": ("testclient", 50000), "server": ("testserver", 80),
+                     "state": {}}
+            delivered, gone, chunks = [False], asyncio.Event(), []
+
+            async def receive():
+                if not delivered[0]:
+                    delivered[0] = True
+                    return {"type": "http.request", "body": payload, "more_body": False}
+                await gone.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    if message.get("body"):
+                        chunks.append((len(message["body"]), len(takes)))
+                        if drop_after and len(chunks) >= drop_after:
+                            gone.set()
+                        await asyncio.sleep(pause)
+                    if not message.get("more_body"):
+                        gone.set()
+            await app(scope, receive, send)
+            return chunks
+
+        takes.clear()
+        archive_module.ExportLines.take = counted_take
+        try:
+            slow = asyncio.run_coroutine_threadsafe(streamed(0.5, 0), http.loop)
+            waits = []
+            while not slow.done() and len(waits) < 4:
+                started = time.monotonic()
+                answer = http.post("/api/archive/query", headers=bearer, json={"tool": "list_chats", "workspace": "default"})
+                waits.append((answer.status_code, round(time.monotonic() - started, 3)))
+                time.sleep(0.3)
+            slow_chunks = slow.result(120)
+        finally:
+            archive_module.ExportLines.take = take
+        ahead = max((taken - index - 1 for index, (_, taken) in enumerate(slow_chunks)), default=0)
+        check("a slow client is read no further than it takes and does not hold an archive worker slot: other archive "
+              "queries answer while it reads",
+              len(slow_chunks) >= 3 and ahead <= 1 and waits and all(status == 200 and wait < 1.5 for status, wait in waits),
+              {"chunks": len(slow_chunks), "read_ahead": ahead, "query_waits": waits})
+
+        reads.clear()
+        store.events, grow = counted_events, False
+        try:
+            dropped = asyncio.run_coroutine_threadsafe(streamed(0, 1), http.loop).result(120)
+            time.sleep(1)
+            settled = len(reads)
+            time.sleep(1)
+        finally:
+            del store.events
+        check("a client that disconnects after the first batch stops the export: at most one more page is read",
+              len(dropped) <= 2 and settled <= 3 and len(reads) == settled,
+              {"chunks": len(dropped), "reads": reads})
+
+
+def ndjson_cli_resume(root):
+    """The command-line export keeps an interrupted file as .partial with its scope, bound and position and never gives
+    it the final name; it continues only for the same workspace, chat, period and source, a full disk keeps the
+    records written before it, and the continued file equals an uninterrupted export byte for byte."""
+    from tgwitness import cli
+    root.mkdir()
+    vault, store = open_workspace(root)
+    total, sent = 12000, "2026-11-30T10:00:00+00:00"
+    with store.transaction():
+        for number in range(1, total + 1):
+            store.append("message.new", {"text": "cli line %d with some words" % number, "sender_id": 7001, "sent_at": sent},
+                         CHAT, number, 7001, sent)
+    store.close()
+    local = cli.Local(root, "default", 5)
+
+    def options(name, resume=False, chat=None):
+        return types_module.SimpleNamespace(workspace="default", chat=chat, since=None, until=None,
+                                            output=str(root / name), resume=resume, json=True)
+
+    class Cut:
+        def __init__(self, stop, error, source=None):
+            self.stop, self.error, self.source = stop, error, source or local.source
+
+        def export(self, body):
+            bound, lines = local.export(body)
+
+            def cut():
+                for number, line in enumerate(lines):
+                    if number == self.stop:
+                        raise self.error
+                    yield line
+            return bound, cut()
+
+    def attempt(archive, args):
+        try:
+            return cli.export(archive, args)[0], None
+        except (cli.Failure, KeyboardInterrupt) as exc:
+            return None, exc
+
+    try:
+        reference, _ = attempt(local, options("full.jsonl"))
+        whole = (root / "full.jsonl").read_bytes()
+        _, dropped = attempt(Cut(7000, cli.Failure("The export stream was interrupted (ChunkedEncodingError).")),
+                             options("part.jsonl"))
+        partial, record = root / "part.jsonl.partial", root / "part.jsonl.partial.json"
+        state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+        kept = partial.read_bytes() if partial.exists() else b""
+        check("an interrupted command-line export keeps its records in .partial with the scope, bound, position and "
+              "SHA-256 of what it holds, and no file under the final name",
+              reference and reference["records"] == total and isinstance(dropped, cli.Failure)
+              and not (root / "part.jsonl").exists() and state.get("records") == 7000 and kept == whole[:len(kept)]
+              and state.get("bytes") == len(kept) and state.get("sha256") == hashlib.sha256(kept).hexdigest()
+              and state.get("bound") and state.get("after"),
+              {"reference": reference and reference["records"], "state": {k: state.get(k) for k in ("records", "bytes", "after")}})
+
+        _, again = attempt(local, options("part.jsonl"))
+        _, chat = attempt(local, options("part.jsonl", True, chat=CHAT))
+        _, source = attempt(Cut(-1, None, source="http://127.0.0.1:9/elsewhere"), options("part.jsonl", True))
+        _, stopped = attempt(Cut(2000, KeyboardInterrupt()), options("part.jsonl", True))
+        state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+        check("a new export over a kept .partial, or a continuation with another chat or source, is refused and leaves "
+              "it unchanged; a continuation stopped with Ctrl+C keeps what it added",
+              isinstance(again, cli.Failure) and "--resume" in str(again) and isinstance(chat, cli.Failure)
+              and chat.code == cli.EXIT_USAGE and isinstance(source, cli.Failure) and source.code == cli.EXIT_USAGE
+              and isinstance(stopped, KeyboardInterrupt) and state.get("records") == 9000
+              and partial.read_bytes() == whole[:state.get("bytes", 0)],
+              {"again": str(again), "chat": str(chat), "source": str(source), "records": state.get("records")})
+
+        finished, failed = attempt(local, options("part.jsonl", True))
+        check("the continued export ends with the same bytes, count and SHA-256 as an uninterrupted one and removes "
+              "its .partial files",
+              failed is None and finished and finished["records"] == total and finished["sha256"] == reference["sha256"]
+              and (root / "part.jsonl").read_bytes() == whole and not partial.exists() and not record.exists(),
+              {"failed": str(failed), "records": finished and finished["records"]})
+
+        bound = local.export({"tool": "export_messages", "workspace": "default", "chat_id": None, "since": None,
+                              "until": None})[0]
+        limit = len(whole) // 3 + 123
+        done = subprocess.run([sys.executable, "-I", "-c", LOW_DISK, str(ROOT), local.source, bound,
+                               str(root / "full.jsonl"), str(root / "disk.jsonl"), str(limit)],
+                              capture_output=True, text=True, timeout=600)
+        outcome = json.loads(done.stdout.strip().splitlines()[-1]) if done.returncode == 0 and done.stdout.strip() else {}
+        partial, record = root / "disk.jsonl.partial", root / "disk.jsonl.partial.json"
+        state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+        kept = partial.read_bytes()[:state.get("bytes", 0)] if partial.exists() else b""
+        written = state.get("records", 0)
+        resumed, failed = attempt(local, options("disk.jsonl", True))
+        check("a disk that fills during the export keeps every complete record written before it and the export "
+              "continues from there to the same bytes",
+              outcome.get("finished") is False and "Could not write the export" in outcome.get("message", "")
+              and written > 1000 and len(kept) <= limit and kept == whole[:len(kept)]
+              and state.get("sha256") == hashlib.sha256(kept).hexdigest() and failed is None
+              and (root / "disk.jsonl").read_bytes() == whole,
+              {"outcome": outcome, "kept_records": written, "kept_bytes": len(kept), "limit": limit,
+               "failed": str(failed), "stderr": done.stderr[-300:]})
+    finally:
+        local.close()
+
+
 def main():
     logging.disable(logging.CRITICAL)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -7773,9 +8348,18 @@ def main():
         group_archive_verification(Path(folder) / "group_archive_verification")
         group_packing_cancel(Path(folder) / "group_packing_cancel")
 
+        print("-- 49. installation state and service log bounds", flush=True)
+        installer_lock_and_sweep(Path(folder) / "installer_lock_and_sweep")
+        service_log_bounds(Path(folder) / "service_log_bounds")
+
         print("-- 50. export receipts and sufficiency before deletion", flush=True)
         export_receipts_sufficiency(Path(folder) / "export_receipts_sufficiency")
         export_delivery_binding(Path(folder) / "export_delivery_binding")
+
+        print("-- 51. large account and NDJSON exports", flush=True)
+        account_order_scale(Path(folder) / "account_order_scale")
+        ndjson_export_stream(Path(folder) / "ndjson_export_stream")
+        ndjson_cli_resume(Path(folder) / "ndjson_cli_resume")
 
         print("-- 52. store preflight and migrations", flush=True)
         store_preflight(Path(folder) / "store_preflight")
