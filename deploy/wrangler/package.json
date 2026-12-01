@@ -3,5 +3,8 @@
   "private": true,
   "dependencies": {
     "wrangler": "4.156.1"
+  },
+  "overrides": {
+    "ws": "8.23.0"
   }
 }
