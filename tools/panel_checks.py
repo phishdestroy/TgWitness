@@ -1936,6 +1936,13 @@ def gate_and_investigation(root, port=18987):
            "stopped": seen.get("stopped")})
 
 
+UNDER_TOP_BAR = """() => { const item = document.activeElement;
+  if (!item || item === document.body || item.closest('.topbar')) return 0;
+  const box = item.getBoundingClientRect(); if (!box.width && !box.height) return 0;
+  const hit = document.elementFromPoint(box.left + Math.min(box.width / 2, 20), box.top + Math.min(box.height / 2, 10));
+  return hit && hit.closest('.topbar') ? (item.id || item.textContent.trim().slice(0, 40) || item.tagName) : 0; }"""
+
+
 HIT_TEST = """(scope) => { const root = document.querySelector(scope); if (!root) return null;
   const items = [...root.querySelectorAll('button, a[href], input:not([type=hidden]), select, summary, [role=button]')]
     .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden], dialog:not([open])'));
@@ -1972,9 +1979,35 @@ def tap_targets_and_states(root, port=18989):
     store.set_target(CHAT, "Tap chat", "supergroup", True)
     base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
     seen, errors, held = {}, [], []
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
     try:
         with sync_playwright() as play:
             browser = play.chromium.launch()
+            context = browser.new_context(viewport={"width": 1920, "height": 1080})
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)[:200]))
+            page.goto(base + "/parameters?ws=default")
+            page.wait_for_selector("#view-parameters:not([hidden]) .parameter-row", timeout=30000)
+            page.wait_for_timeout(1500)
+            first = page.locator("#view-parameters .parameter-row input:not([type=checkbox])").first
+            first.click()
+            first.press("Control+a")
+            first.type("1234")
+            page.wait_for_selector("#parameters-savebar.is-dirty", timeout=10000)
+            covered, scrolled = [], 0
+            for _ in range(60):
+                page.keyboard.press("Tab")
+                spot = page.evaluate(UNDER_TOP_BAR)
+                scrolled = max(scrolled, page.evaluate("() => scrollY"))
+                if spot:
+                    covered.append(spot)
+            seen["under top bar"] = {"covered": covered, "scrolled": scrolled}
+            held = page.evaluate("() => { scrollTo(0, 1e5); return Math.round(scrollY); }")
+            page.locator(".topbar button:visible").first.focus()
+            seen["top bar focus"] = {"before": held, "after": page.evaluate("() => Math.round(scrollY)")}
+            context.close()
+            call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC"})
             context = browser.new_context(viewport={"width": 360, "height": 780}, is_mobile=True, has_touch=True)
             context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
             page = context.new_page()
@@ -2036,6 +2069,13 @@ def tap_targets_and_states(root, port=18989):
     check("while the chat list loads only the skeleton shows and the All count is a dash, not 0 or an empty-state message",
           loading.get("all") == "—" and loading.get("loading") and not loading.get("empty")
           and loaded.get("all") == "1" and not loaded.get("loading"), {"loading": loading, "loaded": loaded})
+    under = seen.get("under top bar") or {}
+    check("at 1920 x 1080, with unsaved Parameters and the save bar shown, Tab never leaves the focused control under the "
+          "sticky top bar",
+          under.get("scrolled", 0) > 0 and under.get("covered") == [], under)
+    held = seen.get("top bar focus") or {}
+    check("at 1920 x 1080, focusing a top bar button keeps the scrolled page where it was",
+          held.get("before", 0) > 0 and held.get("after") == held.get("before"), held)
     touched = seen.get("touched card")
     check("on a touch screen a tapped Home card keeps no hover lift or turned icon",
           isinstance(touched, list) and all(value in ("none", "matrix(1, 0, 0, 1, 0, 0)") for value in touched)

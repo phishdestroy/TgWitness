@@ -431,6 +431,8 @@ main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   background: var(--topbar); border-bottom: 1px solid var(--border);
 
 }
+#workspace main :is(a[href],button,input,select,textarea,summary,[tabindex]):not(.topbar *) { scroll-margin-top: 88px; }
+@media (max-width: 767px) { #workspace main :is(a[href],button,input,select,textarea,summary,[tabindex]):not(.topbar *) { scroll-margin-top: 68px; } }
 .profile-switch { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .profile-switch label {
   position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
