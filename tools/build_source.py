@@ -10,6 +10,7 @@ CONTAINER_INPUTS = (
     "deploy/containers/README.md",
     "deploy/containers/runtime.packages", "deploy/containers/media.packages", "deploy/containers/build.packages",
     "deploy/containers/resolve-packages.sh", "deploy/containers/install-packages.sh",
+    "deploy/containers/keys/wolfi-signing.rsa.pub",
     *("deploy/containers/" + role + "-" + arch + ".lock"
       for role in ("runtime", "media", "build") for arch in ("x86_64", "aarch64")),
     "deploy/media-worker/build-tesseract.sh", "deploy/media-worker/fetch-sources.py", "deploy/media-worker/tesseract.nfpm.yaml",

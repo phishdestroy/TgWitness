@@ -18,6 +18,14 @@ Each profile has separate locks for `x86_64` and `aarch64`.
 | `<profile>-<architecture>.lock` | Exact APK filenames and SHA-256 hashes |
 | [`resolve-packages.sh`](resolve-packages.sh) | Resolve candidate locks inside the pinned Wolfi base |
 | [`install-packages.sh`](install-packages.sh) | Install the reviewed packages after repository and hash checks |
+| [`keys/wolfi-signing.rsa.pub`](keys/wolfi-signing.rsa.pub) | Wolfi index key for the fallback mirror |
+
+## Package source
+
+Packages come from `https://apk.cgr.dev/chainguard`. If that download fails,
+`install-packages.sh` fetches the same filenames from `https://packages.wolfi.dev/os`,
+checks the index against the Wolfi key above and installs only files that match
+the SHA-256 hashes in the lock. Both repositories serve byte-identical packages.
 
 ## Update a package set
 
