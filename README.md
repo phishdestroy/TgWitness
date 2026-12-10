@@ -36,6 +36,21 @@
 
 <p align="center"><sub>The actual workspace with fictional records. Click to explore — no Telegram login needed.</sub></p>
 
+<a name="highlights"></a>
+
+## What it does that a chat export doesn't
+
+| Capability | What you get |
+| --- | --- |
+| **Deleted messages stay readable** | When a message is edited or deleted, every version TgWitness already captured stays in the record, next to the deletion notice and its time. [Collection →](docs/COLLECTION.md) |
+| **Self-destructing media is saved** | Timed photos, videos and voice messages go to a dedicated top-priority worker, even when that file type is otherwise excluded. [Self-destructing media →](docs/EPHEMERAL-MEDIA.md) |
+| **Secret Chats** | Record end-to-end encrypted Secret Chats that TgWitness starts or accepts. The protocol module installs from the panel with one button and is checked file by file before it loads. [Secret Chats →](docs/PSEUDO-SECRET.md) |
+| **Capture on GitHub, not on your machine** *(preview)* | Start a capture from your fork: a GitHub-hosted runner exports with pinned code and a fresh Telegram session, GitHub attests the archive, and only you can decrypt the delivery. A reviewer can check which code collected it. [GitHub capture →](docs/SEALED-ACTIONS.md) |
+| **Proof that nothing was changed** | Every observation goes into a signed, hash-linked journal. Exports carry a standalone verifier, RFC 3161 and OpenTimestamps time stamps and drand rounds; an independent witness can keep checkpoints on another server. [Evidence →](docs/EVIDENCE.md) |
+| **Hardware-attested collection** | Run the collector in an Intel TDX confidential VM: the host cannot read its memory, and the processor signs what runs inside. [Intel TDX →](docs/PHALA.md) |
+| **The official app as a witness** *(preview)* | Record Telegram Web or Telegram Desktop itself — screenshots, rendered pages and video — without TgWitness's own API client. [Official-client capture →](docs/OPTIONAL-CAPTURE.md) |
+| **Tools for scam cases** | Open a bot's mini app in an isolated browser and record what it does, walk Telegram's similar-channel suggestions, run local OCR and transcription, and connect findings on a Case Board. [Investigation →](docs/INVESTIGATION.md) |
+
 <a name="quick-start"></a>
 <a name="run-it-on-your-machine"></a>
 
