@@ -2,3 +2,6 @@
 python-3.12=3.12.16-r3
 # Chinese, Japanese and Korean glyphs for PDF reports (WenQuanYi Zen Hei, about 17 MB installed).
 font-wqy-zenhei=0.9.45-r7
+# The base image already ships openssl-4.0; pin the fixed release so apk upgrades it (CVE-2026-107494, CVE-2026-124709).
+openssl-4.0-libcrypto=4.0.4-r4
+openssl-4.0-libssl=4.0.4-r4

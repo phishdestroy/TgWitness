@@ -2,6 +2,9 @@
 set -eu
 cd /build
 python3.12 /build/ocr/fetch-sources.py
+mkdir tools
+tar -xzf downloads/nfpm.tar.gz -C tools nfpm
+tools/nfpm --version
 mkdir source
 tar -xzf downloads/tesseract.tar.gz --strip-components=1 -C source
 test "$(cat source/VERSION)" = '5.5.5'
@@ -89,5 +92,5 @@ case "$(apk --print-arch)" in x86_64) NFPM_ARCH=amd64 ;; aarch64) NFPM_ARCH=arm6
 export NFPM_ARCH
 openssl genrsa -out /build/tesseract-build.rsa 3072
 openssl rsa -in /build/tesseract-build.rsa -pubout -out /out/tgwitness-tesseract-build.rsa.pub
-nfpm package --packager apk --config /build/tesseract.nfpm.yaml --target /out/tesseract.apk
+/build/tools/nfpm package --packager apk --config /build/tesseract.nfpm.yaml --target /out/tesseract.apk
 rm /build/tesseract-build.rsa

@@ -32,7 +32,7 @@ jobs:
       - name: Resolve packages against the signed index and record candidate hashes
         env:
           PROFILE: ${{ matrix.profile }}
-          WOLFI_BASE: cgr.dev/chainguard/wolfi-base:latest@sha256:fd50bd0cdeb808cf4f45c9c9189e0cc7f7fcc27195d69abd6622c80527e7e021
+          WOLFI_BASE: cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
         run: |
           mkdir -p "$RUNNER_TEMP/container-locks"
           docker run --rm \
