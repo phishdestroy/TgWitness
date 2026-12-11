@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import json
 from pathlib import Path
+import platform
 import time
 import urllib.error
 import urllib.request
@@ -53,6 +54,10 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     items = {"tesseract.tar.gz": lock["tesseract"], "tessdata.LICENSE": lock["traineddata"]["license"]}
     items.update({language + ".traineddata": item for language, item in lock["traineddata"]["files"].items()})
+    nfpm = lock["nfpm"]["files"].get(platform.machine())
+    if nfpm is None:
+        raise ValueError("No pinned nfpm build for " + platform.machine())
+    items["nfpm.tar.gz"] = nfpm
     for name, item in items.items():
         if Path(name).name != name or "\\" in name:
             raise ValueError("Invalid OCR input name")
