@@ -44,14 +44,30 @@ while read -r digest name extra; do
     printf '%s\n' "$name" >> "$cache/names"
 done < "$lock"
 # apk.cgr.dev is the reviewed source. packages.wolfi.dev/os serves byte-identical files and is used
-# only when the Chainguard download fails: its index is checked against the Wolfi key in keys/, and
-# every package still has to match the SHA-256 pins in the lock below.
+# only when the Chainguard download fails or leaves out a pinned file (Chainguard withdraws old
+# releases that Wolfi keeps): its index is checked against the Wolfi key in keys/, and every package
+# still has to match the SHA-256 pins in the lock below.
+sort "$cache/names" > "$cache/expected"
 repo_opts=
 fetch_packages() {
-    rm -rf "$cache/apks" && mkdir -p "$cache/apks" || return 1
+    rm -rf "$cache/apks" "$cache/verified" && mkdir -p "$cache/apks" "$cache/verified" || return 1
     retry_fetch apk update --cache-dir "$cache/apks" $repo_opts || return 1
     for index in "$cache"/apks/APKINDEX.*.tar.gz; do apk verify $repo_opts "$index" || return 1; done
-    retry_fetch apk cache --cache-dir "$cache/apks" $repo_opts download "$@"
+    retry_fetch apk cache --cache-dir "$cache/apks" $repo_opts download "$@" || return 1
+    for archive in "$cache"/apks/*.apk; do
+        name=${archive##*/}
+        stem=${name%.apk}
+        suffix=${stem##*.}
+        test "${#suffix}" -eq 8 || { echo "Invalid APK cache filename" >&2; exit 2; }
+        case "$suffix" in *[!0-9a-f]*) echo "Invalid APK cache filename" >&2; exit 2 ;; esac
+        ln "$archive" "$cache/verified/${stem%.*}.apk" || return 1
+    done
+    ls "$cache/verified" | sort > "$cache/actual"
+    if ! cmp -s "$cache/expected" "$cache/actual"; then
+        echo 'Downloaded package set differs from the lock:' >&2
+        diff "$cache/expected" "$cache/actual" >&2 || true
+        return 1
+    fi
 }
 if ! fetch_packages "$@"; then
     echo 'Chainguard package download failed; using the Wolfi mirror with the same pinned hashes' >&2
@@ -60,17 +76,6 @@ if ! fetch_packages "$@"; then
     repo_opts="--repositories-file /dev/null --repository https://packages.wolfi.dev/os --keys-dir $cache/keys"
     fetch_packages "$@"
 fi
-for archive in "$cache"/apks/*.apk; do
-    name=${archive##*/}
-    stem=${name%.apk}
-    suffix=${stem##*.}
-    test "${#suffix}" -eq 8
-    case "$suffix" in *[!0-9a-f]*) echo "Invalid APK cache filename" >&2; exit 2 ;; esac
-    ln "$archive" "$cache/verified/${stem%.*}.apk"
-done
-sort "$cache/names" > "$cache/expected"
-ls "$cache/verified" | sort > "$cache/actual"
-cmp "$cache/expected" "$cache/actual"
 (
     cd "$cache/verified"
     sha256sum -c "$lock"

@@ -25,5 +25,20 @@
         "sha256": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225"
       }
     }
+  },
+  "nfpm": {
+    "version": "2.46.3",
+    "license": "MIT",
+    "note": "Build-time packaging tool only; not installed in the media image.",
+    "files": {
+      "x86_64": {
+        "url": "https://github.com/goreleaser/nfpm/releases/download/v2.46.3/nfpm_2.46.3_Linux_x86_64.tar.gz",
+        "sha256": "9170d25ea056d7329def38134b2bcad98d02d221f8331610dcd619e84d28c565"
+      },
+      "aarch64": {
+        "url": "https://github.com/goreleaser/nfpm/releases/download/v2.46.3/nfpm_2.46.3_Linux_arm64.tar.gz",
+        "sha256": "7871d72bb1035924eab56031f962ae3f004b1f7695151789ef018bdbc507a2fa"
+      }
+    }
   }
 }
