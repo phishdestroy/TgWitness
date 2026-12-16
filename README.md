@@ -5,6 +5,8 @@
   <img src="docs/assets/presentation/casework-hero.svg" width="1200" alt="TgWitness — Messages change. Keep the evidence. Capture conversations, preserve observed edits and deletions, and share a record others can verify.">
 </picture>
 
+<h1 align="center">TgWitness — Telegram Chat Exporter &amp; Evidence Preservation Tool</h1>
+
 <p align="center"><strong>Capture Telegram history. Follow the changes. Build a report others can verify.</strong></p>
 
 <p align="center">
@@ -46,7 +48,7 @@
 | **Self-destructing media is saved** | Timed photos, videos and voice messages go to a dedicated top-priority worker, even when that file type is otherwise excluded. [Self-destructing media →](docs/EPHEMERAL-MEDIA.md) |
 | **Secret Chats** | Record end-to-end encrypted Secret Chats that TgWitness starts or accepts. The protocol module installs from the panel with one button and is checked file by file before it loads. [Secret Chats →](docs/PSEUDO-SECRET.md) |
 | **Capture on GitHub, not on your machine** *(preview)* | Start a capture from your fork: a GitHub-hosted runner exports with pinned code and a fresh Telegram session, GitHub attests the archive, and only you can decrypt the delivery. A reviewer can check which code collected it. [GitHub capture →](docs/SEALED-ACTIONS.md) |
-| **Proof that nothing was changed** | Every observation goes into a signed, hash-linked journal. Exports carry a standalone verifier, RFC 3161 and OpenTimestamps time stamps and drand rounds; an independent witness can keep checkpoints on another server. [Evidence →](docs/EVIDENCE.md) |
+| **Proof that nothing was changed** | Every observation goes into a signed, hash-linked journal. Exports carry a standalone verifier, RFC 3161 and OpenTimestamps timestamps and drand rounds; an independent witness can keep checkpoints on another server. [Evidence →](docs/EVIDENCE.md) |
 | **Hardware-attested collection** | Run the collector in an Intel TDX confidential VM: the host cannot read its memory, and the processor signs what runs inside. [Intel TDX →](docs/PHALA.md) |
 | **The official app as a witness** *(preview)* | Record Telegram Web or Telegram Desktop itself — screenshots, rendered pages and video — without TgWitness's own API client. [Official-client capture →](docs/OPTIONAL-CAPTURE.md) |
 | **Tools for scam cases** | Open a bot's mini app in an isolated browser and record what it does, walk Telegram's similar-channel suggestions, run local OCR and transcription, and connect findings on a Case Board. [Investigation →](docs/INVESTIGATION.md) |
@@ -98,7 +100,7 @@ Choose a task when you open the panel:
 | **Follow chats** | Collect accessible history and keep observing new messages, captured edits and deletion notices. |
 | **Evidence for a case** | Select records, add a cover and charts, then share PDF, HTML or JSON reports with verification data. |
 
-RFC 3161 and OpenTimestamps timestamps are on by default whenever requests outside Telegram have a route, and every evidence export time-stamps its last record before it is built; the `.tsr` and `.ots` files in `anchors/` let anyone check an archive. When the server's IP is hidden and no separate proxy is set for outside requests, archives carry no external time and say so. **Evidence for a case** also records drand rounds, saves all files, hides the server's IP address from Telegram and turns off Telegram actions from the panel.
+RFC 3161 and OpenTimestamps timestamps are on by default whenever requests outside Telegram have a route, and every evidence export timestamps its last record before it is built; the `.tsr` and `.ots` files in `anchors/` let anyone check an archive. When the server's IP is hidden and no separate proxy is set for outside requests, archives carry no external time and say so. **Evidence for a case** also records drand rounds, saves all files, hides the server's IP address from Telegram and turns off Telegram actions from the panel.
 
 <details>
 <summary><strong>All capabilities · people, reports, accounts, Secret Chats and verification</strong></summary>
@@ -128,7 +130,7 @@ A one-chat export includes `chat.html` for offline reading and `chat.json` for a
 Self-hosted. Encrypted session storage. Localhost panel by default. No telemetry.
 Source visibility, unavailable data and collection gaps remain visible in the saved record.
 
-**Why zero trust.** [A live case study](https://phishdestroy.github.io/TgWitness/docs/signed-export/): a GDPR answer signed by two Taylor Wessing partners, checked against its own file, and how a checkable export leaves no room to deceive or to doubt.
+**Why zero trust.** [A live case study](https://phishdestroy.github.io/TgWitness/docs/signed-export/): a GDPR answer signed by two Taylor Wessing partners, checked against its own file, and how a checkable export leaves no room for deception or doubt.
 
 <a name="from-a-conversation-to-a-case"></a>
 
