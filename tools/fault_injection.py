@@ -2201,7 +2201,8 @@ def webhook_failures(root):
         worker.join()
     finally:
         webhooks.send = original
-    check("a slow receiver does not hold up journal writes", busy and longest < 0.2, {"longest": round(longest, 4)})
+    # A write that waits for the receiver takes well over a second; a busy machine alone does not.
+    check("a slow receiver does not hold up journal writes", busy and longest < 1.0, {"longest": round(longest, 4)})
     store.close()
 
 
