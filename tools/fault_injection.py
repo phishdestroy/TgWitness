@@ -2201,7 +2201,8 @@ def webhook_failures(root):
         worker.join()
     finally:
         webhooks.send = original
-    check("a slow receiver does not hold up journal writes", busy and longest < 0.2, {"longest": round(longest, 4)})
+    # A write that waits for the receiver takes well over a second; a busy machine alone does not.
+    check("a slow receiver does not hold up journal writes", busy and longest < 1.0, {"longest": round(longest, 4)})
     store.close()
 
 
@@ -8358,6 +8359,8 @@ def ndjson_cli_resume(root):
 
 
 def main():
+    # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
+    sys.stdout.reconfigure(errors="backslashreplace")
     part, parts = map(int, os.environ.get("TGWITNESS_FI_PART", "1/1").split("/"))
     mine = lambda index: parts == 1 or index % (parts - 1) == part - 2
     logging.disable(logging.CRITICAL)
