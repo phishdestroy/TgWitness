@@ -8358,6 +8358,8 @@ def ndjson_cli_resume(root):
 
 
 def main():
+    # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
+    sys.stdout.reconfigure(errors="backslashreplace")
     part, parts = map(int, os.environ.get("TGWITNESS_FI_PART", "1/1").split("/"))
     mine = lambda index: parts == 1 or index % (parts - 1) == part - 2
     logging.disable(logging.CRITICAL)
