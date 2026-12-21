@@ -216,8 +216,8 @@ POLICY = {
     "GET /api/operations": ("view", "root"),
     "GET /api/observations/compare": ("view", "root"),
     "GET /api/refs/resolve": ("view", "root"),
-    "GET /api/refs/record/{seq}": ("view", "root"),
-    "POST /api/timeline-export": ("export", "root"),
+    "GET /api/refs/record/{seq}": ("view", "filter"),
+    "POST /api/timeline-export": ("export", "body"),
     "GET /api/exports/catalog": ("view", "root"),
     "GET /api/exports/catalog/{first}/compare/{second}": ("export", "root"),
     "POST /api/exports/catalog/{export_id}/verify": ("export", "root"),
@@ -435,6 +435,10 @@ class Principal:
                 or self.by_group(profile_id))
 
     def chats(self, profile_id):
+        """The chats this access may read in a workspace: None for all of them, an empty set for a workspace it does
+        not open."""
+        if not self.opens(profile_id):
+            return set()
         if self.admin or self.grant["all_workspaces"] or self.by_group(profile_id):
             return None
         listed = self.grant["workspaces"].get(profile_id)

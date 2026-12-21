@@ -167,6 +167,8 @@ def build(store, vault, principal, workspace, body):
     from . import board_projection, evidence_refs
     from .tsa_roots import trusted_roots
     allowed = principal.chats(workspace)
+    if body.case_id and not principal.may("board.read"):
+        raise ValueError("This access cannot read the Case Board, so it cannot export the timeline of a case.")
     chosen = set(body.chats)
     chats, linked, materials, cards = set(chosen), set(), set(), []
     if body.case_id:
@@ -258,7 +260,7 @@ def build(store, vault, principal, workspace, body):
                                  "provenance": "independent time-stamp authority", "limitations": limits["independent"],
                                  "tgwitness_seq": row["seq"], "chat_id": None, "message_id": None, "record_hash": row["hash"],
                                  "time_basis": "verified" if proof else "registered", "scope": "journal", "proof": proof})
-        if body.annotations and "annotation" in body.times:
+        if body.annotations and "annotation" in body.times and principal.may("board.read"):
             seen, seen_args = board_projection.visibility(allowed)
             members = {card["id"] for card in cards}
             for row in db.execute("SELECT item FROM board_items WHERE removed=0 AND " + seen + " ORDER BY created_seq",
@@ -318,6 +320,8 @@ def package(store, vault, principal, workspace, body):
                                                    for key in body.times},
                  "time_bases": {key: {"label": label, "meaning": meaning} for key, (label, meaning) in BASES.items()},
                  "scopes": SCOPES, "window": WINDOW, "selection": selection, "independent": independent,
+                 "annotations_withheld": bool(body.annotations and "annotation" in body.times
+                                              and not principal.may("board.read")),
                  "files": {"timeline.jsonl": hashlib.sha256(jsonl).hexdigest(), "timeline.csv": hashlib.sha256(table).hexdigest(),
                            **{name: hashlib.sha256(data).hexdigest() for name, data in sorted(members.items())}},
                  "meaning": "Each row names one kind of time of one record; kinds are never substituted for each other. "

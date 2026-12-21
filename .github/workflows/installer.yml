@@ -9,7 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: installer-publication
+  # A release run publishes nothing, so it must not replace a pending publication of main.
+  group: installer-${{ github.event_name == 'release' && github.ref || 'publication' }}
   cancel-in-progress: false
 jobs:
   build:

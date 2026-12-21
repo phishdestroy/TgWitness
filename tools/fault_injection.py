@@ -1022,6 +1022,136 @@ def scoped_access(root):
               % (leaks[:4], answered, refused, other.status_code, export.status_code, after.status_code))
 
 
+def workspace_isolation(root):
+    """An access for one workspace gets nothing of another one, also from the routes that check the workspace
+    themselves, and a timeline holds Case Board annotations only for an access that may read the board."""
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    first, second, marker, note = -1001111111111, -1002222222222, "other-workspace-5d1e", "board-note-77ab"
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        access = app.state.access
+        admin = {"Authorization": "Bearer " + access.vault.token}
+        created = http.post("/api/profiles", headers=admin, json={"label": "Second"})
+        other = next(key for key in app.state.profiles.entries if key != "default")
+        stores = {"default": app.state.store, other: app.state.profiles.entries[other]["app"].state.store}
+        events = {}
+        for key, chat in (("default", first), (other, second)):
+            stores[key].set_target(chat, "Chat " + marker, "supergroup", True)
+            events[key] = stores[key].append("message.new", {"text": marker, "sender_id": 7001}, chat, 1)
+        http.post("/api/board/bookmark", headers=admin, json={"target": {"event_hash": events["default"]["hash"]},
+                                                              "title": note})
+
+        def login(permissions, workspaces):
+            token, _ = access.issue(GrantSettings(label="scoped", permissions=permissions, workspaces=workspaces))
+            return {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+
+        def timeline(prefix, headers, chat, **fields):
+            done = http.post(prefix + "/api/timeline-export", headers=headers,
+                             json={"chats": [chat], "include_text": True, **fields})
+            if done.status_code != 200:
+                return done.status_code, done.text, {}
+            with zipfile.ZipFile(io.BytesIO(done.content)) as archive:
+                return 200, archive.read("timeline.jsonl").decode(), json.loads(archive.read("timeline-manifest.json"))
+
+        found, prefixes = {}, {"default": "", other: "/profiles/" + other}
+        chats = {"default": first, other: second}
+        for mine, closed in (("default", other), (other, "default")):
+            headers = login(["view", "export"], {mine: [chats[mine]]})
+            status, text, _ = timeline(prefixes[closed], headers, chats[closed])
+            own, own_text, _ = timeline(prefixes[mine], headers, chats[mine])
+            reference = http.get(prefixes[closed] + "/api/refs/record/%d" % events[closed]["seq"], headers=headers)
+            found[mine] = {"timeline": status, "leak": marker in text, "reference": reference.status_code,
+                           "own": own == 200 and marker in own_text}
+        principal = access_module.Principal(False, "scoped", {"id": "x", "all_workspaces": False,
+                                                              "workspaces": {"default": [first], other: None}, "groups": []})
+        chats_of = [principal.chats("default"), principal.chats(other), principal.chats("0" * 32)]
+        check("an access for one workspace gets no timeline or record reference of another workspace",
+              created.status_code < 300 and chats_of == [{first}, None, set()]
+              and all(item["timeline"] in (403, 422) and not item["leak"] and item["reference"] in (403, 404) and item["own"]
+                      for item in found.values()), {"found": found, "chats": str(chats_of)})
+        plain, reader = login(["view", "export"], {"default": [first]}), login(["view", "export", "board.read"],
+                                                                            {"default": [first]})
+        _, without, manifest = timeline("", plain, first)
+        _, with_board, full = timeline("", reader, first)
+        case, _, _ = timeline("", plain, first, case_id="0" * 32)
+        check("a timeline holds Case Board annotations only for an access that may read the board, and says so",
+              marker in without and note not in without and manifest["statement"]["annotations_withheld"] is True
+              and note in with_board and full["statement"]["annotations_withheld"] is False and case == 422,
+              {"withheld": note not in without, "reader": note in with_board, "case": case})
+
+
+def watchlist_patterns(root):
+    """Patterns that can take exponential time are refused however they are grouped; exported cells are not formulas."""
+    from tgwitness import watchlists
+    refused, accepted = [], []
+    for pattern in (r"(a+)+$", r"((a+))+$", r"(a|a)+$", r"(?:(?:a*))*b", r"(\w|\w\d)+$", r"(a|ab)*c", r"((ab?)*)+", r"(?:a{1,5}){3,}x"):
+        try:
+            watchlists.Entry(kind="regex", value=pattern)
+        except ValueError:
+            refused.append(pattern)
+    for pattern in (r"0x[a-f0-9]{40}", r"\b(?:usdt|btc)\s+\d+", r"(foo|bar)+", r"[a-z]+@[a-z]+\.com", r"(ab)+", r"(\d{3}-){2}\d+"):
+        try:
+            accepted.append(watchlists.Entry(kind="regex", value=pattern).value)
+        except ValueError:
+            pass
+    table = watchlists.export_text({"entries": [{"kind": "term", "value": '=HYPERLINK("https://example.invalid")',
+                                                 "note": "@note", "added_at": "2026-12-21"}]}).decode()
+    row = list(csv_module.reader(io.StringIO(table)))[1]
+    check("a watchlist refuses patterns with ambiguous repetition, keeps ordinary ones and exports no formulas",
+          len(refused) == 8 and len(accepted) == 6 and row[1].startswith("'=") and row[2] == "'@note",
+          {"refused": refused, "accepted": accepted, "row": row})
+
+
+def live_archive_tampering(root):
+    """A live archive cut short is accepted up to its last seal and never as whole; a changed or missing page is
+    refused also when the end of the file is damaged."""
+    from tgwitness.export.live_export import LiveExport, page_name
+    root.mkdir()
+    vault, store = open_workspace(root / "workspace")
+    store.close()
+    live = LiveExport(root / "live", vault, {"export_id": "e1", "chat": {"id": CHAT, "title": "Live"}})
+    live.begin()
+    for page in range(3):
+        live.write_page(page + 1, [json.dumps({"id": n, "type": "message", "date": "2026-12-01T00:00:00+00:00",
+                                               "text": "msg %d" % n}) + "\n" for n in range(300 - page * 10, 290 - page * 10, -1)],
+                        "2026-12-01T00:00:00+00:00", "2026-12-01T00:00:00+00:00")
+    cut = Path(live.path).read_bytes()
+    live.zip.append([], lambda _: live.chain.manifest("complete", None))
+    whole = root / "whole.zip"
+    shutil.copy(live.path, whole)
+
+    def rebuilt(name, change):
+        path = root / name
+        with zipfile.ZipFile(whole) as source, zipfile.ZipFile(path, "w") as target:
+            for info in source.infolist():
+                data = change(info.filename, source.read(info))
+                if data is not None:
+                    target.writestr(zipfile.ZipInfo(info.filename, info.date_time), data)
+        with path.open("ab") as handle:
+            handle.write(b"x")
+        return path
+    second = page_name(2, ".jsonl")
+    torn = root / "torn.zip"
+    with zipfile.ZipFile(whole) as archive:
+        third = archive.getinfo(page_name(3, ".jsonl")).header_offset
+    torn.write_bytes(cut[:third + 40])
+    results = {}
+    for name, path in (("whole", whole), ("torn", torn),
+                       ("changed", rebuilt("changed.zip", lambda n, d: d.replace(b"msg 285", b"MSG 285") if n == second else d)),
+                       ("page removed", rebuilt("page.zip", lambda n, d: None if n == second else d)),
+                       ("seal removed", rebuilt("seal.zip", lambda n, d: None if n == "live/seals/000002.json" else d))):
+        code, found, error = standalone(path, "--fingerprint", fingerprint(vault.public_key))
+        verdict = found.get("verdict") or (found.get("result") or {}).get("verdict") or {}
+        integrity = next((item["status"] for item in verdict.get("checks", []) if item["id"] == "archive_integrity"), None)
+        results[name] = {"code": code, "integrity": integrity, "error": error[-160:] if code else ""}
+    check("a live archive with a changed page, a removed page or a removed seal is refused even when its end is damaged; "
+          "one cut short is verified in part", results["whole"]["code"] == 0 and results["whole"]["integrity"] == "met"
+          and results["torn"]["code"] == 0 and results["torn"]["integrity"] == "partial"
+          and all(results[name]["code"] == 1 for name in ("changed", "page removed", "seal removed")), results)
+
+
 def concurrent_exports(root):
     """Two evidence exports taken at the same time while the collector keeps writing are complete snapshots: each
     verifies, and its records are exactly the journal's first records up to the count its manifest names."""
@@ -1661,6 +1791,49 @@ def standalone(path, *extra):
     return run.returncode, found if isinstance(found, dict) else {}, (run.stdout + run.stderr)[-600:]
 
 
+def forged_revisions(sealed):
+    """Revisions appended to a signed PDF without any key. Each but the control shows a reader another page, or makes it
+    rebuild the file from objects hidden inside a stream."""
+    from tgwitness.verifier.pdf import pdf_object, pdf_xref
+    start = int(re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", sealed)[1])
+    offsets, trailer = pdf_xref(sealed, start)
+    root, size = trailer["Root"][0], max(offsets) + 1
+    page = pdf_object(sealed, offsets, root)[0]["Pages"][0]
+    while "Kids" in (node := pdf_object(sealed, offsets, page)[0]):
+        page = node["Kids"][0][0]
+    base = sealed if sealed.endswith(b"\n") else sealed + b"\n"
+    original = sealed[offsets[page]:sealed.index(b"endobj", offsets[page]) + 6] + b"\n"
+    fake = b"%d 0 obj\n<</Type/Page/MediaBox[0 0 200 200]/Contents %d 0 R>>\nendobj\n" % (page, size)
+
+    def revision(objects, *, prev=start, count=size + 2, extra=b"", tail=b"", entries=None):
+        body, table = base, b""
+        for number, content in objects:
+            table += b"%d 1\n%010d 00000 n \n" % (number, len(body))
+            body += content
+        table = entries(len(base), table) if entries else table
+        return (body + b"xref\n" + table + b"trailer\n<</Size %d/Root %d 0 R/Prev %d%s>>\nstartxref\n%d\n%%%%EOF\n"
+                % (count, root, prev, extra, len(body)) + tail)
+
+    def stream(number, data):
+        return number, b"%d 0 obj\n<</Length %d>>\nstream\n" % (number, len(data)) + data + b"\nendstream\nendobj\n"
+    plain, hidden = stream(size, b"certificate"), stream(size, fake)
+    inside = len(base) + hidden[1].index(b"stream\n") + 7
+    table = b"xref\n%d 1\n%010d 00000 n \ntrailer\n<</Size %d/Root %d 0 R/Prev %d>>\n" % (page, inside, size + 2, root, start)
+    chained = stream(size, fake + table)
+    at = len(base) + chained[1].index(b"xref\n")
+    twice = original.replace(b"<<", b"<</Type/Page/Contents %d 0 R" % size, 1)
+    return {"harmless control": revision([plain]),
+            "prev": revision([chained], prev=at),
+            "comment": revision([plain], tail=b"%%startxref %d %%%%EOF\n" % start),
+            "xref stream": revision([plain], extra=b"/XRefStm %d" % start),
+            "hidden objects": revision([hidden]),
+            "wrong size": revision([plain], count=1),
+            "repeated entry": revision([plain, (page, original)], entries=lambda _, table: table.replace(
+                b"%d 1\n" % page, b"%d 1\n%010d 00000 n \n%d 1\n" % (page, start, page))),
+            "repeated key": revision([plain, (page, twice)]),
+            "missing entry": revision([plain], entries=lambda _, table: b"")}
+
+
 def renewed_files(root, authority, roots, tsa):
     """A TgWitness PDF report and ASiC-E export stay verifiable with verify.py after one and two renewals, while a
     later revision that changes a page, bytes after the last revision or a replaced renewal file are refused."""
@@ -1710,6 +1883,16 @@ def renewed_files(root, authority, roots, tsa):
     check("verify.py refuses a time-stamped later revision that changes a page, and objects after the last revision",
           refusals["page"]["code"] != 0 and "changes page" in refusals["page"]["error"]
           and refusals["trailing"]["code"] != 0, refusals)
+
+    accepted = {}
+    for name, forged in forged_revisions(sealed).items():
+        (folder / "forged.pdf").write_bytes(forged)
+        code, _, error = standalone(folder / "forged.pdf")
+        accepted[name] = {"code": code, "error": error[-160:]}
+    check("verify.py refuses later PDF revisions that point a reader at hidden pages: through /Prev, a comment, repeated "
+          "or missing entries, a wrong size or data a reader would rebuild the file from",
+          accepted.pop("harmless control")["code"] == 0 and len(accepted) == 8
+          and all(item["code"] == 1 for item in accepted.values()), accepted)
 
     store.set_target(CHAT, "Renewal chat", "supergroup", True)
     for number in range(1, 6):
@@ -6493,7 +6676,7 @@ def update_position_kill(root):
         loaded = {key: state.pts for key, state in session.get_update_states()}
         check("killed with an update still being handled (%s), the saved Telegram position is not ahead of it and a "
               "restart asks for it again" % mode,
-              done.returncode == -9 and saved.get("pts") == 100 and resumed and loaded.get(0) == 100,
+              done.returncode == (9 if os.name == "nt" else -9) and saved.get("pts") == 100 and resumed and loaded.get(0) == 100,
               (done.returncode, saved, loaded, done.stdout.strip()[-80:], done.stderr.strip()[-300:]))
         store.close()
 
@@ -7728,18 +7911,22 @@ def service_log_bounds(root):
 
 
 ORDER_SCALE = r"""
-import json, os, resource, sys, time
+import json, os, sys, time, tracemalloc
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
 from tgwitness import account_report
+linux = sys.platform.startswith("linux")
 folder, mode, cap = Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 names = sorted("data/" + path.name for path in (folder / "data").iterdir())
 def pages(index):
     with open("/proc/self/statm") as handle:
         return int(handle.read().split()[index]) * os.sysconf("SC_PAGE_SIZE")
-if cap:
+if not linux:
+    tracemalloc.start()
+elif cap:
+    import resource
     resource.setrlimit(resource.RLIMIT_AS, (pages(0) + cap * 1048576,) * 2)
-base, started, count, last, spill, outcome = pages(1), time.monotonic(), 0, None, 0, "ok"
+base, started, count, last, spill, outcome = pages(1) if linux else 0, time.monotonic(), 0, None, 0, "ok"
 def walk(rows):
     global count, last
     for row in rows:
@@ -7775,20 +7962,22 @@ try:
         walk(rows())
 except MemoryError:
     outcome = "memory limit"
-with open("/proc/self/status") as handle:
-    peak = next(int(line.split()[1]) * 1024 for line in handle if line.startswith("VmHWM:"))
+if linux:
+    with open("/proc/self/status") as handle:
+        peak = next(int(line.split()[1]) * 1024 for line in handle if line.startswith("VmHWM:"))
+else:
+    peak = tracemalloc.get_traced_memory()[1]
 print(json.dumps({"mode": mode, "rows": count, "outcome": outcome, "seconds": round(time.monotonic() - started, 1),
                   "peak_growth_mb": round((peak - base) / 1048576, 1), "order_file_mb": round(spill / 1048576, 1)}))
 """
 
 
 LOW_DISK = r"""
-import hashlib, json, resource, signal, sys
+import errno, hashlib, io, json, os, signal, sys
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
 from types import SimpleNamespace
 from tgwitness import cli
-signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 source, bound, full, target, limit = sys.argv[2], sys.argv[3], Path(sys.argv[4]), sys.argv[5], int(sys.argv[6])
 lines = full.read_bytes().splitlines(keepends=True)
 class Replay:
@@ -7799,7 +7988,22 @@ class Replay:
         done = json.dumps({"export_complete": {"records": len(kept), "sha256": hashlib.sha256(b"".join(kept)).hexdigest()}},
                           separators=(",", ":")).encode() + b"\n"
         return bound, iter(kept + [done])
-resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+class Limited(io.FileIO):
+    def write(self, data):
+        room = limit - self.tell()
+        if room <= 0:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        return super().write(memoryview(data)[:room])
+def limited_open(file, mode="r", *args, **kwargs):
+    if isinstance(file, int) and mode == "r+b":
+        return io.BufferedRandom(Limited(file, mode))
+    return open(file, mode, *args, **kwargs)
+if os.name == "nt":
+    cli.open = limited_open
+else:
+    import resource
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 try:
     cli.export(Replay(), SimpleNamespace(workspace="default", chat=None, since=None, until=None, output=target,
                                          resume=False, json=True))
@@ -7894,14 +8098,15 @@ def account_order_scale(root):
             '{"id":%d,"date":%d,"from_id":7001,"text":"message text number %d"}\n' % (n, 1764000000 + n, n)
             for n in range(top, max(top - 1000, 0), -1)), encoding="utf-8")
     runs = {}
-    for mode, cap in (("new", 96), ("old", 0), ("old", 96)):
+    linux = sys.platform.startswith("linux")
+    for mode, cap in (("new", 96), ("old", 0), ("old", 96)) if linux else (("new", 0), ("old", 0)):
         done = subprocess.run([sys.executable, "-I", "-c", ORDER_SCALE, str(ROOT), str(large), mode, str(cap)],
                               capture_output=True, text=True, timeout=1800)
         runs[mode + (" capped" if cap else "")] = (json.loads(done.stdout.strip().splitlines()[-1]) if done.returncode == 0
                                                    else {"error": done.stderr[-300:]})
-    fresh = runs.get("new capped", {})
-    check("a chat of %d messages is ordered for its pages within a 96 MB address-space cap, peak memory growth stays "
-          "under 64 MB and the order file is removed" % rows,
+    fresh = runs.get("new capped" if linux else "new", {})
+    check("a chat of %d messages is ordered for its pages %s, peak memory growth stays under 64 MB and the order file "
+          "is removed" % (rows, "within a 96 MB address-space cap" if linux else "with its Python allocations traced"),
           fresh.get("outcome") == "ok" and fresh.get("rows") == rows and fresh.get("peak_growth_mb", 999) < 64
           and not [path.name for path in large.rglob(".order-*")], runs)
 
@@ -8239,6 +8444,9 @@ def main():
         if mine(3):
             print("-- 15. access and MCP connections limited to one chat", flush=True)
             scoped_access(Path(folder) / "scoped")
+            workspace_isolation(Path(folder) / "workspace_isolation")
+            watchlist_patterns(Path(folder) / "watchlist_patterns")
+            live_archive_tampering(Path(folder) / "live_archive_tampering")
 
         if mine(4):
             print("-- 16. two exports while records are written", flush=True)

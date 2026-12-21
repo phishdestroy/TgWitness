@@ -30,7 +30,8 @@ can still queue. Hosted checks run independently of that queue.
 
 In **Actions → Checks → Run workflow**, leave **full_platforms** unchecked for the
 normal Linux checks. Checking it also verifies package installation and readiness
-with Python 3.11–3.13 across Linux, Windows and macOS and builds Windows portable.
+with Python 3.11–3.13 across Linux, Windows and macOS, builds Windows portable and
+rehearses the release acceptance on Windows and macOS. Run it before publishing a release.
 All Python matrix jobs use GitHub-hosted runners. Hosted compute is subject to
 GitHub's current billing rules and the repository's visibility.
 Published releases explicitly request this complete matrix.

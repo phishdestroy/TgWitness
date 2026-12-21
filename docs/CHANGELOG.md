@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.1.3 · 21 December 2026](#113--21-december-2026)
 - [1.1.2 · 1 December 2026](#112--1-december-2026)
 - [1.1.1 · 30 November 2026](#111--30-november-2026)
 - [1.1.0 · 30 November 2026](#110--30-november-2026)
@@ -27,6 +28,19 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## 1.1.3 · 21 December 2026
+
+This release fixes security problems in the verifier and in scoped accesses. Update, and check PDF reports and live chat exports received from others again with the new `verify.py`.
+
+- `verify.py` accepted a signed PDF report with an appended revision that led a reader to other pages, without any key. A later revision must now continue the signed one exactly: its cross-reference chain, object count and trailer are checked, and repeated keys or entries, comments between objects and objects hidden inside streams are refused. Renewed reports still verify.
+- `verify.py` reported a live chat export with a changed or removed page as verified when the end of the ZIP was damaged. A page that differs from its seal, or is missing before a later seal, is now refused. An archive that was cut short is still checked up to its last seal, and its archive integrity is shown as partly met.
+- `verify.py` refuses `--evidence` for account loss reports instead of ignoring it.
+- An access limited to one workspace could export the timeline of another workspace and read its record references when it knew a chat's ID. An access now gets nothing of a workspace it does not open.
+- The investigation timeline includes Case Board annotations, and accepts a case, only for an access that may read the board. The signed manifest says when annotations were withheld.
+- Watchlists refuse patterns with ambiguous repetition, such as `((a+))+` or `(a|a)+`, that could stop the panel on a long message. Patterns saved earlier keep working; review them. The watchlist CSV no longer exports cells that a spreadsheet would run as formulas.
+- The release acceptance passes on Windows again, and can be rehearsed on Windows and macOS before publishing. The 1.1.2 release lacks the Windows portable package, wheel, portable verifiers and container image; use this release instead.
+- Dependencies: cryptography 51.0.1, FastAPI 0.168.0, uvicorn 0.56.0 and others; the container images carry fixed OpenSSL and glibc 2.44 packages.
 
 ## 1.1.2 · 1 December 2026
 
