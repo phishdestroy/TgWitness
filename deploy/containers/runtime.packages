@@ -5,3 +5,8 @@ font-wqy-zenhei=0.9.45-r7
 # The base image already ships openssl-4.0; pin the fixed release so apk upgrades it (CVE-2026-107494, CVE-2026-124709).
 openssl-4.0-libcrypto=4.0.4-r4
 openssl-4.0-libssl=4.0.4-r4
+# The base image already ships glibc 2.44; pin the fixed release so apk upgrades it (CVE-2026-136270).
+glibc-2.44=2.44-r38
+glibc-2.44-locale-posix=2.44-r38
+ld-linux-2.44=2.44-r38
+libcrypt1-2.44=2.44-r38
