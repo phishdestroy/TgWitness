@@ -1,7 +1,6 @@
 from .chain import canonical, fingerprint
 from .common import (
     Ed25519PublicKey,
-    InvalidSignature,
     MAX_MEMBERS,
     MAX_RECORD_BYTES,
     MAX_SMALL_MEMBER_BYTES,
@@ -195,7 +194,9 @@ def verify_live_export(path, expected_fingerprint=None, max_gib=None):
                 raise ValueError("File hash mismatch: " + name)
         head, covered, seen = hashlib.sha256(opening).hexdigest(), {LIVE_START, *files}, set()
         pages = messages = 0
-        low = high = last = stopped = None
+        low = high = last = None
+        # Each seal is written after its page, so an archive that was cut short loses only its unsealed tail. A page
+        # that differs from its seal was changed or damaged, whether or not the archive was closed.
         while live_name(pages + 1, ".seal") in names:
             number, seal = pages + 1, live_name(pages + 1, ".seal")
             try:
@@ -215,11 +216,8 @@ def verify_live_export(path, expected_fingerprint=None, max_gib=None):
                         found = live_page(content, statement, seen)
                 if statement.get("total_messages") != messages + found["messages"]:
                     raise ValueError("Live page seal " + str(number) + " counts a different total")
-            except (ValueError, InvalidSignature, KeyError, zlib.error) as exc:
-                if archive is not None:
-                    raise
-                stopped = type(exc).__name__ + ": " + str(exc)
-                break
+            except zlib.error:
+                raise ValueError("Damaged archive member in page " + str(number)) from None
             covered.update((seal, *listed))
             head, pages, messages, last = hashlib.sha256(data).hexdigest(), number, statement["total_messages"], statement
             low = found["low"] if low is None or found["low"] is not None and found["low"] < low else low
@@ -236,10 +234,12 @@ def verify_live_export(path, expected_fingerprint=None, max_gib=None):
                 raise ValueError("Unexpected or missing bundle members")
             state, stop, sealed_at, salvaged = manifest["state"], manifest.get("stop"), manifest.get("sealed_at"), None
         else:
+            if any(name.startswith("live/seals/") for name in names - covered):
+                raise ValueError("A seal follows page " + str(pages) + " without the page before it")
             end = max(salvage.ends[name] for name in covered)
             state, stop, sealed_at = "interrupted", None, (last or start).get("sealed_at", start.get("started_at"))
             salvaged = {"reason": reason, "unsealed_members": len(names - covered - set(LIVE_TAIL)),
-                        "unsealed_bytes": salvage.size - end, "stopped_at": stopped}
+                        "unsealed_bytes": salvage.size - end}
         return {"format": LIVE_FORMAT, "fingerprint": fp, "key_pinned": bool(expected_fingerprint),
                 "export_id": start["export_id"], "chat": chat, "started_at": start.get("started_at"),
                 "sealed_at": sealed_at, "state": state, "stop": stop, "pages": pages, "message_count": messages,

@@ -23,6 +23,38 @@ KINDS = ("term", "regex", "wallet", "username", "telegram_id", "domain", "phone"
 TEXT_KINDS = ("message.new", "message.edited")
 DERIVED_KINDS = ("media.qr_decoded", "media.analysed")
 RISKY = re.compile(r"(\([^)]*[+*]\)[+*{])|(\[[^\]]*\][+*]\s*[+*])")
+
+
+def ambiguous(tokens, repeated=False):
+    """Whether a parsed pattern repeats something that can match the same text in several ways, such as (a+)+ or
+    (a|a)+, however it is grouped. Such a pattern can take exponential time and stop the whole panel."""
+    for name, value in tokens:
+        name = str(name)
+        if name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
+            low, high, inner = value
+            if repeated and low != high or ambiguous(inner, repeated or high > 1):
+                return True
+        elif name == "BRANCH":
+            starts = [str(option[0]) if len(option) and str(option[0][0]) == "LITERAL" else None for option in value[1]]
+            if repeated and (None in starts or len(set(starts)) != len(starts)):
+                return True
+            if any(ambiguous(option, repeated) for option in value[1]):
+                return True
+        elif name == "SUBPATTERN":
+            if ambiguous(value[3], repeated):
+                return True
+        elif name in ("ASSERT", "ASSERT_NOT"):
+            if ambiguous(value[1], repeated):
+                return True
+        elif name == "ATOMIC_GROUP":
+            if ambiguous(value, repeated):
+                return True
+        elif name == "GROUPREF_EXISTS":
+            if any(option is not None and ambiguous(option, repeated) for option in value[1:]):
+                return True
+    return False
+
+
 MEANING = ("A term the investigator put on a watchlist was found in a saved record. The match is in the text as it was "
            "saved.")
 
@@ -45,8 +77,11 @@ class Entry(BaseModel):
                 raise ValueError("This pattern can hang on long messages. Simplify the nested repetitions.")
             try:
                 re.compile(self.value, re.IGNORECASE)
-            except re.error as exc:
+                hangs = ambiguous(re._parser.parse(self.value, re.IGNORECASE))
+            except (re.error, RecursionError, OverflowError) as exc:
                 raise ValueError("This is not a valid pattern: " + str(exc)) from None
+            if hangs:
+                raise ValueError("This pattern can hang on long messages. Simplify the nested repetitions.")
         if self.kind == "telegram_id" and not re.fullmatch(r"-?\d{1,20}", self.value):
             raise ValueError("A Telegram ID is a number.")
         if self.kind == "username":
@@ -228,11 +263,13 @@ def parse_import(body):
 
 
 def export_text(found):
+    from .evidence import safe_cell
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["kind", "value", "note", "added_at"])
     for entry in found["entries"]:
-        writer.writerow([entry["kind"], entry["value"], entry.get("note") or "", entry.get("added_at") or ""])
+        writer.writerow([entry["kind"], safe_cell(entry["value"]), safe_cell(entry.get("note")),
+                         entry.get("added_at") or ""])
     return out.getvalue().encode("utf-8")
 
 

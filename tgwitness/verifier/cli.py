@@ -556,7 +556,7 @@ def refuse_inapplicable(args, kind):
     refused = [flag for name, flag in REQUESTED_CHECKS
                if getattr(args, name, None) and name not in implied and name not in APPLICABLE_CHECKS.get(kind, ())]
     if getattr(args, "evidence", None) and kind in ("evidence", "chat", "handover", "witness", "account", "distributed",
-                                                    "attestation", "live", "group"):
+                                                    "attestation", "live", "group", "account_loss"):
         refused.append("--evidence")
     if getattr(args, "compare_fingerprint", None):
         refused.append("--compare-fingerprint without --compare")

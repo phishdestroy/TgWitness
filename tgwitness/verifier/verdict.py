@@ -96,6 +96,10 @@ def evidence_verdict(result, kind="evidence", evidence=None):
     elif files is None and kind in DOCUMENT_KINDS:
         checks = [verdict_check("archive_integrity", "not_applicable", "single_signed_document",
                                 "this input is one signed document, not an archive with a manifest")]
+    elif result.get("salvaged"):
+        checks = [verdict_check("archive_integrity", "partial", "archive_not_closed",
+                                "{files} files match the page seals; the archive was not closed, so no manifest shows "
+                                "what followed them", ("live/seals/",), files=files)]
     else:
         checks = [verdict_check("archive_integrity", "met", "manifest_and_files_match",
                                 "{files} files match the signed manifest" if files is not None

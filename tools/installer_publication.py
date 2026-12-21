@@ -147,7 +147,7 @@ def release_ids(raw):
     catalog = json.loads(raw)
     values = catalog.get("releases")
     if (catalog.get("schema") != "tgwitness-installer-archive-v1" or not isinstance(values, list)
-            or not 1 <= len(values) <= 512
+            or not 1 <= len(values) <= 2048
             or any(not isinstance(value, str) or not RELEASE.fullmatch(value) for value in values)
             or len(set(values)) != len(values)):
         raise ValueError("Invalid immutable release catalog")

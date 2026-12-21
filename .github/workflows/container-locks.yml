@@ -32,8 +32,9 @@ jobs:
       - name: Resolve packages against the signed index and record candidate hashes
         env:
           PROFILE: ${{ matrix.profile }}
-          WOLFI_BASE: cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
         run: |
+          WOLFI_BASE=$(sed -n 's/^FROM \(cgr\.dev\/chainguard\/wolfi-base@sha256:[0-9a-f]\{64\}\)$/\1/p' deploy/Dockerfile | head -n 1)
+          test -n "$WOLFI_BASE"
           mkdir -p "$RUNNER_TEMP/container-locks"
           docker run --rm \
             --mount type=bind,source="$GITHUB_WORKSPACE",target=/src,readonly \

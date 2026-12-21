@@ -1,4 +1,4 @@
-# TgWitness verifier sources SHA-256: 69fa93552878feefa5260844d860d1ec0bd47ff9078a867d0363745411266c3c
+# TgWitness verifier sources SHA-256: 28bd91131d2f3ce2c828269fb7a78ced9e8487d96069abed6bd8a638d2b5b8df
 """Standalone verifier"""
 import argparse
 import base64 as _base64
@@ -3172,11 +3172,16 @@ PDF_SUBSECTION = re.compile(rb"\s*(\d+)\s+(\d+)[ \t]*\r?\n")
 PDF_OBJECT = re.compile(rb"(\d+)\s+(\d+)\s+obj(?![^\s()<>\[\]{}/%])")
 PDF_REVISION_END = re.compile(rb"startxref\s+(\d+)\s+%%EOF[ \t]*(?:\r\n|\r|\n)?")
 PDF_LAST_REVISION = re.compile(rb"startxref\s+(\d+)\s+%%EOF\s*$")
+PDF_XREF_ENTRY = re.compile(rb"\d{10} \d{5} [nf](?: \r| \n|\r\n)")
+# Tokens a reader looks for when it rebuilds a damaged file; an appended revision may hold them only where they count.
+PDF_OBJECT_TOKEN = re.compile(rb"\d[\s\x00]*obj")
+PDF_STRUCTURE_TOKEN = re.compile(rb"startxref|xref|trailer|%%EOF")
 PDF_BYTE_RANGE = re.compile(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]")
 PDF_ADDED_STREAM_KEYS = {"Length", "Filter", "DecodeParms"}
 PDF_WIDGET_KEYS = {"Type", "Subtype", "FT", "F", "Rect", "P", "T", "V", "Lock", "SV"}
 PDF_CATALOG_CHANGES = {"DSS", "AcroForm", "Extensions", "Version"}
 PDF_FORM_CHANGES = {"Fields", "SigFlags"}
+PDF_TRAILER_KEYS = {"Size", "Root", "Info", "ID", "Prev"}
 
 
 class PdfName(str):
@@ -3203,6 +3208,13 @@ def pdf_skip(data, pos):
     return pos
 
 
+def pdf_blank(data, pos):
+    """Skips white space only: a comment between the parts of a later revision can redirect a reader."""
+    while pos < len(data) and data[pos] in PDF_WHITESPACE:
+        pos += 1
+    return pos
+
+
 def pdf_parse(data, pos):
     pos = pdf_skip(data, pos)
     if data.startswith(b"<<", pos):
@@ -3211,6 +3223,8 @@ def pdf_parse(data, pos):
             key, pos = pdf_parse(data, pos)
             if not isinstance(key, PdfName):
                 raise ValueError("Malformed PDF dictionary")
+            if key in found:
+                raise ValueError("A PDF dictionary names " + key + " twice")
             found[key], pos = pdf_parse(data, pos)
         return found, pdf_skip(data, pos) + 2
     if data.startswith(b"[", pos):
@@ -3247,14 +3261,17 @@ def pdf_xref_section(data, at):
     """One cross-reference table at offset at: its entries (None for a free object) and its trailer."""
     if not data.startswith(b"xref", at):
         raise ValueError("PDF files with cross-reference streams are not supported")
-    entries, pos = {}, at + 4
+    entries, listed, pos = {}, set(), at + 4
     try:
         while (section := PDF_SUBSECTION.match(data, pos)):
             first, count, pos = int(section[1]), int(section[2]), section.end()
             for index in range(count):
                 entry = data[pos + 20 * index:pos + 20 * index + 20]
-                if len(entry) != 20 or entry[17:18] not in (b"n", b"f"):
+                if not PDF_XREF_ENTRY.fullmatch(entry):
                     raise ValueError("Unreadable PDF cross-reference table")
+                if first + index in listed:
+                    raise ValueError("A PDF cross-reference table lists object " + str(first + index) + " twice")
+                listed.add(first + index)
                 entries[(first + index, int(entry[11:16]))] = int(entry[:10]) if entry[17:18] == b"n" else None
             pos += 20 * count
         head = re.compile(rb"\s*trailer").match(data, pos)
@@ -3298,9 +3315,9 @@ def pdf_object(data, offsets, number):
 def pdf_increments(data, start):
     """The revisions appended after offset start, read object by object up to the end of the file: their objects,
     cross-reference entries, trailer and end. Anything else between them is refused."""
-    revisions, objects, pos = [], {}, start
+    revisions, objects, pos, begin = [], {}, start, start
     while True:
-        pos = pdf_skip(data, pos)
+        pos = pdf_blank(data, pos)
         if pos >= len(data):
             break
         head = PDF_OBJECT.match(data, pos)
@@ -3326,13 +3343,17 @@ def pdf_increments(data, start):
             continue
         if data.startswith(b"xref", pos):
             entries, trailer, end = pdf_xref_section(data, pos)
-            closing = PDF_REVISION_END.match(data, pdf_skip(data, end))
+            closing = PDF_REVISION_END.match(data, pdf_blank(data, end))
             if not closing or int(closing[1]) != pos:
                 raise ValueError("A later PDF revision does not end with its cross-reference offset")
             if entries != {reference: item["at"] for reference, item in objects.items()}:
                 raise ValueError("The cross-reference table of a later PDF revision does not list exactly its objects")
+            added = data[begin:closing.end()]
+            if (len(PDF_OBJECT_TOKEN.findall(added)) != len(objects)
+                    or PDF_STRUCTURE_TOKEN.findall(added) != [b"xref", b"trailer", b"startxref", b"%%EOF"]):
+                raise ValueError("A later PDF revision hides objects or a cross-reference table inside its data")
             revisions.append({"objects": objects, "trailer": trailer, "xref": pos, "end": closing.end()})
-            objects, pos = {}, closing.end()
+            objects, pos, begin = {}, closing.end(), closing.end()
             continue
         raise ValueError("A later PDF revision holds data that is neither an object nor a cross-reference table")
     if objects:
@@ -3376,6 +3397,13 @@ def pdf_document_timestamp(data, item, revision):
     return {"time": stamp_time(info["time"]), "covers_bytes": c + d, "signature": status}
 
 
+def pdf_size(trailer):
+    size = trailer.get("Size")
+    if not isinstance(size, PdfRaw) or not size.isdigit():
+        raise ValueError("A PDF trailer does not state the number of its objects")
+    return int(size)
+
+
 def pdf_later_revisions(data, signed_end):
     """Revisions added after the revision a TgWitness signature covers. Only validation data (a document security
     store and its streams), invisible signature fields, document time stamps and the dictionary entries that hold
@@ -3384,7 +3412,7 @@ def pdf_later_revisions(data, signed_end):
     if not base:
         raise ValueError("The signed PDF revision does not end with a cross-reference offset")
     offsets, trailer = pdf_xref(data, int(base[1]))
-    root = trailer.get("Root")
+    root, before, size = trailer.get("Root"), int(base[1]), pdf_size(trailer)
     revisions = pdf_increments(data, signed_end)
     if not revisions:
         raise ValueError("Bytes follow the signed PDF revision without forming a revision")
@@ -3406,6 +3434,13 @@ def pdf_later_revisions(data, signed_end):
     for number, revision in enumerate(revisions, 2):
         if revision["trailer"].get("Root") != root or "Encrypt" in revision["trailer"]:
             raise ValueError("PDF revision " + str(number) + " changes the document root or its encryption")
+        if (not set(revision["trailer"]) <= PDF_TRAILER_KEYS or revision["trailer"].get("Prev") != b"%d" % before
+                or revision["trailer"].get("Info", trailer.get("Info")) != trailer.get("Info")):
+            raise ValueError("PDF revision " + str(number) + " does not continue the revision before it")
+        grown = pdf_size(revision["trailer"])
+        if grown < size or any(reference[0] >= grown for reference in revision["objects"]):
+            raise ValueError("PDF revision " + str(number) + " states a wrong number of objects")
+        before, size = revision["xref"], grown
         widgets.update(reference for reference, item in revision["objects"].items() if pdf_widget(item["value"]))
         for reference, item in sorted(revision["objects"].items()):
             value, (old, old_stream) = item["value"], previous(reference)
@@ -6637,7 +6672,9 @@ def verify_live_export(path, expected_fingerprint=None, max_gib=None):
                 raise ValueError("File hash mismatch: " + name)
         head, covered, seen = hashlib.sha256(opening).hexdigest(), {LIVE_START, *files}, set()
         pages = messages = 0
-        low = high = last = stopped = None
+        low = high = last = None
+        # Each seal is written after its page, so an archive that was cut short loses only its unsealed tail. A page
+        # that differs from its seal was changed or damaged, whether or not the archive was closed.
         while live_name(pages + 1, ".seal") in names:
             number, seal = pages + 1, live_name(pages + 1, ".seal")
             try:
@@ -6657,11 +6694,8 @@ def verify_live_export(path, expected_fingerprint=None, max_gib=None):
                         found = live_page(content, statement, seen)
                 if statement.get("total_messages") != messages + found["messages"]:
                     raise ValueError("Live page seal " + str(number) + " counts a different total")
-            except (ValueError, InvalidSignature, KeyError, zlib.error) as exc:
-                if archive is not None:
-                    raise
-                stopped = type(exc).__name__ + ": " + str(exc)
-                break
+            except zlib.error:
+                raise ValueError("Damaged archive member in page " + str(number)) from None
             covered.update((seal, *listed))
             head, pages, messages, last = hashlib.sha256(data).hexdigest(), number, statement["total_messages"], statement
             low = found["low"] if low is None or found["low"] is not None and found["low"] < low else low
@@ -6678,10 +6712,12 @@ def verify_live_export(path, expected_fingerprint=None, max_gib=None):
                 raise ValueError("Unexpected or missing bundle members")
             state, stop, sealed_at, salvaged = manifest["state"], manifest.get("stop"), manifest.get("sealed_at"), None
         else:
+            if any(name.startswith("live/seals/") for name in names - covered):
+                raise ValueError("A seal follows page " + str(pages) + " without the page before it")
             end = max(salvage.ends[name] for name in covered)
             state, stop, sealed_at = "interrupted", None, (last or start).get("sealed_at", start.get("started_at"))
             salvaged = {"reason": reason, "unsealed_members": len(names - covered - set(LIVE_TAIL)),
-                        "unsealed_bytes": salvage.size - end, "stopped_at": stopped}
+                        "unsealed_bytes": salvage.size - end}
         return {"format": LIVE_FORMAT, "fingerprint": fp, "key_pinned": bool(expected_fingerprint),
                 "export_id": start["export_id"], "chat": chat, "started_at": start.get("started_at"),
                 "sealed_at": sealed_at, "state": state, "stop": stop, "pages": pages, "message_count": messages,
@@ -9328,6 +9364,10 @@ def evidence_verdict(result, kind="evidence", evidence=None):
     elif files is None and kind in DOCUMENT_KINDS:
         checks = [verdict_check("archive_integrity", "not_applicable", "single_signed_document",
                                 "this input is one signed document, not an archive with a manifest")]
+    elif result.get("salvaged"):
+        checks = [verdict_check("archive_integrity", "partial", "archive_not_closed",
+                                "{files} files match the page seals; the archive was not closed, so no manifest shows "
+                                "what followed them", ("live/seals/",), files=files)]
     else:
         checks = [verdict_check("archive_integrity", "met", "manifest_and_files_match",
                                 "{files} files match the signed manifest" if files is not None
@@ -15663,7 +15703,7 @@ def refuse_inapplicable(args, kind):
     refused = [flag for name, flag in REQUESTED_CHECKS
                if getattr(args, name, None) and name not in implied and name not in APPLICABLE_CHECKS.get(kind, ())]
     if getattr(args, "evidence", None) and kind in ("evidence", "chat", "handover", "witness", "account", "distributed",
-                                                    "attestation", "live", "group"):
+                                                    "attestation", "live", "group", "account_loss"):
         refused.append("--evidence")
     if getattr(args, "compare_fingerprint", None):
         refused.append("--compare-fingerprint without --compare")
