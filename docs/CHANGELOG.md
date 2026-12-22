@@ -29,6 +29,10 @@
 
 </details>
 
+## Unreleased
+
+- Evidence reports: "Texts repeated across chats" compares edited versions of messages too. A message that was posted as a short text and then edited into an advert found in other chats was not listed before.
+
 ## 1.1.3 · 21 December 2026
 
 This release fixes security problems in the verifier and in scoped accesses. Update, and check PDF reports and live chat exports received from others again with the new `verify.py`.

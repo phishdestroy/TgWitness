@@ -5032,6 +5032,7 @@
   "Indicators": "Индикаторы",
   "Texts repeated across chats": "Тексты, повторяющиеся в разных чатах",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "Один и тот же текст сообщения, замеченный более чем в одном чате; сравнение без учёта регистра букв и пробелов. Тексты короче {n} символов не сравниваются. Совпадение текста — зацепка: оно не показывает, кто написал копии и связаны ли они между собой.",
+  "Each observed version of an edited message is compared.": "Сравнивается каждая замеченная версия отредактированного сообщения.",
   "Texts found in more than one chat: {n}.": "Текстов, найденных более чем в одном чате: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "Текстов, найденных более чем в одном чате: {n}. Показаны {shown}, найденные в наибольшем числе чатов.",
   "More than {n} distinct texts: later texts were not compared.": "Различных текстов больше {n}: тексты сверх этого числа не сравнивались.",

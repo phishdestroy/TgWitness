@@ -4937,6 +4937,7 @@
   "Indicators": "Ko'rsatkichlar",
   "Texts repeated across chats": "Chatlarda takrorlangan matnlar",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "Bir nechta chatda kuzatilgan bir xil xabar matni katta-kichik harflar va bo'shliqlar normalizatsiya qilingach solishtiriladi. {n} belgidan qisqa matnlar solishtirilmaydi. Mos kelgan matn lead deb ataladi: u nusxalarni kim yozganini yoki ularning bog'liqligini ko'rsatmaydi.",
+  "Each observed version of an edited message is compared.": "Tahrirlangan xabarning kuzatilgan har bir versiyasi solishtiriladi.",
   "Texts found in more than one chat: {n}.": "Bir nechta chatda topilgan matnlar: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "Bir nechta chatda topilgan matnlar: {n}. Ro'yxatda: eng ko'p chatlarda topilgan {shown}.",
   "More than {n} distinct texts: later texts were not compared.": "{n}dan ortiq alohida matnlar: keyingi matnlar solishtirilmagan.",

@@ -10,13 +10,14 @@ TITLE = "Texts repeated across chats"
 NOTE = ("The same message text observed in more than one chat, compared after letter case and spacing are normalised. "
         "Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the "
         "copies or that they are connected.")
+EDITED = "Each observed version of an edited message is compared."
 FOUND = "Texts found in more than one chat: {n}."
 LISTED = "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats."
 PARTIAL = "More than {n} distinct texts: later texts were not compared."
 
 
 def text_keys():
-    return [TITLE, NOTE, FOUND, LISTED, PARTIAL, "Text", "Chats", "Messages", "First observed", "Last observed"]
+    return [TITLE, NOTE, EDITED, FOUND, LISTED, PARTIAL, "Text", "Chats", "Messages", "First observed", "Last observed"]
 
 
 def normal(text):
@@ -105,7 +106,7 @@ def html(say, number, data, titles):
     rows = [['<span dir="auto">' + e(r["text"]) + "</span>", e(", ".join(chat_names(r["chats"], titles))),
              num(r["messages"]) + ("+" if r["messages_capped"] else ""), seen(r["first"]), seen(r["last"])]
             for r in data["rows"]]
-    out = (section(number, "repeated-texts", say(TITLE), say(NOTE, n=data["min_chars"])) + '<p class="lead">'
+    out = (section(number, "repeated-texts", say(TITLE), say(NOTE, n=data["min_chars"]) + " " + say(EDITED)) + '<p class="lead">'
            + e(summary(say, data)) + "</p>"
            + table([say("Text"), say("Chats"), say("Messages"), say("First observed"), say("Last observed")], rows))
     if data.get("dropped"):
@@ -117,7 +118,7 @@ def pdf(lay, say, data, titles):
     from .report import utc_text
     if not data or not data.get("rows"):
         return
-    lay.section(say(TITLE), say(NOTE, n=data["min_chars"]))
+    lay.section(say(TITLE), say(NOTE, n=data["min_chars"]) + " " + say(EDITED))
     lay.text(summary(say, data))
 
     def seen(item):

@@ -5045,6 +5045,7 @@
   "Indicators": "المؤشرات",
   "Texts repeated across chats": "نصوص متكررة عبر الدردشات",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "نفس نص الرسالة الذي لوحظ في أكثر من محادثة واحدة، بعد مقارنة الأحرف الكبيرة والصغيرة والمسافات بعد توحيدها. لا تتم مقارنة النصوص التي يقل طولها عن {n} حرفًا. النص المطابق هو دليل: فهو لا يوضح من كتب النسخ أو ما إذا كانت مرتبطة ببعضها.",
+  "Each observed version of an edited message is compared.": "تتم مقارنة كل نسخة مرصودة من الرسالة المعدّلة.",
   "Texts found in more than one chat: {n}.": "النصوص الموجودة في أكثر من محادثة واحدة: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "النصوص الموجودة في أكثر من محادثة واحدة: {n}. المدرجة: {shown} الموجودة في أكبر عدد من المحادثات.",
   "More than {n} distinct texts: later texts were not compared.": "أكثر من {n} نصًا متميزًا: لم تتم مقارنة النصوص اللاحقة.",

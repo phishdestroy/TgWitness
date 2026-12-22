@@ -4991,6 +4991,7 @@
   "Indicators": "Показники",
   "Texts repeated across chats": "Тексти, що повторюються в різних чатах",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "Той самий текст повідомлення, помічений більш ніж в одному чаті; порівняння без урахування регістру літер і пробілів. Тексти коротші за {n} символів не порівнюються. Збіг тексту — зачіпка: він не показує, хто написав копії і чи пов'язані вони між собою.",
+  "Each observed version of an edited message is compared.": "Порівнюється кожна помічена версія відредагованого повідомлення.",
   "Texts found in more than one chat: {n}.": "Текстів, знайдених більш ніж в одному чаті: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "Текстів, знайдених більш ніж в одному чаті: {n}. Показано {shown}, знайдені в найбільшій кількості чатів.",
   "More than {n} distinct texts: later texts were not compared.": "Різних текстів більше за {n}: тексти понад це число не порівнювалися.",

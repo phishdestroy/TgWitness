@@ -4937,6 +4937,7 @@
   "Indicators": "ইন্ডিকেটরসমূহ",
   "Texts repeated across chats": "চ্যাট জুড়ে পুনরাবৃত্তি হওয়া টেক্সটসমূহ",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "একই বার্তার পাঠ্য একাধিক চ্যাটে দেখা গেছে, অক্ষরের বড়-ছোট এবং ফাঁক-ফাঁক স্বাভাবিক করার পর তুলনা করা হয়েছে। {n}টির চেয়ে ছোট কোনো টেক্সট তুলনা করা হয় না। মিলিত টেক্সট একটি সূত্র: এটি দেখায় না কে নকল করেছে বা তারা সংযুক্ত।",
+  "Each observed version of an edited message is compared.": "সম্পাদিত বার্তার পর্যবেক্ষিত প্রতিটি সংস্করণ তুলনা করা হয়।",
   "Texts found in more than one chat: {n}.": "এক বা একাধিক চ্যাটে পাওয়া টেক্সট: {n}",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "একই চ্যাটের বাইরে একাধিক চ্যাটে পাওয়া টেক্সট: {n}. তালিকাভুক্ত: {shown}, যেগুলো সবচেয়ে বেশি সংখ্যক চ্যাটে পাওয়া গেছে।",
   "More than {n} distinct texts: later texts were not compared.": "{n}টিরও বেশি পৃথক টেক্সট: পরবর্তী টেক্সটগুলো তুলনা করা হয়নি।",

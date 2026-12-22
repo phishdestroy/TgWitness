@@ -4910,6 +4910,7 @@
   "Indicators": "Các chỉ số",
   "Texts repeated across chats": "Các văn bản lặp lại trong các cuộc trò chuyện",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "Cùng một nội dung tin nhắn được quan sát thấy trong nhiều hơn một cuộc trò chuyện, được so sánh sau khi đã chuẩn hóa chữ hoa/thường và khoảng cách. Các văn bản ngắn hơn {n} ký tự sẽ không được so sánh. Văn bản trùng khớp là một manh mối: nó không cho thấy ai đã viết các bản sao đó hoặc liệu chúng có liên quan đến nhau hay không.",
+  "Each observed version of an edited message is compared.": "Mỗi phiên bản quan sát được của tin nhắn đã chỉnh sửa đều được so sánh.",
   "Texts found in more than one chat: {n}.": "Các văn bản xuất hiện trong hơn một cuộc trò chuyện: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "Các văn bản xuất hiện trong nhiều hơn một cuộc trò chuyện: {n}. Danh sách: các {shown} xuất hiện trong số lượng cuộc trò chuyện nhiều nhất.",
   "More than {n} distinct texts: later texts were not compared.": "Hơn {n} văn bản khác nhau: các văn bản sau đó không được so sánh.",
