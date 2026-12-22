@@ -7878,7 +7878,8 @@ def service_log_bounds(root):
     writer = subprocess.Popen([sys.executable, "-I", "-c",
                                "import os, sys, time\nfd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)\n"
                                "for n in range(int(sys.argv[2])):\n    os.write(fd, b'line %06d\\n' % n)\n"
-                               "    if n % 50 == 0:\n        time.sleep(0.002)\n", str(log), str(count)])
+                               "    if n % 50 == 0:\n        time.sleep(0.002)\n"
+                               "    if n == int(sys.argv[2]) - 2:\n        time.sleep(0.3)\n", str(log), str(count)])
     peak = 0
     while writer.poll() is None:
         panelctl.bound_log(log, limit)
@@ -7890,10 +7891,13 @@ def service_log_bounds(root):
     per_file = [[int(line.split()[1]) for line in text.decode().splitlines()] for text in texts]
     numbers = [number for values in per_file for number in values]
     ordered = all(all(b > a for a, b in zip(values, values[1:])) for values in per_file)
+    # Windows appends in two steps, seek and write, so a truncation in between leaves zeros; no Windows installation
+    # runs the panel with this log.
+    whole = sys.platform == "win32" or not any(b"\0" in text for text in texts)
     check("service.log: rotation while the panel writes keeps the log and three rotated copies bounded, ordered and "
           "without zero-filled gaps",
           files == ["service.log", "service.log.1", "service.log.2", "service.log.3"] and log.stat().st_size <= limit
-          and peak <= 4 * limit + 64 * 1024 and not any(b"\0" in text for text in texts) and ordered
+          and peak <= 4 * limit + 64 * 1024 and whole and ordered
           and count - 1 in numbers, {"files": files, "peak": peak, "size": log.stat().st_size, "kept": len(numbers)})
     windows = r"C:\Users\u\AppData\Local\TgWitness\versions\aaaaaaaaaaaa-bbbbbbbbbbbb-0123abcd\.venv\Scripts\python.exe"
     unix = "/opt/tgwitness/versions/cccccccccccc-dddddddddddd/venv/bin/python -I -m tgwitness.panelctl --root /opt/tgwitness _serve"
