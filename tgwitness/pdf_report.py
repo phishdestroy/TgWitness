@@ -1201,6 +1201,8 @@ class EvidencePDF:
         say = self.say
         if self.options.get("show_indicators", True) and (self.data.get("indicators") or {}).get("items"):
             indicators_section(self.lay, say, self.data["indicators"])
+        if self.options.get("show_indicators", True) and (self.data.get("replaced") or {}).get("rows"):
+            report.report_swaps.pdf(self.lay, say, self.data["replaced"], self.titles)
         if self.options.get("show_indicators", True) and (self.data.get("repeated") or {}).get("rows"):
             report.report_repeats.pdf(self.lay, say, self.data["repeated"], self.titles)
         if self.options.get("show_indicators", True):
