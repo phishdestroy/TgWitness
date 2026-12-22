@@ -55,6 +55,12 @@ resolution. CodeQL, pip-audit and Trivy report supported code patterns and known
 advisories. Image audits fail
 on high/critical findings, including findings without an available fix.
 
+The pip-audit steps in `checks.yml`, `pr-check.yml` and `security-audit.yml` ignore one
+advisory, [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+(CVE-2026-137940): Pillow up to 13.0.0 can crash in `ImageMath` integer division. No fixed
+Pillow release existed on 22 December 2026, and TgWitness does not use `ImageMath`. Remove
+the exception when the locks move to a fixed Pillow, or before any code uses `ImageMath`.
+
 Inspect each run and its artifacts before claiming a build or deployment succeeded.
 Private regression results require their own recorded revision and scope. Required
 branch-check names must match the actual check runs; workflow edits do not update
