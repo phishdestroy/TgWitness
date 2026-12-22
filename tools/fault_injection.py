@@ -8358,6 +8358,27 @@ def ndjson_cli_resume(root):
         local.close()
 
 
+def repeated_edited_texts(root):
+    """A message edited into a text that another chat already has is listed as a repeated text."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other, advert = -1009876543210, "Exchange without documents, write to the manager"
+    store.append("message.new", {"text": advert, "sender_id": 71001}, CHAT, 1)
+    store.append("message.new", {"text": "7", "sender_id": 71002}, other, 5)
+    edited = store.append("message.edited", {"text": advert.upper(), "sender_id": 71002}, other, 5)
+    store.append("message.edited", {"text": advert, "sender_id": 71002}, other, 5)
+    store.append("message.new", {"text": "A long text that stays in one chat", "sender_id": 71001}, CHAT, 2)
+    store.append("message.edited", {"text": "A long text that stays in one chat, edited", "sender_id": 71001}, CHAT, 2)
+    digest = report.Digest()
+    for event in records(store, 0):
+        digest.add(event)
+    rows = digest.result()["repeated"]["rows"]
+    check("a text that appeared through an edit is listed once with the chat that already had it",
+          len(rows) == 1 and rows[0]["chats"] == sorted((CHAT, other)) and rows[0]["messages"] == 2
+          and rows[0]["last"]["seq"] == edited["seq"], rows)
+    store.close()
+
+
 def main():
     # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
     sys.stdout.reconfigure(errors="backslashreplace")
@@ -8639,6 +8660,10 @@ def main():
         if mine(41):
             print("-- 53. workspace lifecycle, leases and recoverable delete", flush=True)
             workspace_lifecycle(Path(folder) / "workspace_lifecycle")
+
+        if mine(42):
+            print("-- 54. repeated texts after an edit", flush=True)
+            repeated_edited_texts(Path(folder) / "repeated_edited_texts")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

@@ -4910,6 +4910,7 @@
   "Indicators": "指標",
   "Texts repeated across chats": "複数のチャットで繰り返されるテキスト",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "複数のチャットで観測された同一のメッセージテキストを、大文字小文字とスペースを正規化した上で比較したものです。{n}文字未満のテキストは比較対象外です。一致するテキストは手がかりとなりますが、誰がそれらのメッセージを書いたのか、あるいはそれらが関連しているかどうかは示されません。",
+  "Each observed version of an edited message is compared.": "編集されたメッセージは、観測された各バージョンを比較します。",
   "Texts found in more than one chat: {n}.": "複数のチャットで確認されたテキスト：{n}。",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "複数のチャットで確認されたテキスト：{n}。リスト：最も多くのチャットで確認された{shown}。",
   "More than {n} distinct texts: later texts were not compared.": "{n}個以上の異なるテキスト：それ以降のテキストは比較対象外となった。",

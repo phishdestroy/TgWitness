@@ -382,9 +382,8 @@ class Digest:
                     self.titles[added.get("chat_id")] = added["title"]
         if CATEGORIES.get(kind) == "message" and report_analytics.sender_id(event) is not None:
             self.senders.add(report_analytics.sender_id(event))
-        if CATEGORIES.get(kind) == "message":
-            self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"])
         if CATEGORIES.get(kind) in ("message", "edited"):
+            self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"])
             self.indicators.message(payload.get("text"), shown_details(payload),
                                     {"chat": chat, "message": event["message_id"], "seq": event["seq"],
                                      "hash": event.get("hash"), "record_kind": kind},

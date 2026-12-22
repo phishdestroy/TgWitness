@@ -4910,6 +4910,7 @@
   "Indicators": "Petunjuk",
   "Texts repeated across chats": "Teks yang diulang di merata sembang",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "Teks mesej yang sama diperhatikan dalam lebih daripada satu sembang, dibandingkan selepas kes pendakian huruf dan jarak dipersamakan. Teks yang lebih pendek daripada {n} aksara tidak dibandingkan. Teks yang sepadan adalah petunjuk: ia tidak menunjukkan siapa yang menulis salinan tersebut atau bahawa mereka bersambung.",
+  "Each observed version of an edited message is compared.": "Setiap versi mesej yang disunting yang diperhatikan turut dibandingkan.",
   "Texts found in more than one chat: {n}.": "Teks yang ditemui dalam lebih daripada satu sembang: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "Teks yang ditemui dalam lebih daripada satu sembang: {n}. Senarai: {shown} yang ditemui dalam bilangan sembang terbanyak.",
   "More than {n} distinct texts: later texts were not compared.": "Lebih daripada {n} teks berbeza: teks kemudian tidak dibandingkan.",

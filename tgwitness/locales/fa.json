@@ -4937,6 +4937,7 @@
   "Indicators": "شاخص‌ها",
   "Texts repeated across chats": "متن‌های تکرارشده در چت‌ها",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "متن یکسان پیام که در بیش از یک چت مشاهده شده، پس از نرمال‌سازی حالت حروف و فاصله‌گذاری، با هم مقایسه می‌شوند. متن‌های کوتاه‌تر از {n} کاراکتر با هم مقایسه نمی‌شوند. متن تطبیق‌یافته یک سرنخ است: این امر نشان نمی‌دهد که چه کسی نسخه‌ها را نوشته یا اینکه آن‌ها با هم مرتبط هستند.",
+  "Each observed version of an edited message is compared.": "هر نسخهٔ مشاهده‌شده از پیام ویرایش‌شده مقایسه می‌شود.",
   "Texts found in more than one chat: {n}.": "متن‌های یافت‌شده در بیش از یک چت: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "متن‌های یافت‌شده در بیش از یک چت: {n}. فهرست‌شده: {shown} یافت‌شده در بیشترین تعداد چت‌ها.",
   "More than {n} distinct texts: later texts were not compared.": "بیش از {n} متن متمایز: متن‌های بعدی مقایسه نشدند.",

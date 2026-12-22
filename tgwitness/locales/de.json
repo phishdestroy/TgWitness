@@ -4937,6 +4937,7 @@
   "Indicators": "Indikatoren",
   "Texts repeated across chats": "In verschiedenen Chats wiederholte Texte",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "Der gleiche Nachrichtentext, der in mehr als einem Chat beobachtet wurde, verglichen nach Normalisierung von Groß- und Kleinschreibung sowie Leerzeichen. Texte, die kürzer als {n} Zeichen sind, werden nicht verglichen. Übereinstimmender Text ist ein Anhaltspunkt: Er zeigt nicht, wer die Kopien verfasst hat oder dass sie miteinander in Verbindung stehen.",
+  "Each observed version of an edited message is compared.": "Jede beobachtete Fassung einer bearbeiteten Nachricht wird verglichen.",
   "Texts found in more than one chat: {n}.": "Texte, die in mehr als einem Chat gefunden wurden: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "Texte, die in mehr als einem Chat gefunden wurden: {n}. Aufgeführt sind die {shown}, die in der größten Anzahl von Chats gefunden wurden.",
   "More than {n} distinct texts: later texts were not compared.": "Mehr als {n} verschiedene Texte: Spätere Texte wurden nicht verglichen.",

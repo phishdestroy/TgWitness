@@ -4937,6 +4937,7 @@
   "Indicators": "सूचक",
   "Texts repeated across chats": "चैट्स में दोहराए गए टेक्स्ट",
   "The same message text observed in more than one chat, compared after letter case and spacing are normalised. Texts shorter than {n} characters are not compared. Matching text is a lead: it does not show who wrote the copies or that they are connected.": "एक से अधिक चैट में देखा गया वही संदेश पाठ, जिसे अक्षर केस और रिक्ति सामान्य करने के बाद तुलना किया जाता है। {n} से कम अक्षरों वाले पाठों की तुलना नहीं की जाती है। मेल खाने वाला पाठ एक सुराग है: यह यह नहीं दर्शाता कि नकलें किसने लिखीं या वे जुड़े हुए हैं।",
+  "Each observed version of an edited message is compared.": "संपादित संदेश के देखे गए हर संस्करण की तुलना की जाती है।",
   "Texts found in more than one chat: {n}.": "एक से अधिक चैट में पाए गए टेक्स्ट: {n}.",
   "Texts found in more than one chat: {n}. Listed: the {shown} found in the largest number of chats.": "एक से अधिक चैट में पाए गए टेक्स्ट: {n}. सूचीबद्ध: सबसे अधिक चैट में पाए गए {shown}.",
   "More than {n} distinct texts: later texts were not compared.": "{n} से अधिक अलग-अलग टेक्स्ट: बाद के टेक्स्ट की तुलना नहीं की गई।",
