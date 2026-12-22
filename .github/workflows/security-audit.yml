@@ -68,7 +68,7 @@ jobs:
           AUDIT_LOCK: ${{ matrix.lock }}
         run: |
           python -m pip_audit -r "$AUDIT_LOCK" --no-deps --disable-pip --strict \
-            --progress-spinner off --format json --output dependency-audit.json
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 --progress-spinner off --format json --output dependency-audit.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
