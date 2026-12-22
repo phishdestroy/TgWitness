@@ -65,6 +65,14 @@ content was captured, the report says so. When you select only edits or deletion
 the preceding versions remain available as explicitly labelled context outside
 the filters. Unrelated messages are not added to these histories.
 
+**Short messages edited into longer texts** lists messages whose text of at most 8
+characters was replaced by a text of at least 24 characters, a pattern used to post an
+advert after a message has passed a chat's filter. Rows are grouped by the new text and
+name the record before the edit, the record of the edit, the time from sending to the edit
+and the number of messages with a later deletion notice. The section uses the records
+selected for the report: select both new messages and edits to see it. The match is a lead;
+an ordinary correction can look the same.
+
 **Unobserved message IDs** are gaps between known numbers in the chosen chats and
 date-derived ID span. Every known source record is checked before declaring a
 number unobserved: filtering out another author, an event type or a date cannot

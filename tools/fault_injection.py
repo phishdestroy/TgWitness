@@ -8379,6 +8379,55 @@ def repeated_edited_texts(root):
     store.close()
 
 
+def replaced_short_texts(root):
+    """A short message edited into a long text is listed with both records, the interval and later deletions."""
+    from tgwitness import i18n, report_swaps
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other, advert = -1009876543210, "Exchange without documents, write to the manager"
+    sent, edited = "2026-12-22T10:00:00+00:00", "2026-12-22T10:00:42+00:00"
+    first = store.append("message.new", {"text": "7", "sender_id": 71001, "sent_at": sent}, CHAT, 1)
+    change = store.append("message.edited", {"text": advert, "sender_id": 71001, "sent_at": sent, "edited_at": edited}, CHAT, 1)
+    store.append("message.edited", {"text": advert + " now", "sender_id": 71001, "sent_at": sent, "edited_at": edited}, CHAT, 1)
+    store.append("message.new", {"text": "88", "sender_id": 71002, "sent_at": sent}, other, 5)
+    store.append("message.edited", {"text": advert.upper(), "sender_id": 71002, "sent_at": sent, "edited_at": edited}, other, 5)
+    store.append("message.deleted", {"deleted_by": None}, other, 5)
+    store.append("message.new", {"text": "ok", "sender_id": 71003, "sent_at": sent}, CHAT, 2)
+    store.append("message.edited", {"text": "ok, done", "sender_id": 71003, "sent_at": sent, "edited_at": edited}, CHAT, 2)
+    store.append("message.new", {"text": "A long text from the start of the message", "sender_id": 71003}, CHAT, 3)
+    store.append("message.edited", {"text": "A long text from the start of the message, edited", "sender_id": 71003}, CHAT, 3)
+    store.append("message.new", {"text": "9", "sender_id": 71003}, CHAT, 4)
+    store.append("message.deleted", {"deleted_by": None}, CHAT, 4)
+    digest = report.Digest()
+    for event in records(store, 0):
+        digest.add(event)
+    found = digest.result()["replaced"]
+    row = found["rows"][0] if found["rows"] else {}
+    check("a short message edited into a long text is listed with both records and the interval",
+          (found["messages"], found["deleted"], found["total"], len(found["rows"])) == (2, 1, 1, 1)
+          and (row["before"], row["before_seq"], row["after"], row["seconds"]) == ("7", first["seq"], advert, 42)
+          and row["first"]["seq"] == change["seq"] and set(row["chats"]) == {CHAT, other} and row["messages"] == 2, found)
+    drawn, render = [], report_swaps.pdf
+
+    def recorded(*args):
+        render(*args)
+        drawn.append(True)
+    report_swaps.pdf = recorded
+    try:
+        page = export_file(store, vault, "html", report.resolved(store, "ru")).read_text(encoding="utf-8")
+        document = export_file(store, vault, "pdf", report.resolved(store, "ru")).read_bytes()
+    finally:
+        report_swaps.pdf = render
+    say = report.Words("ru")
+    check("the section is in the HTML and PDF reports in the report language",
+          'id="replaced-texts"' in page and say(report_swaps.TITLE) in page and report_swaps.interval(say, 42) in page
+          and drawn == [True] and document.startswith(b"%PDF"), (len(page), drawn, document[:5]))
+    missing = [(code, key) for code in i18n.LANGUAGES if code != "en" for key in report_swaps.text_keys()
+               if key not in i18n.words(code)]
+    check("the section is translated into every report language", not missing, missing[:5])
+    store.close()
+
+
 def main():
     # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
     sys.stdout.reconfigure(errors="backslashreplace")
@@ -8664,6 +8713,10 @@ def main():
         if mine(42):
             print("-- 54. repeated texts after an edit", flush=True)
             repeated_edited_texts(Path(folder) / "repeated_edited_texts")
+
+        if mine(43):
+            print("-- 55. short messages edited into longer texts", flush=True)
+            replaced_short_texts(Path(folder) / "replaced_short_texts")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
