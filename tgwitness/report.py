@@ -30,6 +30,15 @@ HIDDEN_CODEPOINTS = frozenset((*range(0x00, 0x09), *range(0x0B, 0x20), *range(0x
                              0x200E, 0x200F, 0x2028, 0x2029, *range(0x202A, 0x202F), *range(0x2066, 0x206A)))
 
 
+def visible_name(name):
+    """A file name with control and text-direction characters written out: they can make cod.exe read as exe.doc."""
+    return "".join("[U+%04X]" % ord(char) if ord(char) in HIDDEN_CODEPOINTS or char in "\t\n\r\u061c" else char for char in str(name))
+
+
+def file_name_html(name):
+    return '<bdi dir="auto">' + e(visible_name(name)) + "</bdi>"
+
+
 class ReportOptions(report_analytics.Presentation):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     language: str = Field(default="auto", max_length=16)
@@ -386,7 +395,8 @@ class Digest:
         if CATEGORIES.get(kind) in ("message", "edited", "deleted"):
             self.swaps.add(event, chat)
         if CATEGORIES.get(kind) in ("message", "edited"):
-            self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"])
+            self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"],
+                             report_analytics.message_place(event))
             self.indicators.message(payload.get("text"), shown_details(payload),
                                     {"chat": chat, "message": event["message_id"], "seq": event["seq"],
                                      "hash": event.get("hash"), "record_kind": kind},
@@ -1862,7 +1872,8 @@ def media_text(say, info):
     if not info:
         return ""
     size = " × ".join(str(info[k]) for k in ("width", "height") if info.get(k))
-    return " · ".join(isolated(say, x) for x in (info.get("sticker_emoji"), content_text(say, info), info.get("file_name"),
+    return " · ".join(isolated(say, x) for x in (info.get("sticker_emoji"), content_text(say, info),
+                                                 visible_name(info["file_name"]) if info.get("file_name") else "",
                                                  info.get("mime_type"), size_text(info["size"]) if type(info.get("size")) is int else "",
                                                  size, say("{n} s", n=info["duration_seconds"]) if info.get("duration_seconds") else "",
                                                  info.get("url"), ephemeral.label(say, info.get("ephemeral_media")),
@@ -1941,14 +1952,14 @@ def record_html(event, say, titles, options, archive, base="", role=None):
         parts.append('<div class="file ephemeral-media">' + e(ephemeral.label(say, payload["ephemeral_media"])) + "</div>")
     if kind in ("media.saved", "secret_chat.file") and isinstance(payload.get("media_sha256"), str):
         digest, mime = payload["media_sha256"], payload.get("mime_type")
-        parts.append('<div class="file">' + e(payload.get("original_name") or say("Saved file")) + " · " + e(mime or "—")
+        parts.append('<div class="file">' + file_name_html(payload.get("original_name") or say("Saved file")) + " · " + e(mime or "—")
                      + " · " + e(size_text(payload.get("size"))) + "<br><code>" + e(digest) + "</code></div>")
         if archive and options.get("media_previews") and mime in IMAGES and re.fullmatch("[0-9a-f]{64}", digest):
             parts.append('<img loading="lazy" alt="" src="' + base + "media/" + digest + '">')
     if kind == "media.hashed" and isinstance(payload.get("server_hashes"), dict):
         hashes = payload["server_hashes"]
         digest = hashlib.sha256(canonical(hashes)).hexdigest()
-        parts.append('<div class="file">' + e(payload.get("original_name") or "Attachment")
+        parts.append('<div class="file">' + file_name_html(payload.get("original_name") or "Attachment")
                      + " · " + e(size_text(hashes.get("covered_bytes"))) + " · "
                      + e(str(len(hashes.get("ranges", [])))) + " SHA-256 ranges. File content not downloaded.")
         if archive:

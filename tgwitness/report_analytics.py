@@ -47,6 +47,15 @@ def _identifier(value):
     return value if type(value) is int and 0 < abs(value) < 2**63 else None
 
 
+def message_place(event):
+    """What tells one message of a chat from another. Secret chats have no message ID, only a random one."""
+    message = event.get("message_id")
+    if message is not None or secret_chat_id(event) is None:
+        return message
+    ident = event["payload"].get("random_id")
+    return ("record", event["seq"]) if ident is None else ("secret", str(ident))
+
+
 def secret_chat_id(event):
     payload = event.get("payload")
     if str(event.get("kind", "")).startswith("secret_chat.") and isinstance(payload, dict):

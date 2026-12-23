@@ -9,9 +9,13 @@ import asyncio
 import base64
 import contextlib
 from datetime import datetime, timezone
+import email
+import email.header
+import email.policy
 import hashlib
 import json
 import os
+import quopri
 import re
 import secrets
 import shutil
@@ -320,6 +324,32 @@ class Redactor:
         if isinstance(value, dict):
             return {key: self(item) for key, item in value.items()}
         return value
+
+
+def redacted_mhtml(redact, snapshot):
+    """The snapshot without the launch data. Its parts are encoded in short lines, where a longer secret is split, so
+    each part is decoded first; a snapshot that cannot be read is not kept."""
+    policy = email.policy.compat32.clone(max_line_length=0)
+    message = email.message_from_bytes((snapshot or "").encode("utf-8"), policy=policy)
+    parts = list(message.walk())
+    if not message.is_multipart() or any(part.defects for part in parts):
+        return b""
+    for part in parts:
+        for name in ("Subject", "Snapshot-Content-Location", "Content-Location"):
+            value = part[name]
+            if value is not None:
+                part.replace_header(name, redact(str(email.header.make_header(email.header.decode_header(
+                    re.sub(r"\r?\n[ \t]+", "", str(value)))))))
+        if part.is_multipart():
+            continue
+        content = part.get_payload(decode=True).decode("utf-8", "surrogateescape")
+        cleaned = redact(content)
+        if cleaned != content:
+            del part["Content-Transfer-Encoding"]
+            part["Content-Transfer-Encoding"] = "quoted-printable"
+            encoded = quopri.encodestring(cleaned.encode("utf-8", "surrogateescape"))
+            part.set_payload(encoded.decode("ascii"))
+    return message.as_bytes(policy=policy)
 
 
 def public_address(url):
@@ -767,8 +797,8 @@ async def _capture_state(call, redact, files, label):
             captured = True
     with contextlib.suppress(Exception):
         snap = await call("Page.captureSnapshot", {"format": "mhtml"}, timeout=20)
-        mhtml_bytes = redact(snap.get("data") or "").encode("utf-8")[:MAX_MHTML_BYTES]
-        if mhtml_bytes:
+        mhtml_bytes = redacted_mhtml(redact, snap.get("data"))
+        if 0 < len(mhtml_bytes) <= MAX_MHTML_BYTES:
             files.append(("mhtml", "multipart/related", mhtml_bytes, label))
             captured = True
     return captured
@@ -1091,8 +1121,8 @@ async def _capture(url, route, init_data, settle, state, mode, max_states):
                                       "Page after loading"))
                 with contextlib.suppress(Exception):
                     snap = await call("Page.captureSnapshot", {"format": "mhtml"}, timeout=20)
-                    mhtml_bytes = redact(snap.get("data") or "").encode("utf-8")[:MAX_MHTML_BYTES]
-                    if mhtml_bytes:
+                    mhtml_bytes = redacted_mhtml(redact, snap.get("data"))
+                    if 0 < len(mhtml_bytes) <= MAX_MHTML_BYTES:
                         files.append(("mhtml", "multipart/related", mhtml_bytes, "Page after loading"))
                 states_captured = 1
             elif mode == "crawl":

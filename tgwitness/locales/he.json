@@ -5999,6 +5999,7 @@
   "Fix": "תיקון",
   "Share this value": "שתף ערך זה",
   "Share this value instead": "שתף ערך זה במקום",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "צ'אט פרטי מזוהה לפי המזהה והשם של האדם השני. הוסיפו את האדם הזה לאנשים שייכללו, הציגו את כולם או השמיטו את הצ'אט.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "קובץ מצורף שנבחר חסר. יש לשחזר את הקובץ, ולאחר מכן ליצור את ה\"העברה\" מחדש, או להשמיט במפורש את הקבצים המצורפים.",
   "Request body timed out": "פסק הזמן של גוף הבקשה חלף",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "פעולות טלגרם מהלוח אינן זמינות עבור מטרת \"ראיות לתיק\".",

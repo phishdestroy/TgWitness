@@ -40,10 +40,10 @@ class MediaRepeats:
         self.groups, self.images = {}, {}
         self.occurrences = self.dropped = 0
 
-    def note(self, kind, value, ref):
-        if ref["chat"] is None or type(ref["message"]) is not int or type(ref["seq"]) is not int:
+    def note(self, kind, value, ref, message):
+        if ref["chat"] is None or message is None or type(ref["seq"]) is not int:
             return
-        key, place = (kind, value), (ref["chat"], ref["message"])
+        key, place = (kind, value), (ref["chat"], message)
         places = self.groups.get(key)
         if places is not None and place in places:
             if sequence(ref) < sequence(places[place]):
@@ -59,15 +59,15 @@ class MediaRepeats:
 
     def add(self, event):
         kind, payload = event["kind"], event["payload"]
-        ref = reference(event)
+        ref, message = reference(event), report_analytics.message_place(event)
         if kind in ("message.new", "message.snapshot", "message.recovered", "message.edited"):
             document = device_attribution.document_id(payload.get("raw"))
             if document:
-                self.note("document_id", document, ref)
+                self.note("document_id", document, ref, message)
         if kind in ("media.saved", "secret_chat.file"):
             digest = payload.get("media_sha256")
             if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
-                self.note("sha256", digest, ref)
+                self.note("sha256", digest, ref, message)
 
     def image(self, digest, dhash):
         if ("sha256", digest) in self.groups and isinstance(dhash, str) and re.fullmatch(r"[0-9a-f]{16}", dhash):

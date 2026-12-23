@@ -5927,6 +5927,7 @@
   "Fix": "Perbaiki",
   "Share this value": "Bagikan nilai ini",
   "Share this value instead": "Bagikan nilai ini sebagai gantinya",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "Obrolan pribadi dikenali dari ID dan nama orang lain itu. Tambahkan orang tersebut ke orang yang disertakan, tampilkan semua orang, atau keluarkan obrolan itu.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "Lampiran yang dipilih tidak ditemukan. Pulihkan berkas tersebut, lalu buat \"handover\" kembali, atau hilangkan lampiran secara eksplisit.",
   "Request body timed out": "Waktu tunggu badan permintaan telah habis",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "Tindakan Telegram dari panel dinonaktifkan untuk tujuan \"Bukti untuk suatu kasus\".",

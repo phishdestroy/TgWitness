@@ -5963,6 +5963,7 @@
   "Fix": "Düzeltme",
   "Share this value": "Bu değeri paylaş",
   "Share this value instead": "Bunun yerine bu değeri paylaşın",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "Özel sohbet, karşıdaki kişinin kimliği ve adıyla tanınır. Bu kişiyi dahil edilecek kişilere ekleyin, herkesi gösterin veya sohbeti dışarıda bırakın.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "Seçilen bir ek eksik. Dosyayı geri yükleyin, ardından devri yeniden oluşturun veya ekleri açıkça hariç tutun.",
   "Request body timed out": "İstek gövdesi zaman aşımına uğradı",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "\"Davaya ilişkin kanıt\" hedefi için panelden gerçekleştirilen Telegram işlemleri devre dışıdır.",

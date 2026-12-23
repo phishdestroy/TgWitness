@@ -34,6 +34,16 @@
 - Evidence reports: a new section, "Short messages edited into longer texts", lists messages posted as a few characters and then edited into a long text, with both records, the time from sending to the edit, the chats and the later deletion notices.
 - Evidence reports: "Texts repeated across chats" compares edited versions of messages too. A message that was posted as a short text and then edited into an advert found in other chats was not listed before.
 - A release becomes public only after every check has passed and all of its files are attached and compared. Releases 1.1.2 and 1.1.3 were visible before that.
+- Handover extracts could name people they were set to hide. A name stayed in the formatting data of a message that mentioned it in bold, italics or a link; an earlier username, a `t.me` or `tg://` profile link and the name of a file that was not saved stayed as well. All of them are now replaced or removed. Check extracts you have already shared.
+- Handover extracts: a private chat carries the other person's ID and name, so an extract that hides that person is now refused with an explanation. Add the person to the people to include, show everyone, or leave the chat out.
+- Handover extracts that show everyone kept reactions, membership changes and chat notices from outside the chosen period, and an extract limited to the texts of chosen people kept what their replies quoted from others. Both are now left out.
+- Disclosure copies masked only a part of a name or term that contained a number, a handle or a domain, and missed a seven-digit ID before a full stop. The whole term is now masked.
+- Saved Mini App pages: the MHTML snapshot could still hold the signed launch data, which works as a login for a while, because it was split over encoded lines. It is now removed from every part. Snapshots saved earlier are not changed: do not share them without a check.
+- Watchlists now read recovered messages, history snapshots and secret chats, not only new and edited messages. Run **Scan** over everything saved to find earlier matches.
+- Watchlist alerts are sent without a manual scan: new records are scanned before each notification check. Matches of a quiet list are no longer hidden behind many matches of another list.
+- Evidence reports: the relationship graph section announced in 1.1.2 was missing from HTML and PDF reports and is now included.
+- Evidence reports: repeated texts and files count every message of a secret chat. A whole secret chat counted as one message before.
+- Control and text-direction characters in file names are written out, for example `[U+202E]`, in reports and in the panel's journal. They could make an `.exe` look like a `.pdf`.
 
 ## 1.1.3 · 21 December 2026
 

@@ -2,12 +2,14 @@ import csv
 import io
 import re
 import secrets
+import threading
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from . import keyboard
 from .indicators import Indicators
+from .journal_index import TEXT_KINDS
 from .store import utcnow
 
 LISTS = "watchlists.lists"
@@ -20,8 +22,9 @@ MAX_PATTERN = 200
 BATCH = 2000
 EXCERPT = 200
 KINDS = ("term", "regex", "wallet", "username", "telegram_id", "domain", "phone", "url")
-TEXT_KINDS = ("message.new", "message.edited")
-DERIVED_KINDS = ("media.qr_decoded", "media.analysed")
+SCANNED_KINDS = (*TEXT_KINDS, "secret_chat.message", "media.qr_decoded", "media.analysed")
+ALERT_BATCHES = 5
+SCANNING = threading.Lock()
 RISKY = re.compile(r"(\([^)]*[+*]\)[+*{])|(\[[^\]]*\][+*]\s*[+*])")
 
 
@@ -321,7 +324,7 @@ def matches(entry, texts, found, event):
     if kind == "telegram_id":
         payload = event.get("payload") or {}
         sender = (payload.get("sender_observation") or {}).get("id") or payload.get("sender_id")
-        return str(sender) == value or str(event.get("chat_id")) == value
+        return value in (str(sender), str(event.get("chat_id")), str(payload.get("peer_user_id")))
     if kind == "username":
         return any(item.lower().lstrip("@") == value for item in found.get("telegram", set()))
     if kind == "wallet":
@@ -345,6 +348,24 @@ def excerpt(texts, entry):
 
 
 def scan(store, since=None, limit=BATCH, chats=None):
+    with SCANNING:
+        return scan_batch(store, since, limit, chats)
+
+
+def scan_new(store):
+    """Scan what was saved since the last scan before alerts are sent, a bounded number of records at a time."""
+    if not any(item["enabled"] and item["entries"] and item.get("alert", True) for item in lists(store)):
+        return
+    try:
+        available(store)
+    except ValueError:
+        return
+    for _ in range(ALERT_BATCHES):
+        if scan(store)["scanned"] < BATCH:
+            return
+
+
+def scan_batch(store, since, limit, chats):
     available(store)
     active = [item for item in lists(store) if item["enabled"] and item["entries"]]
     head = (store.stats()["head"] or {}).get("seq", 0)
@@ -353,7 +374,7 @@ def scan(store, since=None, limit=BATCH, chats=None):
         if since is None and chats is None:
             store.set_setting(CURSOR, head)
         return {"scanned": 0, "hits": 0, "cursor": head}
-    kinds = ",".join(TEXT_KINDS + DERIVED_KINDS)
+    kinds = ",".join(SCANNED_KINDS)
     events = sorted(store.events(kind=kinds, after=start, limit=limit), key=lambda event: event["seq"])
     seen = store.watchlist_hits(events[0]["seq"], events[-1]["seq"]) if events else set()
     hits, cursor = 0, start
@@ -402,9 +423,19 @@ def rescan(store, list_id=None, chats=None):
             return total
 
 
+def hit_events(store):
+    before = None
+    while True:
+        events = store.events_of(["watchlist.hit"], limit=BATCH, before=before)
+        yield from events
+        if len(events) < BATCH:
+            return
+        before = events[-1]["seq"]
+
+
 def hits(store, list_id=None, entry_id=None, chats=None, limit=500):
     found = []
-    for event in store.events(kind="watchlist.hit", limit=limit * 2):
+    for event in hit_events(store):
         payload = event.get("payload") or {}
         if list_id and payload.get("list_id") != list_id:
             continue
@@ -415,14 +446,14 @@ def hits(store, list_id=None, entry_id=None, chats=None, limit=500):
         found.append({"hit_record": event["seq"], "at": event.get("observed_at"), "chat_id": event.get("chat_id"),
                       "message_id": event.get("message_id"), **{key: payload.get(key) for key in (
                           "list_id", "list", "entry_id", "kind", "value", "excerpt", "record", "record_kind")}})
-        if len(found) >= limit:
+        if limit is not None and len(found) >= limit:
             break
     return found
 
 
 def statistics(store, chats=None):
     counts = {}
-    for item in hits(store, chats=chats, limit=5000):
+    for item in hits(store, chats=chats, limit=None):
         entry = counts.setdefault(item["entry_id"], {"entry_id": item["entry_id"], "list_id": item["list_id"],
                                                      "value": item["value"], "kind": item["kind"], "count": 0,
                                                      "first_at": item["at"], "last_at": item["at"], "chats": []})

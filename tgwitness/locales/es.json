@@ -5963,6 +5963,7 @@
   "Fix": "Corregir",
   "Share this value": "Compartir este valor",
   "Share this value instead": "Comparte este valor en su lugar",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "Un chat privado se identifica por el ID y el nombre de la otra persona. Añada a esa persona a las personas que se incluyen, muestre a todos o deje fuera el chat.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "Falta un archivo adjunto seleccionado. Restaura el archivo y, a continuación, vuelve a crear la entrega, u omite explícitamente los archivos adjuntos.",
   "Request body timed out": "Se ha agotado el tiempo de espera del cuerpo de la solicitud",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "Las acciones de Telegram desde el panel están desactivadas para el objetivo «Pruebas para un caso».",

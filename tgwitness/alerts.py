@@ -918,6 +918,9 @@ def alert_pass(store, vault, network, now=None):
     waiting there for the journal lock would stop the collector and the panel with it."""
     settings = alert_settings(store)
     urls = list(dict.fromkeys(vault.read("alerts").get("urls", [])))
+    if settings["enabled"] and settings["watchlists"] and urls:
+        from .watchlists import scan_new
+        scan_new(store)
     head = (store.stats()["head"] or {}).get("seq", 0)
     if not settings["enabled"] or not urls:
         store.set_setting("alerts_cursor", head)

@@ -5963,6 +5963,7 @@
   "Fix": "اصلاح",
   "Share this value": "این مقدار را به اشتراک بگذارید",
   "Share this value instead": "به جای آن این مقدار را به اشتراک بگذارید",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "گفتگوی خصوصی با شناسه و نام طرف مقابل مشخص می‌شود. آن شخص را به افراد مشمول اضافه کنید، همه را نشان دهید، یا این گفتگو را کنار بگذارید.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "پیوست انتخاب‌شده وجود ندارد. فایل را بازیابی کنید، سپس هاندوور را دوباره ایجاد کنید یا صراحتاً پیوست‌ها را حذف کنید.",
   "Request body timed out": "بدنه درخواست زمانی منقضی شد",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "اقدامات تلگرام از پنل برای هدف «شواهد برای یک پرونده» غیرفعال هستند.",

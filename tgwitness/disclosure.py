@@ -135,12 +135,10 @@ def plain_string(value):
     return value if isinstance(value, str) else ''
 
 
-def mask_literals(text, pattern, replacement):
-    if not pattern:
-        return text
-    matches = list(pattern.finditer(text.casefold()))
+def literal_spans(text, pattern):
+    matches = list(pattern.finditer(text.casefold())) if pattern else []
     if not matches:
-        return text
+        return []
     offsets = []
     for index, char in enumerate(text):
         part = char.casefold()
@@ -152,12 +150,20 @@ def mask_literals(text, pattern, replacement):
             spans[-1] = (spans[-1][0], max(end, spans[-1][1]))
         else:
             spans.append((start, end))
+    return spans
+
+
+def replace_spans(text, spans):
     result, position = [], 0
-    for start, end in spans:
+    for start, end, replacement in spans:
         result.extend((text[position:start], replacement))
         position = end
     result.append(text[position:])
     return ''.join(result)
+
+
+def mask_literals(text, pattern, replacement):
+    return replace_spans(text, [(start, end, replacement) for start, end in literal_spans(text, pattern)])
 
 
 WITHHELD_RULES = ('sender', 'text', 'period')
@@ -289,18 +295,27 @@ class Projection:
                 if len(terms) + len(ids) > MAX_MASK_TERMS:
                     raise ValueError('Too many known identities to mask safely. Narrow the source export or omit message text.')
         patterns = [re.escape(t) for t in sorted(terms, key=len, reverse=True)]
-        patterns += [r'(?<![\w.+-])' + re.escape(t) + r'(?![\w.])' for t in sorted(ids, key=len, reverse=True)]
+        patterns += [r'(?<![\w.+-])' + re.escape(t) + r'(?!\w|\.\d)' for t in sorted(ids, key=len, reverse=True)]
         self.pattern = re.compile('|'.join(patterns)) if patterns else None
 
     def mask_known(self, text):
         return mask_literals(text, self.pattern, '[redacted]')
 
     def mask_text(self, text):
-        if self.policy.identity_mode != 'keep':
-            text = EMAIL.sub('[email withheld]', text)
-            text = LINK.sub('[link or handle withheld]', text)
-            text = NUMBER.sub('[number withheld]', text)
-        return self.mask_known(text)
+        """Every rule reads the original text, so one rule cannot hide part of a term from another."""
+        if self.policy.identity_mode == 'keep':
+            return self.mask_known(text)
+        found = [(start, end, 0) for start, end in literal_spans(text, self.pattern)]
+        found += [(*match.span(), rank) for rank, pattern in enumerate((EMAIL, LINK, NUMBER), 1)
+                  for match in pattern.finditer(text)]
+        merged = []
+        for start, end, rank in sorted(found):
+            if merged and start < merged[-1][1]:
+                merged[-1] = [merged[-1][0], max(end, merged[-1][1]), min(rank, merged[-1][2])]
+            else:
+                merged.append([start, end, rank])
+        labels = ('[redacted]', '[email withheld]', '[link or handle withheld]', '[number withheld]')
+        return replace_spans(text, [(start, end, labels[rank]) for start, end, rank in merged])
 
     def alias(self, category, value):
         digest = hmac.new(self.seed, canonical([category, value]), hashlib.sha256).hexdigest()[:16]

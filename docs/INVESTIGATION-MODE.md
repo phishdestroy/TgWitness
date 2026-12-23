@@ -103,7 +103,8 @@ Lists of terms the investigator wants to hear about: a word or phrase, a
 pattern, a wallet, a @username, a Telegram ID, a domain, a phone number or a
 link. A list can be limited to chosen chats.
 
-Matching covers message text and edits, the real target behind a hidden link,
+Matching covers message text and edits, recovered and history messages, secret
+chats, the real target behind a hidden link,
 bot button labels and their URLs, decoded codes from images, and recognised text
 from OCR and transcription. Wallets and domains are compared after the same
 normalisation the rest of the system uses, so a subdomain counts for its domain
@@ -115,7 +116,8 @@ far, and the same match is never recorded twice. Each match is a `watchlist.hit`
 record pointing at the record it was found in, and appears in the report stating
 that it is a term the investigator chose, not a finding about the author. A
 short excerpt is stored only when the list asks for it. Lists can import and
-export plain lines and raise alerts through the destinations already configured.
+export plain lines and raise alerts through the destinations already configured;
+new records are then scanned before each notification check.
 
 ## Online watch
 

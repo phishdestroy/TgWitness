@@ -8362,6 +8362,206 @@ def ndjson_cli_resume(root):
         local.close()
 
 
+def handover_hides_people(root):
+    """A sharing copy with pseudonyms keeps no name, username, ID or quoted text of a person it hides."""
+    from tgwitness import handover
+    root.mkdir()
+    vault, store = open_workspace(root)
+    hidden, shown, day = 777000111, 555000222, "2026-11-10T00:00:00+00:00"
+    store.set_setting("account", {"id": ACCOUNT})
+    store.set_target(CHAT, "Group", "supergroup", True)
+    store.set_target(hidden, "Hidden Personname", "private", True)
+
+    def post(number, person, text, chat=CHAT, name=None, username=None, raw=None):
+        return store.append("message.new", {
+            "text": text, "sender_id": person, "sent_at": day, "raw": {"_": "Message", "message": text, **(raw or {})},
+            "sender_observation": {"id": person, "display_name": name, "username": username}}, chat, number, person, day)
+
+    text = "Send it to Hidden Personname today"
+    place = {"offset": text.index("Hidden"), "length": 17}
+    post(1, shown, text, name="Shown", raw={"entities": [
+        {"_": "MessageEntityMentionName", "user_id": hidden, **place}, {"_": "MessageEntityBold", **place},
+        {"_": "MessageEntityTextUrl", "url": "https://example.org/Hidden_Personname", **place},
+        {"_": "MessageEntityItalic", "offset": 0, "length": place["offset"] + 6}]})
+    file = post(2, hidden, "see file", name="Hidden Personname", username="hidden_old")
+    store.append("media.failed", {"message_event": file["seq"], "original_name": "Hidden_Personname.pdf",
+                                  "reason": "incomplete"}, CHAT, 2)
+    post(3, hidden, "again", name="Hidden Personname", username="hidden_new")
+    post(4, shown, "@hidden_old @hidden_new https://t.me/hidden_old?start=1 t.me/s/hidden_new hidden_new.t.me "
+                   "tg://resolve?domain=hidden_old tg://user?id=%d https://t.me/someone_else" % hidden, name="Shown")
+    post(5, shown, "my answer", name="Shown",
+         raw={"reply_to": {"reply_to_msg_id": 3, "quote": True, "quote_text": "QUOTED-WORDS"}})
+    post(6, hidden, "private hello", hidden, "Hidden Personname", "hidden_new")
+    store.append("membership.update", {"user_id": hidden, "note": "OLD-MEMBER"}, CHAT, None, hidden, "2025-01-01T00:00:00+00:00")
+    store.append("membership.update", {"user_id": hidden, "note": "MEMBER-IN-PERIOD"}, CHAT, None, hidden, day)
+
+    def made(**chosen):
+        path, _ = handover.export(store, vault, handover.Options(purpose="regression", **chosen))
+        try:
+            with zipfile.ZipFile(path) as archive:
+                return {name: archive.read(name).decode("utf-8", "replace") for name in archive.namelist()
+                        if name.endswith((".jsonl", ".json", ".html", ".txt"))}
+        finally:
+            path.unlink()
+
+    def holding(files, *words):
+        return sorted({(word, name) for word in words for name, content in files.items() if word in content})
+
+    left = holding(made(chats=[CHAT], subjects=[shown], attachments="none"), "Hidden", "Personname", str(hidden),
+                   "hidden_old", "hidden_new")
+    check("a sharing copy with pseudonyms keeps no name, earlier username, profile link, ID or file name of a hidden person",
+          not left, left)
+    clean = [json.loads(line)["payload"].get("text") for line in
+             made(chats=[CHAT], subjects=[shown])["records.jsonl"].splitlines()]
+    check("a sharing copy keeps the rest of the text and links to other names",
+          any(value and value.startswith("Send it to P01 today") for value in clean)
+          and any(value and value.endswith("https://t.me/someone_else") for value in clean), clean)
+    refused = []
+    for people in ({}, {"others": "omit", "subjects": [shown]}):
+        try:
+            made(chats=[CHAT, hidden], **people)
+        except handover.HiddenPeer:
+            refused.append(True)
+    accepted = made(chats=[hidden], subjects=[hidden])
+    check("a sharing copy refuses a private chat that would name a hidden person and accepts it for a chosen person",
+          len(refused) == 2 and bool(holding(accepted, "private hello")), refused)
+    period = made(chats=[CHAT], others="show", since="2026-11-09T00:00:00Z", until="2026-11-11T00:00:00Z")
+    check("a sharing copy that shows everyone leaves out membership records from outside the period",
+          not holding(period, "OLD-MEMBER") and bool(holding(period, "MEMBER-IN-PERIOD")), holding(period, "OLD-MEMBER"))
+    quoted = made(chats=[CHAT], others="show", text="subjects", subjects=[shown])
+    check("a sharing copy limited to the texts of chosen people leaves out what their replies quote",
+          not holding(quoted, "QUOTED-WORDS", "see file") and bool(holding(quoted, "my answer")), holding(quoted, "QUOTED-WORDS"))
+    store.close()
+
+
+def disclosure_masks_whole_terms(root):
+    """A masked term is removed whole when a number, link or address rule matches a part of it."""
+    from tgwitness import disclosure
+    root.mkdir()
+    chat = {"id": -1001, "kind": "supergroup", "title": "g"}
+    rows = [(1, 7654321, "Ivan shop.ru Petrenko", "my id 7654321. bye 7654321.5"),
+            (2, 900000002, "Zed", "meet at Lindenweg 12 4410 2233 rear door with ivan SHOP.ru petrenko, agent @falcon Karl, "
+                                  "a.b@example.org, https://example.org/x and +1 202 555 0100"), ]
+    with zipfile.ZipFile(root / "source.zip", "w") as archive:
+        archive.writestr("inventory.json", json.dumps({"statement": {"chats": [chat]}}))
+        archive.writestr("receipts/00000001.json", json.dumps({"statement": {"category": "messages", "data_file": "data/1.jsonl"}}))
+        archive.writestr("data/1.jsonl", "\n".join(json.dumps(
+            {"chat_id": -1001, "date": "2026-11-10T00:00:00+00:00", "id": number, "from_id": person,
+             "sender": {"id": person, "first_name": name}, "text": text}) for number, person, name, text in rows))
+    policy = disclosure.DisclosurePolicy(purpose="regression", redact_terms=["Lindenweg 12 4410 2233 rear door", "agent @falcon Karl"])
+    with zipfile.ZipFile(root / "source.zip") as source:
+        projection = disclosure.Projection(policy, b"k" * 32, source)
+        texts = [row["message"]["text"] for row in disclosure.entries(source, policy, projection,
+                                                                      disclosure.Withholding(source, policy))]
+    check("a disclosure copy masks a term whole when it holds a number, a handle or a domain",
+          texts[1] == "meet at [redacted] with [redacted], [redacted], [email withheld], [link or handle withheld] and [number withheld]",
+          texts[1])
+    check("a disclosure copy masks a sender's ID before a full stop", texts[0].startswith("my id [redacted]. bye"), texts[0])
+
+
+def watchlists_cover_every_text(root):
+    """Watchlists read every kind of saved text, show a quiet list's matches and are scanned before alerts are sent."""
+    from tgwitness import alerts, watchlists
+    root.mkdir()
+    vault, store = open_workspace(root)
+    actor = {"label": "regression", "owner": True}
+    quiet = watchlists.add_list(store, watchlists.Listing(name="quiet"), actor)["id"]
+    watchlists.add_entries(store, quiet, [watchlists.Entry(kind="term", value="needle")], actor)
+    kinds = ("message.new", "message.edited", "message.recovered", "message.snapshot")
+    for number, kind in enumerate(kinds, 1):
+        store.append(kind, {"text": "a needle here"}, CHAT, number)
+    store.append("secret_chat.message", {"secret_chat_id": 7, "random_id": 1, "peer_user_id": 5, "text": "a needle here"})
+    watchlists.scan(store)
+    found = sorted(item["record_kind"] for item in watchlists.hits(store))
+    check("a watchlist reads recovered, snapshot and secret chat messages too",
+          found == sorted((*kinds, "secret_chat.message")), found)
+    busy = watchlists.add_list(store, watchlists.Listing(name="busy"), actor)["id"]
+    with store.transaction():
+        for number in range(1100):
+            store.append("watchlist.hit", {"list_id": busy, "entry_id": "b", "kind": "term", "value": "x", "record": number}, CHAT, number)
+    check("the matches of a quiet list are found behind many matches of another list",
+          len(watchlists.hits(store, list_id=quiet)) == len(kinds) + 1, len(watchlists.hits(store, list_id=quiet)))
+    sent, original = [], alerts.deliver
+    vault.save("alerts", {"urls": ["json://127.0.0.1:9/"]})
+    store.set_setting("alerts", {**alerts.alert_settings(store), "enabled": True, "watchlists": True})
+    alerts.deliver = lambda urls, title, body, network: sent.append(title + body) or {"sent": 1, "error": None}
+    try:
+        alerts.alert_pass(store, vault, None)
+        sent.clear()
+        store.append("message.new", {"text": "a new needle"}, CHAT, 5000)
+        alerts.alert_pass(store, vault, None)
+        first = sum("needle" in body for body in sent)
+        alerts.alert_pass(store, vault, None)
+    finally:
+        alerts.deliver = original
+    check("a watchlist match raises one alert without a manual scan", first == 1 and sum("needle" in body for body in sent) == 1, sent)
+    store.close()
+
+
+def reports_count_and_name(root):
+    """Reports tell secret messages apart, draw the relationship graph and show direction characters in file names."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_setting("account", {"id": ACCOUNT})
+    store.set_target(CHAT, "Group", "supergroup", True)
+    advert, digest = "Exchange without documents, write to the manager", hashlib.sha256(b"x").hexdigest()
+    (root / "media").mkdir(exist_ok=True)
+    (root / "media" / digest).write_bytes(b"x")
+    post = store.append("message.new", {"text": advert, "sender_id": 5, "raw": {"fwd_from": {"from_id": {
+        "_": "PeerChannel", "channel_id": 1000000002}}}}, CHAT, 1, 5)
+    for number in (1, 2, 2):
+        store.append("secret_chat.message", {"secret_chat_id": 7, "random_id": number, "direction": "in", "peer_user_id": 5,
+                                             "text": advert})
+    for number in (1, 2):
+        store.append("secret_chat.file", {"secret_chat_id": 7, "random_id": number, "media_sha256": digest, "size": 1,
+                                          "mime_type": "application/pdf"})
+    store.append("media.saved", {"message_event": post["seq"], "media_sha256": digest, "size": 1, "mime_type": "application/pdf",
+                                 "original_name": "invoice_\u202efdp.exe"}, CHAT, 1)
+    counted = report.Digest()
+    for event in records(store, 0):
+        counted.add(event)
+    result = counted.result()
+    texts = [row["messages"] for row in result["repeated"]["rows"]]
+    files = [len(places) for (kind, _), places in counted.media_repeats.groups.items() if kind == "sha256"]
+    check("repeated texts and files count each message of a secret chat once", texts == [3] and files == [3], (texts, files))
+    options = report.resolved()
+    path = export_file(store, vault, "html", options)
+    page = path.read_text("utf-8")
+    path.unlink()
+    check("a report draws the relationship graph", 'id="relationship-graph"' in page)
+    saved = next(event for event in records(store, 0) if event["kind"] == "media.saved")
+    line = report.record_html(saved, report.Words("en"), {}, options, False).partition('<details class="raw">')[0]
+    drawn = re.sub(r'(?s)<script type="application/json".*?</script>', "", page)
+    check("a report shows direction characters in a file name instead of applying them",
+          "invoice_[U+202E]fdp.exe" in line and "\u202e" not in line + drawn and page.count("esc(shownName(") == 3)
+    store.close()
+
+
+def snapshot_without_launch_data():
+    """The saved page snapshot holds no launch data, however its parts are encoded, and keeps the other parts."""
+    import base64
+    import email
+    import quopri
+    from tgwitness import webapp_browser
+    secret = "query_id=AAE&user=" + "u" * 90 + "&auth_date=1780000000&signature=" + "s" * 86 + "&hash=" + "ab" * 32
+    image = bytes(range(256))
+    page = ("<html><a href=\"/play?" + secret.replace("&", "&amp;") + "\">Play</a>é</html>").encode()
+    snapshot = ("From: <Saved by Blink>\r\nSnapshot-Content-Location: https://example.org/\r\nSubject: app\r\nMIME-Version: 1.0\r\n"
+                "Content-Type: multipart/related;\r\n\ttype=\"text/html\";\r\n\tboundary=\"b1\"\r\n\r\n\r\n--b1\r\n"
+                "Content-Type: text/html\r\nContent-Transfer-Encoding: quoted-printable\r\nContent-Location: https://example.org/\r\n\r\n"
+                + quopri.encodestring(page).decode().replace("\n", "\r\n") + "\r\n--b1\r\nContent-Type: image/png\r\n"
+                "Content-Transfer-Encoding: base64\r\nContent-Location: https://example.org/i.png\r\n\r\n"
+                + base64.encodebytes(image).decode().replace("\n", "\r\n") + "\r\n--b1--\r\n")
+    redact = webapp_browser.Redactor(secret)
+    parts = [part for part in email.message_from_bytes(webapp_browser.redacted_mhtml(redact, snapshot)).walk()
+             if not part.is_multipart()]
+    text = parts[0].get_payload(decode=True).decode() if parts else ""
+    check("a saved page snapshot holds no launch data after its parts are decoded",
+          "ab" * 32 not in text and "s" * 86 not in text and ">Play</a>é</html>" in text, text[:200])
+    check("a saved page snapshot keeps its images unchanged", len(parts) == 2 and parts[1].get_payload(decode=True) == image)
+    check("a page snapshot that cannot be read is not kept", webapp_browser.redacted_mhtml(redact, secret) == b"")
+
+
 def repeated_edited_texts(root):
     """A message edited into a text that another chat already has is listed as a repeated text."""
     root.mkdir()
@@ -8721,6 +8921,17 @@ def main():
         if mine(43):
             print("-- 55. short messages edited into longer texts", flush=True)
             replaced_short_texts(Path(folder) / "replaced_short_texts")
+
+        if mine(44):
+            print("-- 56. people hidden in sharing copies", flush=True)
+            handover_hides_people(Path(folder) / "handover_hides_people")
+            disclosure_masks_whole_terms(Path(folder) / "disclosure_masks_whole_terms")
+            snapshot_without_launch_data()
+
+        if mine(45):
+            print("-- 57. watchlist coverage and report counts", flush=True)
+            watchlists_cover_every_text(Path(folder) / "watchlists_cover_every_text")
+            reports_count_and_name(Path(folder) / "reports_count_and_name")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

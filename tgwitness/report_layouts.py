@@ -139,13 +139,15 @@ FIELD_LABELS = {
 
 
 def _fields(value, say, depth=0):
+    from . import report
     if value is None:
         return '<span class="muted">' + escape(say("Not supplied")) + '</span>'
     if isinstance(value, bool):
         return escape(say("Yes") if value else say("No"))
     if isinstance(value, dict) and depth < 5:
         return '<dl class="kv">' + ''.join('<dt>' + escape(say(FIELD_LABELS.get(str(key), str(key).replace('_', ' '))))
-            + '</dt><dd>' + _fields(item, say, depth + 1) + '</dd>' for key, item in value.items()) + '</dl>'
+            + '</dt><dd>' + _fields(report.visible_name(item) if key in ("original_name", "file_name") and isinstance(item, str) else item,
+                                    say, depth + 1) + '</dd>' for key, item in value.items()) + '</dl>'
     if isinstance(value, list) and depth < 5:
         if not value:
             return '<span class="muted">' + escape(say("No entries recorded")) + '</span>'

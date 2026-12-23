@@ -2552,7 +2552,7 @@ function attachmentSummary(p){
   const mime=String(p.mime_type||''),kind=p.media_kind||(p.attachment?.kind==='photo'?'photo':mime.startsWith('image/')?'photo':mime.startsWith('video/')?'video':mime.startsWith('audio/')?'audio':'document');
   const names={photo:'Photo',video:'Video',voice:'Voice message',audio:'Audio',document:'Document',video_note:'Video messages',animation:'Animations',sticker:'Stickers'};
   const duration=Number(p.duration_seconds),parts=[tr(names[kind]||'Attachment')];
-  if(p.original_name)parts.push(p.original_name);
+  if(p.original_name)parts.push(String(p.original_name).replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g,c=>'[U+'+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0')+']'));
   if(Number.isFinite(p.size)&&p.size>=0)parts.push(humanSize(p.size));
   if(p.duration_seconds!=null&&Number.isFinite(duration)&&duration>=0)parts.push(Math.floor(duration/60)+':'+String(Math.floor(duration%60)).padStart(2,'0'));
   return parts.join(' · ');

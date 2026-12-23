@@ -33,15 +33,16 @@ class Repeats:
     def __init__(self):
         self.texts, self.dropped = {}, 0
 
-    def add(self, text, chat, message, seq, at):
+    def add(self, text, chat, message, seq, at, place=None):
         if not isinstance(text, str) or chat is None:
             return
         compared = normal(text)
         if len(compared) < MIN_CHARS:
             return
         key = hashlib.blake2b(compared.encode("utf-8"), digest_size=16).digest()
-        entry, place = self.texts.get(key), (chat, message)
-        seen = (at or "", seq, chat, message, excerpt(text) if entry is None or isinstance(entry, tuple) else None)
+        entry, place = self.texts.get(key), (chat, message if place is None else place)
+        seen = (at or "", seq, chat, message, excerpt(text) if entry is None or isinstance(entry, tuple) else None,
+                place)
         if entry is None:
             if len(self.texts) >= MAX_TEXTS:
                 self.dropped += 1
@@ -49,9 +50,9 @@ class Repeats:
                 self.texts[key] = seen
             return
         if isinstance(entry, tuple):
-            if (entry[2], entry[3]) == place:
+            if entry[5] == place:
                 return
-            entry = self.texts[key] = {"places": {(entry[2], entry[3])}, "chats": {entry[2]}, "first": entry,
+            entry = self.texts[key] = {"places": {entry[5]}, "chats": {entry[2]}, "first": entry,
                                        "last": entry}
         if place in entry["places"] or len(entry["places"]) >= MAX_PLACES:
             return
