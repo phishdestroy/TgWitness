@@ -8762,6 +8762,46 @@ def shared_contacts_listed(root):
     store.close()
 
 
+def table_headings_keep_words():
+    """A narrow PDF column takes room from the widest one, so a column title is never split inside a word."""
+    from fpdf.enums import MethodReturnValue
+    from tgwitness import i18n, pdf_report, report_bulk_deletions, report_contacts, report_design_pdf, report_swaps
+    sections = [(report_contacts, (19, 23, 22, 10, 13, 13)), (report_bulk_deletions, (20, 18, 10, 12, 40)),
+                (report_swaps, (13, 35, 18, 9, 10, 15))]
+    split, moved, seen = [], 0, set()
+    designs = [(code, "classic") for code in i18n.LANGUAGES] + [("ru", name) for name in report_design_pdf.STYLES]
+    for code, design in designs:
+        say = report.Words(code)
+        try:
+            pdf = pdf_report.document(say, "Report ID test", design)
+        except pdf_report.MissingFont:
+            continue
+        pdf.add_page()
+        lay = pdf_report.Layout(pdf, say)
+        seen.add(code)
+        tables = [(module.columns(say), widths) for module, widths in sections]
+        tables.append(([say("Text"), say("Chats"), say("Messages"), say("First observed"), say("Last observed")],
+                       (38, 22, 10, 15, 15)))
+        for columns, widths in tables:
+            fitted = lay.fitted(columns, widths)
+            moved += [round(width, 3) for width in fitted] != [round(width * pdf.epw / sum(widths), 3) for width in widths]
+            pdf.set_font("Sans", "B", 8)
+            for column, width in zip(columns, fitted):
+                lines = pdf.multi_cell(width, 4.4, column, dry_run=True, padding=lay.design.table_padding,
+                                       output=MethodReturnValue.LINES)
+                if " ".join(" ".join(lines).split()) != " ".join(column.split()):
+                    split.append((code, design, column, lines))
+            if abs(sum(fitted) - pdf.epw) > 0.01:
+                split.append((code, design, "width", sum(fitted), pdf.epw))
+    check("a title of a narrow PDF table column is not split inside a word", not split and moved and "ru" in seen,
+          (len(seen), moved, split[:5]))
+    lay = pdf_report.Layout(pdf_report.document(report.Words("en"), "Report ID test"), report.Words("en"))
+    lay.pdf.add_page()
+    wide = ["Word" * 30, "Value"]
+    check("a PDF table keeps its widths when a title is wider than the page",
+          [round(width / lay.pdf.epw, 3) for width in lay.fitted(wide, (30, 70))] == [0.3, 0.7])
+
+
 def main():
     # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
     sys.stdout.reconfigure(errors="backslashreplace")
@@ -9070,6 +9110,10 @@ def main():
         if mine(47):
             print("-- 59. one contact posted by different senders", flush=True)
             shared_contacts_listed(Path(folder) / "shared_contacts_listed")
+
+        if mine(48):
+            print("-- 60. column titles of PDF tables", flush=True)
+            table_headings_keep_words()
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

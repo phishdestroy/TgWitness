@@ -462,14 +462,31 @@ class Layout:
             self.text(text, size=7.2, family="Mono")
             self.gap(1)
 
+    def fitted(self, columns, widths):
+        pdf = self.pdf
+        widths = [width * pdf.epw / sum(widths) for width in widths]
+        pdf.set_font("Sans", "B", 8)
+        edges = 2 * self.design.table_padding + 1
+        least = [max(map(pdf.get_string_width, str(column).split()), default=0) + edges for column in columns]
+        for index, width in enumerate(least):
+            missing = width - widths[index]
+            if missing <= 0:
+                continue
+            donor = max(range(len(widths)), key=lambda other: widths[other] - least[other])
+            if widths[donor] - least[donor] >= missing:
+                widths[donor] -= missing
+                widths[index] = width
+        return widths
+
     def grid(self, columns, rows, widths=None):
         if not rows:
             return
         if self.design.name != "classic":
             self.pdf.set_draw_color(*self.design.line)
         notes = []
+        widths = self.fitted(columns, widths or [1] * len(columns))
         self.pdf.set_font("Sans", "", 8.2)
-        with self.pdf.table(col_widths=self.mirror(widths) if widths else None, line_height=4.4,
+        with self.pdf.table(col_widths=self.mirror(widths), line_height=4.4,
                             borders_layout=self.design.table_border,
                             text_align=self.align, align=self.align, padding=self.design.table_padding,
                             headings_style=self.FontFace(family="Sans", emphasis="BOLD", size_pt=8, fill_color=self.design.tint,
