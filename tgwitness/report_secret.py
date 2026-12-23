@@ -48,6 +48,7 @@ def text_keys():
 def media_of(media):
     if not isinstance(media, dict):
         return None
+    from .report import visible_name
     kind = str(media.get("_") or "")
     kind = kind[len("decryptedMessageMedia"):] if kind.lower().startswith("decryptedmessagemedia") else kind
     mime = str(media.get("mime_type") or "")
@@ -58,7 +59,7 @@ def media_of(media):
     if label is None and kind == "Document":
         label = ("Voice message" if voice else "Photo" if mime.startswith("image/") else "Video" if mime.startswith("video/")
                  else "Audio" if mime.startswith("audio/") else "File")
-    return {"label": label or "Attachment", "name": name if isinstance(name, str) else None, "mime": mime or None,
+    return {"label": label or "Attachment", "name": visible_name(name) if isinstance(name, str) else None, "mime": mime or None,
             "size": media.get("size") if type(media.get("size")) is int else None,
             "image": kind == "Photo" or mime.startswith("image/")}
 

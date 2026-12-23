@@ -410,6 +410,12 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                 if not count:
                     raise EmptyReport("No records match these choices. Change the filters and build the preview again.")
 
+            if not compact and fmt in ("html", "pdf", "zip"):
+                context["graph"] = evidence_graph.build(
+                    context.get("report_digest") or summary, context["journal_identity"], context["fingerprint"],
+                    board_export["statement"]["state"]["items"] if board_export else (),
+                    lambda value: board.event_by_hash(snapshot.connection, value, snapshot.through))
+
             def chunks(format):
                 events = snapshot.events()
                 return {"jsonl": lambda: (canonical(e) + b"\n" for e in events),
@@ -474,14 +480,11 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                 verification_kit.write(write_member, options.get("language", "en"))
                 if not compact:
                     analysis = context.get("report_digest") or summary
-                    graph = evidence_graph.build(analysis, context["journal_identity"], context["fingerprint"],
-                                                 board_export["statement"]["state"]["items"] if board_export else (),
-                                                 lambda value: board.event_by_hash(snapshot.connection, value, snapshot.through))
-                    write_indicators(write_member, analysis.get("indicators"), {**context, "graph": graph})
+                    write_indicators(write_member, analysis.get("indicators"), context)
                     source = {"journal_head": context["head_hash"], "selection": selection.model_dump()}
                     write_member("media-repeats.json", [canonical({**analysis["repeated_media"], "source": source})])
                     write_member("forward-sources.json", [canonical({**analysis["forward_sources"], "source": source})])
-                    write_member("observed-sources.gexf", [evidence_graph.gexf(graph)])
+                    write_member("observed-sources.gexf", [evidence_graph.gexf(context["graph"])])
                 sealed_facts = {}
                 for event in snapshot.events():
                     sealed_index.collect(sealed_facts, event)

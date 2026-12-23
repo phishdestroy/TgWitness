@@ -6107,6 +6107,7 @@
   "Fix": "تصحيح",
   "Share this value": "مشاركة هذه القيمة",
   "Share this value instead": "شارك هذه القيمة بدلاً من ذلك",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "تُعرَّف المحادثة الخاصة بمعرّف الشخص الآخر واسمه. أضف هذا الشخص إلى الأشخاص المشمولين، أو أظهر الجميع، أو استبعد المحادثة.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "المرفق المحدد مفقود. قم باستعادة الملف، ثم أنشئ عملية التسليم مرة أخرى، أو احذف المرفقات صراحةً.",
   "Request body timed out": "انتهت مهلة انتظار نص الطلب",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "إجراءات Telegram من اللوحة معطلة بالنسبة لهدف «أدلة القضية».",

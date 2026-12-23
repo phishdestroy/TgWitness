@@ -5927,6 +5927,7 @@
   "Fix": "수정",
   "Share this value": "이 값 공유하기",
   "Share this value instead": "대신 이 값을 공유하세요",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "비공개 채팅은 상대방의 ID와 이름으로 식별됩니다. 그 사람을 포함할 사람에 추가하거나, 모두 표시하거나, 이 채팅을 제외하세요.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "선택한 첨부 파일이 누락되었습니다. 파일을 복원한 후 ‘인계’를 다시 생성하거나, 첨부 파일을 명시적으로 제외하십시오.",
   "Request body timed out": "요청 본문 시간 초과",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "'사건 증거' 수집 목표의 경우, 패널을 통한 텔레그램 작업 기능은 비활성화되어 있습니다.",

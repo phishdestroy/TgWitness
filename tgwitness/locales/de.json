@@ -5986,6 +5986,7 @@
   "Fix": "Korrektur",
   "Share this value": "Diesen Wert teilen",
   "Share this value instead": "Teilen Sie stattdessen diesen Wert",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "Ein privater Chat ist an der ID und dem Namen der anderen Person erkennbar. Fügen Sie diese Person zu den einzubeziehenden Personen hinzu, zeigen Sie alle an oder lassen Sie den Chat weg.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "Ein ausgewählter Anhang fehlt. Stellen Sie die Datei wieder her und erstellen Sie die Übergabe anschließend erneut, oder lassen Sie Anhänge explizit weg.",
   "Request body timed out": "Zeitüberschreitung beim Request-Body",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "Telegram-Aktionen über das Bedienfeld sind für das Ziel „Beweismaterial für einen Fall“ deaktiviert.",

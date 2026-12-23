@@ -5927,6 +5927,7 @@
   "Fix": "修正",
   "Share this value": "この値を共有する",
   "Share this value instead": "代わりにこの値を共有する",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "非公開チャットは相手の ID と名前で特定されます。その人を含める人に追加するか、全員を表示するか、このチャットを除外してください。",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "選択した添付ファイルが見つかりません。ファイルを復元してから再度「ハンドオーバー」を作成するか、添付ファイルを明示的に除外してください。",
   "Request body timed out": "リクエスト本文のタイムアウトが発生しました",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "「事件の証拠」という収集目標については、パネルからのTelegram操作は無効になっています。",

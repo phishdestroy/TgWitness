@@ -865,7 +865,7 @@ def records(lay, say, events, titles, options, record_role=None):
             lay.text(say("Minimised") + ": " + ", ".join(say(report.WITHHELD.get(x, x)) for x in event["minimised"]),
                      size=8, color=WARN)
         if event["kind"] in ("media.saved", "secret_chat.file") and isinstance(payload.get("media_sha256"), str):
-            lay.text((payload.get("original_name") or say("Saved file")) + " · " + str(payload.get("mime_type") or "—")
+            lay.text(report.visible_name(payload.get("original_name") or say("Saved file")) + " · " + str(payload.get("mime_type") or "—")
                      + " · " + report.size_text(payload.get("size")), size=8)
             lay.text(say("File SHA-256") + ": " + payload["media_sha256"], size=6.8, color=MUTED, family="Mono")
         if event["kind"].startswith("media.") and payload.get("ephemeral_media"):

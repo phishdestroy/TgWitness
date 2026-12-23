@@ -20,6 +20,10 @@ from .verify import Coverage, fingerprint, verify_events
 FORMAT = "tgwitness-handover-v1"
 EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+(?![\w-])")
 MENTION = re.compile(r"(?<![\w@])@([A-Za-z][A-Za-z0-9_]{3,31})(?!\w)")
+PROFILE_LINK = re.compile(r"(?i)(?<![\w.@-])(?:https?://)?(?:www\.)?(?:(?:t\.me|telegram\.(?:me|dog))/(?:s/)?@?([a-z]\w{3,31})(?!\w)"
+                          r"|([a-z]\w{3,31})\.t\.me(?![\w-])/?)")
+APP_LINK = re.compile(r"(?i)tg:(?://)?(?:resolve/?\?(?:[^\s#]*&)?domain=([a-z]\w{3,31})(?!\w)"
+                      r"|(?:user/?\?(?:[^\s#]*&)?id|openmessage/?\?(?:[^\s#]*&)?user_id)=(\d+))[^\s]*")
 MESSAGE_KINDS = ("message.new", "message.snapshot", "message.recovered", "message.edited")
 GONE_KINDS = ("message.deleted", "message.missing_on_recheck")
 MEDIA_KINDS = ("media.saved", "media.skipped", "media.failed", "media.retry")
@@ -93,6 +97,10 @@ class EmptySelection(ValueError):
     pass
 
 
+class HiddenPeer(ValueError):
+    pass
+
+
 class RemoteAttachment(ValueError):
     pass
 
@@ -139,12 +147,14 @@ class Options(BaseModel):
 
 
 def replace_ranges(text, ranges):
-    data, end = text.encode("utf-16-le"), None
-    for offset, length, value in sorted(ranges, reverse=True):
-        if end is not None and offset + length > end:
-            continue
-        data = data[:2 * offset] + value.encode("utf-16-le") + data[2 * (offset + length):]
-        end = offset
+    data, merged = text.encode("utf-16-le"), []
+    for offset, length, value in sorted(ranges):
+        if merged and offset < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], offset + length)
+        else:
+            merged.append([offset, offset + length, value])
+    for start, end, value in reversed(merged):
+        data = data[:2 * start] + value.encode("utf-16-le") + data[2 * end:]
     return data.decode("utf-16-le", errors="replace")
 
 
@@ -154,6 +164,12 @@ def moment(value):
     except ValueError:
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def username_list(sender):
+    listed = sender.get("usernames") if isinstance(sender.get("usernames"), list) else []
+    found = [sender.get("username"), *(item.get("username") if isinstance(item, dict) else item for item in listed)]
+    return {name.casefold() for name in found if isinstance(name, str) and name}
 
 
 class Survey:
@@ -171,7 +187,9 @@ class Survey:
             sender = payload.get("sender_observation") if isinstance(payload.get("sender_observation"), dict) else {}
             person = payload.get("sender_id", sender.get("id"))
             if isinstance(person, int):
-                known = self.people.setdefault(person, {"id": person, "username": None, "display_name": None, "messages": 0})
+                known = self.people.setdefault(person, {"id": person, "username": None, "usernames": set(),
+                                                         "display_name": None, "messages": 0})
+                known["usernames"].update(username_list(sender))
                 known["username"] = sender.get("username") or known["username"]
                 known["display_name"] = sender.get("display_name") or known["display_name"]
                 known["messages"] += kind != "message.edited"
@@ -192,7 +210,8 @@ class Minimiser:
         self.chats, self.subjects = set(options.chats), set(options.subjects)
         self.requests, self.previews = set(requests), set(previews)
         self.action_text = {}
-        self.mentioned = {p["username"].casefold(): p["id"] for p in people.values() if p.get("username")}
+        self.mentioned = {name: p["id"] for p in people.values() for name in p.get("usernames") or ()}
+        self.mentioned.update({p["username"].casefold(): p["id"] for p in people.values() if p.get("username")})
         self.labels, self.messages, self.roles, self.files = {}, set(), {}, set()
         self.counts = {"unchanged": 0, "minimised": 0, "left_out": 0}
 
@@ -210,11 +229,16 @@ class Minimiser:
             return "observer"
         return "subject" if person in self.subjects else "other"
 
+    def alias(self, found):
+        groups = found.groups()
+        person = int(groups[1]) if found.re is APP_LINK and groups[1] \
+            else self.mentioned.get(next(name for name in groups if name).casefold())
+        return found[0] if person is None or self.shown(person) else self.label(person)
+
     def clean(self, text):
         if self.o.others != "show":
-            text = MENTION.sub(lambda m: self.label(self.mentioned[m[1].casefold()])
-                               if m[1].casefold() in self.mentioned and not self.shown(self.mentioned[m[1].casefold()])
-                               else m[0], text)
+            for pattern in (APP_LINK, PROFILE_LINK, MENTION):
+                text = pattern.sub(self.alias, text)
         if self.o.mask_contacts:
             text = EMAIL.sub("[e-mail]", PHONE.sub("[phone]", text))
         return text
@@ -267,9 +291,14 @@ class Minimiser:
                                                or event["payload"].get("request_event") in self.requests) else self.leave()
         if kind in CHAT_KEEP:
             return self.keep(event)
-        if kind.startswith(CHAT_PEOPLE) and self.o.others == "show":
+        if kind.startswith(CHAT_PEOPLE) and self.o.others == "show" and (
+                (chat, event["message_id"]) in self.messages or self.within(event.get("source_at") or event["observed_at"])):
             return self.keep(event)
         return self.leave()
+
+    def within(self, value):
+        at = moment(value)
+        return at is not None and (not self.o.since or at >= self.o.since) and (not self.o.until or at < self.o.until)
 
     def interaction(self, event):
         payload, kind = event["payload"], event["kind"]
@@ -279,9 +308,7 @@ class Minimiser:
                     for key, item in value.items() if key in names and
                     (item is None or isinstance(item, (str, int, float, bool)))}
 
-        at = moment(event["observed_at"])
-        in_period = at is not None and (not self.o.since or at >= self.o.since) \
-            and (not self.o.until or at < self.o.until)
+        in_period = self.within(event["observed_at"])
 
         def visible_text(role):
             return in_period and not (role == "other" and self.o.others == "omit") and (
@@ -368,17 +395,18 @@ class Minimiser:
         payload, key = event["payload"], (event["chat_id"], event["message_id"])
         person = payload.get("sender_id", event.get("actor_id"))
         role = self.role(person, payload.get("outgoing"))
-        sent = moment(payload.get("sent_at") or event["observed_at"])
-        in_period = sent is not None and (not self.o.since or sent >= self.o.since) \
-            and (not self.o.until or sent < self.o.until)
+        in_period = self.within(payload.get("sent_at") or event["observed_at"])
         if not (in_period or key in self.messages) or (role == "other" and self.o.others == "omit"):
             return self.leave()
         self.messages.add(key)
         self.roles[event["seq"]] = role
         text = payload.get("text") if isinstance(payload.get("text"), str) else ""
         show_text = self.o.text == "all" or (self.o.text == "subjects" and role != "other")
-        cleaned = self.clean(replace_ranges(text, self.hidden_names(payload.get("raw")))) if show_text else None
-        if self.o.others == "show" and show_text and not self.o.mask_contacts and cleaned == text:
+        raw = payload.get("raw") if isinstance(payload.get("raw"), dict) else {}
+        reply = raw.get("reply_to") if isinstance(raw.get("reply_to"), dict) else {}
+        quoted = self.o.text == "subjects" and any(reply.get(key) for key in ("quote_text", "reply_from", "reply_media"))
+        cleaned = self.clean(replace_ranges(text, self.hidden_names(raw))) if show_text else None
+        if self.o.others == "show" and show_text and not self.o.mask_contacts and not quoted and cleaned == text:
             return self.keep(event)
         hidden = role == "other" and self.o.others != "show"
         observed = payload.get("sender_observation") if isinstance(payload.get("sender_observation"), dict) else {}
@@ -389,7 +417,7 @@ class Minimiser:
                  "sender_observation": {"display_name": self.label(person)} if hidden
                  else {k: self.clean(observed[k]) if isinstance(observed[k], str) else observed[k]
                        for k in ("id", "username", "display_name", "flags") if k in observed},
-                 "details": self.details(message_details.details(payload.get("raw")), role, show_text),
+                 "details": self.details(raw, role, show_text),
                  **{k: payload.get(k) for k in ("outgoing", "reply_to_message_id", "grouped_id", "sent_at", "edited_at",
                                                 "has_media", "source")}}
         return self.minimise(event, shown, withheld, hide_actor=hidden)
@@ -406,12 +434,25 @@ class Minimiser:
                     ranges.append((entity["offset"], entity["length"], self.label(person)))
         return ranges
 
-    def details(self, found, role, show_text):
-        found = {k: v for k, v in found.items() if k in (
-            "text_entities", "forwarded_from", "via_bot_id", "author", "views", "forwards", "buttons",
+    def entities(self, raw):
+        """The entities of a message, each with any part that covers a hidden person's name replaced by the label."""
+        text, names = raw.get("message") or "", self.hidden_names(raw)
+        for entity in raw.get("entities") or []:
+            for item in message_details.entities(text, [entity]):
+                start, end = entity["offset"], entity["offset"] + entity["length"]
+                covered = [(max(offset, start) - start, min(offset + length, end) - max(offset, start), label)
+                           for offset, length, label in names if offset < end and offset + length > start]
+                if covered:
+                    item["text"] = replace_ranges(item["text"], covered)
+                    item.pop("href", None)
+                yield item
+
+    def details(self, raw, role, show_text):
+        found = {k: v for k, v in message_details.details(raw).items() if k in (
+            "forwarded_from", "via_bot_id", "author", "views", "forwards", "buttons",
             "replies", "reactions", "auto_delete_seconds", "protected", "album_id", "media_info")}
         entities = []
-        for item in (found.get("text_entities") or []) if show_text else []:
+        for item in self.entities(raw) if show_text else []:
             item = {k: self.clean(v) if isinstance(v, str) else v for k, v in item.items()
                     if k in ("type", "text", "href", "user_id", "language", "document_id", "deceptive", "risk")}
             if isinstance(item.get("user_id"), dict):
@@ -425,7 +466,6 @@ class Minimiser:
             else:
                 item["text"] = self.clean(item["text"])
             entities.append(item)
-        found.pop("text_entities", None)
         if entities:
             found["text_entities"] = entities
         forward = dict(found.get("forwarded_from") or {})
@@ -476,11 +516,10 @@ class Minimiser:
         if role is None:
             return self.leave()
         allowed = self.o.attachments == "all" or (self.o.attachments == "subjects" and role != "other")
-        if event["kind"] != "media.saved":
-            return self.keep(event)
-        if not allowed:
-            return self.leave()
-        self.files.add(payload.get("media_sha256"))
+        if event["kind"] == "media.saved":
+            if not allowed:
+                return self.leave()
+            self.files.add(payload.get("media_sha256"))
         if role == "other" and self.o.others != "show" and payload.get("original_name"):
             return self.minimise(event, {k: v for k, v in payload.items() if k != "original_name"}, ["file name"])
         return self.keep(event)
@@ -518,6 +557,10 @@ def export(store, vault, options, report_options=None, people=None):
                     survey.add(event)
                     yield event
             checked = verify_events(surveyed(snapshot.events()), vault.public_key)
+            if options.others != "show" and any(
+                    chat > 0 and chat != account.get("id") and chat not in options.subjects for chat in options.chats):
+                raise HiddenPeer("A private chat is identified by the other person's ID and name. Add that person to the "
+                                 "people to include, show everyone, or leave the chat out.")
             requests, previews = survey.interactions()
             minimiser = Minimiser(options, account.get("id"), survey.people, requests, previews)
             with records_path.open("wb") as out:

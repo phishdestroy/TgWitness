@@ -5963,6 +5963,7 @@
   "Fix": "ফিক্স",
   "Share this value": "এই মান শেয়ার করুন",
   "Share this value instead": "এই মানটি শেয়ার করুন",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "ব্যক্তিগত চ্যাট অন্য ব্যক্তির ID ও নাম দিয়ে শনাক্ত হয়। সেই ব্যক্তিকে অন্তর্ভুক্ত ব্যক্তিদের মধ্যে যোগ করুন, সবাইকে দেখান, অথবা চ্যাটটি বাদ দিন।",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "নির্বাচিত সংযুক্তি অনুপস্থিত। ফাইলটি পুনরুদ্ধার করুন, তারপর আবার হস্তান্তর তৈরি করুন, অথবা স্পষ্টভাবে সংযুক্তিগুলো বাদ দিন।",
   "Request body timed out": "অনুরোধের বডি সময়সীমা অতিক্রম করেছে",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "প্যানেল থেকে টেলিগ্রাম অ্যাকশনগুলো 'মামলার প্রমাণ' লক্ষ্যটির জন্য বন্ধ আছে।",

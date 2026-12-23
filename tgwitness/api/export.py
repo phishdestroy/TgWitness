@@ -671,7 +671,7 @@ async def export_handover(
             path = await build_file(build)
         except (handover.RemoteAttachment, handover.MissingAttachment) as exc:
             raise HTTPException(409, str(exc)) from None
-        except handover.EmptySelection as exc:
+        except (handover.EmptySelection, handover.HiddenPeer) as exc:
             raise HTTPException(422, str(exc)) from None
         except Exception as exc:
             raise export_failure(ctx.app.state.store, "handover", exc) from None

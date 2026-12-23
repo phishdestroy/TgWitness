@@ -5924,6 +5924,7 @@
   "Fix": "แก้ไข",
   "Share this value": "แชร์ค่านี้",
   "Share this value instead": "แชร์ค่านี้แทน",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "แชทส่วนตัวระบุได้จาก ID และชื่อของอีกฝ่าย เพิ่มบุคคลนั้นในรายชื่อผู้ที่จะรวมไว้ แสดงทุกคน หรือไม่รวมแชทนี้",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "ไฟล์แนบที่เลือกไว้หายไป โปรดกู้คืนไฟล์แล้วสร้างการส่งต่อใหม่ หรือระบุให้ชัดเจนว่าไม่ต้องการไฟล์แนบ",
   "Request body timed out": "ตัวเนื้อหาของคำขอหมดเวลา",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "การดำเนินการใน Telegram จากแผงควบคุมถูกปิดสำหรับเป้าหมาย “หลักฐานสำหรับคดี”",

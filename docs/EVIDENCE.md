@@ -343,6 +343,9 @@ phone numbers and e-mail addresses in texts are masked. The purpose and these ru
 signed manifest and in the report; the journal records `handover.exported` with the access that
 prepared it and the file's SHA-256, not the contents.
 
+A private chat is identified by the other person's ID and name. An extract that would hide that person
+is refused: add the person to the people the extract is about, show everyone, or leave the chat out.
+
 `verify.py` checks an extract in two ways. A record shown unchanged is verified in full: its
 content against its hash, its Ed25519 signature and its link to an included predecessor. A
 minimised record keeps the original hash and signature, so the signature still verifies, but the

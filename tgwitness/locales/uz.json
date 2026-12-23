@@ -5963,6 +5963,7 @@
   "Fix": "Tuzatish",
   "Share this value": "Ushbu qiymatni ulashing",
   "Share this value instead": "Bu qiymatni o'rniga ulashing",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "Shaxsiy chat suhbatdoshning ID raqami va ismi bilan aniqlanadi. Bu odamni kiritiladigan odamlarga qo‘shing, hammani ko‘rsating yoki chatni chiqarib tashlang.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "Tanlangan ilova yo'q. Faylni tiklang, so'ng handoverni qayta yarating yoki ilovalarni aniq o'chirib tashlang.",
   "Request body timed out": "So'rov tanasi vaqti tugadi",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "Panelning Telegram harakatlari \"Ish uchun dalil\" maqsadi uchun o'chirilgan.",

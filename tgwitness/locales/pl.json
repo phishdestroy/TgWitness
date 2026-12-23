@@ -6035,6 +6035,7 @@
   "Fix": "Popraw",
   "Share this value": "Udostępnij tę wartość",
   "Share this value instead": "Udostępnij tę wartość zamiast tego",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "Czat prywatny można rozpoznać po ID i nazwie drugiej osoby. Dodaj tę osobę do uwzględnianych osób, pokaż wszystkich albo pomiń ten czat.",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "Brakuje wybranego załącznika. Przywróć plik, a następnie ponownie utwórz przekaz, lub wyraźnie pomiń załączniki.",
   "Request body timed out": "Przekroczono limit czasu dla treści żądania",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "Działania w Telegramie z poziomu panelu są wyłączone dla celu „Dowody w sprawie”.",

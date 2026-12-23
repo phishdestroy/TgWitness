@@ -5927,6 +5927,7 @@
   "Fix": "修正",
   "Share this value": "分享此值",
   "Share this value instead": "請改為分享此值",
+  "A private chat is identified by the other person's ID and name. Add that person to the people to include, show everyone, or leave the chat out.": "私人聊天會以對方的 ID 和名稱識別。請將此人加入要包含的人員、顯示所有人，或不包含該聊天。",
   "A selected attachment is missing. Restore the file, then create the handover again, or explicitly omit attachments.": "選取的附件遺失。請先還原檔案，然後重新建立「移交」，或明確省略附件。",
   "Request body timed out": "請求內容超時",
   "Telegram actions from the panel are off for the Evidence for a case goal.": "在「案件證據」目標下，控制面板中的 Telegram 操作功能已關閉。",
