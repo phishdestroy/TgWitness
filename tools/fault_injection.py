@@ -8692,6 +8692,76 @@ def bulk_deletions_listed(root):
     store.close()
 
 
+def shared_contacts_listed(root):
+    """A contact posted by several senders in several chats is one row, and a sharing copy keeps their names hidden."""
+    from tgwitness import handover, i18n, report_contacts
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_setting("account", {"id": ACCOUNT})
+    chats, day = [CHAT, CHAT - 1, CHAT - 2], "2026-12-20T00:00:00+00:00"
+    people = {7001: "Anna Hiddenname", 7002: "Boris Hiddenname", 7003: "Vera <b>Hiddenname</b>"}
+    for number, chat in enumerate(chats):
+        store.set_target(chat, "Group %d" % number, "supergroup", True)
+
+    def post(chat, number, person, text, kind="message.new", **raw):
+        return store.append(kind, {
+            "text": text, "sender_id": person, "sent_at": day, "raw": {"_": "Message", "message": text, **raw},
+            "sender_observation": {"id": person, "display_name": people[person], "username": None}}, chat, number, person, day)
+
+    forwarded = {"fwd_from": {"_": "MessageFwdHeader", "date": day, "from_id": {"_": "PeerChannel", "channel_id": 5}}}
+    first = post(chats[0], 1, 7001, "Exchange, write to https://t.me/same_seller")
+    post(chats[0], 1, 7001, "Exchange today, write to @same_seller", "message.edited")
+    post(chats[1], 1, 7002, "Exchange, write to @Same_Seller or @admin")
+    last = post(chats[2], 1, 7003, "Exchange, write to t.me/same_seller?start=1 and @same_seller")
+    for number, person in enumerate(people):
+        post(chats[number], 2, person, "News from @some_channel", **forwarded)
+        post(chats[number], 3, 7001, "Write to @one_sender")
+        post(chats[number % 2], 4 + number, person, "Write to @two_chats")
+        post(chats[number], 10, person, "Ask @admin")
+    digest = report.Digest()
+    for event in records(store, 0):
+        digest.add(event)
+    found = digest.result()["shared_contacts"]
+    row = found["rows"][0] if found["rows"] else {}
+    check("a contact of several senders in several chats is listed once, without forwards, single senders and service names",
+          (found["total"], len(found["rows"])) == (1, 1) and row["value"].lower() == "@same_seller"
+          and (row["senders"], len(row["chats"]), row["messages"]) == (3, 3, 3) and row["names"] == list(people.values())
+          and (row["first"]["seq"], row["last"]["seq"]) == (first["seq"], last["seq"]), found)
+    drawn, render = [], report_contacts.pdf
+
+    def recorded(*args):
+        render(*args)
+        drawn.append(True)
+    report_contacts.pdf = recorded
+    try:
+        page = export_file(store, vault, "html", report.resolved(store, "ru")).read_text(encoding="utf-8")
+        document = export_file(store, vault, "pdf", report.resolved(store, "ru")).read_bytes()
+    finally:
+        report_contacts.pdf = render
+
+    def section(html):
+        return html.partition('id="shared-contacts"')[2].partition("</section>")[0]
+    check("shared contacts are in the HTML and PDF reports in the report language, with the names escaped",
+          report.Words("ru")(report_contacts.TITLE) in section(page) and "Vera &lt;b&gt;Hiddenname&lt;/b&gt;" in section(page)
+          and "<b>Hiddenname" not in section(page) and drawn == [True] and document.startswith(b"%PDF"),
+          (len(section(page)), drawn, document[:5]))
+    path, _ = handover.export(store, vault, handover.Options(purpose="regression", chats=chats))
+    try:
+        with zipfile.ZipFile(path) as archive:
+            files = {name: archive.read(name).decode("utf-8", "replace") for name in archive.namelist()
+                     if name.endswith((".jsonl", ".json", ".html", ".txt"))}
+    finally:
+        path.unlink()
+    shown = "".join(section(text) for name, text in files.items() if name.endswith(".html")).lower()
+    check("a sharing copy lists the contact with pseudonyms instead of the hidden senders",
+          "@same_seller" in shown and ">p01<" in shown and not [name for name, text in files.items() if "Hiddenname" in text],
+          (len(shown), [name for name, text in files.items() if "Hiddenname" in text]))
+    missing = [(code, key) for code in i18n.LANGUAGES if code != "en" for key in report_contacts.text_keys()
+               if key not in i18n.words(code)]
+    check("the shared contact section is translated into every report language", not missing, missing[:5])
+    store.close()
+
+
 def main():
     # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
     sys.stdout.reconfigure(errors="backslashreplace")
@@ -8996,6 +9066,10 @@ def main():
         if mine(46):
             print("-- 58. messages deleted in bulk", flush=True)
             bulk_deletions_listed(Path(folder) / "bulk_deletions_listed")
+
+        if mine(47):
+            print("-- 59. one contact posted by different senders", flush=True)
+            shared_contacts_listed(Path(folder) / "shared_contacts_listed")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

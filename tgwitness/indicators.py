@@ -177,9 +177,11 @@ def identity(kind, value, extra):
 
 class Indicators:
     def __init__(self):
-        self.found, self.dropped = {}, 0
+        self.found, self.dropped, self.noted = {}, 0, None
 
     def note(self, kind, value, source, ref, at, **extra):
+        if self.noted is not None:
+            self.noted.add((kind, value))
         if kind in CHAINED:
             extra["chain_id"] = chain_id(extra.get("chain"))
             extra.setdefault("chain_basis", CHAIN_BASIS["stated" if extra.get("chain") else "unknown"])
@@ -331,6 +333,8 @@ class Indicators:
         return dhash
 
     def message(self, text, details, ref, at):
+        """Note everything in one message and return its (kind, value) pairs."""
+        self.noted = set()
         self.text(text, "text", ref, at)
         details = details if isinstance(details, dict) else {}
         for entity in details.get("text_entities") or []:
@@ -351,6 +355,8 @@ class Indicators:
         preview = (details.get("media_info") or {}).get("url")
         if isinstance(preview, str):
             self.link(preview, "link preview", ref, at)
+        noted, self.noted = self.noted, None
+        return noted
 
     def result(self):
         items = sorted(self.found.values(), key=lambda i: (KINDS.index(i["kind"]), i["first_seen"] or "", i["value"],

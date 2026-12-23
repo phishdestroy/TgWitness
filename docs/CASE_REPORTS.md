@@ -81,6 +81,15 @@ after a break in observation are not counted, because their arrival does not sho
 messages were deleted; removals by a message's auto-delete timer are not counted either.
 A notice does not say who deleted the message.
 
+**One contact posted by different senders** lists Telegram names and links, phone numbers and
+email addresses posted by at least 3 senders in at least 3 chats, with the names the senders
+had, the chats, the number of messages and links to the first and last record. A message
+counts once for a contact however often it is edited. Forwarded messages are not counted,
+because their text belongs to someone else. The match is a lead: the senders may be
+connected, but many people also mention a well-known account, bot or channel. In a sharing
+copy the section is built from the records of that copy, so hidden senders appear under
+their pseudonyms.
+
 **Unobserved message IDs** are gaps between known numbers in the chosen chats and
 date-derived ID span. Every known source record is checked before declaring a
 number unobserved: filtering out another author, an event type or a date cannot

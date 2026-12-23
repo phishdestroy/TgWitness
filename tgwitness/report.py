@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from . import __version__, case_assessment, i18n, message_details, metrics, report_analytics, report_charts, snapshot_analytics
-from . import report_bulk_deletions, report_chat_timeline, report_design, report_forwards, report_history, report_layouts, report_media, report_repeats, report_secret, report_selection, report_selection_view, report_swaps
+from . import report_bulk_deletions, report_chat_timeline, report_contacts, report_design, report_forwards, report_history, report_layouts, report_media, report_repeats, report_secret, report_selection, report_selection_view, report_swaps
 from . import indicators as ioc
 from .avatar_initials import initials
 from . import viewer
@@ -156,7 +156,7 @@ def text_keys():
     keys = [node.args[0].value for source in sources for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "say"
             and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)]
-    return list(dict.fromkeys(keys + case_assessment.text_keys() + report_charts.text_keys() + snapshot_analytics.text_keys() + report_selection_view.text_keys() + report_repeats.text_keys() + report_swaps.text_keys() + report_bulk_deletions.text_keys() + report_media.text_keys() + report_forwards.text_keys() + report_provenance.text_keys() + list(report_history.GONE_BASIS[kind][1] for kind in report_history.GONE_BASIS) + report_layouts.text_keys() + report_composition_pdf.text_keys() + report_secret.text_keys() + list(SCRIPT_WORDS) + list(SINGULAR.values()) + LIMITS + EXPORT_LIMITS + [JOURNAL_LIMIT] + list(MEDIA_NAMES.values()) + ["Media", "Sticker", RECEIVED_WHERE, RECEIVED_RENAMED]
+    return list(dict.fromkeys(keys + case_assessment.text_keys() + report_charts.text_keys() + snapshot_analytics.text_keys() + report_selection_view.text_keys() + report_repeats.text_keys() + report_swaps.text_keys() + report_bulk_deletions.text_keys() + report_contacts.text_keys() + report_media.text_keys() + report_forwards.text_keys() + report_provenance.text_keys() + list(report_history.GONE_BASIS[kind][1] for kind in report_history.GONE_BASIS) + report_layouts.text_keys() + report_composition_pdf.text_keys() + report_secret.text_keys() + list(SCRIPT_WORDS) + list(SINGULAR.values()) + LIMITS + EXPORT_LIMITS + [JOURNAL_LIMIT] + list(MEDIA_NAMES.values()) + ["Media", "Sticker", RECEIVED_WHERE, RECEIVED_RENAMED]
                               + list(ROUTE_KINDS.values()) + list(EXPOSURES.values()) + list(FILE_STATUS.values()) + list(SCOPE_REASONS)
                               + list(ACTION_NAMES.values()) + [label for _, label in OUTCOMES.values()]
                               + ["Action", "no result recorded"] + list(OTHERS.values()) + list(TEXTS.values())
@@ -310,6 +310,7 @@ class Digest:
         self.repeats = report_repeats.Repeats()
         self.swaps = report_swaps.Swaps()
         self.bulk_deletions = report_bulk_deletions.BulkDeletions()
+        self.contacts = report_contacts.Contacts()
         self.media_repeats = report_media.MediaRepeats()
         self.forward_sources = report_forwards.Sources()
         self.metrics = metrics.Pipeline(processors, rows_listed)
@@ -399,10 +400,11 @@ class Digest:
         if CATEGORIES.get(kind) in ("message", "edited"):
             self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"],
                              report_analytics.message_place(event))
-            self.indicators.message(payload.get("text"), shown_details(payload),
-                                    {"chat": chat, "message": event["message_id"], "seq": event["seq"],
-                                     "hash": event.get("hash"), "record_kind": kind},
-                                    event["observed_at"])
+            noted = self.indicators.message(payload.get("text"), shown_details(payload),
+                                            {"chat": chat, "message": event["message_id"], "seq": event["seq"],
+                                             "hash": event.get("hash"), "record_kind": kind},
+                                            event["observed_at"])
+            self.contacts.add(event, chat, noted)
         if kind == "webapp.inspected" and isinstance(payload.get("addresses"), list):
             from .webapp import note_indicators
             note_indicators(self.indicators, payload["addresses"], "mini app",
@@ -469,6 +471,7 @@ class Digest:
                 "own_messages": self.own_messages, "own_total": self.own_total, "own_scope": sorted(self.own_scope),
                 "analytics": self.analytics.result(), "processors": self.metrics.result(),
                 "bulk_deletions": self.bulk_deletions.result(), "replaced": self.swaps.result(),
+                "shared_contacts": self.contacts.result(),
                 "repeated": self.repeats.result(), "repeated_media": self.media_repeats.result(),
                 "forward_sources": self.forward_sources.result()}
 
@@ -875,6 +878,7 @@ def icon(name, cls="i"):
 
 SECTION_ICONS = {"case": ("files", "blue"), "minimisation": ("eye", "violet"), "changes": ("edit", "orange"),
                  "replaced-texts": ("edit", "orange"), "bulk-deletions": ("trash", "red"),
+                 "shared-contacts": ("users", "violet"),
                  "actions": ("route", "violet"), "integrity": ("fingerprint", "blue"), "timestamps": ("seal", "teal"),
                  "coverage": ("layers", "teal"), "custody": ("route", "green"), "verify": ("check", "green"),
                  "files": ("zip", "slate"), "standards": ("journal", "slate"), "limits": ("info", "blue"),
@@ -2088,6 +2092,7 @@ def report_data(events_again, coverage, context):
         "bulk_deletions": digest.get("bulk_deletions"),
         "replaced": digest.get("replaced"),
         "repeated": digest.get("repeated"),
+        "shared_contacts": digest.get("shared_contacts"),
         "repeated_media": digest.get("repeated_media"),
         "forward_sources": digest.get("forward_sources"),
         "files": context.get("files") or {},
@@ -2852,6 +2857,9 @@ class EvidenceHTML:
             yield report_swaps.html(say, next(self.numbers), self.digest["replaced"], self.digest["titles"]).encode("utf-8")
         if self.options.get("show_indicators", True) and (self.digest.get("repeated") or {}).get("rows"):
             yield report_repeats.html(say, next(self.numbers), self.digest["repeated"], self.digest["titles"]).encode("utf-8")
+        if self.options.get("show_indicators", True) and (self.digest.get("shared_contacts") or {}).get("rows"):
+            yield report_contacts.html(say, next(self.numbers), self.digest["shared_contacts"],
+                                       self.digest["titles"]).encode("utf-8")
         if self.options.get("show_indicators", True):
             from . import report_provenance
             cite = report_provenance.citer(self.context)
