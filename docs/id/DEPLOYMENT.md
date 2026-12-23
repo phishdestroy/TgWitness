@@ -207,7 +207,7 @@ Salin `deploy/env.example` ke `.env`. Atur `TGWITNESS_IMAGE` ke versi yang diter
 jalur repositori dalam **huruf kecil**, misalnya:
 
 ```dotenv
-TGWITNESS_IMAGE=ghcr.io/your-owner/your-repository:1.1.3
+TGWITNESS_IMAGE=ghcr.io/your-owner/your-repository:1.1.4
 TGWITNESS_PORT=8787
 ```
 

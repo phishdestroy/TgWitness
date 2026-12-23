@@ -213,7 +213,7 @@ Copie `deploy/env.example` en `.env`. Establezca `TGWITNESS_IMAGE` en la versió
 la ruta del repositorio en **minúsculas**, por ejemplo:
 
 ```dotenv
-TGWITNESS_IMAGE=ghcr.io/your-owner/your-repository:1.1.3
+TGWITNESS_IMAGE=ghcr.io/your-owner/your-repository:1.1.4
 TGWITNESS_PORT=8787
 ```
 
