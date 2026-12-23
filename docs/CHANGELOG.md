@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.1.5 · 23 December 2026](#115--23-december-2026)
 - [1.1.4 · 23 December 2026](#114--23-december-2026)
 - [1.1.3 · 21 December 2026](#113--21-december-2026)
 - [1.1.2 · 1 December 2026](#112--1-december-2026)
@@ -30,11 +31,11 @@
 
 </details>
 
-## Unreleased
+## 1.1.5 · 23 December 2026
 
-- PDF reports: a title of a narrow table column is no longer split inside a word when the table has room for it. The narrow column takes that room from the widest one.
-- Evidence reports: a new section, "One contact posted by different senders", lists Telegram names and links, phone numbers and email addresses posted by at least 3 senders in at least 3 chats. Forwarded messages are not counted.
 - Evidence reports: a new section, "Messages deleted in bulk", lists the moments when at least 20 deletion notices arrived in one chat within 10 seconds, with the chat, the time, the number of notices and texts saved before the deletion.
+- Evidence reports: a new section, "One contact posted by different senders", lists Telegram names and links, phone numbers and email addresses posted by at least 3 senders in at least 3 chats. Forwarded messages are not counted.
+- PDF reports: a title of a narrow table column is no longer split inside a word when the table has room for it. The narrow column takes that room from the widest one.
 
 ## 1.1.4 · 23 December 2026
 
