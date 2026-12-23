@@ -2,15 +2,14 @@ name: Installer
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]*']
     paths-ignore: ['**/*.md', 'docs/**']
   workflow_dispatch:
-  release:
-    types: [published]
 permissions:
   contents: read
 concurrency:
-  # A release run publishes nothing, so it must not replace a pending publication of main.
-  group: installer-${{ github.event_name == 'release' && github.ref || 'publication' }}
+  # A run for a release tag publishes nothing, so it must not replace a pending publication of main.
+  group: installer-${{ github.ref_type == 'tag' && github.ref || 'publication' }}
   cancel-in-progress: false
 jobs:
   build:
