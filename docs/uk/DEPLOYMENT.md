@@ -213,7 +213,7 @@ HTTPS-адресу колектора;
 шлях до репозиторію **малими літерами**, наприклад:
 
 ```dotenv
-TGWITNESS_IMAGE=ghcr.io/your-owner/your-repository:1.1.4
+TGWITNESS_IMAGE=ghcr.io/your-owner/your-repository:1.1.5
 TGWITNESS_PORT=8787
 ```
 
