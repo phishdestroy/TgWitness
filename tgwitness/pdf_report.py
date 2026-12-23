@@ -1207,6 +1207,8 @@ class EvidencePDF:
             report.report_swaps.pdf(self.lay, say, self.data["replaced"], self.titles)
         if self.options.get("show_indicators", True) and (self.data.get("repeated") or {}).get("rows"):
             report.report_repeats.pdf(self.lay, say, self.data["repeated"], self.titles)
+        if self.options.get("show_indicators", True) and (self.data.get("shared_contacts") or {}).get("rows"):
+            report.report_contacts.pdf(self.lay, say, self.data["shared_contacts"], self.titles)
         if self.options.get("show_indicators", True):
             from . import report_provenance
             cite = report_provenance.citer(self.context)

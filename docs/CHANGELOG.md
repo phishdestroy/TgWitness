@@ -32,6 +32,7 @@
 
 ## Unreleased
 
+- Evidence reports: a new section, "One contact posted by different senders", lists Telegram names and links, phone numbers and email addresses posted by at least 3 senders in at least 3 chats. Forwarded messages are not counted.
 - Evidence reports: a new section, "Messages deleted in bulk", lists the moments when at least 20 deletion notices arrived in one chat within 10 seconds, with the chat, the time, the number of notices and texts saved before the deletion.
 
 ## 1.1.4 · 23 December 2026
