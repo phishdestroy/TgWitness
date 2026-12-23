@@ -30,6 +30,10 @@
 
 </details>
 
+## Unreleased
+
+- Evidence reports: a new section, "Messages deleted in bulk", lists the moments when at least 20 deletion notices arrived in one chat within 10 seconds, with the chat, the time, the number of notices and texts saved before the deletion.
+
 ## 1.1.4 · 23 December 2026
 
 This release fixes disclosure problems: handover extracts, disclosure copies and Mini App snapshots could contain data they were set to leave out. Update, and check the copies you shared or are about to share.

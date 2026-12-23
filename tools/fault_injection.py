@@ -8632,6 +8632,66 @@ def replaced_short_texts(root):
     store.close()
 
 
+def bulk_deletions_listed(root):
+    """Many deletion notices in one chat within seconds are one row; timers, late notices and slow deletions are not."""
+    from tgwitness import i18n, report_bulk_deletions
+    root.mkdir()
+
+    def notices(chat, count, start, step, **extra):
+        nonlocal seq
+        for number in range(count):
+            seq += 1
+            moment = datetime.fromtimestamp(1797933600 + start + number * step, timezone.utc).isoformat()
+            rules.add({"kind": "message.deleted", "message_id": seq, "seq": seq, "observed_at": moment,
+                       "payload": {"deleted_by": None, **extra}}, chat)
+    rules, seq = report_bulk_deletions.BulkDeletions(), 0
+    notices(1, 19, 0, 0)
+    notices(2, 60, 0, 1)
+    notices(3, 40, 0, 0, source="update_recovery")
+    notices(4, 40, 0, 0, auto_delete={"expected": True})
+    notices(5, 100, 0, 0, source="live_update", deleted_content={"seq": 1, "hash": "00"})
+    notices(5, 50, 8, 0)
+    notices(5, 30, 60, 0)
+    found = rules.result()
+    check("bulk deletions are counted by rate, without timers, late notices and slow deletions",
+          [(row["chat"], row["messages"], row["seconds"], row["saved"]) for row in found["rows"]]
+          == [(5, 150, 8, 100), (5, 30, 0, 0)] and (found["total"], found["messages"], found["saved"]) == (2, 180, 100), found)
+    vault, store = open_workspace(root)
+    saved = [store.append("message.new", {"text": "Exchange offer" if number % 2 else "Second <b>offer</b>"}, CHAT, number)["seq"]
+             for number in range(1, 26)]
+    with store.transaction():
+        for number in range(1, 26):
+            store.append("message.deleted", {"deleted_by": None, "deleted_content": {"seq": saved[number - 1], "hash": "00"}},
+                         CHAT, number)
+    digest = report.Digest()
+    for event in records(store, 0):
+        digest.add(event)
+    rows = digest.result()["bulk_deletions"]["rows"]
+    check("a bulk deletion names its chat, its size and the different texts saved before",
+          len(rows) == 1 and (rows[0]["chat"], rows[0]["messages"], rows[0]["saved"]) == (CHAT, 25, 25)
+          and rows[0]["texts"] == [{"text": "Exchange offer", "seq": saved[0]}, {"text": "Second <b>offer</b>", "seq": saved[1]}],
+          rows)
+    drawn, render = [], report_bulk_deletions.pdf
+
+    def recorded(*args):
+        render(*args)
+        drawn.append(True)
+    report_bulk_deletions.pdf = recorded
+    try:
+        page = export_file(store, vault, "html", report.resolved(store, "ru")).read_text(encoding="utf-8")
+        document = export_file(store, vault, "pdf", report.resolved(store, "ru")).read_bytes()
+    finally:
+        report_bulk_deletions.pdf = render
+    section = page.partition('id="bulk-deletions"')[2].partition("</section>")[0]
+    check("bulk deletions are in the HTML and PDF reports in the report language, with the texts escaped",
+          report.Words("ru")(report_bulk_deletions.TITLE) in section and "Second &lt;b&gt;offer&lt;/b&gt;" in section
+          and "<b>offer" not in section and drawn == [True] and document.startswith(b"%PDF"), (len(section), drawn, document[:5]))
+    missing = [(code, key) for code in i18n.LANGUAGES if code != "en" for key in report_bulk_deletions.text_keys()
+               if key not in i18n.words(code)]
+    check("the bulk deletion section is translated into every report language", not missing, missing[:5])
+    store.close()
+
+
 def main():
     # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
     sys.stdout.reconfigure(errors="backslashreplace")
@@ -8932,6 +8992,10 @@ def main():
             print("-- 57. watchlist coverage and report counts", flush=True)
             watchlists_cover_every_text(Path(folder) / "watchlists_cover_every_text")
             reports_count_and_name(Path(folder) / "reports_count_and_name")
+
+        if mine(46):
+            print("-- 58. messages deleted in bulk", flush=True)
+            bulk_deletions_listed(Path(folder) / "bulk_deletions_listed")
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 
