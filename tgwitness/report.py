@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from . import __version__, case_assessment, i18n, message_details, metrics, report_analytics, report_charts, snapshot_analytics
-from . import report_chat_timeline, report_design, report_forwards, report_history, report_layouts, report_media, report_repeats, report_secret, report_selection, report_selection_view, report_swaps
+from . import report_bulk_deletions, report_chat_timeline, report_design, report_forwards, report_history, report_layouts, report_media, report_repeats, report_secret, report_selection, report_selection_view, report_swaps
 from . import indicators as ioc
 from .avatar_initials import initials
 from . import viewer
@@ -156,7 +156,7 @@ def text_keys():
     keys = [node.args[0].value for source in sources for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "say"
             and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)]
-    return list(dict.fromkeys(keys + case_assessment.text_keys() + report_charts.text_keys() + snapshot_analytics.text_keys() + report_selection_view.text_keys() + report_repeats.text_keys() + report_swaps.text_keys() + report_media.text_keys() + report_forwards.text_keys() + report_provenance.text_keys() + list(report_history.GONE_BASIS[kind][1] for kind in report_history.GONE_BASIS) + report_layouts.text_keys() + report_composition_pdf.text_keys() + report_secret.text_keys() + list(SCRIPT_WORDS) + list(SINGULAR.values()) + LIMITS + EXPORT_LIMITS + [JOURNAL_LIMIT] + list(MEDIA_NAMES.values()) + ["Media", "Sticker", RECEIVED_WHERE, RECEIVED_RENAMED]
+    return list(dict.fromkeys(keys + case_assessment.text_keys() + report_charts.text_keys() + snapshot_analytics.text_keys() + report_selection_view.text_keys() + report_repeats.text_keys() + report_swaps.text_keys() + report_bulk_deletions.text_keys() + report_media.text_keys() + report_forwards.text_keys() + report_provenance.text_keys() + list(report_history.GONE_BASIS[kind][1] for kind in report_history.GONE_BASIS) + report_layouts.text_keys() + report_composition_pdf.text_keys() + report_secret.text_keys() + list(SCRIPT_WORDS) + list(SINGULAR.values()) + LIMITS + EXPORT_LIMITS + [JOURNAL_LIMIT] + list(MEDIA_NAMES.values()) + ["Media", "Sticker", RECEIVED_WHERE, RECEIVED_RENAMED]
                               + list(ROUTE_KINDS.values()) + list(EXPOSURES.values()) + list(FILE_STATUS.values()) + list(SCOPE_REASONS)
                               + list(ACTION_NAMES.values()) + [label for _, label in OUTCOMES.values()]
                               + ["Action", "no result recorded"] + list(OTHERS.values()) + list(TEXTS.values())
@@ -309,6 +309,7 @@ class Digest:
         self.analytics = report_analytics.Analytics()
         self.repeats = report_repeats.Repeats()
         self.swaps = report_swaps.Swaps()
+        self.bulk_deletions = report_bulk_deletions.BulkDeletions()
         self.media_repeats = report_media.MediaRepeats()
         self.forward_sources = report_forwards.Sources()
         self.metrics = metrics.Pipeline(processors, rows_listed)
@@ -394,6 +395,7 @@ class Digest:
             self.senders.add(report_analytics.sender_id(event))
         if CATEGORIES.get(kind) in ("message", "edited", "deleted"):
             self.swaps.add(event, chat)
+            self.bulk_deletions.add(event, chat)
         if CATEGORIES.get(kind) in ("message", "edited"):
             self.repeats.add(payload.get("text"), chat, event["message_id"], event["seq"], event["observed_at"],
                              report_analytics.message_place(event))
@@ -466,7 +468,7 @@ class Digest:
                 "actions": list(self.actions.values()), "action_count": self.action_count,
                 "own_messages": self.own_messages, "own_total": self.own_total, "own_scope": sorted(self.own_scope),
                 "analytics": self.analytics.result(), "processors": self.metrics.result(),
-                "replaced": self.swaps.result(),
+                "bulk_deletions": self.bulk_deletions.result(), "replaced": self.swaps.result(),
                 "repeated": self.repeats.result(), "repeated_media": self.media_repeats.result(),
                 "forward_sources": self.forward_sources.result()}
 
@@ -872,7 +874,7 @@ def icon(name, cls="i"):
 
 
 SECTION_ICONS = {"case": ("files", "blue"), "minimisation": ("eye", "violet"), "changes": ("edit", "orange"),
-                 "replaced-texts": ("edit", "orange"),
+                 "replaced-texts": ("edit", "orange"), "bulk-deletions": ("trash", "red"),
                  "actions": ("route", "violet"), "integrity": ("fingerprint", "blue"), "timestamps": ("seal", "teal"),
                  "coverage": ("layers", "teal"), "custody": ("route", "green"), "verify": ("check", "green"),
                  "files": ("zip", "slate"), "standards": ("journal", "slate"), "limits": ("info", "blue"),
@@ -2083,6 +2085,7 @@ def report_data(events_again, coverage, context):
         "case_board": context.get("case_board"),
         "evidence_references": references_of(context),
         "indicators": digest.get("indicators") or {"items": [], "total": 0, "not_listed": 0},
+        "bulk_deletions": digest.get("bulk_deletions"),
         "replaced": digest.get("replaced"),
         "repeated": digest.get("repeated"),
         "repeated_media": digest.get("repeated_media"),
@@ -2842,6 +2845,9 @@ class EvidenceHTML:
         if self.options.get("show_indicators", True) and (self.digest.get("indicators") or {}).get("items"):
             yield indicators_section(say, next(self.numbers), self.digest["indicators"],
                                      ref_link(self.context.get("parts"), "records", "seq", "r")).encode("utf-8")
+        if self.options.get("show_indicators", True) and (self.digest.get("bulk_deletions") or {}).get("rows"):
+            yield report_bulk_deletions.html(say, next(self.numbers), self.digest["bulk_deletions"],
+                                             self.digest["titles"]).encode("utf-8")
         if self.options.get("show_indicators", True) and (self.digest.get("replaced") or {}).get("rows"):
             yield report_swaps.html(say, next(self.numbers), self.digest["replaced"], self.digest["titles"]).encode("utf-8")
         if self.options.get("show_indicators", True) and (self.digest.get("repeated") or {}).get("rows"):

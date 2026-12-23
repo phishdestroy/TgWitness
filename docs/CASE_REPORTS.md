@@ -73,6 +73,14 @@ and the number of messages with a later deletion notice. The section uses the re
 selected for the report: select both new messages and edits to see it. The match is a lead;
 an ordinary correction can look the same.
 
+**Messages deleted in bulk** lists the moments when at least 20 deletion notices arrived in
+one chat within 10 seconds: the chat, the first notice, the duration, the number of
+notices and up to three different texts saved before the deletion, with links to their
+records. A row lasts as long as notices keep arriving at that rate. Notices recovered
+after a break in observation are not counted, because their arrival does not show when the
+messages were deleted; removals by a message's auto-delete timer are not counted either.
+A notice does not say who deleted the message.
+
 **Unobserved message IDs** are gaps between known numbers in the chosen chats and
 date-derived ID span. Every known source record is checked before declaring a
 number unobserved: filtering out another author, an event type or a date cannot
