@@ -34,14 +34,14 @@ def validate_request(environment, version):
     if environment.get("GITHUB_REPOSITORY") != REPOSITORY:
         raise SourceError("Release source checks require repository " + REPOSITORY)
     event = environment.get("EVENT_NAME")
-    if event not in ("release", "workflow_dispatch"):
-        raise SourceError("Only release and workflow_dispatch events are supported")
+    if event not in ("push", "workflow_dispatch"):
+        raise SourceError("Only tag push and workflow_dispatch events are supported")
     if not isinstance(version, str) or not version or version.strip() != version or "\n" in version or "\r" in version:
         raise SourceError("pyproject.toml must contain a nonempty single-line project version")
     tag = environment.get("RELEASE_TAG")
     if tag != "v" + version:
         raise SourceError("RELEASE_TAG must equal v plus the pyproject.toml version")
-    expected_ref = "refs/tags/" + tag if event == "release" else "refs/heads/main"
+    expected_ref = "refs/tags/" + tag if event == "push" else "refs/heads/main"
     if environment.get("GITHUB_REF") != expected_ref:
         raise SourceError("This event requires GITHUB_REF=" + expected_ref)
     revision = environment.get("GITHUB_SHA", "")
@@ -58,9 +58,11 @@ def validate_source(request, head, tag_commit, *, ancestor=False, changed_paths=
         raise SourceError("Checked-out HEAD differs from GITHUB_SHA")
     if not re.fullmatch(r"[0-9a-f]{40}", tag_commit):
         raise SourceError("The exact release tag must resolve to a commit")
-    if request.event == "release":
+    if request.event == "push":
         if head != tag_commit:
-            raise SourceError("A release event must check out the exact release tag commit")
+            raise SourceError("A release run must check out the exact release tag commit")
+        if not ancestor:
+            raise SourceError("The release tag must name a commit of main")
     else:
         if not ancestor:
             raise SourceError("The release tag commit must be an ancestor of the manual main checkout")
@@ -132,6 +134,8 @@ def fetch_release(tag):
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise SourceError("Cannot read the published GitHub release") from error
+    if result.returncode and b"(HTTP 404)" in result.stderr:
+        return None  # not published; a draft is not visible here
     if result.returncode:
         raise SourceError("GitHub release " + tag + " is unavailable (gh api exit " + str(result.returncode) + ")")
     try:
@@ -163,16 +167,19 @@ def resolve_source(environment, root, *, release_loader=None, asset_loader=None)
     request = validate_request(environment, version)
     head = git(root, "rev-parse", "--verify", "HEAD^{commit}").stdout.decode().strip()
     tag_commit = git(root, "rev-parse", "--verify", "refs/tags/" + request.tag + "^{commit}").stdout.decode().strip()
-    ancestor = False
     paths = ()
+    main_commit = "refs/remotes/origin/main" if request.event == "push" else head
+    ancestor = git(root, "merge-base", "--is-ancestor", tag_commit, main_commit, allowed_codes=(0, 1)).returncode == 0
     if request.event == "workflow_dispatch":
-        ancestor = git(root, "merge-base", "--is-ancestor", tag_commit, head, allowed_codes=(0, 1)).returncode == 0
         differences = git(root, "diff", "--name-only", "--no-renames", "-z", tag_commit, head, "--").stdout
         paths = [name.decode("utf-8", errors="surrogateescape") for name in differences.split(b"\0") if name]
     outputs = validate_source(request, head, tag_commit, ancestor=ancestor, changed_paths=paths)
     release = (release_loader or fetch_release)(request.tag)
-    validate_release(release, request.tag)
-    if request.event == "workflow_dispatch":
+    if request.event == "push":
+        if release is not None:
+            raise SourceError("Release " + request.tag + " is already published; use a new version")
+    else:
+        validate_release(release, request.tag)
         asset = manifest_asset(release)
         content = (asset_loader or fetch_manifest)(asset)
         validate_manifest(asset, content, request.version, tag_commit)

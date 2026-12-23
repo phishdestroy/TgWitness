@@ -184,12 +184,36 @@ running browser checks. Use the same value for both commands.
 
 ## Releases
 
-Publish a release tagged `v` plus the `pyproject.toml` version after repository
-checks succeed. The existing release workflow verifies the version, runs checks,
-and builds source, wheel, Windows portable, and GHCR artifacts.
+A release starts from a tag, not from the **Publish release** button:
+
+1. Merge the version bump with its `docs/CHANGELOG.md` section, approve the sealed
+   collector pins, and rehearse the acceptance: **Actions → Checks → Run workflow** with
+   `full_platforms`.
+2. Tag the checked commit of `main` with `v` plus the `pyproject.toml` version and push
+   the tag:
+
+   ```sh
+   git tag v1.2.3 <commit>
+   git push origin v1.2.3
+   ```
+
+3. The **Release packages** workflow refuses a tag that differs from the version, names a
+   commit outside `main`, has no changelog section or is already published. It then runs
+   every check and the acceptance on Linux, Windows and macOS, and builds all packages.
+4. Only after all of them pass does it create a draft with the changelog section as its
+   notes, upload every file and compare the SHA-256 that GitHub stored. It then publishes
+   the container image and, last, the release. Nobody sees a release with missing files.
+
+To write the notes yourself, save a draft for the tag before pushing it; the workflow
+keeps its title and text. Do not attach files to it.
+
+If a check fails for a temporary reason, use **Re-run failed jobs**. If the code needs a
+fix, delete the tag (`git push origin :refs/tags/v1.2.3`) and the draft, merge the fix and
+tag the new commit. Once the container image or the release is public, use a new version.
+
 When hosted Actions are unavailable, build the same downloads locally from the tagged
 commit (`pip wheel --no-deps`, `tools/build_source.py`, `tools/build_portable.py` on
-Windows) and attach them with their `.sha256` files to the draft. Inspect all assets
+Windows) and attach them with their `.sha256` files to a draft. Inspect all assets
 and record the checks and platform limits before publication. The website provides
 source-install instructions and links to the release listing instead of assuming
 that a `latest` release or a portable binary already exists.

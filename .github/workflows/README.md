@@ -20,13 +20,13 @@ maintained privately; these workflows do not run or attest that private suite.
 | [`pr-check.yml`](pr-check.yml) | PR/merge-queue lint, source packaging, installed-package smoke, fault injection and dependency audits |
 | [`security-audit.yml`](security-audit.yml) | CodeQL, dependency advisories, OCR upstream advisories and built-image Trivy scans |
 | [`pages.yml`](pages.yml) | Public website build and configured Pages deployment |
-| [`release.yml`](release.yml) | Release source/wheel/portable/container publication, immutable version guard and download checksums |
+| [`release.yml`](release.yml) | Runs for a `v*` tag: checks, packages, a complete draft, the container and, last, the public release |
 | [`installer.yml`](installer.yml) | Signed installer artifacts and configured immutable-download publication |
 | [`installer-acceptance.yml`](installer-acceptance.yml) | Signed artifact authentication and installed-wheel smoke on Linux/Windows; on installer pull requests, two runs of `install.sh` and `install.ps1` against a local test site |
 | [`sealed-checks.yml`](sealed-checks.yml) | Sealed image build, imports and release caller/collector pin guard |
 | [`optional-capture.yml`](optional-capture.yml) | Capture image builds, installed recorder smoke and image vulnerability audits |
 | [`fuzz.yml`](fuzz.yml) | ClusterFuzzLite fuzzing of the verifier's archive, manifest and JSON parsing on verifier pull requests and weekly |
-| [`provenance.yml`](provenance.yml) | Public source archive, dependency SBOM and hosted build attestations |
+| [`provenance.yml`](provenance.yml) | Public source archive, dependency SBOM and hosted build attestations; called by `release.yml` |
 | [`wiki.yml`](wiki.yml) | Downloadable Wiki bundle; does not publish the separate GitHub Wiki |
 | [`container-locks.yml`](container-locks.yml) | Container package lock resolution on x86 and arm64 when package lists change |
 | [`workflow-audit.yml`](workflow-audit.yml) | zizmor audit of the workflow definitions |

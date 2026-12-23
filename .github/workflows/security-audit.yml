@@ -23,7 +23,7 @@ defaults:
 jobs:
   dependencies:
     name: Advisory audit (${{ matrix.name }})
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
@@ -78,7 +78,7 @@ jobs:
           retention-days: 14
   codeql:
     name: CodeQL (${{ matrix.language }})
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
@@ -104,7 +104,7 @@ jobs:
           category: /language:${{ matrix.language }}
   containers:
     name: Container vulnerabilities (${{ matrix.name }})
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
     permissions:

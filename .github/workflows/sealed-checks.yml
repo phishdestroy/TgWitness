@@ -86,7 +86,7 @@ permissions:
   contents: read
 concurrency:
   group: sealed-checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 jobs:
   synthetic-and-container:
     name: Check sealed release pins and build its image
@@ -98,7 +98,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Check the caller, workflow and pinned collector revision
-        if: github.event_name == 'release'
+        if: github.ref_type == 'tag'
         run: python3 -I tools/sealed_release.py --git-history
       - name: Check dependency inputs and standalone verifier source agreement
         run: |

@@ -33,6 +33,7 @@
 
 - Evidence reports: a new section, "Short messages edited into longer texts", lists messages posted as a few characters and then edited into a long text, with both records, the time from sending to the edit, the chats and the later deletion notices.
 - Evidence reports: "Texts repeated across chats" compares edited versions of messages too. A message that was posted as a short text and then edited into an advert found in other chats was not listed before.
+- A release becomes public only after every check has passed and all of its files are attached and compared. Releases 1.1.2 and 1.1.3 were visible before that.
 
 ## 1.1.3 · 21 December 2026
 
