@@ -8,7 +8,7 @@ and export declarations without rewriting function bodies or signed formats.
 
 `common`, `chain` and `journal` hold archive bounds, canonical encoding and
 signature checks. Other modules separate timestamps, coverage, reports, exports,
-witnesses and the console. `timestamps` also checks the OCSP or CRL evidence stored for
+witnesses and the console. `agreement` checks the report on the witnesses of a public channel. `timestamps` also checks the OCSP or CRL evidence stored for
 RFC 3161 signing certificates, and Intel TDX quotes offline against the pinned Intel SGX
 Root CA. `national` is pure-Python, verify-only code for DSTU 4145-2002 (polynomial basis,
 with GOST 34.311-95 or DSTU 7564 Kupyna), GOST R 34.10-2012 with Streebog and SM2 with SM3,

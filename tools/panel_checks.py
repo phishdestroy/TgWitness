@@ -1,4 +1,6 @@
+import base64
 import copy
+import hashlib
 import json
 import os
 import re
@@ -1936,6 +1938,435 @@ def gate_and_investigation(root, port=18987):
            "stopped": seen.get("stopped")})
 
 
+def watch_language(root, port=18994):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            def shows(page, language):
+                page.wait_for_function("lang => document.documentElement.lang === lang && document.readyState === 'complete'",
+                                       arg=language, timeout=15000)
+                return page.evaluate("document.documentElement.lang")
+            context = browser.new_context(locale="ru-RU")
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.goto(base + "/watch")
+            seen["saved"] = shows(page, "en")
+            page.wait_for_selector("#add:not([hidden])", timeout=15000)
+            page.wait_for_timeout(500)
+            page.select_option("select.language-select", "de")
+            seen["chosen"] = shows(page, "de")
+            seen["kept"] = call(base, token, "GET", "/api/preferences")[1]["saved"]
+            context.close()
+            context = browser.new_context(locale="en-US")
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.goto(base + "/start?ws=default")
+            seen["panel"] = shows(page, "de")
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    kept = seen.get("kept") or {}
+    check("the public channels page opens in the panel's saved language, not the browser's, and a language chosen there "
+          "is saved for the whole panel without changing the other preferences",
+          seen.get("saved") == "en" and seen.get("chosen") == seen.get("panel") == kept.get("language") == "de"
+          and kept.get("level") == "expert", seen)
+
+
+def watch_analysis(root, port=18995):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, store, seen, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, app.state.store, {}, []
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    for chat, name in ((-1001111111111, "first_one"), (-1002222222222, "second_one")):
+        app.state.public_channels.entries[chat] = {"name": name, "title": name, "paused": True, "next": 0, "files": {}, "tally": {},
+                                                   "pages": 0, "reported": time.time()}
+        store.append("message.new", {"text": "One text that both of the channels published @" + name + "_help"}, chat, 1)
+    short = store.append("message.new", {"text": "soon"}, -1001111111111, 2)
+    store.append("message.edited", {"text": "The short word became a long advertisement",
+                                    "previous_version": {"seq": short["seq"], "hash": short["hash"]}}, -1001111111111, 2)
+    asked = []
+
+    def slow_start(route):
+        """The first answers come while the channels are still being read: the texts are not known yet."""
+        answer = route.fetch()
+        asked.append(route.request.url)
+        page = answer.json()
+        if len(asked) < 3:
+            page = {**page, "totals": {**page["totals"], "texts": 0}, "items": [], "waiting_chats": 1}
+        route.fulfill(json=page)
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US")
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.route("**/api/public-channels/patterns*", slow_start)
+            page.goto(base + "/watch")
+            page.click("#filters button[value=signs]", timeout=15000)
+            page.wait_for_selector(".sign", timeout=15000)
+            pressed = lambda: page.get_attribute("#groups button[aria-pressed=true]", "value")
+            seen["first"] = pressed(), page.locator(".sign .copies li").count(), page.locator(".sign .tag.edited").count()
+            page.click("#groups button[value=wipes]")
+            page.wait_for_selector("#feed .empty", timeout=15000)
+            seen["empty"] = pressed()
+            page.click("#groups button[value=swaps]")
+            page.wait_for_selector(".sign del", timeout=15000)
+            seen["swap"] = page.locator(".sign .text").inner_text()
+            page.click("#groups button[value=texts]")
+            page.wait_for_selector(".sign .copies", timeout=15000)
+            page.click(".sign .actions button")
+            page.wait_for_selector(".row", timeout=15000)
+            seen["posts"] = page.locator(".row").count()
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("the analysis tab waits for every channel to be read before it chooses a group, keeps the group that was chosen "
+          "and opens the posts behind an entry",
+          seen == {"first": ("texts", 2, 1), "empty": "wipes", "swap": "soon \u2192 The short word became a long advertisement",
+                   "posts": 2} and not errors, (seen, errors))
+
+
+def watch_search(root, port=18998):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness import netclient
+    from tgwitness.app import create_app
+    app = create_app(data_dir=root)
+    asked, original = [], netclient.request
+
+    async def request(method, url, network, **options):
+        asked.append(url)
+        if url.startswith("https://qusou.app/"):
+            return 200, {}, json.dumps({"hits": [
+                {"kind": "channel", "username": "found_one", "title": "<b>Found</b> one", "about": "About it", "member_count": 1234},
+                {"kind": "channel", "username": "found_two", "title": "Found two", "about": "", "member_count": 0}]}).encode()
+        name = url.removeprefix("https://t.me/s/").partition("?")[0]
+        if name == "found_two":
+            raise netclient.HTTPError(404)
+        view = base64.urlsafe_b64encode(json.dumps({"c": -1555666777, "p": 1}).encode()).decode()
+        return 200, {}, ('<div class="tgme_channel_info"><div class="tgme_channel_info_header_title"><span>Found one</span></div></div>'
+                         '<div class="tgme_widget_message js-widget_message" data-post="%s/1" data-view="%s">'
+                         '<div class="tgme_widget_message_text js-message_text">a post</div><a class="tgme_widget_message_date">'
+                         '<time datetime="2026-12-24T10:00:00+00:00">x</time></a></div>' % (name, view)).encode()
+
+    netclient.request = request
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}, []
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    call(base, token, "POST", "/api/public-channels/route", {"direct": True})
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US")
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/watch")
+            page.fill("#link", "a topic")
+            page.press("#link", "Enter")
+            seen["asks"] = page.is_visible("#look-allow"), page.is_visible("#look-form"), len(asked)
+            page.click("#look-allow")
+            page.wait_for_selector("#look-list li", timeout=15000)
+            seen["found"] = page.locator("#look-list b").all_inner_texts(), page.inner_text("#look-list small >> nth=0"), len(asked)
+            page.click("#look-list li:first-child button[aria-expanded]")
+            page.wait_for_selector("#look-list .glance time", timeout=15000)
+            seen["glance"] = "a post" in page.inner_text("#look-list .glance"), page.locator(".channel").count()
+            page.click("#look-list li:last-child button:not([aria-expanded])")
+            page.click("#look-list li:first-child button:not([aria-expanded])")
+            page.wait_for_selector("#look-list li:last-child .bad", timeout=30000)
+            page.wait_for_selector("#look-list li:first-child button:disabled", timeout=30000)
+            page.wait_for_selector(".channel", timeout=15000)
+            seen["added"] = page.locator(".channel").count(), page.locator("#look-list button:disabled").count()
+            seen["focus"] = page.evaluate("document.activeElement.closest('li')?.dataset.name")
+            page.set_viewport_size({"width": 360, "height": 740})
+            seen["narrow"] = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.click("#look-off")
+            page.wait_for_selector("#look-allow", timeout=15000)
+            seen["off"] = page.is_visible("#look-form"), page.locator("#look-list li").count()
+            page.set_viewport_size({"width": 1280, "height": 800})
+            before = len(asked)
+            for text in ("crypto news", "casino"):
+                page.fill("#link", text)
+                page.press("#link", "Enter")
+                page.wait_for_timeout(300)
+            seen["words"] = [url for url in asked[before:] if "found_one" not in url], page.locator("#look-list b").all_inner_texts(), page.evaluate(
+                "document.activeElement.closest('li')?.dataset.name"), page.locator(".channel").count()
+            page.reload()
+            page.wait_for_selector(".channel", timeout=15000)
+            page.click("#direct-off")
+            page.wait_for_selector("#consent:not([hidden])", timeout=15000)
+            seen["closed"] = page.is_visible("#direct-off"), app.state.public_channels.route().kind
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+        netclient.request = original
+    check("a topic is looked for on the outside catalogue only after a permission, a found channel can be read before it is "
+          "added, each one answers in its own line, and the search can be turned off again",
+          seen == {"asks": (True, False, 0), "found": (["<b>Found</b> one", "Found two"], "@found_one · Subscribers: 1,234", 1),
+                   "glance": (True, 0), "added": (1, 1), "focus": "found_one", "narrow": True, "off": (False, 0),
+                   "words": ([], ["@casino"], "casino", 1), "closed": (False, "none")} and not errors, {**seen, "errors": errors})
+
+
+def watch_state(root, port=18997):
+    """What the page keeps while its parts are drawn again: whose panel is open, the focus, the text, the newest posts."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    from tgwitness.store import utcnow
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}, []
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    call(base, token, "POST", "/api/public-channels/route", {"direct": True})
+    chats = {"first_one": -1001111111111, "second_one": -1002222222222}
+    for name, chat in chats.items():
+        app.state.public_channels.entries[chat] = {
+            "name": name, "title": name, "paused": False, "state": "watching", "next": time.time() + 9999, "files": {}, "tally": {},
+            "pages": 0, "reported": time.time(), "added_at": utcnow(), "checked_at": utcnow(), "low": 1}
+        for number in range(1, 51):
+            app.state.store.append("message.new", {"text": "%s post %d 0x%040x" % (name, number, number), "source": "public_web"}, chat, number)
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 800})
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/watch")
+            page.wait_for_selector(".row", timeout=15000)
+            first, second = page.locator(".channel", has_text="first_one"), page.locator(".channel", has_text="second_one")
+
+            held = []
+            page.route("**/check", lambda route: held.append(route))
+            first.click()
+            page.click("#manage button[data-key=check]")
+            second.click()
+            seen["panel"] = page.inner_text("#manage b"), page.locator("#manage button:disabled").count()
+            page.focus("#manage button[data-key=pause]")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#manage button[data-key=pause]:text('Resume')", timeout=15000)
+            seen["paused"] = [app.state.public_channels.entries[chat]["paused"] for chat in chats.values()]
+            seen["pause_focus"] = page.evaluate("document.activeElement.dataset.key")
+            held[0].fulfill(status=409, json={"detail": "refused by the check"})
+            page.wait_for_selector("text=refused by the check", timeout=15000)
+
+            page.click("#manage button[data-key=witnesses]")
+            page.wait_for_selector("#witnesses .witness", timeout=15000)
+            first.click()
+            page.wait_for_selector("#witnesses .witness", timeout=15000)
+            seen["witnesses"] = page.inner_text("#manage b"), page.get_attribute("#manage button[data-key=witnesses]", "aria-expanded")
+            first.click()
+
+            page.click("#filters button[value=found]")
+            page.wait_for_selector("#groups button[value=wallets]", timeout=15000)
+            page.focus("#groups button[value=wallets]")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(800)
+            seen["group_focus"] = page.evaluate("document.activeElement.value")
+
+            page.click("#filters button[value=all]")
+            page.wait_for_selector("#more:not([hidden])", timeout=15000)
+            app.state.store.append("message.new", {"text": "a post that must not be lost", "source": "public_web"}, chats["first_one"], 51)
+            page.click("#more")
+            page.wait_for_selector("text=a post that must not be lost", timeout=25000)
+            page.route("**/feed?*", lambda route: route.fulfill(status=503, json={"detail": "too busy"}))
+            page.locator("#more").scroll_into_view_if_needed()
+            page.click("#more")
+            page.wait_for_selector("#status.float", timeout=15000)
+            seen["error"] = page.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('#status').getBoundingClientRect())")
+            page.unroute("**/feed?*")
+
+            page.click("#bundle button")
+            page.click("#bundle button:text('Select all')")
+            page.route("**/api/handover", lambda route: route.fulfill(status=503, json={"detail": "too busy"}))
+            page.click("#bundle .primary")
+            page.wait_for_timeout(500)
+            seen["bundle"] = page.inner_text("#bundle b"), page.locator("#bundle button:disabled, .channel:disabled").count()
+            page.click("#bundle button:text('Cancel')")
+
+            adding = []
+            page.route("**/api/public-channels", lambda route: adding.append(route) if route.request.method == "POST" else route.continue_())
+            page.fill("#link", "@refused_one")
+            page.press("#link", "Enter")
+            page.wait_for_timeout(300)
+            page.fill("#link", "@typed_meanwhile")
+            adding[0].fulfill(status=409, json={"detail": "refused again"})
+            page.wait_for_selector("text=refused again", timeout=15000)
+            page.wait_for_timeout(200)
+            seen["typed"] = page.input_value("#link")
+            page.unroute("**/api/public-channels")
+            page.route("**/api/public-channels", lambda route: route.abort())
+            page.wait_for_selector("text=The panel did not answer", timeout=25000)
+            page.unroute("**/api/public-channels")
+            page.wait_for_selector("text=The panel did not answer", state="detached", timeout=25000)
+            seen["recovered"] = page.inner_text("#status")
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("the panels follow the chosen channel, the keyboard focus, typed text and selections survive, new posts are not lost and "
+          "errors are seen where the reader is",
+          seen == {"panel": ("second_one", 0), "paused": [False, True], "pause_focus": "pause", "witnesses": ("first_one", "true"),
+                   "group_focus": "wallets", "error": True, "bundle": ("Channels selected: 2", 0),
+                   "typed": "@refused_one @typed_meanwhile", "recovered": ""} and not errors, {**seen, "errors": errors})
+
+
+def watch_witnesses(root, port=18996):
+    import uvicorn
+    from datetime import timedelta
+    from playwright.sync_api import sync_playwright
+    from tgwitness import channel_witnesses
+    from tgwitness.app import create_app
+    from tgwitness.store import utcnow
+    channel_witnesses.GRACE = timedelta(0)
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen, errors, chat = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}, [], -1001111111111
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    other = call(base, token, "POST", "/api/profiles", {"label": "Second account"})[1]["id"]
+    page_store, account = app.state.store, app.state.profiles.entries[other]["app"].state.store
+    entry = app.state.public_channels.entries[chat] = {
+        "name": "one_channel", "title": "one_channel", "paused": False, "state": "watching", "next": time.time() + 9999, "files": {},
+        "tally": {}, "pages": 0, "reported": time.time(), "added_at": utcnow(), "checked_at": utcnow(), "low": 1}
+    account.set_target(chat, "one_channel", "channel", True)
+    account.append("target.changed", {"enabled": True}, chat)
+    picture = hashlib.sha256(b"picture").hexdigest()
+    (account.root / "media").mkdir(exist_ok=True)
+    (account.root / "media" / picture).write_bytes(b"picture")
+
+    def edit(before, text):
+        return account.append("message.edited", {"text": text, "previous_version": {"seq": before["seq"], "hash": before["hash"]}}, chat, 1)
+
+    first = account.append("message.new", {"text": "seen by both"}, chat, 1)
+    page_store.append("message.new", {"text": "seen by both", "source": "public_web"}, chat, 1)
+    time.sleep(.01)
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US")
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/watch")
+            page.wait_for_selector(".row .times", timeout=15000)
+            page.click(".row .times")
+            seen["both"] = page.inner_text(".row .times"), page.locator(".seen li").count(), page.locator(".seen b").all_inner_texts()
+            changed = edit(first, "only the account saw this")
+            saved = account.append("message.new", {"text": "with a file"}, chat, 2)
+            account.append("media.saved", {"message_event": saved["seq"], "media_sha256": picture, "mime_type": "application/pdf",
+                                           "size": 7}, chat, 2)
+            time.sleep(.01)
+            entry["checked_at"] = utcnow()
+            page.wait_for_selector(".row >> text=with a file", timeout=30000)
+            seen["arrived"] = page.locator(".row").count(), page.locator(".row .times.some").count()
+            with page.expect_response("**/profiles/" + other + "/api/media/*") as answer:
+                page.click(".row .body > .button")
+            seen["file"] = answer.value.status
+            page.click("#filters button[value=partial]")
+            page.wait_for_selector("#feed:not([aria-busy]) .row", timeout=15000)
+            page.wait_for_timeout(1000)
+            seen["partial"] = page.locator("#feed .row").count(), page.locator("#hints p").count()
+            page.click(".channel")
+            page.click("#manage button[aria-expanded]")
+            page.wait_for_selector(".witness", timeout=15000)
+            seen["panel"] = page.locator(".witness b").all_inner_texts()
+            with page.expect_download(timeout=30000) as report:
+                page.click(".agreement button")
+            seen["report"] = report.value.suggested_filename.startswith("tgwitness-witnesses-one_channel-")
+            page.click(".witness .actions .danger")
+            page.wait_for_selector("#filters button[value=partial]", state="hidden", timeout=15000)
+            seen["removed"] = [target["enabled"] for target in account.targets()], page.is_visible("#filters button[value=partial]")
+            edit(changed, "after")
+            page.goto(base + "/chats")
+            page.wait_for_selector("#chat-status .chat-state button", timeout=30000)
+            seen["chats"] = page.inner_text("#chat-status .chat-state > span"), page.locator(".chat-record-toggle").count()
+            page.click("#chat-status .chat-state button")
+            page.wait_for_selector(".channel[aria-pressed=true]", timeout=15000)
+            app.state.store.set_setting("public_channels_direct", None)
+            app.state.public_channels.entries.clear()
+            page.goto(base + "/watch")
+            page.wait_for_selector("#consent:not([hidden])", timeout=15000)
+            asked = []
+            page.route("**/api/public-channels", lambda route: (asked.append(route.request.post_data_json["link"]), route.fulfill(
+                status=409, json={"detail": "stopped by the check"})) if route.request.method == "POST" else route.continue_())
+            page.fill("#link", "@one_channel")
+            page.press("#link", "Enter")
+            seen["asks"] = list(asked), page.evaluate("document.activeElement.id")
+            page.click("#allow")
+            page.wait_for_selector("text=stopped by the check", timeout=15000)
+            seen["goes_on"] = asked
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("a post shows how many witnesses recorded it and who, new records of another workspace arrive with their files, and "
+          "an account can be taken off the channel; the witnesses give a report, the panel shows a watched channel as such, and a link typed "
+          "before the permission is used after it",
+          seen == {"both": ("\u00d72", 3, ["Second account", "Main workspace"]), "arrived": (3, 2), "file": 200, "partial": (2, 1),
+                   "panel": ["Main workspace", "Second account"], "report": True, "removed": ([0], False),
+                   "chats": ("Web page \u00b7 Watching", 0), "asks": ([], "allow"), "goes_on": ["@one_channel"]} and not errors, (seen, errors))
+
+
 UNDER_TOP_BAR = """() => { const item = document.activeElement;
   if (!item || item === document.body || item.closest('.topbar')) return 0;
   const box = item.getBoundingClientRect(); if (!box.width && !box.height) return 0;
@@ -1990,14 +2421,16 @@ def tap_targets_and_states(root, port=18989):
             page.goto(base + "/parameters?ws=default")
             page.wait_for_selector("#view-parameters:not([hidden]) .parameter-row", timeout=30000)
             page.wait_for_timeout(1500)
-            first = page.locator("#view-parameters .parameter-row input:not([type=checkbox])").first
+            page.fill("#parameters-search", "e")
+            page.wait_for_timeout(400)
+            first = page.locator("#view-parameters .parameter-row input:not([type=checkbox]):visible").first
             first.click()
             first.press("Control+a")
             first.type("1234")
             page.wait_for_selector("#parameters-savebar.is-dirty", timeout=10000)
             covered, scrolled = [], 0
-            for _ in range(60):
-                page.keyboard.press("Tab")
+            for step in range(100):
+                page.keyboard.press("Tab" if step < 50 else "Shift+Tab")
                 spot = page.evaluate(UNDER_TOP_BAR)
                 scrolled = max(scrolled, page.evaluate("() => scrollY"))
                 if spot:
@@ -2070,8 +2503,8 @@ def tap_targets_and_states(root, port=18989):
           loading.get("all") == "—" and loading.get("loading") and not loading.get("empty")
           and loaded.get("all") == "1" and not loaded.get("loading"), {"loading": loading, "loaded": loaded})
     under = seen.get("under top bar") or {}
-    check("at 1920 x 1080, with unsaved Parameters and the save bar shown, Tab never leaves the focused control under the "
-          "sticky top bar",
+    check("at 1920 x 1080, with unsaved Parameters and the save bar shown, Tab and Shift+Tab never leave the focused "
+          "control under the sticky top bar",
           under.get("scrolled", 0) > 0 and under.get("covered") == [], under)
     parked = seen.get("top bar focus") or {}
     check("at 1920 x 1080, focusing a top bar button keeps the scrolled page where it was",
@@ -2828,6 +3261,16 @@ def main():
         gate_and_investigation(Path(folder) / "gate_and_investigation")
         print("-- tap_targets_and_states", flush=True)
         tap_targets_and_states(Path(folder) / "tap_targets_and_states")
+        print("-- watch_language", flush=True)
+        watch_language(Path(folder) / "watch_language")
+        print("-- watch_analysis", flush=True)
+        watch_analysis(Path(folder) / "watch_analysis")
+        print("-- watch_state", flush=True)
+        watch_state(Path(folder) / "watch_state")
+        print("-- watch_search", flush=True)
+        watch_search(Path(folder) / "watch_search")
+        print("-- watch_witnesses", flush=True)
+        watch_witnesses(Path(folder) / "watch_witnesses")
         print("-- journal_first_page", flush=True)
         journal_first_page(Path(folder) / "journal_first_page")
         print("-- export_build_stages", flush=True)

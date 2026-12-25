@@ -406,7 +406,8 @@ report is sealed with the workspace's Ed25519 key and can be verified separately
   same report when the report language is not English, sealed and signed in the same way and named
   under `report.original` in the signed manifest. The report in the selected language opens with a
   recommendation to file the English original with a certified or sworn translation; see
-  [Translating reports for court](TRANSLATION.md).
+  [Translating reports for court](TRANSLATION.md). With **English copy of the report** turned off in
+  the report settings these files are left out, and `README.txt` says so.
 
 In a channel or supergroup Telegram numbers messages 1, 2, 3… in order. A chat export lists the
 first and last number, how many are present and every run of absent numbers in

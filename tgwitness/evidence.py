@@ -705,12 +705,13 @@ def write_pdf(write_member, name, render, absent=None):
 
 
 def english_original(context, write_member, hashes, prefix, render_pdf, render_html, absent=None):
-    if report.Words(context["options"].get("language", "en")).language == "en":
+    if report.Words(context["options"].get("language", "en")).language == "en" \
+            or not context["options"].get("english_copy", True):
         return None
     english = {**context, "options": {**context["options"], "language": "en"}, "report_file": prefix + ".en.html",
                "files": dict(hashes)}
     original = {"language": "en"}
-    if write_pdf(write_member, prefix + ".en.pdf", lambda: render_pdf(english), absent):
+    if write_pdf(write_member, prefix + ".en.pdf", lambda: pdf_report.laid_out_twice(lambda: render_pdf(english)), absent):
         original["pdf"] = prefix + ".en.pdf"
     english["files"] = dict(hashes)
     write_member(prefix + ".en.html", render_html(english))

@@ -15,6 +15,7 @@ from ..app import DossierSwitch
 from ..app import ExportPassword
 from ..app import IgnoreSources
 from ..app import ParametersUpdate
+from ..app import PublicTarget
 from ..app import Snapshot
 from ..app import Target
 from ..app import TargetBatch
@@ -136,6 +137,26 @@ async def target(request: Request, body: Target, *, ctx=Depends(current_context)
                 collector.request_baseline([body.chat_id])
             hold_operator_pause(store, resumed=[body.chat_id])
     return {"targets": ctx.visible_targets(request)}
+
+
+async def public_target(request: Request, body: PublicTarget, *, ctx=Depends(current_context)):
+    """Follows a public channel through this account by its @name. The account reads it like any visitor and does not
+    join, so the channel's subscriber list does not change."""
+    ctx.require_live()
+    ctx.require_chat(request, body.chat_id)
+    collector = ctx.app.state.collector
+    await ctx.operation(collector.restore)
+    failures = []
+    entity = await ctx.operation(collector.lookup_entity, body.name, failures)
+    if set(failures) & {"TimeoutError", "ConnectionError"}:
+        raise HTTPException(504, "Telegram did not answer in time. Try again.")
+    if entity is None or utils.get_peer_id(entity) != body.chat_id or kind_of(entity) != "channel":
+        raise HTTPException(409, "Telegram did not show this channel to the account under this @name.")
+    collector.follow_public(entity)
+    result = await target(request, Target(chat_id=body.chat_id, enabled=True), ctx=ctx)
+    if not collector.running:
+        await control("start", ctx=ctx)
+    return result
 
 
 async def targets_batch(

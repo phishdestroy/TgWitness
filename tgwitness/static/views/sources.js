@@ -197,6 +197,8 @@ export function createSources(context) {
 
   function sourceState(target, status) {
     const seen = status.collector.source_status?.[String(target.chat_id)];
+    // Read from its web page, without the account.
+    if (!target.enabled && status.public_channels?.[String(target.chat_id)]) return "page";
     if (status.scope?.exclude.includes(target.chat_id)) return "excluded";
     if (seen?.state === "access_unconfirmed") return seen.ignored ? "ignored" : "unconfirmed";
     return target.enabled ? "enabled" : "paused";
@@ -212,8 +214,8 @@ export function createSources(context) {
       (target.title + " " + target.chat_id).toLocaleLowerCase().includes(term)
       && (!kind || kindType[target.kind] === kind)
       && (!filter || (filter === "priority" ? target.priority
-        : filter === "enabled" ? target.enabled && sourceState(target, status) !== "excluded"
-          : filter === "paused" ? !target.enabled : sourceState(target, status) === filter)))
+        : filter === "enabled" ? target.enabled && sourceState(target, status) !== "excluded" || sourceState(target, status) === "page"
+          : filter === "paused" ? !target.enabled && sourceState(target, status) !== "page" : sourceState(target, status) === filter)))
       .sort((a, b) => {
         if (sort === "priority" && !!a.priority !== !!b.priority) return Number(b.priority) - Number(a.priority);
         if (sort === "status" && !!a.enabled !== !!b.enabled) return Number(b.enabled) - Number(a.enabled);
@@ -237,7 +239,7 @@ export function createSources(context) {
     const matches = matchingTargets();
     sourcePage = Math.min(sourcePage, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
     const visible = matches.slice(sourcePage * pageSize, (sourcePage + 1) * pageSize);
-    const snapshot = visible.map(target => ({...target, state: sourceState(target, status),
+    const snapshot = visible.map(target => ({...target, state: sourceState(target, status), page: status.public_channels?.[target.chat_id],
       visibility: status.collector.source_status?.[String(target.chat_id)]?.visibility,
       role: status.collector.source_status?.[String(target.chat_id)]?.role}));
     const version = JSON.stringify(snapshot);
@@ -258,11 +260,13 @@ export function createSources(context) {
         if (target.origin === "scope") name.append(element("span", "source-origin", tr("auto")));
         const type = element("td", "source-type-cell", context.termText(target.kind));
         const state = sourceState(target, status), stateCell = element("td", "source-status-cell");
-        const label = {enabled: tr("Enabled"), paused: tr("Paused"), excluded: tr("Excluded"),
+        const label = {page: tr("Web page"), enabled: tr("Enabled"), paused: tr("Paused"), excluded: tr("Excluded"),
           unconfirmed: tr("Unconfirmed"), ignored: tr("Ignored")}[state];
         stateCell.append(element("span", "source-state " + state, label));
         const seen = status.collector.source_status?.[String(target.chat_id)];
-        if (seen?.state === "receiving_updates" || state === "unconfirmed")
+        const reading = state === "page" && {paused: tr("Paused"), unavailable: tr("Unavailable")}[status.public_channels[target.chat_id]];
+        if (reading) stateCell.append(element("span", "source-reason", reading));
+        else if (seen?.state === "receiving_updates" || state === "unconfirmed")
           stateCell.append(element("span", "source-reason", context.termText(
             seen.state === "receiving_updates" ? "receiving_updates" : seen.reason || "not_in_dialogs")));
         const starCell = element("td", "source-star-cell");
@@ -280,13 +284,15 @@ export function createSources(context) {
           const button = sourceButton(action, target, label, "quiet small source-menu-item" + (className ? " " + className : ""));
           button.append(element("small", "", consequence)); actions.append(button);
         };
-        if (target.enabled && state !== "excluded")
+        if (state === "page") {
+          const link = element("a", "text-link", tr("Public channels")); link.href = "/watch#" + target.chat_id; actions.append(link);
+        } else if (target.enabled && state !== "excluded")
           item("pause", tr("Pause recording"), tr("New messages, edits and deletions in this chat are not saved until you resume. Saved records stay."));
         else
           item("enable", tr("Resume recording"), tr("New messages, edits and deletions in this chat are saved again."));
-        if ((status.scope?.mode || "selected") !== "selected" && state !== "excluded")
+        if ((status.scope?.mode || "selected") !== "selected" && state !== "excluded" && state !== "page")
           item("exclude", tr("Exclude from scope"), tr("Recording stops and the scope no longer adds this chat. Saved records stay."));
-        item("remove", tr("Remove source"), tr("The chat leaves the source list and recording stops. Saved messages and files stay; cached people profiles are removed."), "danger-text");
+        if (state !== "page") item("remove", tr("Remove source"), tr("The chat leaves the source list and recording stops. Saved messages and files stay; cached people profiles are removed."), "danger-text");
         menu.append(summary, actions); menuCell.append(menu);
         row.append(pick, name, type, stateCell, starCell, menuCell); fragment.append(row);
       }

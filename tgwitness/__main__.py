@@ -114,6 +114,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="JSON output for --check")
     parser.add_argument("--no-browser", action="store_true",
                         help="Do not open the panel in a browser (env TGWITNESS_NO_BROWSER)")
+    parser.add_argument("--watch", action="store_true",
+                        help="Open the public channels page, which needs no Telegram account, instead of the panel")
     args = parser.parse_args()
     root = (args.data_dir or Path(os.environ.get("TGWITNESS_DATA", "data/demo" if args.demo else "data/live"))).resolve()
     journal = root / "journal.sqlite3"
@@ -159,7 +161,7 @@ def main():
     if should_open_browser(args.host, args.no_browser):
         print("Opening the panel in your browser. Keep this window open while observing.", flush=True)
         threading.Thread(target=open_when_ready, daemon=True,
-                         args=(url, args.host, args.port, None if args.demo else root / "panel-token.txt")).start()
+                         args=(url + "/watch" if args.watch else url, args.host, args.port, None if args.demo else root / "panel-token.txt")).start()
     from .workers import responsive_threads
     responsive_threads()
     uvicorn.run(create_app(root, demo=args.demo), host=args.host, port=args.port, workers=1,

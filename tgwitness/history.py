@@ -526,7 +526,9 @@ class History:
                         source="history_acquisition", history_run_id=run_id, acquisition=acquisition)
                     committed.append((message, event))
                     if (options.compare_saved and previous
-                            and previous["observable"] != message_content.of_payload(event["payload"])):
+                            and previous["observable"] != message_content.of_payload(event["payload"])
+                            and (previous["source"] != "public_web"
+                                 or message_content.reading(previous, event["payload"]) == "changed")):
                         self.store.append("history.content.changed", {
                             "history_run_id": run_id, "source": "backfill_comparison",
                             "previous_event": previous["seq"], "previous_hash": previous["hash"],

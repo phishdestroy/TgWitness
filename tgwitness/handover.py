@@ -80,7 +80,9 @@ PROBE_FIELDS = ("probe_chat_id", "probe_message_id", "ack_message_id", "witness_
 CHAT_KEEP = frozenset((
     "target.changed", "target.priority", "target.removed", "source.added", "source.discovered", "coverage.gap",
     "snapshot.started", "snapshot.completed", "snapshot.interrupted", "chat_export.started", "chat_export.completed",
-    "chat_export.interrupted", "source.access_unconfirmed", "dossier.changed"))
+    "chat_export.interrupted", "source.access_unconfirmed", "dossier.changed", "public_channel.added",
+    "public_channel.changed", "public_channel.checked", "public_channel.available", "public_channel.paused",
+    "public_channel.resumed", "public_channel.removed"))
 CHAT_PEOPLE = ("reaction.", "membership.", "chat.service", "source.profile")
 LIMITS = [
     "This extract is part of a journal: chosen chats, period and people. Records left out are counted, not shown.",
@@ -277,9 +279,14 @@ class Minimiser:
         if kind in MESSAGE_KINDS:
             return self.message(event)
         if kind in GONE_KINDS:
-            return self.keep(event) if (chat, event["message_id"]) in self.messages else self.leave()
+            # A notice about a message that was never saved names nobody, so it is left out where people are hidden.
+            return self.keep(event) if (chat, event["message_id"]) in self.messages or self.o.others == "show" and self.within(
+                event.get("source_at") or event["observed_at"]) else self.leave()
         if kind in MEDIA_KINDS:
             return self.attachment(event)
+        if kind == "media.qr_decoded":
+            whole = self.o.others == "show" and self.o.text == "all" and self.o.attachments == "all" and not self.o.mask_contacts
+            return self.keep(event) if whole and (chat, event["message_id"]) in self.messages else self.leave()
         if kind == "actor.avatar_saved":
             person = event["payload"].get("peer_id", event.get("actor_id"))
             if self.o.avatars and person in self.subjects | {self.observer}:
@@ -613,7 +620,9 @@ def export(store, vault, options, report_options=None, people=None):
             def write_member(name, values):
                 nonlocal total
                 sha = hashlib.sha256()
-                with archive.open(name, "w", force_zip64=True) as outgoing:
+                entry = zipfile.ZipInfo(name)
+                entry.compress_type = zipfile.ZIP_STORED if name.startswith("media/") else zipfile.ZIP_DEFLATED
+                with archive.open(entry, "w", force_zip64=True) as outgoing:
                     for chunk in values:
                         total += len(chunk)
                         if total > limit - 4 * 1024**2:

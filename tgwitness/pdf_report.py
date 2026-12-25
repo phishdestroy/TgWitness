@@ -121,6 +121,83 @@ def visual_order(fragments):
     return [fragment for fragment, _ in runs]
 
 
+class Widths(dict):
+    """Glyph widths of one font by character, with the line measured last and its sum."""
+    def __init__(self, font):
+        super().__init__()
+        self.font, self.line, self.total = font, "", 0
+
+    def __missing__(self, char):
+        self[char] = self.font.cw[ord(char)]
+        return self[char]
+
+    def of(self, text):
+        if len(text) == 1:
+            return self[text]
+        if text != self.line:
+            self.total = self.total + self[text[-1]] if text and text[:-1] == self.line \
+                else sum(map(self.__getitem__, text))
+            self.line = text
+        return self.total
+
+
+class ShapedWidths:
+    """Widths of shaped text already measured for one report: the library measures a line again for every letter put on it."""
+    LIMIT = 300000
+
+    def __init__(self):
+        self.known = {}
+
+    def of(self, font, text, size, params, measure):
+        key = (str(font.ttffile), size, tuple(sorted((params.get("features") or {}).items())), params.get("fragment_direction"),
+               params.get("script"), params.get("language"), text)
+        found = self.known.get(key)
+        if found is None:
+            found = measure(text, size, params)
+            if len(self.known) >= self.LIMIT:
+                self.known.clear()
+            self.known[key] = found
+        return found
+
+
+KEPT = threading.local()
+
+
+def laid_out_twice(render):
+    """Makes the first of two reports about the same messages and leaves its widths to the next one made in this thread."""
+    shared = KEPT.widths = ShapedWidths()
+    try:
+        return render()
+    finally:
+        KEPT.widths = shared
+
+
+def quick_fonts(fonts):
+    """Gives the fonts the library's own text widths without adding up a whole line again for every letter put on it."""
+    from fpdf.fonts import TTFFont
+    known, shaped = {}, getattr(KEPT, "widths", None) or ShapedWidths()
+    KEPT.widths = None
+
+    class QuickFont(TTFFont):
+        __slots__ = ()
+
+        def shaped_text_width(self, text, font_size_pt, text_shaping_params):
+            return shaped.of(self, text, font_size_pt, text_shaping_params, super().shaped_text_width)
+
+        def get_text_width(self, text, font_size_pt, text_shaping_params):
+            if text_shaping_params or getattr(self, "is_symbol", False):
+                return super().get_text_width(text, font_size_pt, text_shaping_params)
+            if font_size_pt > self.biggest_size_pt:
+                self.biggest_size_pt = font_size_pt
+            if id(self) not in known:
+                known[id(self)] = Widths(self)
+            return len(text), known[id(self)].of(text) * font_size_pt * 0.001
+
+    for font in fonts:
+        if type(font) is TTFFont:
+            font.__class__ = QuickFont
+
+
 def document(say, footer, design="classic"):
     from fpdf import FPDF
     from fpdf.enums import TextDirection, XPos, YPos
@@ -277,6 +354,7 @@ def document(say, footer, design="classic"):
                           "Install one (for example Noto Sans CJK) or put it in TGWITNESS_FONT_DIR; "
                           "the HTML and JSON reports are complete without it.")
     pdf.set_fallback_fonts(fallbacks, exact_match=False)
+    quick_fonts(pdf.fonts.values())
     try:
         pdf.set_text_shaping(True)
         pdf.set_text_shaping(False)

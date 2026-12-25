@@ -54,7 +54,7 @@ class PanelFiles(StaticFiles):
         self.document = TAG.sub(decorate, document).replace('<script', '<script type="importmap">' + metadata + '</script><script', 1)
         self.policy = POLICY.format(script_hash=" '" + metadata_hash + "'")
         self.showcase_documents = {name: TAG.sub(decorate, (root / name).read_text(encoding='utf-8'))
-                                   for name in ('showcase.html', 'showcase-manage.html')}
+                                   for name in ('showcase.html', 'showcase-manage.html', 'watch.html')}
 
     async def get_response(self, path, scope):
         if path in self.showcase_documents and scope['method'] in ('GET', 'HEAD'):

@@ -385,7 +385,17 @@
       "Overall": "Overall",
       "signature not checked: no matching root in --tsa-ca": "signature not checked: no matching root in --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.",
-      "signed pages supplied and checked: {checked} of {total}": "signed pages supplied and checked: {checked} of {total}"
+      "signed pages supplied and checked: {checked} of {total}": "signed pages supplied and checked: {checked} of {total}",
+      "Witness report": "Witness report",
+      "Witness key": "Witness key",
+      "Witness archive": "Witness archive",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: signed the list of its {n} records · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} of {total} records found, unchanged",
+      "{name}: not given; add it with --archive": "{name}: not given; add it with --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.",
+      "Recorded by several witnesses": "Recorded by several witnesses",
+      "Not seen by everyone": "Not seen by everyone",
+      "{n} of {total}": "{n} of {total}"
     },
     "reader": {
       "launch": "Extract the whole ZIP. Double-click VERIFY.cmd, or drag the original ZIP onto it. On macOS/Linux run sh VERIFY.sh.",
@@ -821,7 +831,17 @@
       "Overall": "Загалом",
       "signature not checked: no matching root in --tsa-ca": "підпис не перевірено: відсутній відповідний кореневий сертифікат у параметрі --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Дійсна печатка показує, які збережені записи були надіслані моделі, що вона відповіла та як аналітики доопрацювали звіт, який не зазнав змін з моменту підписання. Цитата, що збігається із збереженим записом, підтверджує саме саму цитату, а не висновок, зроблений на її основі: результати роботи моделі та висновки аналітиків залишаються лише думками.",
-      "signed pages supplied and checked: {checked} of {total}": "Надано та перевірено підписаних сторінок: {checked} із {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Надано та перевірено підписаних сторінок: {checked} із {total}",
+      "Witness report": "Звіт свідків",
+      "Witness key": "Ключ свідка",
+      "Witness archive": "Архів свідка",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: підписав список своїх записів: {n} · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: знайдено записів без змін: {n} з {total}",
+      "{name}: not given; add it with --archive": "{name}: не вказано; додайте його через --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Підписи показують, що ключ кожного свідка підписав список його записів і що відтоді у звіті нічого не змінилося. Свідки працюють в одній програмі й за одним годинником: їхній збіг не є підтвердженням незалежних сторін.",
+      "Recorded by several witnesses": "Записали кілька свідків",
+      "Not seen by everyone": "Бачили не всі",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Розпакуйте весь ZIP. Двічі натисніть VERIFY.cmd або перетягніть на нього вихідний ZIP. У macOS/Linux виконайте sh VERIFY.sh.",
@@ -1257,7 +1277,17 @@
       "Overall": "En general",
       "signature not checked: no matching root in --tsa-ca": "Firma no comprobada: no se ha encontrado ninguna raíz coincidente en --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Un sello válido indica qué registros guardados se enviaron a la modelo, qué respondió ella y cómo revisaron los analistas el informe, sin que se hayan producido cambios desde que se firmaron. Una cita que coincida con su registro guardado acredita la cita, no la conclusión extraída de ella: los hallazgos de la modelo y las conclusiones de los analistas siguen siendo opiniones.",
-      "signed pages supplied and checked: {checked} of {total}": "páginas firmadas proporcionadas y comprobadas: {checked} de {total}"
+      "signed pages supplied and checked: {checked} of {total}": "páginas firmadas proporcionadas y comprobadas: {checked} de {total}",
+      "Witness report": "Informe de testigos",
+      "Witness key": "Clave del testigo",
+      "Witness archive": "Archivo del testigo",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: firmó la lista de sus {n} registros · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} de {total} registros encontrados, sin cambios",
+      "{name}: not given; add it with --archive": "{name}: no indicado; añádelo con --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Las firmas muestran que la clave de cada testigo firmó la lista de sus registros y que nada del informe ha cambiado desde entonces. Los testigos funcionan en un mismo programa y comparten su reloj: su coincidencia no es una confirmación de partes independientes.",
+      "Recorded by several witnesses": "Registrado por varios testigos",
+      "Not seen by everyone": "No visto por todos",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Extraiga todo el ZIP. Haga doble clic en VERIFY.cmd o arrastre el ZIP original sobre él. En macOS/Linux ejecute sh VERIFY.sh.",
@@ -1693,7 +1723,17 @@
       "Overall": "Conclusão",
       "signature not checked: no matching root in --tsa-ca": "assinatura não verificada: nenhuma raiz correspondente em --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Um selo válido indica quais registros salvos foram enviados ao modelo, o que ele respondeu e como os analistas revisaram o relatório, sem alterações desde que foram assinados. Uma citação que corresponda ao registro salvo comprova a citação em si, não a conclusão tirada a partir dela: as descobertas do modelo e as conclusões dos analistas continuam sendo opiniões.",
-      "signed pages supplied and checked: {checked} of {total}": "páginas assinadas fornecidas e verificadas: {checked} de {total}"
+      "signed pages supplied and checked: {checked} of {total}": "páginas assinadas fornecidas e verificadas: {checked} de {total}",
+      "Witness report": "Relatório de testemunhas",
+      "Witness key": "Chave da testemunha",
+      "Witness archive": "Arquivo da testemunha",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: assinou a lista dos seus {n} registros · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} de {total} registros encontrados, sem alterações",
+      "{name}: not given; add it with --archive": "{name}: não informado; adicione com --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "As assinaturas mostram que a chave de cada testemunha assinou a lista dos seus registros e que nada no relatório mudou desde então. As testemunhas funcionam em um mesmo programa e usam o mesmo relógio: a concordância entre elas não é confirmação de partes independentes.",
+      "Recorded by several witnesses": "Registrado por várias testemunhas",
+      "Not seen by everyone": "Não visto por todos",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Extraia todo o ZIP. Dê um duplo clique em VERIFY.cmd ou arraste o ZIP original sobre ele. No macOS/Linux, execute sh VERIFY.sh.",
@@ -2129,7 +2169,17 @@
       "Overall": "Genel olarak",
       "signature not checked: no matching root in --tsa-ca": "imza kontrol edilmedi: --tsa-ca seçeneğinde eşleşen kök bulunamadı",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Geçerli bir mühür, modele hangi kaydedilmiş kayıtların gönderildiğini, modelin ne yanıt verdiğini ve analistlerin raporu nasıl revize ettiğini gösterir; bu bilgiler, imzalandıklarından beri değişmemiştir. Kaydedilmiş kayıtla eşleşen bir alıntı, alıntıyı doğrular; ancak ondan çıkarılan sonucu değil: model bulguları ve analistlerin sonuçları, yalnızca görüş niteliğindedir.",
-      "signed pages supplied and checked: {checked} of {total}": "sağlanan ve kontrol edilen imzalı sayfalar: {checked} / {total}"
+      "signed pages supplied and checked: {checked} of {total}": "sağlanan ve kontrol edilen imzalı sayfalar: {checked} / {total}",
+      "Witness report": "Tanık raporu",
+      "Witness key": "Tanık anahtarı",
+      "Witness archive": "Tanık arşivi",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: {n} kaydının listesini imzaladı · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {total} kayıttan {n} tanesi değişmeden bulundu",
+      "{name}: not given; add it with --archive": "{name}: verilmedi; --archive ile ekleyin",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "İmzalar, her tanığın anahtarının kendi kayıt listesini imzaladığını ve o zamandan beri raporda hiçbir şeyin değişmediğini gösterir. Tanıklar tek programda çalışır ve aynı saati kullanır: aralarındaki uyum bağımsız tarafların doğrulaması değildir.",
+      "Recorded by several witnesses": "Birden fazla tanık kaydetti",
+      "Not seen by everyone": "Herkes görmedi",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "ZIP dosyasının tamamını çıkarın. VERIFY.cmd dosyasına çift tıklayın veya özgün ZIP dosyasını üzerine sürükleyin. macOS/Linux üzerinde sh VERIFY.sh çalıştırın.",
@@ -2565,7 +2615,17 @@
       "Overall": "بشكل عام",
       "signature not checked: no matching root in --tsa-ca": "لم يتم التحقق من التوقيع: لا يوجد جذر مطابق في --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "يُظهر الختم الصحيح السجلات المحفوظة التي أُرسلت إلى النموذج، وما كان ردّه، وكيف قام المحللون بمراجعة التقرير، دون تغيير منذ توقيعها. والاقتباس الذي يتطابق مع السجل المحفوظ يثبت صحة الاقتباس نفسه، وليس الاستنتاج المستخلص منه: فنتائج النموذج واستنتاجات المحللين تظل مجرد آراء.",
-      "signed pages supplied and checked: {checked} of {total}": "الصفحات الموقعة التي تم توفيرها والتحقق منها: {checked} من {total}"
+      "signed pages supplied and checked: {checked} of {total}": "الصفحات الموقعة التي تم توفيرها والتحقق منها: {checked} من {total}",
+      "Witness report": "تقرير الشهود",
+      "Witness key": "مفتاح الشاهد",
+      "Witness archive": "أرشيف الشاهد",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: وقّع قائمة سجلاته وعددها {n} · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: عُثر على {n} من {total} من السجلات دون تغيير",
+      "{name}: not given; add it with --archive": "{name}: لم يُقدَّم؛ أضفه عبر --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "تُظهر التوقيعات أن مفتاح كل شاهد وقّع قائمة سجلاته وأن شيئًا في التقرير لم يتغير منذ ذلك الحين. يعمل الشهود في برنامج واحد وبساعة واحدة: تطابقهم ليس تأكيدًا من أطراف مستقلة.",
+      "Recorded by several witnesses": "سجّله عدة شهود",
+      "Not seen by everyone": "لم يره الجميع",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "استخرج محتويات ZIP بالكامل. انقر مرتين على VERIFY.cmd أو اسحب ملف ZIP الأصلي إليه. على macOS/Linux شغّل sh VERIFY.sh.",
@@ -3001,7 +3061,17 @@
       "Overall": "در مجموع",
       "signature not checked: no matching root in --tsa-ca": "امضا بررسی نشده: ریشهٔ مطابقت‌دار در --tsa-ca یافت نشد",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "یک مهر معتبر نشان می‌دهد کدام سوابق ذخیره‌شده برای مدل ارسال شده، چه پاسخی داده و تحلیلگران چگونه گزارش را بازبینی کرده‌اند، بدون تغییر از زمان امضا. یک نقل‌قول که با سابقه ذخیره‌شده‌اش مطابقت دارد، خودِ نقل‌قول را اثبات می‌کند، نه نتیجه‌گیری استخراج‌شده از آن: یافته‌های مدل و نتیجه‌گیری‌های تحلیلگر همچنان نظر هستند.",
-      "signed pages supplied and checked: {checked} of {total}": "صفحات امضا شده ارائه و بررسی شده: {checked} از {total}"
+      "signed pages supplied and checked: {checked} of {total}": "صفحات امضا شده ارائه و بررسی شده: {checked} از {total}",
+      "Witness report": "گزارش شاهدان",
+      "Witness key": "کلید شاهد",
+      "Witness archive": "بایگانی شاهد",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: فهرست {n} ثبت خود را امضا کرد · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} از {total} ثبت بدون تغییر یافت شد",
+      "{name}: not given; add it with --archive": "{name}: داده نشده؛ با --archive اضافه کنید",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "امضاها نشان می‌دهند کلید هر شاهد فهرست ثبت‌هایش را امضا کرده و از آن پس چیزی در گزارش تغییر نکرده است. شاهدها در یک برنامه و با یک ساعت کار می‌کنند: هم‌خوانی آن‌ها تأیید طرف‌های مستقل نیست.",
+      "Recorded by several witnesses": "ثبت‌شده توسط چند شاهد",
+      "Not seen by everyone": "همه ندیده‌اند",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "تمام محتوای ZIP را استخراج کنید. روی VERIFY.cmd دوبار کلیک کنید یا ZIP اصلی را روی آن بکشید. در macOS/Linux دستور sh VERIFY.sh را اجرا کنید.",
@@ -3437,7 +3507,17 @@
       "Overall": "مجموعی طور پر",
       "signature not checked: no matching root in --tsa-ca": "دستخط کی تصدیق نہیں ہوئی: --tsa-ca میں کوئی مطابقت رکھنے والا روٹ نہیں ملا",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "ایک درست مہر بتاتی ہے کہ ماڈل کو کون سے محفوظ شدہ ریکارڈز بھیجے گئے تھے، اس نے کیا جواب دیا اور تجزیہ کاروں نے رپورٹ میں کیسی ترامیم کیں، جو دستخط کے بعد سے تبدیل نہیں ہوئیں۔ ایک اقتباس جو اپنے محفوظ شدہ ریکارڈ سے مطابقت رکھتا ہو تو وہ اقتباس ثابت ہوتا ہے، نہ کہ اس سے اخذ کردہ نتیجہ: ماڈل کے نتائج اور تجزیہ کاروں کے استدلال رائے ہی رہتے ہیں۔",
-      "signed pages supplied and checked: {checked} of {total}": "فراہم کردہ اور چیک شدہ دستخط شدہ صفحات: {checked} میں سے {total}"
+      "signed pages supplied and checked: {checked} of {total}": "فراہم کردہ اور چیک شدہ دستخط شدہ صفحات: {checked} میں سے {total}",
+      "Witness report": "گواہوں کی رپورٹ",
+      "Witness key": "گواہ کی کلید",
+      "Witness archive": "گواہ کا آرکائیو",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: اپنے {n} ریکارڈوں کی فہرست پر دستخط کیے · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {total} میں سے {n} ریکارڈ بغیر تبدیلی ملے",
+      "{name}: not given; add it with --archive": "{name}: نہیں دیا گیا؛ --archive سے شامل کریں",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "دستخط دکھاتے ہیں کہ ہر گواہ کی کلید نے اس کے ریکارڈوں کی فہرست پر دستخط کیے اور تب سے رپورٹ میں کچھ نہیں بدلا۔ گواہ ایک ہی پروگرام میں اور ایک ہی گھڑی سے چلتے ہیں: ان کی مطابقت آزاد فریقوں کی تصدیق نہیں ہے۔",
+      "Recorded by several witnesses": "کئی گواہوں نے ریکارڈ کیا",
+      "Not seen by everyone": "سب نے نہیں دیکھا",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "پورا ZIP نکالیں۔ VERIFY.cmd پر دو بار کلک کریں یا اصل ZIP کو اس پر کھینچ کر چھوڑیں۔ macOS/Linux پر sh VERIFY.sh چلائیں۔",
@@ -3873,7 +3953,17 @@
       "Overall": "कुल मिलाकर",
       "signature not checked: no matching root in --tsa-ca": "हस्ताक्षर की जाँच नहीं की गई: --tsa-ca में कोई मेल खाने वाला रूट नहीं मिला",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "एक वैध सील दिखाती है कि मॉडल को कौन से सहेजे गए रिकॉर्ड भेजे गए थे, उसने क्या उत्तर दिया और विश्लेषकों ने रिपोर्ट में कैसे संशोधन किया, जो हस्ताक्षरित होने के बाद से अपरिवर्तित है। एक उद्धरण जो अपने सहेजे गए रिकॉर्ड से मेल खाता है, उद्धरण की प्रामाणिकता साबित करता है, न कि उससे निकाले गए निष्कर्ष की: मॉडल के निष्कर्ष और विश्लेषक के निष्कर्ष केवल राय ही रहते हैं।",
-      "signed pages supplied and checked: {checked} of {total}": "प्रदान और जाँचे गए हस्ताक्षरित पृष्ठ: {checked} में से {total}"
+      "signed pages supplied and checked: {checked} of {total}": "प्रदान और जाँचे गए हस्ताक्षरित पृष्ठ: {checked} में से {total}",
+      "Witness report": "गवाहों की रिपोर्ट",
+      "Witness key": "गवाह की कुंजी",
+      "Witness archive": "गवाह का आर्काइव",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: अपने {n} रिकॉर्डों की सूची पर हस्ताक्षर किए · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {total} में से {n} रिकॉर्ड बिना बदलाव मिले",
+      "{name}: not given; add it with --archive": "{name}: नहीं दिया गया; --archive से जोड़ें",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "हस्ताक्षर दिखाते हैं कि हर गवाह की कुंजी ने उसके रिकॉर्डों की सूची पर हस्ताक्षर किए और तब से रिपोर्ट में कुछ नहीं बदला। गवाह एक ही प्रोग्राम में और एक ही घड़ी से चलते हैं: उनका मिलान स्वतंत्र पक्षों की पुष्टि नहीं है।",
+      "Recorded by several witnesses": "कई गवाहों ने दर्ज किया",
+      "Not seen by everyone": "सबने नहीं देखा",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "पूरा ZIP निकालें। VERIFY.cmd पर डबल-क्लिक करें या मूल ZIP को उस पर खींचकर छोड़ें। macOS/Linux पर sh VERIFY.sh चलाएँ।",
@@ -4309,7 +4399,17 @@
       "Overall": "Secara keseluruhan",
       "signature not checked: no matching root in --tsa-ca": "tanda tangan belum diverifikasi: tidak ada root yang cocok dalam --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Segel yang sah menunjukkan catatan tersimpan mana yang dikirimkan kepada model, apa yang dijawabnya, dan bagaimana analis merevisi laporan tersebut, yang tidak berubah sejak ditandatangani. Kutipan yang sesuai dengan catatan tersimpan membuktikan kebenaran kutipan tersebut, bukan kesimpulan yang ditarik darinya: temuan model dan kesimpulan analis tetap merupakan pendapat.",
-      "signed pages supplied and checked: {checked} of {total}": "halaman yang ditandatangani telah disediakan dan diverifikasi: {checked} dari {total}"
+      "signed pages supplied and checked: {checked} of {total}": "halaman yang ditandatangani telah disediakan dan diverifikasi: {checked} dari {total}",
+      "Witness report": "Laporan saksi",
+      "Witness key": "Kunci saksi",
+      "Witness archive": "Arsip saksi",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: menandatangani daftar {n} catatannya · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} dari {total} catatan ditemukan, tidak berubah",
+      "{name}: not given; add it with --archive": "{name}: tidak diberikan; tambahkan dengan --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Tanda tangan menunjukkan bahwa kunci setiap saksi menandatangani daftar catatannya dan tidak ada yang berubah dalam laporan sejak itu. Para saksi berjalan dalam satu program dan memakai jam yang sama: kesesuaian mereka bukan konfirmasi pihak independen.",
+      "Recorded by several witnesses": "Dicatat beberapa saksi",
+      "Not seen by everyone": "Tidak dilihat semua",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Ekstrak seluruh ZIP. Klik dua kali VERIFY.cmd atau seret ZIP asli ke atasnya. Pada macOS/Linux, jalankan sh VERIFY.sh.",
@@ -4745,7 +4845,17 @@
       "Overall": "Tổng quan",
       "signature not checked: no matching root in --tsa-ca": "Chưa kiểm tra chữ ký: không tìm thấy chứng chỉ gốc khớp trong --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Một con dấu hợp lệ cho thấy các bản ghi đã lưu nào đã được gửi cho mô hình, mô hình đã trả lời gì và cách các nhà phân tích đã chỉnh sửa báo cáo, không thay đổi kể từ khi được ký. Một trích dẫn trùng khớp với bản ghi đã lưu của nó chứng minh tính xác thực của trích dẫn đó, chứ không phải kết luận được rút ra từ nó: các phát hiện của mô hình và kết luận của nhà phân tích vẫn chỉ là ý kiến.",
-      "signed pages supplied and checked: {checked} of {total}": "Số trang đã ký được cung cấp và kiểm tra: {checked} trong tổng số {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Số trang đã ký được cung cấp và kiểm tra: {checked} trong tổng số {total}",
+      "Witness report": "Báo cáo nhân chứng",
+      "Witness key": "Khóa nhân chứng",
+      "Witness archive": "Tệp lưu trữ của nhân chứng",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: đã ký danh sách {n} bản ghi của mình · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: tìm thấy {n} trên {total} bản ghi, không thay đổi",
+      "{name}: not given; add it with --archive": "{name}: chưa cung cấp; thêm bằng --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Chữ ký cho thấy khóa của mỗi nhân chứng đã ký danh sách bản ghi của nó và từ đó báo cáo không thay đổi. Các nhân chứng chạy trong một chương trình và dùng chung đồng hồ: sự trùng khớp giữa chúng không phải là xác nhận của các bên độc lập.",
+      "Recorded by several witnesses": "Được nhiều nhân chứng ghi lại",
+      "Not seen by everyone": "Không phải ai cũng thấy",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Giải nén toàn bộ ZIP. Nhấp đúp VERIFY.cmd hoặc kéo ZIP gốc vào đó. Trên macOS/Linux, chạy sh VERIFY.sh.",
@@ -5181,7 +5291,17 @@
       "Overall": "总体而言",
       "signature not checked: no matching root in --tsa-ca": "未验证签名：--tsa-ca 中未找到匹配的根证书",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "有效的印章会显示模型收到了哪些保存记录、给出了什么答复，以及分析师如何修订了报告——这些内容自签名以来均未更改。与保存记录相符的引文仅能证明该引文本身，而非由此得出的结论：模型的发现和分析师的结论仍仅为观点。",
-      "signed pages supplied and checked: {checked} of {total}": "已提供并验证的签名页面：{checked}/{total}"
+      "signed pages supplied and checked: {checked} of {total}": "已提供并验证的签名页面：{checked}/{total}",
+      "Witness report": "见证者报告",
+      "Witness key": "见证者密钥",
+      "Witness archive": "见证者归档",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}：已签署其 {n} 条记录的清单 · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}：找到 {total} 条中的 {n} 条记录，未改变",
+      "{name}: not given; add it with --archive": "{name}：未提供；请用 --archive 添加",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "签名表明每个见证者的密钥签署了其记录清单，且此后报告没有任何改变。见证者运行在同一程序中并共用时钟：它们之间的一致并非独立方的证实。",
+      "Recorded by several witnesses": "多个见证者都有记录",
+      "Not seen by everyone": "并非所有人都看到",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "请完整解压 ZIP。双击 VERIFY.cmd，或将原始 ZIP 拖到它上面。在 macOS/Linux 中运行 sh VERIFY.sh。",
@@ -5617,7 +5737,17 @@
       "Overall": "Dans l'ensemble",
       "signature not checked: no matching root in --tsa-ca": "Signature non vérifiée : aucune racine correspondante dans --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Un sceau valide indique quels enregistrements ont été envoyés au modèle, quelles réponses celui-ci a fournies et comment les analystes ont révisé le rapport, qui n’a pas été modifié depuis sa signature. Une citation qui correspond à son enregistrement prouve l’authenticité de la citation, et non la conclusion qui en est tirée : les résultats du modèle et les conclusions des analystes restent des opinions.",
-      "signed pages supplied and checked: {checked} of {total}": "Pages signées fournies et vérifiées : {checked} sur {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Pages signées fournies et vérifiées : {checked} sur {total}",
+      "Witness report": "Rapport des témoins",
+      "Witness key": "Clé du témoin",
+      "Witness archive": "Archive du témoin",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name} : a signé la liste de ses {n} enregistrements · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name} : {n} enregistrements sur {total} retrouvés, inchangés",
+      "{name}: not given; add it with --archive": "{name} : non fournie ; ajoutez-la avec --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Les signatures montrent que la clé de chaque témoin a signé la liste de ses enregistrements et que rien n'a changé dans le rapport depuis. Les témoins fonctionnent dans un même programme et partagent son horloge : leur concordance n'est pas une confirmation par des parties indépendantes.",
+      "Recorded by several witnesses": "Enregistré par plusieurs témoins",
+      "Not seen by everyone": "Pas vu par tous",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Extrayez tout le ZIP. Double-cliquez sur VERIFY.cmd ou déposez le ZIP original dessus. Sous macOS/Linux, exécutez sh VERIFY.sh.",
@@ -6053,7 +6183,17 @@
       "Overall": "Gesamt",
       "signature not checked: no matching root in --tsa-ca": "Signatur nicht überprüft: keine übereinstimmende Root-Zertifizierungsstelle in --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Ein gültiges Siegel zeigt an, welche gespeicherten Aufzeichnungen dem Modell gesendet wurden, wie es geantwortet hat und wie Analysten den Bericht überarbeitet haben – unverändert seit der Signierung. Ein Zitat, das mit dem gespeicherten Datensatz übereinstimmt, bestätigt das Zitat, nicht jedoch die daraus gezogene Schlussfolgerung: Die Ergebnisse des Modells und die Schlussfolgerungen der Analysten bleiben Meinungen.",
-      "signed pages supplied and checked: {checked} of {total}": "Bereitgestellte und geprüfte signierte Seiten: {checked} von {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Bereitgestellte und geprüfte signierte Seiten: {checked} von {total}",
+      "Witness report": "Zeugenbericht",
+      "Witness key": "Schlüssel des Zeugen",
+      "Witness archive": "Archiv des Zeugen",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: hat die Liste seiner {n} Einträge signiert · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} von {total} Einträgen gefunden, unverändert",
+      "{name}: not given; add it with --archive": "{name}: nicht angegeben; mit --archive hinzufügen",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Die Signaturen zeigen, dass der Schlüssel jedes Zeugen die Liste seiner Einträge signiert hat und sich seitdem nichts im Bericht geändert hat. Die Zeugen laufen in einem Programm und nutzen dieselbe Uhr: Ihre Übereinstimmung ist keine Bestätigung durch unabhängige Parteien.",
+      "Recorded by several witnesses": "Von mehreren Zeugen aufgezeichnet",
+      "Not seen by everyone": "Nicht von allen gesehen",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Entpacken Sie die gesamte ZIP-Datei. Doppelklicken Sie auf VERIFY.cmd oder ziehen Sie die ursprüngliche ZIP-Datei darauf. Unter macOS/Linux führen Sie sh VERIFY.sh aus.",
@@ -6489,7 +6629,17 @@
       "Overall": "In generale",
       "signature not checked: no matching root in --tsa-ca": "firma non verificata: nessuna radice corrispondente in --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Un sigillo valido indica quali registrazioni salvate sono state inviate al modello, cosa ha risposto e come gli analisti hanno rivisto il rapporto, che è rimasto invariato da quando è stato firmato. Una citazione che corrisponde alla registrazione salvata ne attesta la veridicità, non la conclusione che ne deriva: i risultati del modello e le conclusioni degli analisti rimangono opinioni.",
-      "signed pages supplied and checked: {checked} of {total}": "pagine firmate fornite e verificate: {checked} su {total}"
+      "signed pages supplied and checked: {checked} of {total}": "pagine firmate fornite e verificate: {checked} su {total}",
+      "Witness report": "Rapporto dei testimoni",
+      "Witness key": "Chiave del testimone",
+      "Witness archive": "Archivio del testimone",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: ha firmato l'elenco delle sue {n} registrazioni · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} registrazioni su {total} trovate, invariate",
+      "{name}: not given; add it with --archive": "{name}: non fornito; aggiungilo con --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Le firme mostrano che la chiave di ogni testimone ha firmato l'elenco delle sue registrazioni e che da allora nulla nel rapporto è cambiato. I testimoni funzionano in un solo programma e ne condividono l'orologio: la loro concordanza non è una conferma di parti indipendenti.",
+      "Recorded by several witnesses": "Registrato da più testimoni",
+      "Not seen by everyone": "Non visto da tutti",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Estrai l'intero ZIP. Fai doppio clic su VERIFY.cmd oppure trascinaci sopra lo ZIP originale. Su macOS/Linux esegui sh VERIFY.sh.",
@@ -6925,7 +7075,17 @@
       "Overall": "Umuman olganda",
       "signature not checked: no matching root in --tsa-ca": "Imzo tekshirilmadi: --tsa-cada mos keladigan root topilmadi",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Amaldagi muhr modelga qaysi saqlangan yozuvlar yuborilganini, u nimaga javob berganini va tahlilchilar hisobotni imzolanganidan beri o'zgartirmagan holda qanday qayta ko'rib chiqqanini ko'rsatadi. Saqlangan yozuvga mos keladigan iqtibos iqtibosni tasdiqlaydi, undan chiqarilgan xulosani emas: model topilmalari va tahlilchi xulosalari fikr-mulohaza bo'lib qoladi.",
-      "signed pages supplied and checked: {checked} of {total}": "Taqdim etilgan va tekshirilgan imzolangan sahifalar: {checked}dan {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Taqdim etilgan va tekshirilgan imzolangan sahifalar: {checked}dan {total}",
+      "Witness report": "Guvohlar hisoboti",
+      "Witness key": "Guvoh kaliti",
+      "Witness archive": "Guvoh arxivi",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: o‘zining {n} ta yozuvi ro‘yxatini imzolagan · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {total} ta yozuvdan {n} tasi o‘zgarishsiz topildi",
+      "{name}: not given; add it with --archive": "{name}: berilmagan; --archive bilan qo‘shing",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Imzolar har bir guvohning kaliti uning yozuvlari ro‘yxatini imzolaganini va shundan beri hisobotda hech narsa o‘zgarmaganini ko‘rsatadi. Guvohlar bitta dasturda va bitta soat bo‘yicha ishlaydi: ularning mosligi mustaqil tomonlar tasdig‘i emas.",
+      "Recorded by several witnesses": "Bir necha guvoh yozib olgan",
+      "Not seen by everyone": "Hamma ko‘rmagan",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "ZIP arxivini to‘liq oching. VERIFY.cmd faylini ikki marta bosing yoki asl ZIP faylini uning ustiga olib boring. macOS/Linux tizimida sh VERIFY.sh buyrug‘ini bajaring.",
@@ -7361,7 +7521,17 @@
       "Overall": "전체적으로",
       "signature not checked: no matching root in --tsa-ca": "서명 확인 실패: --tsa-ca에 일치하는 루트 인증서가 없음",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "유효한 인장은 모델에게 어떤 저장된 기록이 전송되었는지, 모델이 어떻게 응답했는지, 그리고 분석가들이 보고서를 어떻게 수정했는지를 보여주며, 이 내용은 서명된 이후로 변경되지 않았습니다. 저장된 기록과 일치하는 인용문은 해당 인용문 자체를 입증할 뿐, 그로부터 도출된 결론을 입증하지는 않습니다. 모델의 분석 결과와 분석가의 결론은 여전히 의견에 불과합니다.",
-      "signed pages supplied and checked: {checked} of {total}": "제공 및 확인된 서명된 페이지: {checked} / {total}"
+      "signed pages supplied and checked: {checked} of {total}": "제공 및 확인된 서명된 페이지: {checked} / {total}",
+      "Witness report": "증인 보고서",
+      "Witness key": "증인 키",
+      "Witness archive": "증인 보관 파일",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: 자신의 기록 {n}개 목록에 서명함 · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: 기록 {total}개 중 {n}개를 변경 없이 찾음",
+      "{name}: not given; add it with --archive": "{name}: 제공되지 않음; --archive로 추가하세요",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "서명은 각 증인의 키가 자신의 기록 목록에 서명했고 그 뒤 보고서에서 아무것도 바뀌지 않았음을 보여 줍니다. 증인들은 한 프로그램에서 실행되며 같은 시계를 씁니다. 이들의 일치는 독립된 당사자의 확인이 아닙니다.",
+      "Recorded by several witnesses": "여러 증인이 기록함",
+      "Not seen by everyone": "모두가 보지는 않음",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "ZIP 전체를 압축 해제하세요. VERIFY.cmd를 두 번 클릭하거나 원본 ZIP을 그 위로 끌어 놓으세요. macOS/Linux에서는 sh VERIFY.sh를 실행하세요.",
@@ -7797,7 +7967,17 @@
       "Overall": "總體而言",
       "signature not checked: no matching root in --tsa-ca": "未驗證簽名：--tsa-ca 參數中未找到相符的根憑證",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "有效的印章會顯示模型收到了哪些儲存紀錄、其回覆內容，以及分析師如何修訂報告——這些內容自簽署以來均未變更。與儲存紀錄相符的引述僅能證明該引述本身，而非據此得出的結論：模型的發現與分析師的結論仍屬個人意見。",
-      "signed pages supplied and checked: {checked} of {total}": "已提供並驗證的簽名頁面：{checked} 共 {total} 頁"
+      "signed pages supplied and checked: {checked} of {total}": "已提供並驗證的簽名頁面：{checked} 共 {total} 頁",
+      "Witness report": "見證者報告",
+      "Witness key": "見證者金鑰",
+      "Witness archive": "見證者封存檔",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}：已簽署其 {n} 筆記錄的清單 · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}：找到 {total} 筆中的 {n} 筆記錄，未變更",
+      "{name}: not given; add it with --archive": "{name}：未提供；請用 --archive 新增",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "簽章顯示每個見證者的金鑰簽署了其記錄清單，且此後報告沒有任何變更。見證者在同一程式中執行並共用時鐘：它們之間的一致並非獨立方的證實。",
+      "Recorded by several witnesses": "多個見證者都有記錄",
+      "Not seen by everyone": "並非所有人都看到",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "請完整解壓縮 ZIP。按兩下 VERIFY.cmd，或將原始 ZIP 拖曳到它上面。在 macOS/Linux 中執行 sh VERIFY.sh。",
@@ -8233,7 +8413,17 @@
       "Overall": "Secara keseluruhan",
       "signature not checked: no matching root in --tsa-ca": "tandatangan tidak disemak: tiada akar sepadan dalam --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Segel sah menunjukkan rekod yang disimpan, apa yang dihantar kepada model, apa jawapannya dan bagaimana penganalisis menyemak semula laporan itu, tanpa perubahan sejak ia ditandatangani. Petikan yang sepadan dengan rekod simpanannya membuktikan petikan itu, bukan kesimpulan yang diperoleh daripadanya: penemuan model dan kesimpulan penganalisis kekal sebagai pendapat.",
-      "signed pages supplied and checked: {checked} of {total}": "halaman yang ditandatangani dibekalkan dan disemak: {checked} daripada {total}"
+      "signed pages supplied and checked: {checked} of {total}": "halaman yang ditandatangani dibekalkan dan disemak: {checked} daripada {total}",
+      "Witness report": "Laporan saksi",
+      "Witness key": "Kunci saksi",
+      "Witness archive": "Arkib saksi",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: menandatangani senarai {n} rekodnya · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {n} daripada {total} rekod ditemui, tidak berubah",
+      "{name}: not given; add it with --archive": "{name}: tidak diberikan; tambah dengan --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Tandatangan menunjukkan bahawa kunci setiap saksi menandatangani senarai rekodnya dan tiada apa dalam laporan berubah sejak itu. Para saksi berjalan dalam satu program dan berkongsi jamnya: persetujuan mereka bukan pengesahan pihak bebas.",
+      "Recorded by several witnesses": "Direkodkan oleh beberapa saksi",
+      "Not seen by everyone": "Tidak dilihat semua",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Ekstrak keseluruhan ZIP. Klik dua kali VERIFY.cmd atau seret ZIP asal ke atasnya. Pada macOS/Linux, jalankan sh VERIFY.sh.",
@@ -8669,7 +8859,17 @@
       "Overall": "Ogólnie",
       "signature not checked: no matching root in --tsa-ca": "podpis nie został sprawdzony: brak pasującego certyfikatu głównego w --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Prawidłowa pieczęć wskazuje, które zapisane dane zostały przesłane modelowi, jaka była jego odpowiedź oraz w jaki sposób analitycy zaktualizowali raport – dane te pozostają niezmienione od momentu ich podpisania. Cytat zgodny z zapisanym zapisem potwierdza sam cytat, a nie wniosek z niego wyciągnięty: wyniki modelu i wnioski analityków pozostają opiniami.",
-      "signed pages supplied and checked: {checked} of {total}": "Dostarczone i sprawdzone podpisane strony: {checked} z {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Dostarczone i sprawdzone podpisane strony: {checked} z {total}",
+      "Witness report": "Raport świadków",
+      "Witness key": "Klucz świadka",
+      "Witness archive": "Archiwum świadka",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: podpisał listę swoich zapisów: {n} · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: znaleziono bez zmian zapisów: {n} z {total}",
+      "{name}: not given; add it with --archive": "{name}: nie podano; dodaj je przez --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Podpisy pokazują, że klucz każdego świadka podpisał listę jego zapisów i że od tego czasu nic w raporcie się nie zmieniło. Świadkowie działają w jednym programie i korzystają z jednego zegara: ich zgodność nie jest potwierdzeniem niezależnych stron.",
+      "Recorded by several witnesses": "Zapisane przez kilku świadków",
+      "Not seen by everyone": "Nie wszyscy widzieli",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Rozpakuj cały ZIP. Kliknij dwukrotnie VERIFY.cmd lub przeciągnij na niego oryginalny ZIP. W macOS/Linux uruchom sh VERIFY.sh.",
@@ -9105,7 +9305,17 @@
       "Overall": "全体として",
       "signature not checked: no matching root in --tsa-ca": "署名が確認されませんでした：--tsa-ca に一致するルートがありません",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "有効なシールには、モデルに送信された保存記録、モデルの回答内容、およびアナリストによるレポートの修正内容が示されており、これらは署名されて以来変更されていません。保存記録と一致する引用文は、その引用文そのものを証明するものであり、そこから導き出された結論を証明するものではありません。モデルの調査結果やアナリストの結論はあくまで意見に過ぎません。",
-      "signed pages supplied and checked: {checked} of {total}": "提供および確認された署名付きページ：{checked}／{total}"
+      "signed pages supplied and checked: {checked} of {total}": "提供および確認された署名付きページ：{checked}／{total}",
+      "Witness report": "証人レポート",
+      "Witness key": "証人の鍵",
+      "Witness archive": "証人のアーカイブ",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: 自身の記録 {n} 件の一覧に署名 · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {total} 件中 {n} 件の記録を変更なしで確認",
+      "{name}: not given; add it with --archive": "{name}: 未指定。--archive で追加してください",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "署名は、各証人の鍵が自身の記録の一覧に署名し、その後レポートに変更がないことを示します。証人は一つのプログラムで動作し時計を共有するため、その一致は独立した当事者による確認ではありません。",
+      "Recorded by several witnesses": "複数の証人が記録",
+      "Not seen by everyone": "全員は見ていない",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "ZIP全体を展開してください。VERIFY.cmdをダブルクリックするか、元のZIPをその上にドラッグしてください。macOS/Linuxでは sh VERIFY.sh を実行します。",
@@ -9541,7 +9751,17 @@
       "Overall": "โดยรวม",
       "signature not checked: no matching root in --tsa-ca": "ไม่ตรวจสอบลายเซ็น: ไม่พบรูทที่ตรงกันใน--tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "ตราประทับที่ถูกต้องจะแสดงว่าข้อมูลบันทึกใดที่ส่งไปยังโมเดล, โมเดลตอบอย่างไร และนักวิเคราะห์ได้แก้ไขรายงานอย่างไร โดยข้อมูลเหล่านี้ไม่มีการเปลี่ยนแปลงตั้งแต่ถูกลงนามแล้ว คำพูดที่ตรงกับข้อมูลบันทึกที่เก็บไว้จะยืนยันความถูกต้องของคำพูดนั้น ไม่ใช่ข้อสรุปที่ได้จากคำพูดนั้น: ผลการวิเคราะห์ของโมเดลและข้อสรุปของนักวิเคราะห์ยังคงเป็นความคิดเห็นเท่านั้น",
-      "signed pages supplied and checked: {checked} of {total}": "หน้าที่มีลายเซ็นที่ส่งและตรวจสอบแล้ว: {checked} จาก {total}"
+      "signed pages supplied and checked: {checked} of {total}": "หน้าที่มีลายเซ็นที่ส่งและตรวจสอบแล้ว: {checked} จาก {total}",
+      "Witness report": "รายงานของพยาน",
+      "Witness key": "กุญแจของพยาน",
+      "Witness archive": "ไฟล์เก็บถาวรของพยาน",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: ลงนามในรายการบันทึก {n} รายการของตน · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: พบบันทึก {n} จาก {total} รายการ ไม่เปลี่ยนแปลง",
+      "{name}: not given; add it with --archive": "{name}: ไม่ได้ระบุ เพิ่มด้วย --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "ลายเซ็นแสดงว่ากุญแจของพยานแต่ละรายลงนามในรายการบันทึกของตน และหลังจากนั้นไม่มีสิ่งใดในรายงานเปลี่ยนแปลง พยานทำงานในโปรแกรมเดียวกันและใช้นาฬิกาเดียวกัน ความสอดคล้องกันจึงไม่ใช่การยืนยันจากบุคคลอิสระ",
+      "Recorded by several witnesses": "มีพยานหลายรายบันทึกไว้",
+      "Not seen by everyone": "ไม่ใช่ทุกคนที่เห็น",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "แตกไฟล์ ZIP ทั้งหมด ดับเบิลคลิก VERIFY.cmd หรือลาก ZIP ต้นฉบับไปวางบนไฟล์นั้น สำหรับ macOS/Linux ให้เรียกใช้ sh VERIFY.sh",
@@ -9977,7 +10197,17 @@
       "Overall": "בסה\"כ",
       "signature not checked: no matching root in --tsa-ca": "החתימה לא נבדקה: אין שורש תואם ב---tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "חותמת תקפה מציגה אילו רשומות שמורות נשלחו לדגם, מה הייתה תשובתו וכיצד ערכו האנליסטים את הדוח, ללא שינויים מאז שנחתמו. ציטוט התואם לרשומה השמורה מאמת את הציטוט עצמו, ולא את המסקנה שהוסקה ממנו: ממצאי הדגם ומסקנות האנליסטים נותרים בגדר דעות.",
-      "signed pages supplied and checked: {checked} of {total}": "דפים חתומים שסופקו ונבדקו: {checked} מתוך {total}"
+      "signed pages supplied and checked: {checked} of {total}": "דפים חתומים שסופקו ונבדקו: {checked} מתוך {total}",
+      "Witness report": "דוח עדים",
+      "Witness key": "מפתח העד",
+      "Witness archive": "ארכיון העד",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: חתם על רשימת {n} הרישומים שלו · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: נמצאו {n} מתוך {total} רישומים, ללא שינוי",
+      "{name}: not given; add it with --archive": "{name}: לא סופק; הוסיפו עם --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "החתימות מראות שהמפתח של כל עד חתם על רשימת הרישומים שלו ושמאז דבר בדוח לא השתנה. העדים פועלים בתוכנה אחת וחולקים שעון אחד: ההתאמה ביניהם אינה אישור של גורמים בלתי תלויים.",
+      "Recorded by several witnesses": "נרשם על ידי כמה עדים",
+      "Not seen by everyone": "לא כולם ראו",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "חלצו את כל תוכן ה-ZIP. לחצו פעמיים על VERIFY.cmd או גררו אליו את קובץ ה-ZIP המקורי. ב-macOS/Linux הריצו sh VERIFY.sh.",
@@ -10413,7 +10643,17 @@
       "Overall": "সামগ্রিকভাবে",
       "signature not checked: no matching root in --tsa-ca": "স্বাক্ষর যাচাই করা হয়নি: --tsa-ca-এ কোনো মিলিত রুট নেই",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "একটি বৈধ সীল দেখায় কোন সংরক্ষিত রেকর্ড মডেলকে পাঠানো হয়েছিল, সে কী উত্তর দিয়েছিল এবং বিশ্লেষকরা রিপোর্টটি কীভাবে সংশোধন করেছিলেন, যা স্বাক্ষরের পর থেকে অপরিবর্তিত রয়েছে। একটি উদ্ধৃতি যা তার সংরক্ষিত রেকর্ডের সাথে মেলে, তা উদ্ধৃতির সত্যতা প্রমাণ করে, এর থেকে প্রাপ্ত উপসংহার নয়: মডেলের ফলাফল এবং বিশ্লেষকের উপসংহারগুলো মতামতই থেকে যায়।",
-      "signed pages supplied and checked: {checked} of {total}": "প্রদানকৃত ও যাচাইকৃত স্বাক্ষরিত পৃষ্ঠা: {checked} of {total}"
+      "signed pages supplied and checked: {checked} of {total}": "প্রদানকৃত ও যাচাইকৃত স্বাক্ষরিত পৃষ্ঠা: {checked} of {total}",
+      "Witness report": "সাক্ষীদের প্রতিবেদন",
+      "Witness key": "সাক্ষীর কী",
+      "Witness archive": "সাক্ষীর আর্কাইভ",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: নিজের {n}টি রেকর্ডের তালিকায় স্বাক্ষর করেছে · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: {total}টির মধ্যে {n}টি রেকর্ড অপরিবর্তিত পাওয়া গেছে",
+      "{name}: not given; add it with --archive": "{name}: দেওয়া হয়নি; --archive দিয়ে যোগ করুন",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "স্বাক্ষরগুলো দেখায় যে প্রতিটি সাক্ষীর কী তার রেকর্ডের তালিকায় স্বাক্ষর করেছে এবং এরপর প্রতিবেদনে কিছুই বদলায়নি। সাক্ষীরা একই প্রোগ্রামে ও একই ঘড়িতে চলে: তাদের মিল স্বাধীন পক্ষের নিশ্চয়তা নয়।",
+      "Recorded by several witnesses": "একাধিক সাক্ষী রেকর্ড করেছে",
+      "Not seen by everyone": "সবাই দেখেনি",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "পুরো ZIP খুলে নিন। VERIFY.cmd-তে দুবার ক্লিক করুন অথবা মূল ZIP-টি তার ওপর টেনে ছেড়ে দিন। macOS/Linux-এ sh VERIFY.sh চালান।",
@@ -10849,7 +11089,17 @@
       "Overall": "В целом",
       "signature not checked: no matching root in --tsa-ca": "подпись не проверена: нет соответствующего корневого сертификата в --tsa-ca",
       "A valid seal shows which saved records the model was sent, what it answered and how analysts revised the report, unchanged since they were signed. A quotation that matches its saved record proves the quotation, not the conclusion drawn from it: model findings and analyst conclusions remain opinions.": "Действительная печать показывает, какие сохраненные записи были отправлены модели, что она ответила и как аналитики доработали отчет, который остался неизменным с момента его подписания. Цитата, соответствующая сохраненной записи, подтверждает саму цитату, а не вывод, сделанный на ее основе: результаты модели и выводы аналитиков остаются мнениями.",
-      "signed pages supplied and checked: {checked} of {total}": "Количество предоставленных и проверенных подписанных страниц: {checked} из {total}"
+      "signed pages supplied and checked: {checked} of {total}": "Количество предоставленных и проверенных подписанных страниц: {checked} из {total}",
+      "Witness report": "Отчёт свидетелей",
+      "Witness key": "Ключ свидетеля",
+      "Witness archive": "Архив свидетеля",
+      "{name}: signed the list of its {n} records · {fingerprint}": "{name}: подписал список своих записей: {n} · {fingerprint}",
+      "{name}: {n} of {total} records found, unchanged": "{name}: найдено записей без изменений: {n} из {total}",
+      "{name}: not given; add it with --archive": "{name}: не указан; добавьте его через --archive",
+      "The signatures show that the key of each witness signed the list of its records and that nothing in the report changed since. The witnesses run in one program and share its clock: agreement between them is not a confirmation by independent parties.": "Подписи показывают, что ключ каждого свидетеля подписал список его записей и что с тех пор в отчёте ничего не изменилось. Свидетели работают в одной программе и по одним часам: их совпадение не является подтверждением независимых сторон.",
+      "Recorded by several witnesses": "Записали несколько свидетелей",
+      "Not seen by everyone": "Видели не все",
+      "{n} of {total}": "{n} / {total}"
     },
     "reader": {
       "launch": "Распакуйте весь ZIP. Дважды нажмите VERIFY.cmd или перетащите на него исходный ZIP. В macOS/Linux выполните sh VERIFY.sh.",

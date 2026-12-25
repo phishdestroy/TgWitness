@@ -377,11 +377,14 @@ class Store:
                 "SELECT e.seq,e.hash,json_extract(e.payload,'$.text') AS text,"
                 "json_extract(e.payload,'$.edited_at') AS edited_at,"
                 "json_extract(e.payload,'$.outgoing') AS outgoing,json_extract(e.payload,'$.sent_at') AS sent_at,"
-                "json_extract(e.payload,'$.raw.ttl_period') AS ttl_period,e.payload,m.deleted,m.missing "
+                "json_extract(e.payload,'$.raw.ttl_period') AS ttl_period,json_extract(e.payload,'$.source') AS source,"
+                "json_extract(e.payload,'$.grouped_id') AS grouped_id,"
+                "json_extract(e.payload,'$.public_page.withheld') AS withheld,"
+                "e.payload,m.deleted,m.missing "
                 "FROM message_state_index m LEFT JOIN events e ON e.seq=m.text_seq "
                 "WHERE m.chat_id=? AND m.message_id=?", (chat_id, message_id)).fetchone()
         content = {key: row[key] for key in ("seq", "hash", "text", "edited_at", "outgoing", "sent_at", "ttl_period",
-                                             "payload")} if row and row["seq"] is not None else None
+                                             "source", "grouped_id", "withheld", "payload")} if row and row["seq"] is not None else None
         if content:
             content["observable"] = message_content.of_payload(json.loads(content.pop("payload")))
             content["buttons"] = content["observable"]["buttons"]

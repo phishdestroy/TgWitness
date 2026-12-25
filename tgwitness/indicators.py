@@ -48,7 +48,8 @@ BASE58_WORD = re.compile(r"(?<![A-Za-z0-9])[1-9A-HJ-NP-Za-km-z]{25,44}(?![A-Za-z
 BECH32_WORD = re.compile(r"(?i)(?<![A-Za-z0-9])(?:bc|ltc)1[ac-hj-np-z02-9]{8,87}(?![A-Za-z0-9])")
 EVM = re.compile(r"(?<![A-Za-z0-9])0x[0-9a-fA-F]{40}(?![A-Za-z0-9])")
 WORD = re.compile(r"\S+")
-TON = re.compile(r"(?<![A-Za-z0-9_+/-])[EUk0]Q[A-Za-z0-9_+/-]{46}(?![A-Za-z0-9_+/-])")
+# An address in a link to an explorer or a wallet stands after a slash; the checksum rules out other text.
+TON = re.compile(r"(?<![A-Za-z0-9_+-])[EUk0]Q[A-Za-z0-9_+/-]{46}(?![A-Za-z0-9_+-])")
 TON_RAW = re.compile(r"(?<![\w:-])(?:0|-1):[0-9a-fA-F]{64}(?![0-9a-fA-F])")
 
 IMAGE_PIXELS = 40_000_000
@@ -315,7 +316,9 @@ class Indicators:
                          if item.get(key)})
             if item.get("address") and len(item["address"]) >= 20:
                 self.note("wallet", item["address"], source, ref, at, chain=item.get("chain"), checksum="from payment link",
-                          chain_basis=basis, chain_note="Taken from a payment link in the message.")
+                          chain_basis=basis, chain_note="Taken from a payment link in the message.",
+                          **({"normalized": crypto_ids.normalise(item["address"], "TON")}
+                             if item.get("chain") == "TON" and ton_valid(item["address"]) else {}))
 
     def image(self, sha256, path, ref, at):
         try:

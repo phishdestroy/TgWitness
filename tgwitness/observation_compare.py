@@ -11,8 +11,9 @@ from datetime import datetime
 from .store import canonical, utcnow
 from .verify import fingerprint
 
-KINDS = ("message.new", "message.edited", "message.deleted", "message.missing_on_recheck", "message.recovered")
-CONTENT = ("message.new", "message.edited", "message.recovered")
+KINDS = ("message.new", "message.snapshot", "message.edited", "message.deleted", "message.missing_on_recheck",
+         "message.recovered")
+CONTENT = ("message.new", "message.snapshot", "message.edited", "message.recovered")
 FORMAT = "tgwitness-observation-comparison-v1"
 LIMITATIONS = (
     "Each source is a separate account's journal, signed with its own key; the comparison links their records and "
@@ -20,7 +21,13 @@ LIMITATIONS = (
     "A source without a record of the message may not have been observing the chat then, may not have received the "
     "update, or may lack access; absence alone shows neither deletion nor concealment.",
     "Times are each collector's clock when it received the update; their difference includes delivery and clock "
-    "differences.")
+    "differences.",
+    "A snapshot was read from the chat's history. It shows the content at that time, not when the message was first seen, "
+    "and is left out of the time differences.")
+# Takes the place of the first sentence when a source read the channel's web page.
+PAGE = ("Each source is a separate workspace's journal, signed with its own key; the comparison links their records and "
+        "does not create a new source record. Records marked public_web were read from the channel's web page, without "
+        "an account.")
 AMBIGUOUS = ("Message numbers in private chats, bots and basic groups belong to each account, so the same number in "
              "two accounts need not be the same message.")
 
@@ -35,6 +42,10 @@ def content_digest(payload):
     return hashlib.sha256(canonical(seen)).hexdigest()
 
 
+# A post that is only a picture or a file: two such records say nothing about each other's content.
+NOTHING = content_digest({})
+
+
 def source_records(app, workspace, chat_id, message_id):
     store = app.state.store
     with store.reading() as db:
@@ -45,9 +56,10 @@ def source_records(app, workspace, chat_id, message_id):
         first = db.execute("SELECT min(observed_at) FROM events WHERE chat_id=?", (chat_id,)).fetchone()[0]
     for row in rows:
         row["payload"] = json.loads(row["payload"])
+    page = getattr(getattr(app.state, "public_channels", None), "entries", {}).get(chat_id)
     account = (store.get_setting("account", {}) or {}).get("id")
     return {"workspace": workspace, "collector_fingerprint": fingerprint(app.state.vault.public_key),
-            "account_id": account, "observes_chat": bool(target and target[1]), "chat_title": target[0] if target else None,
+            "account_id": account, "observes_chat": bool(target and target[1] or page and not page["paused"]), "chat_title": target[0] if target else None,
             "chat_first_observed_at": first, "records": rows}
 
 
@@ -59,6 +71,8 @@ def compare(sources, chat_id, message_id):
         for row in source["records"]:
             ref = {"workspace": source["workspace"], "seq": row["seq"], "hash": row["hash"], "kind": row["kind"],
                    "observed_at": row["observed_at"], "source_at": row["source_at"]}
+            if row["payload"].get("source") == "public_web":
+                ref["read_from"] = "public_web"
             if row["kind"] in CONTENT:
                 ref["content_sha256"] = content_digest(row["payload"])
                 versions.setdefault(ref["content_sha256"], []).append(ref)
@@ -75,26 +89,28 @@ def compare(sources, chat_id, message_id):
     with_records = [entry["workspace"] for entry in mapping if entry["records"]]
     groups = []
     for digest, refs in versions.items():
-        times = sorted(datetime.fromisoformat(ref["observed_at"]) for ref in refs)
+        times = sorted(datetime.fromisoformat(ref["observed_at"]) for ref in refs if ref["kind"] != "message.snapshot")
         seen_by = sorted({ref["workspace"] for ref in refs})
         groups.append({"content_sha256": digest, "seen_by": seen_by,
                        "not_seen_by": [workspace for workspace in with_records if workspace not in seen_by],
                        "first_observed_at": refs[0]["observed_at"] if len(refs) == 1 else min(r["observed_at"] for r in refs),
-                       "reception_spread_seconds": round((times[-1] - times[0]).total_seconds(), 3),
+                       "reception_spread_seconds": round((times[-1] - times[0]).total_seconds(), 3) if times else 0,
                        "records": refs})
     groups.sort(key=lambda group: group["first_observed_at"])
+    paged = any("read_from" in ref for entry in mapping for ref in entry["records"])
     ambiguous = not shared_numbering(chat_id) and len(with_records) > 1
     multiple = [entry["workspace"] for entry in mapping
                 if len({r.get("content_sha256") for r in entry["records"] if r.get("content_sha256")}) > 1]
     return {"chat_id": chat_id, "message_id": message_id, "sources": len(sources), "sources_with_records": with_records,
             "versions": groups, "mapping": mapping, "absent": absent,
-            "findings": {"matching": [g["content_sha256"] for g in groups if not g["not_seen_by"] and len(g["seen_by"]) > 1],
-                         "differing": [g["content_sha256"] for g in groups if g["not_seen_by"]],
+            "findings": {"matching": [g["content_sha256"] for g in groups
+                                      if g["content_sha256"] != NOTHING and not g["not_seen_by"] and len(g["seen_by"]) > 1],
+                         "differing": [g["content_sha256"] for g in groups if g["content_sha256"] != NOTHING and g["not_seen_by"]],
                          "largest_reception_spread_seconds": max((g["reception_spread_seconds"] for g in groups), default=0),
                          "absent": [item["workspace"] for item in absent],
                          "edited_in": multiple, "ambiguous": ambiguous,
                          "ambiguity": AMBIGUOUS if ambiguous else None},
-            "limitations": list(LIMITATIONS)}
+            "limitations": [PAGE, *LIMITATIONS[1:]] if paged else list(LIMITATIONS)}
 
 
 def gather(entries, principal, chat_id, message_id):

@@ -136,6 +136,7 @@ html[data-goal=evidence] .sidebar nav [data-view=evidence] { order: -1; }
 .chat-filter-row .chat-filters { display: grid; margin: 0; gap: 2px; }
 .chat-filter-row .filter { border-radius: 6px; padding: 10px 12px; min-height: 36px; width: 100%; text-align: start; justify-content: flex-start; font-size: 12px; }
 .chat-status > .chat-state { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-soft); font-size: 12px; }
+.chat-status > .chat-state.ok { border-color: var(--success-border); }
 .chat-tools-menu .chat-toolbar { border: 0; padding: 0; display: grid; gap: 12px; }
 .chat-tools-menu .chat-history-tools { display: grid; grid-template-columns: 105px minmax(0, 1fr); width: 100%; }
 .chat-tools-menu .chat-history-tools button { white-space: normal; min-width: 0; padding-inline: 8px; }

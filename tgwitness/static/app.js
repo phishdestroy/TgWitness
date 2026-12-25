@@ -399,6 +399,11 @@ const labels = {
   "message.recovered": [tr("Missed message recovered"), "refresh", ""],
   "message.missing_on_recheck": [tr("Not found at recheck"), "question", "delete"],
   "recheck.completed": [tr("Recheck completed"), "refresh", "system"],
+  "public_channel.added": [tr("Public channel added"), "sources", "system"], "public_channel.removed": [tr("Public channel removed"), "sources", "system"],
+  "public_channel.changed": [tr("Public channel changed"), "edit", "system"], "public_channel.checked": [tr("Public page checked"), "refresh", "system"],
+  "public_channel.paused": [tr("Public channel paused"), "pause", "coverage"], "public_channel.resumed": [tr("Public channel resumed"), "play", "system"],
+  "public_channel.available": [tr("Public page available again"), "refresh", "system"], "public_channel.route": [tr("Direct requests for public channels changed"), "settings", "system"],
+  "public_channel.search": [tr("Channel search changed"), "settings", "system"],
   "replica.completed": [tr("Off-site copy"), "export", "system"], "replica.changed": [tr("Off-site copy settings changed"), "settings", "system"],
   "alerts.changed": [tr("Notification settings changed"), "settings", "system"],
   "source.checked": [tr("Code checked against GitHub"), "shield", "system"],
@@ -1862,7 +1867,7 @@ function renderViewStatus(view){
     $("stat-messages").textContent=((counts["message.new"]||0)+(counts["message.snapshot"]||0)).toLocaleString(LANG);
     $("stat-edits").textContent=(counts["message.edited"]||0).toLocaleString(LANG);
     $("stat-deletes").textContent=(counts["message.deleted"]||0).toLocaleString(LANG);
-    $("stat-sources").textContent=s.targets.filter(x=>x.enabled).length;
+    $("stat-sources").textContent=s.targets.filter(x=>x.enabled||s.public_channels?.[String(x.chat_id)]==="watching").length;
     $("sources-footnote").textContent=tr(s.demo ? "Synthetic sources" : c.running ? "Observation enabled" : !c.has_session ? "Telegram is not connected" : c.operator_paused ? "Observation paused" : "Observation stopped");
     renderOverviewEmpty(s);
     $("event-total").textContent=s.stats.total.toLocaleString(LANG);
@@ -2536,6 +2541,8 @@ function excerpt(e) {
     updates_diverted:tr("Updates are going to another session"),updates_resumed:tr("Updates reach this session again"),
     source_access_lost:tr("The account lost access to a source"),shutdown:tr("TgWitness was shut down"),operator:tr("Stopped from the panel"),
     collector_error:tr("Stopped after an error"),history_unavailable:tr("Chat history could not be read"),
+    public_page_unavailable:tr("The channel's public page could not be read"),
+    public_page_not_checked:tr("TgWitness was not running: messages sent and deleted in this time could not be recorded."),
     recheck_visibility_uncertain:tr("Some messages could not be confirmed on recheck"),recheck_unparsed:tr("Some message numbers could not be read on recheck"),
     probe_ack_missed_live:tr("A probe answer did not arrive live"),probe_ack_live:tr("Probe answers arrive live again"),
     "updates delivered while observation was paused":tr("Updates arrived while observation was paused"),
@@ -4065,14 +4072,14 @@ const REPORT_FIELDS={"report-language":"language","report-theme":"theme","report
   "report-review-question":"review_question","report-review-method":"review_method",
   "report-review-findings":"review_findings","report-review-conclusion":"review_conclusion"};
 const REPORT_CHECKS={"report-timeline":"timeline","report-raw":"raw_records","report-media":"media_previews",
-  "report-heartbeats":"group_heartbeats","report-changes":"show_changes","report-indicators":"show_indicators","report-composition-chart":"composition_chart","report-activity-chart":"activity_chart","report-hourly-chart":"hourly_chart",
+  "report-heartbeats":"group_heartbeats","report-english":"english_copy","report-changes":"show_changes","report-indicators":"show_indicators","report-composition-chart":"composition_chart","report-activity-chart":"activity_chart","report-hourly-chart":"hourly_chart",
   "report-participant-chart":"participant_chart","report-chat-chart":"chat_chart"};
 const REPORT_PRESETS={
-  dossier:{timeline:true,raw_records:true,media_previews:true,group_heartbeats:true,
+  dossier:{timeline:true,raw_records:true,media_previews:true,group_heartbeats:true,english_copy:true,
     activity_chart:true,hourly_chart:true,participant_chart:true,chat_chart:true,composition_chart:true,show_changes:true,show_indicators:true},
-  brief:{timeline:false,raw_records:false,media_previews:false,group_heartbeats:true,
+  brief:{timeline:false,raw_records:false,media_previews:false,group_heartbeats:true,english_copy:true,
     activity_chart:true,hourly_chart:false,participant_chart:false,chat_chart:false,composition_chart:false,show_changes:false,show_indicators:false},
-  activity:{timeline:false,raw_records:false,media_previews:false,group_heartbeats:true,
+  activity:{timeline:false,raw_records:false,media_previews:false,group_heartbeats:true,english_copy:true,
     activity_chart:true,hourly_chart:true,participant_chart:true,chat_chart:true,composition_chart:true,show_changes:true,show_indicators:true}
 };
 let reportSelection;
@@ -6314,7 +6321,8 @@ async function openSecretChat(id,start=false){
 const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m')).then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
-    adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),
+    adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic:()=>viewAllowed('sources')&&!window.TGW_ONLINE_DEMO&&!state.status?.demo,
+      watchPublicPlace:()=>state.profile==='default'?'':state.profiles.find(p=>p.id==='default')?.label||tr('Main workspace'),
       canOpenLink:()=>!viewQuery('chats','.chat-open').hidden&&!state.status?.demo&&accountSignedIn(),
       startSecret:()=>openSecretChat(null,true),canSecret:()=>viewAllowed('secret-chats')&&!state.status?.demo&&may('interact')&&accountSignedIn(),
       dialogs:()=>state.dialogs||[],
@@ -6677,7 +6685,9 @@ function renderChatStatus(){
   $("chat-search-clear").hidden=!state.chatSearch;
   for(const chip of $("chat-sub").querySelectorAll("button[data-chat-filter]"))chip.setAttribute("aria-pressed",String(chip.dataset.chatFilter!=="all"&&state.chatView==="messages"&&chip.dataset.chatFilter===state.chatFilter));
   const authorMessage=state.chatAuthor===null?null:state.chatMessages.find(m=>m.sender?.id===state.chatAuthor),authorName=authorMessage?senderName(authorMessage):null;
-  const current=s.collector,key=JSON.stringify([state.workspaceRevision,chatGeneration,info.enabled,s.demo,s.chats_limited,state.me?.permissions,authorName,
+  // A public channel read from its web page is recorded without the account.
+  const page=!info.enabled&&s.public_channels?.[String(state.chat)];
+  const current=s.collector,key=JSON.stringify([state.workspaceRevision,chatGeneration,info.enabled,page,s.demo,s.chats_limited,state.me?.permissions,authorName,
     current.has_session,current.running,current.connected,current.storage_low,current.storage_low&&current.disk_free_bytes,
     s.health?.verdict?.cause,current.source_status?.[String(state.chat)]?.state,
     modeSummary(s),recheckText(current),state.chatFilter,state.chatView,state.chatAuthor,state.chatProfile,s.analysis?.enabled,exportRunning(),chatPick?chatPick.size:-1,chatPick?chatShown.filter(id=>!chatPick.has(id)).length:0]);
@@ -6688,11 +6698,13 @@ function renderChatStatus(){
   const filterKey=[state.workspaceRevision,state.chat,state.chatFilter,state.chatView].join('|'),oldFilters=box.querySelector('details.chat-filter-row');
   const filtersOpen=!!oldFilters?.open&&box.filterKey===filterKey,filtersSummary=!!oldFilters&&oldFilters.querySelector('summary')===document.activeElement;
   box.filterKey=filterKey;
-  const c=s.collector,silence=!s.demo&&c.running&&c.connected?chatSilence(s,state.chat):null;box.replaceChildren();
+  const c=s.collector,silence=!s.demo&&c.running&&c.connected&&!page?chatSilence(s,state.chat):null;box.replaceChildren();
   const state_=node("div","chat-state"),say=(cls,text,description=text)=>{state_.className="chat-state "+cls;const t=node("span","",text);t.title=description;state_.append(t);};
   state_.setAttribute('role','status');
   const action=(cls,label,work)=>{const b=node("button",cls+" small",label);b.type="button";b.addEventListener("click",()=>busy(b,work));state_.append(b);return b;};
   if(s.demo)say("info",tr("Demo with fictional messages. Deleted messages are red; edited ones keep every saved version."));
+  else if(page){say(page==="watching"?"ok":"warn",tr("Web page")+" · "+tr({watching:"Watching",paused:"Paused",unavailable:"Unavailable"}[page]));
+    action("text-link",tr("Public channels"),async()=>location.assign("/watch#"+state.chat));}
   else if(!info.enabled){say("warn",tr("Chat paused"),tr("This chat is paused — nothing in it is being saved."));if(viewAllowed("sources"))action("text-link",tr("Choose chats"),async()=>navigate("sources"));}
   else if(!c.has_session){say("warn",tr("Account not connected"));if(viewAllowed("connection"))action("text-link",tr("Connect account"),async()=>navigate("connection"));}
   else if(!c.running){say("warn",tr("Observation off"),tr("Observation is off — new messages, edits and deletions are not being saved."));
@@ -6738,7 +6750,7 @@ function renderChatStatus(){
     box.append(hint);
   }
   const viewBar=node('div','chat-view-bar');viewBar.append(tabs,toolbar);box.append(viewBar);
-  if(!s.demo&&may('sources')&&!s.chats_limited&&s.targets.some(target=>target.chat_id===state.chat)){
+  if(!s.demo&&!page&&may('sources')&&!s.chats_limited&&s.targets.some(target=>target.chat_id===state.chat)){
     const chat=state.chat,enabled=!!s.targets.find(target=>target.chat_id===chat)?.enabled&&!s.scope?.exclude?.includes(chat);
     const toggle=node('button','chat-record-toggle',tr('Recording'));toggle.type='button';toggle.setAttribute('role','switch');
     toggle.setAttribute('aria-checked',String(enabled));toggle.title=tr(enabled?'Pause':'Resume');

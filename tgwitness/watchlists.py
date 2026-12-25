@@ -21,6 +21,7 @@ MAX_TEXT = 20000
 MAX_PATTERN = 200
 BATCH = 2000
 EXCERPT = 200
+LINK = re.compile(r"\bhttp(?=s?://)", re.IGNORECASE)
 KINDS = ("term", "regex", "wallet", "username", "telegram_id", "domain", "phone", "url")
 SCANNED_KINDS = (*TEXT_KINDS, "secret_chat.message", "media.qr_decoded", "media.analysed")
 ALERT_BATCHES = 5
@@ -163,7 +164,7 @@ def visible(store, chats):
             if chats is None or not item["chat_ids"] or set(item["chat_ids"]) <= set(chats)]
 
 
-def add_list(store, body, actor, chats=None):
+def add_list(store, body, actor, chats=None, origin=None):
     available(store)
     chosen(body, chats)
     with store.transaction():
@@ -171,7 +172,7 @@ def add_list(store, body, actor, chats=None):
         if len(current) >= MAX_LISTS:
             raise ValueError("Remove a list before adding another.")
         entry = {"id": secrets.token_hex(8), **body.model_dump(), "entries": [], "created_at": utcnow(),
-                 "created_by": actor}
+                 "created_by": actor, **({"origin": origin} if origin else {})}
         store.set_setting(LISTS, current + [entry])
         store.append("watchlist.list_changed", {"list": entry, "actor": actor, "action": "added"})
     return entry
@@ -201,7 +202,8 @@ def remove_list(store, list_id, actor, chats=None):
     return {"removed": list_id}
 
 
-def add_entries(store, list_id, bodies, actor, chats=None):
+def add_entries(store, list_id, bodies, actor, chats=None, after=None):
+    """With after, the entries report only records saved later than this one."""
     available(store)
     with store.transaction():
         current = lists(store)
@@ -218,7 +220,8 @@ def add_entries(store, list_id, bodies, actor, chats=None):
             if len(found["entries"]) + len(added) >= MAX_ENTRIES:
                 raise ValueError("This list already has the maximum number of entries.")
             known.add(key)
-            added.append({"id": secrets.token_hex(8), **body.model_dump(), "added_at": utcnow()})
+            added.append({"id": secrets.token_hex(8), **body.model_dump(), "added_at": utcnow(),
+                          **({"after": after} if after is not None else {})})
         found["entries"].extend(added)
         store.set_setting(LISTS, current)
         if added:
@@ -289,6 +292,8 @@ def texts_of(event):
             if isinstance(item.get(key), str):
                 found.append(item[key])
     found.extend(text for _, text in keyboard.texts(parsed.get("buttons")))
+    if isinstance((parsed.get("media_info") or {}).get("url"), str):
+        found.append(parsed["media_info"]["url"])
     for item in payload.get("codes") or []:
         if isinstance(item, dict) and isinstance(item.get("text"), str):
             found.append(item["text"])
@@ -302,10 +307,14 @@ def word_match(value, text):
     return re.search(pattern, text, re.IGNORECASE | re.UNICODE) is not None
 
 
-def extracted(texts, at):
+def extracted(texts, at, raw=None):
+    """The values of known kinds in these texts and, with the raw message, in what Telegram itself marked in it."""
+    from .message_details import details
     reader = Indicators()
     for text in texts:
         reader.text(text, "text", {"seq": 0}, at)
+    if isinstance(raw, dict):
+        reader.message(None, details(raw), {"seq": 0}, at)
     found = {}
     for item in reader.result()["items"]:
         found.setdefault(item["kind"], set()).add(item["value"])
@@ -334,7 +343,8 @@ def matches(entry, texts, found, event):
     if kind == "phone":
         digits = re.sub(r"\D", "", value)
         return any(re.sub(r"\D", "", item) == digits for item in found.get("phone", set()))
-    return any(item.rstrip("/").lower() == value.lower() for item in found.get("url", set()))
+    return any(item.rstrip("/").lower() == value.lower()
+               for item in found.get("url", set()) | found.get("telegram-invite", set()))
 
 
 def excerpt(texts, entry):
@@ -352,9 +362,10 @@ def scan(store, since=None, limit=BATCH, chats=None):
         return scan_batch(store, since, limit, chats)
 
 
-def scan_new(store):
-    """Scan what was saved since the last scan before alerts are sent, a bounded number of records at a time."""
-    if not any(item["enabled"] and item["entries"] and item.get("alert", True) for item in lists(store)):
+def scan_new(store, alerting=True):
+    """Scan what was saved since the last scan before alerts are sent, a bounded number of records at a time. Without
+    alerting, the lists that send no alerts are reason enough to scan."""
+    if not any(item["enabled"] and item["entries"] and (item.get("alert", True) or not alerting) for item in lists(store)):
         return
     try:
         available(store)
@@ -386,12 +397,13 @@ def scan_batch(store, since, limit, chats):
         texts = texts_of(event)
         if not texts:
             continue
-        found = extracted(texts, event.get("observed_at"))
+        found = extracted(texts, event.get("observed_at"), (event.get("payload") or {}).get("raw"))
         for item in active:
             if item["chat_ids"] and chat not in item["chat_ids"]:
                 continue
             for entry in item["entries"]:
-                if (entry["id"], event["seq"]) in seen or not matches(entry, texts, found, event):
+                if event["seq"] <= entry.get("after", 0) or (entry["id"], event["seq"]) in seen \
+                        or not matches(entry, texts, found, event):
                     continue
                 seen.add((entry["id"], event["seq"]))
                 payload = {"list_id": item["id"], "list": item["name"], "entry_id": entry["id"],
@@ -465,28 +477,46 @@ def statistics(store, chats=None):
     return sorted(counts.values(), key=lambda item: -item["count"])
 
 
-def alert_lines(store, start, cursor, words, say, limit=20):
+def alert_lines(store, start, cursor, limit=20):
+    """One line for each record that names watched values: the values, the chat, a link to the post and, when message text
+    may be sent, the words around the value. Addresses are written so that a messenger does not open them."""
     from .alerts import alert_settings
+    from .court import message_link
+    from .indicators import defang
+    from .public_findings import ORIGIN
     text = alert_settings(store)["include_text"]
-    alerting = {item["id"] for item in lists(store) if item.get("alert", True)}
-    found, before = [], cursor + 1
+    alerting = {item["id"]: item for item in lists(store) if item.get("alert", True)}
+    titles = {item["chat_id"]: item["title"] for item in store.targets()}
+    names = {int(key): item["name"] for key, item in (store.get_setting("public_channels", {}) or {}).items()}
+    found, before = {}, cursor + 1
     while len(found) <= limit:
         events = store.events_of(["watchlist.hit"], limit=BATCH, after=start, before=before)
         for event in events:
             payload = event.get("payload") or {}
-            if payload.get("list_id") not in alerting:
+            item, chat = alerting.get(payload.get("list_id")), event.get("chat_id")
+            if item is None:
                 continue
-            line = say(words, "Watchlist {list}: {kind} {value}", list=payload.get("list", ""),
-                       kind=payload.get("kind", ""), value=payload.get("value", ""))
-            if text and payload.get("excerpt"):
-                line += " — " + payload["excerpt"]
-            found.append(line)
-            if len(found) > limit:
-                break
-        if len(events) < BATCH:
+            line = found.get((item["id"], payload.get("record")))
+            if line is None:
+                if len(found) > limit:
+                    break
+                line = found[item["id"], payload.get("record")] = {"values": [], "excerpt": "", "place": [
+                    "" if item.get("origin") == ORIGIN else item["name"], titles.get(chat, "") if chat is not None else "",
+                    message_link(chat, event.get("message_id"), [names[chat]] if chat in names else [], "channel") or ""]}
+            entry = next((one for one in item["entries"] if one["id"] == payload.get("entry_id")), None)
+            line["values"].append(defang(payload.get("kind"), entry and entry["note"] if payload.get("kind") == "wallet"
+                                         and entry and entry["note"] else payload.get("value", "")))
+            if text and not line["excerpt"]:
+                line["excerpt"] = payload.get("excerpt") or ""
+                if not line["excerpt"] and entry and item.get("origin") == ORIGIN and (
+                        record := store.events(after=payload["record"] - 1, before=payload["record"] + 1, limit=1)):
+                    line["excerpt"] = excerpt(texts_of(record[0]), entry)
+        if len(events) < BATCH or len(found) > limit:
             break
         before = events[-1]["seq"]
-    return list(reversed(found))[:limit]
+    return [" · ".join(filter(None, (", ".join(reversed(line["values"])), *line["place"])))
+            + (" — " + LINK.sub("hxxp", " ".join(line["excerpt"].split())) if line["excerpt"] else "")
+            for line in list(reversed(found.values()))[-limit:]]
 
 
 def owner_of(request):

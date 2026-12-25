@@ -1031,6 +1031,9 @@ export function createSettingsHub(ctx) {
     if(choosing)pane.append(message('Save a copy of your Telegram account, or keep a record of conversations as they change.','wizard-lead'));
     const body=node('div','first-run-body');pane.append(body);
     if(choosing){
+      if(!window.TGW_ONLINE_DEMO&&!state.status?.demo){
+        const watch=node('a','text-link wizard-watch',tr('Watch a public channel')+' · '+tr('No account needed.'));watch.href='/watch';body.append(watch);
+      }
       goalCards(body,draft.goal,async goal=>{
         draft.goal=goal;await saveDraft();
         if(!levelChosen&&!draft.completed&&prefs.level!==goalLevels[goal])await savePreferences({level:goalLevels[goal]});

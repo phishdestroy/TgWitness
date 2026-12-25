@@ -204,11 +204,18 @@ def timeline_command(argv):
 
 
 def offline_command(argv):
+    from .agreement import is_agreement_package
     if argv[0] == "analysis":
         from .analysis import analysis_command
         return analysis_command(argv[1:])
     if argv[0] == "timeline":
         return timeline_command(argv[1:])
+    if argv[0] == "witnesses":
+        from .agreement import agreement_command
+        return agreement_command(argv[1:])
+    if is_agreement_package(argv[0]):
+        from .agreement import agreement_command
+        return agreement_command(argv)
     if is_timeline_package(argv[0]):
         return timeline_command(argv)
     return None

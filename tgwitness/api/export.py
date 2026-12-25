@@ -620,8 +620,10 @@ async def export_handover(
     from .. import export_history
 
     options = report_options(ctx.app.state.store, request, body.language)
+    if body.english_copy is not None:
+        options["english_copy"] = body.english_copy
     selection = handover.Options.model_validate(
-        body.model_dump(exclude={"password", "language", "encryption"})
+        body.model_dump(exclude={"password", "language", "encryption", "english_copy"})
     )
     receipt, summary = ({}, {})
     principal = request.state.principal

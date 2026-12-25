@@ -75,6 +75,7 @@ First time? Do it in this order:
 | Find messages by word forms, domains or @usernames | [Full-text search](SEARCH.md) (preview) |
 | Keep team notes on a case | [Case Board](CASE-BOARD.md) |
 | Read text in images and audio | [Local OCR and transcription](MEDIA-ANALYSIS.md) |
+| Watch a public channel without an account | [Public channels](PUBLIC-CHANNELS.md) |
 | Follow Telegram's similar-channel suggestions | [Similar channels](SIMILAR-CHANNELS.md) |
 | See what a mini application loads | [Mini applications](MINI-APPS.md) |
 | Investigate a whole account | [Investigation walkthrough](INVESTIGATION.md) |

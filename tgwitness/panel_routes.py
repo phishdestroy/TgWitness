@@ -52,7 +52,7 @@ def register(app, static):
         if (error.status_code == 404 and request.method in ("GET", "HEAD")
                 and "text/html" in request.headers.get("accept", "")
                 and not request.url.path.startswith(("/api/", "/profiles/"))):
-            return HTMLResponse(missing_page(get_close_matches(request.url.path, DOCUMENTS, n=3, cutoff=0.4)), status_code=404,
+            return HTMLResponse(missing_page(get_close_matches(request.url.path, (*DOCUMENTS, "/watch"), n=3, cutoff=0.4)), status_code=404,
                                 headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
                                          "Cache-Control": "no-store"})
         return await http_exception_handler(request, error)
@@ -69,4 +69,8 @@ def register(app, static):
         if path in ALIASES:
             continue
         app.add_route(path, document, methods=["GET", "HEAD"], name="panel-document")
+    async def watch_document(request):
+        return await static.get_response("watch.html", request.scope)
+
+    app.add_route("/watch", watch_document, methods=["GET", "HEAD"], name="public-channels-document")
     app.add_route("/groups/{group_id}", group_document, methods=["GET", "HEAD"], name="panel-group-document")

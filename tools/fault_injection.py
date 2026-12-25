@@ -2477,6 +2477,25 @@ def observation_comparison(root):
           and observation_compare.compare(observation_compare.gather(apps, admin, private, 5), private, 5)["findings"]["ambiguous"]
           and any("absence alone" in item for item in result["limitations"]),
           {"absent": absent})
+    for name in ("alpha", "bravo"):
+        stores[name].append("message.snapshot", {"text": "from history", "source": "snapshot"}, CHAT, 78)
+        time.sleep(.02)
+    history = observation_compare.compare(observation_compare.gather(apps, admin, CHAT, 78), CHAT, 78)
+    check("what two accounts read from history counts as their record, without a time difference",
+          history["sources_with_records"] == ["alpha", "bravo"] and len(history["findings"]["matching"]) == 1
+          and history["findings"]["largest_reception_spread_seconds"] == 0, history["findings"])
+    apps[3][1].state.public_channels = SimpleNamespace(entries={CHAT: {"paused": False}})
+    for name, origin in (("alpha", "live_update"), ("delta", "public_web")):
+        stores[name].append("message.new", {"text": "", "source": origin}, CHAT, 79)
+        stores[name].append("message.new", {"text": "on the page too", "source": origin}, CHAT, 80)
+    picture, paged = [observation_compare.compare(observation_compare.gather(apps, admin, CHAT, number), CHAT, number)
+                      for number in (79, 80)]
+    check("a source that read the web page is named so and observes the channel; posts without text are not called matching",
+          not picture["findings"]["matching"] and picture["sources_with_records"] == ["alpha", "delta"]
+          and len(paged["findings"]["matching"]) == 1 and paged["mapping"][3]["observes_chat"]
+          and [ref.get("read_from") for entry in paged["mapping"] for ref in entry["records"]] == [None, "public_web"]
+          and paged["limitations"][0] == observation_compare.PAGE and observation_compare.PAGE not in history["limitations"],
+          (picture["findings"], paged["mapping"]))
     limited = Principal(False, "Analyst", {"id": "0123456789abcdef", "label": "Analyst", "all_workspaces": False,
                                            "workspaces": {"alpha": [CHAT]}, "expires_at": None, "permissions": ["view"]})
     only = observation_compare.gather(apps, limited, CHAT, 77)
@@ -6434,6 +6453,51 @@ async def wait_recovery(collector, seconds=10):
         await asyncio.wait_for(asyncio.shield(collector.disk_watch), seconds)
 
 
+async def session_listed_again(root):
+    """A session that Telegram's list leaves out for a moment is not a lost one, and one that is back is observed again."""
+    from tgwitness.group_overview import observed
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector, answers = Collector(store, vault), []
+
+    def listed(*currents):
+        return types.account.Authorizations(authorization_ttl_days=180, authorizations=[types.Authorization(
+            hash=index, device_model="Device", platform="", system_version="", api_id=1, app_name="App", app_version="1",
+            date_created=None, date_active=None, ip="", country="", region="", current=current)
+            for index, current in enumerate(currents)])
+
+    async def client(request):
+        return answers.pop(0)
+    collector.client, pause = client, collector_module.SESSIONS_AGAIN
+    collector_module.SESSIONS_AGAIN = 0
+    try:
+        answers[:] = [listed(True, False)]
+        await collector.check_sessions(client)
+        answers[:] = [listed(False), listed(True, False)]
+        found = await collector.check_sessions(client)
+        check("a session missing from one answer of Telegram is asked about again before it is called ended",
+              found["current"] is not None and not answers and collector.session_revoked is None
+              and not store.events(kind="coverage.gap"), found)
+        store.append("process.started", {})
+        store.append("observation.started", {"run_id": "synthetic"})
+        answers[:] = [listed(False), listed(False)]
+        await collector.check_sessions(client)
+        beat = {"connected": True, "run_id": "synthetic", "interval_seconds": 60}
+        store.append("collector.heartbeat", beat)
+        lost = observed(store, "2000-01-01T00:00:00+00:00")
+        check("a session missing twice is recorded as ended and what follows is not counted as observed",
+              collector.session_revoked is not None and len(store.events(kind="coverage.gap")) == 1 and len(lost) == 1, lost)
+        answers[:] = [listed(True, False)]
+        await collector.check_sessions(client)
+        last = store.append("collector.heartbeat", beat)
+        again = observed(store, "2000-01-01T00:00:00+00:00")
+        check("observation counts again once Telegram lists the session", len(again) == 2
+              and again[-1][1] == datetime.fromisoformat(last["observed_at"]), again)
+    finally:
+        collector_module.SESSIONS_AGAIN = pause
+        store.close()
+
+
 async def recovery_states(root):
     root.mkdir()
     vault, store = open_workspace(root)
@@ -8495,6 +8559,27 @@ def watchlists_cover_every_text(root):
     finally:
         alerts.deliver = original
     check("a watchlist match raises one alert without a manual scan", first == 1 and sum("needle" in body for body in sent) == 1, sent)
+    from tgwitness import public_findings
+    channel = -1001555666777
+    store.set_target(channel, "Synthetic news", "channel", False, origin="public_web")
+    store.set_setting("public_channels", {str(channel): {"name": "synthetic_news", "title": "Synthetic news", "paused": False}})
+    values = public_findings.Findings(store)
+    for kind, value in (("domain", "bad.example"), ("term", "prize")):
+        values.watch(watchlists.Entry(kind=kind, value=value), True, actor)
+    store.set_setting("alerts", {**alerts.alert_settings(store), "enabled": True, "include_text": True, "daily_hour": 0})
+    store.set_setting("alerts_delivery", {}), store.set_setting("alerts_daily", None)
+    sent, alerts.deliver = [], lambda urls, title, body, network: sent.append((title, body)) or {"sent": 1, "error": None}
+    try:
+        alerts.alert_pass(store, vault, None)
+        daily, sent[:] = [body for title, body in sent if "24" in title], []
+        store.append("message.new", {"text": "Your prize: https://bad.example/x", "source": "public_web"}, channel, 77)
+        alerts.alert_pass(store, vault, None)
+    finally:
+        alerts.deliver = original
+    check("a notification about a watched value names the channel, links the post and opens nothing by itself",
+          sent == [("TgWitness: watchlist hits", "bad[.]example, prize · Synthetic news · https://t.me/synthetic_news/77 — "
+                    "Your prize: hxxps://bad.example/x")], sent)
+    check("the daily summary counts channels read from their page", daily and "0 observed" not in daily[0], daily)
     store.close()
 
 
@@ -8802,6 +8887,1299 @@ def table_headings_keep_words():
           [round(width / lay.pdf.epw, 3) for width in lay.fitted(wide, (30, 70))] == [0.3, 0.7])
 
 
+class PublicSite:
+    """Answers like t.me for one synthetic channel: pages of posts, a page per post, and files that change address."""
+    def __init__(self, name="synthetic_news", channel=1555666777):
+        self.name, self.channel, self.posts, self.size = name, channel, {}, 5
+        self.failure, self.asked, self.turn, self.photo = None, [], 0, b"\xff\xd8\xff" + b"synthetic photo" * 40
+        self.swapped, self.unclear, self.refusals, self.about = {}, set(), 0, ""
+
+    def put(self, number, text, photo=None, edited=False, album=()):
+        self.posts[number] = {"text": text, "photo": photo, "edited": edited, "album": album}
+
+    def post(self, number):
+        item, view = self.posts[number], base64.urlsafe_b64encode(json.dumps({"c": -self.channel, "p": number}).encode()).decode()
+        address = "https://cdn4.telesco.pe/file/%d-%d.jpg" % (number, self.turn)
+        photo = ('<a class="tgme_widget_message_photo_wrap %d 1_2" href="https://t.me/%s/%d" style="width:800px;'
+                 "background-image:url('%s')\"><div class=\"tgme_widget_message_photo\" style=\"padding-top:75%%\"></div></a>"
+                 % (item["photo"], self.name, number, address)) if item["photo"] else ""
+        photo += "".join('<a class="tgme_widget_message_photo_wrap grouped_media_wrap" data-ratio="0.75" style="background-image:'
+                         "url('https://cdn4.telesco.pe/file/a%d-%d.jpg')\" href=\"https://t.me/%s/%d?single\"></a>"
+                         % (other, self.turn, self.name, other) for other in (number, *item["album"]) if item["album"])
+        return ('<div class="tgme_widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="%s/%d" '
+                'data-view="%s">%s<div class="tgme_widget_message_text js-message_text" dir="auto">%s</div>'
+                '<span class="tgme_widget_message_views">%dK</span><span class="tgme_widget_message_meta">%s'
+                '<a class="tgme_widget_message_date"><time datetime="2026-12-24T10:%02d:00+00:00">x</time></a></span></div></div>'
+                % (self.name, number, view, photo, item["text"], self.turn + 1, "edited " if item["edited"] else "", number % 60))
+
+    def page(self, before):
+        numbers = [n for n in sorted(self.posts) if before is None or n < before][-self.size:]
+        more = [n for n in self.posts if numbers and n < numbers[0]]
+        return ('<div class="tgme_channel_info"><div class="tgme_channel_info_header_title"><span>Synthetic news</span></div>'
+                '<div class="tgme_channel_info_header_username"><a>@%s</a></div>%s</div>%s%s' % (
+                    self.name, '<div class="tgme_channel_info_description">' + self.about + "</div>" if self.about else "", '<a class="tme_messages_more" data-before="%d"></a>' % numbers[0] if more else "",
+                    "".join(self.post(n) for n in numbers)))
+
+    async def request(self, method, url, network, headers=None, sink=None, **options):
+        from tgwitness.netclient import HTTPError
+        self.asked.append(url)
+        if self.failure:
+            raise self.failure
+        if url.startswith("https://cdn4.telesco.pe/"):
+            await sink(self.swapped.get(url.rpartition("/")[2].partition("-")[0], self.photo))
+            return 200, {}, b""
+        path, _, query = url.removeprefix("https://t.me/").partition("?")
+        self.turn += 1
+        if path == "s/" + self.name:
+            if self.refusals:
+                self.refusals -= 1
+                raise HTTPError(302, b"", {"location": "https://t.me/" + self.name})
+            return 200, {}, self.page(int(query.removeprefix("before=")) if query else None).encode()
+        if path.startswith(self.name + "/"):
+            number = int(path.rpartition("/")[2])
+            if number in self.unclear:
+                return 200, {}, b"<div></div>"
+            shown = next((n for n, item in self.posts.items() if number in (n, *item["album"])), None)
+            return 200, {}, (self.post(shown) if shown else '<div class="tgme_widget_message_error">Post not found</div>').encode()
+        raise HTTPError(302, b"", {"location": "https://t.me/" + path})
+
+
+async def public_channels(root):
+    """A public channel read from its web page: new posts, edits, removals, files and every way the page can mislead."""
+    from tgwitness import netclient, public_channels as module, public_page
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.run_id = "synthetic"
+    site, original, pause = PublicSite(), netclient.request, module.PAUSE
+    chat = public_page.CHANNEL_BASE - site.channel
+    netclient.request, module.PAUSE = site.request, 0
+    watch = module.PublicChannels(collector)
+
+    async def visit():
+        before = head(store)
+        await watch.visit(chat)
+        while not watch.queue.empty():
+            await watch.fetch(watch.queue.get_nowait())
+        return [(event["kind"], event["message_id"]) for event in records(store, before)]
+
+    async def refused(link):
+        try:
+            await watch.add(module.NewChannel(link=link))
+        except (module.Refused, public_page.PageError) as exc:
+            return str(exc)
+
+    try:
+        names = [public_page.channel_name(value) for value in (
+            "@durov", "durov", "t.me/durov", "https://t.me/s/durov?before=5", "http://telegram.me/durov/12", "durov.t.me",
+            "tg://resolve?domain=durov")]
+        check("a channel is recognised in every usual form of its link", set(names) == {"durov"}, names)
+        for number in range(1, 13):
+            site.put(number, "post %d" % number, photo=9000 + number if number == 12 else None)
+        private = [await refused(link) for link in ("https://t.me/+AbCdEf", "t.me/c/123/4", "https://example.com/durov")]
+        check("a private or foreign link is refused before any request", all(private) and not site.asked, private)
+        check("a channel without a web page is refused", await refused("other_channel") == module.NO_PAGE)
+        before = head(store)
+        seen = (await watch.glance("@" + site.name))["posts"]
+        check("the newest posts can be read before a channel is added, and nothing is saved",
+              [(post["text"], post["media"]) for post in seen] == [("post 12", "photo"), ("post 11", None), ("post 10", None)]
+              and head(store) == before and not watch.entries, seen)
+        site.refusals = 1
+        await watch.add(module.NewChannel(link="t.me/" + site.name, history="100"))
+        found = await visit()
+        saved = store.saved_message_ids(chat, range(1, 13))
+        check("adding a channel saves its newest posts and then its history", saved == set(range(1, 13)), sorted(saved))
+        check("a photo of the page is stored under its hash", ("media.saved", 12) in found
+              and (root / "media" / hashlib.sha256(site.photo).hexdigest()).is_file(), found)
+        await visit()
+        quiet = [await visit() for _ in range(4)]
+        check("changed file addresses and view counts are not edits", quiet == [[]] * 4, quiet)
+        site.refusals = 1
+        found = await visit()
+        check("one refusal of a page that opens a moment later is not an interruption",
+              found == [] and watch.entries[chat]["state"] == "watching", found)
+
+        site.put(13, "fresh <b>post</b> 🎅 <a href=\"https://example.com/x\">link</a>")
+        site.put(11, "post 11 rewritten")
+        site.put(12, "post 12", photo=9912)
+        found = await visit()
+        check("a new post, a rewritten text and a replaced photo are told apart",
+              {("message.new", 13), ("message.edited", 11), ("message.edited", 12), ("media.saved", 12)} == set(found), found)
+        fresh = store.chat_messages(chat, limit=5)["messages"][-1]
+        from tgwitness.message_details import entities
+        marked = entities(fresh["text"], fresh["versions"][-1]["entities"])
+        check("formatting keeps Telegram's offsets behind an emoji",
+              [(item["type"], item["text"]) for item in marked] == [("bold", "post"), ("text_link", "link")], marked)
+
+        del site.posts[13], site.posts[10], site.posts[2]
+        found = [await visit() for _ in range(4)]
+        gone = [number for run in found for kind, number in run if kind == "message.missing_on_recheck"]
+        check("removed posts are found, the newest and one deep in the history included", sorted(gone) == [2, 10, 13], found)
+        check("a removal seen on the page is never called a deletion notice", not store.events(kind="message.deleted"))
+        site.put(10, "post 10")
+        check("a post that comes back is recorded as recovered", ("message.recovered", 10) in await visit())
+
+        site.put(20, "album", album=(21, 22))
+        found = await visit()
+        check("every album item is a message of its own", {("message.new", n) for n in (20, 21, 22)} <= set(found), found)
+        site.posts[20]["edited"] = True
+        check("Telegram's edited label alone is recorded once, for the post",
+              await visit() == [("message.edited", 20)] and await visit() == [])
+        site.swapped["a22"] = site.photo + b"another"
+        found = [await visit(), await visit()]
+        check("a photo replaced inside an edited album is found although the page gives no ID for it",
+              found == [[("message.edited", 22), ("media.saved", 22)], []]
+              and module.saved_payloads(store, chat, [22])[22]["payload"]["previous_version"]["changed"] == ["media"], found)
+        first, second = (hashlib.sha256(data).hexdigest() for data in (site.photo, site.swapped["a22"]))
+        shown = [(item["kind"], [f["sha256"] for f in item["files"]], [f["sha256"] for f in item["files_before"]])
+                 for item in watch.feed([chat], limit=20)["items"] if item["message_id"] == 22]
+        check("the feed gives each version its own file and both files of a replacement",
+              shown == [("message.edited", [second], [first]), ("message.new", [first], [])], shown)
+
+        for number in range(30, 60):
+            site.put(number, "burst %d" % number)
+        for _ in range(3):
+            await visit()
+        check("a burst longer than one page is read back to the last known post",
+              store.saved_message_ids(chat, range(30, 60)) == set(range(30, 60)))
+
+        site.failure = ConnectionError("synthetic")
+        lost = [await visit() for _ in range(4)]
+        site.failure = None
+        check("a page that stops answering leaves one coverage gap and marks nothing missing",
+              [kind for run in lost for kind, _ in run] == ["coverage.gap"], lost)
+        check("the return of the page is recorded", ("public_channel.available", None) in await visit())
+        shown = [item["kind"] for item in watch.feed([chat], limit=3)["items"]]
+        check("the feed tells that the page was closed and came back",
+              shown[:2] == ["public_channel.available", "coverage.gap"] and "coverage.gap" not in [
+                  item["kind"] for item in watch.feed([chat], "new", limit=100)["items"]], shown)
+        site.failure = ConnectionError("synthetic")
+        for _ in range(8):
+            await visit()
+        wait = watch.entries[chat]["next"] - time.time()
+        site.failure, watch.entries[-1] = None, {"offline": True, "next": time.time() + 300, "paused": False}
+        await visit()
+        check("a lost connection is retried every five minutes and its return wakes every channel that waited for it",
+              wait <= 300 and watch.entries.pop(-1)["next"] <= time.time() and "offline" not in watch.entries[chat], wait)
+        original_channel, site.channel = site.channel, 1999888777
+        site.posts, kept = {1: {"text": "another owner", "photo": None, "edited": False, "album": ()}}, site.posts
+        found = await visit()
+        check("a name taken over by another channel stops the reading and saves nothing",
+              found == [("coverage.gap", None)] and watch.entries[chat]["error"] == module.OTHER_CHANNEL, found)
+        site.channel, site.posts = original_channel, kept
+        await visit()
+
+        site.failure = netclient.HTTPError(429, b"", {"retry-after": "120"})
+        await visit()
+        check("Telegram's rate limit holds every request for the time it asked", 100 < watch.held_until - time.time() <= 120)
+        site.failure = None
+
+        store.set_target(chat, "Synthetic news", "channel", True)
+        asked = len(site.asked)
+        found = await visit()
+        check("a channel collected by the account is not read twice", found == [] and len(site.asked) == asked
+              and watch.entries[chat]["state"] == "account")
+        from tgwitness import message_content
+        content = store.message_state(chat, 11)["content"]
+        account = {"text": "post 11 rewritten", "edited_at": "2026-12-24T10:12:00+00:00", "source": "live_update",
+                   "raw": {"media": {"_": "MessageMediaWebPage"}}}
+        check("the account's first reading of a post saved from the page is not an edit",
+              [message_content.reading(content, {**account, **other}) for other in ({}, {"text": "other"})] == ["same", "changed"])
+        store.set_target(chat, "Synthetic news", "channel", False)
+
+        again = module.PublicChannels(collector)
+        check("the list survives a restart", again.entries.keys() == watch.entries.keys())
+        feed = watch.feed([chat], "edited")
+        first = next(item for item in feed["items"] if item["message_id"] == 11)
+        check("the feed shows an edit with the text it replaced",
+              (first["before"], first["text"]) == ("post 11", "post 11 rewritten"), first)
+        lost = watch.feed([chat], "missing")["items"]
+        check("the feed keeps the text of a removed post", {item["text"] for item in lost} >= {"post 2", "fresh post 🎅 link"},
+              [item["text"] for item in lost])
+        coin, names = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", {chat: site.name}
+        site.put(61, "send to " + coin + " via https://pay.example.net/x or t.me/synthetic_news/11")
+        await visit()
+        named = watch.findings.page(names, "wallets", 10)
+        check("a wallet and a link of a post are found, a channel's link to itself is not",
+              [(item["value"], item["chain"], item["count"], item["removed"]) for item in named["items"]]
+              == [(coin, "Bitcoin", 1, 0)] and named["totals"]["accounts"] == 0
+              and {"pay.example.net"} <= {item["value"] for item in watch.findings.page(names, "domains", 10)["items"]}, named)
+        site.put(61, "the address was taken out")
+        await visit()
+        again_named = watch.findings.page(names, "wallets", 10)["items"]
+        check("a wallet taken out by an edit stays found and is marked as no longer shown",
+              [(item["value"], item["count"], item["removed"]) for item in again_named] == [(coin, 1, 1)], again_named)
+        posts = watch.findings.posts([chat], again_named[0]["identity"])
+        check("a found value leads to every version of its post", posts == [(chat, 61)] and [
+            item["kind"] for item in watch.feed([chat], posts=posts)["items"]] == ["message.edited", "message.new"], posts)
+        lost = {item["value"]: (item["count"], item["removed"]) for item in watch.findings.page(names, "domains", 10)["items"]}
+        check("a link of a removed post is marked as no longer shown", lost.get("example.com") == (1, 1), lost)
+        check("the findings file holds the value with its records", coin in watch.findings.csv(names).decode("utf-8-sig")
+              and not watch.findings.page(names, "wallets", 10, "nothing like it")["items"])
+        found, more = watch.search([chat], coin, False)
+        check("a search finds a post by a version that was replaced", (found, more) == ([(chat, 61)], False)
+              and watch.feed([chat], posts=[]) == {"items": [], "next_before": None}, found)
+        whole, pages, before = [item["seq"] for item in watch.feed([chat], limit=1000)["items"]], [], None
+        while before or not pages:
+            page = watch.feed([chat], before=before, limit=3)
+            pages, before = pages + [item["seq"] for item in page["items"]], page["next_before"]
+        check("reading the feed page by page gives every entry once and in order", pages == whole and len(whole) > 6,
+              (len(pages), len(whole)))
+        from tgwitness import qr_codes, watchlists
+        operator, other = {"label": "synthetic", "owner": "synthetic"}, "12c6DSiU4Rq3P4ZxziKxzrL5LmMBrzjrJX"
+        named = watch.findings.page(names, "wallets", 10)["items"][0]
+        watch.findings.watch(module.watched_entry(module.Watched(kind=named["kind"], value=named["value"])), True, operator)
+        for value in (other, "@Some_Account", "plain words"):
+            watch.findings.watch(module.watched_entry(module.Watched(value=value)), True, operator)
+        watchlists.scan_new(store)
+        watched = watch.findings.page(names, "watched", 10)
+        check("a watched value reports nothing that was saved before it was added", watched["totals"]["watched"] == 4 and not any(
+            item["watched"]["count"] for item in watched["items"]) and watch.listing()["seen_again"] is None, watched["items"])
+        check("a typed value is watched as what it is", sorted(entry["kind"] for entry in watch.findings.watched())
+              == ["term", "username", "wallet", "wallet"], watch.findings.watched())
+        opened = []
+        original_decode, qr_codes.decode = qr_codes.decode, lambda data: opened.append(data) or (
+            [{"text": "bitcoin:" + other + "?amount=0.1", "truncated": False, "box": None}] if data == b"\xff\xd8\xffcode" else [])
+        try:
+            while watch.read_codes(chat):
+                pass
+            site.photo, before = b"\xff\xd8\xffcode", len(opened)
+            site.put(62, "scan to pay", photo=9062)
+            await visit()
+            watch.read_codes(chat)
+            again = watch.read_codes(chat)
+        finally:
+            qr_codes.decode = original_decode
+        check("each saved picture is opened once for its QR code", len(opened) == before + 1 and not again, (before, len(opened)))
+        await watch.look_for_watched()
+        listed = watch.findings.page(names, "wallets", 10)["items"]
+        paid = [item for item in listed if item["value"] == other]
+        check("a payment link of a listed wallet is not a second entry", len([item for item in listed if other in item["value"]])
+              == 1 and ("bitcoin:" + other) in watch.findings.csv(names).decode("utf-8-sig"), listed)
+        check("a wallet in a QR code of a picture is found and reported as seen again",
+              [(item["count"], item["removed"], "qr code" in item["sources"], item["watched"]["count"]) for item in paid]
+              == [(1, 0, True, 1)] and watch.listing()["seen_again"]["value"] == other
+              and watch.findings.posts([chat], paid[0]["identity"]) == [(chat, 62)], paid)
+        site.put(62, "scan this to pay", photo=9062)
+        await visit()
+        kept = [item["removed"] for item in watch.findings.page(names, "wallets", 10)["items"] if item["value"] == other]
+        check("an edited caption does not take the QR code of the picture away", kept == [0], kept)
+        from tgwitness import handover, i18n
+        no_copy = ("This archive has no English copy of the report. For a certified translation, export the same records "
+                   "again with the English copy.")
+        path, _ = handover.export(store, vault, handover.Options(purpose="regression", chats=[chat], others="show",
+                                                                 attachments="all"), report.resolved(store, "ru"))
+        short_path, _ = handover.export(store, vault, handover.Options(purpose="regression", chats=[chat]),
+                                        {**report.resolved(store, "ru"), "english_copy": False})
+        runs, members = [], []
+        for item in (path, short_path):
+            runs.append(subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(item), "--fingerprint",
+                                        fingerprint(vault.public_key)], capture_output=True, text=True, encoding="utf-8").returncode)
+            with zipfile.ZipFile(item) as bundle:
+                members.append((set(bundle.namelist()), b"media.qr_decoded" in bundle.read("records.jsonl"),
+                                i18n.words("ru").get(no_copy, no_copy) in bundle.read("README.txt").decode("utf-8")))
+        check("an archive without the English copy verifies, says so and holds only the translated report", runs == [0, 0]
+              and {"report.en.html", "report.en.pdf"} <= members[0][0] and not {"report.en.html", "report.en.pdf"} & members[1][0]
+              and {"report.html", "report.pdf"} <= members[1][0] and [item[2] for item in members] == [False, True],
+              (runs, [item[2] for item in members]))
+        check("the codes read in pictures go into an archive that hides nobody", [item[1] for item in members] == [True, False])
+        watch.findings.watch(module.watched_entry(module.Watched(value=other)), False, operator)
+        check("a value can be taken off the watch", len(watch.findings.watched()) == 3 and watch.listing()["seen_again"] is None)
+        await watch.remove(chat)
+        everywhere = watch.every_chat()
+        check("the findings of all chats keep a channel that is no longer watched", everywhere == {chat: ""}
+              and coin in [item["value"] for item in watch.findings.page(everywhere, "wallets", 10)["items"]]
+              and watch.titles([chat]) == {str(chat): "Synthetic news"}, everywhere)
+        held, done = threading.Event(), threading.Event()
+
+        def hold():
+            with watch.guard:
+                held.set()
+                done.wait(5)
+
+        threading.Thread(target=hold, daemon=True).start()
+        held.wait(5)
+        adding = asyncio.create_task(watch.add(module.NewChannel(link="@synthetic_news", history="page")))
+        while chat not in watch.entries and not adding.done():
+            await asyncio.sleep(.01)
+        visiting = asyncio.create_task(watch.visit(chat))
+        await asyncio.sleep(.3)
+        done.set()
+        await asyncio.gather(adding, visiting)
+        check("a scheduled check that meets a channel being added keeps it on the list", chat in watch.entries)
+        if chat in watch.entries:
+            await watch.remove(chat)
+        check("a removed channel leaves the sources and keeps its records", not store.targets()
+              and store.saved_message_ids(chat, [11]) == {11})
+        check("the journal verifies after all of it", store.verify(vault.public_key).get("events") == head(store))
+    finally:
+        netclient.request, module.PAUSE = original, pause
+        store.close()
+
+
+async def public_channel_search(root):
+    """The outside catalogue is asked only with permission, its words stay out of the journal and its answer is not trusted."""
+    from types import SimpleNamespace
+    from tgwitness import channel_search as module, netclient, public_channels
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.run_id = "synthetic"
+    asked, original, answer = [], netclient.request, {}
+
+    async def request(method, url, network, **options):
+        asked.append((url, network.kind, options["headers"]))
+        if isinstance(answer["now"], Exception):
+            raise answer["now"]
+        return 200, {}, answer["now"] if isinstance(answer["now"], bytes) else json.dumps(answer["now"]).encode()
+
+    netclient.request = request
+    search = public_channels.PublicChannels(collector).catalogue
+
+    async def tried(words):
+        try:
+            return await search.find(words)
+        except (module.SearchError, netclient.RouteError) as exc:
+            return str(exc)
+
+    def hit(**facts):
+        return {"kind": "channel", "username": "some_channel", "title": "Title", "about": "", "member_count": 5, **facts}
+
+    try:
+        check("nothing is asked before the operator allows the search", await tried("secret words") == module.OFF and not asked)
+        search.allow(True)
+        answer["now"] = {"hits": [
+            hit(username="paid_place", pinned=True), hit(about="two\n lines"), hit(username="SOME_channel", title="Twice"),
+            hit(username="a_group", kind="group"), hit(username="../evil"), hit(username=None), "junk",
+            hit(username="no_count", member_count="many")]}
+        found = await tried("  secret   words ")
+        check("only channels with a usable name are listed, each once, sold places last",
+              [(one["name"], one["about"], one["subscribers"]) for one in found]
+              == [("some_channel", "two lines", 5), ("no_count", "", None), ("paid_place", "", 5)], found)
+        url, _, headers = asked[0]
+        check("the catalogue gets the words and neutral headers, nothing else",
+              url == "https://qusou.app/api/search?q=secret+words&type=channel&sort=relevance&limit=50&compact=1"
+              and headers == {"User-Agent": "Mozilla/5.0 (compatible)", "Accept": "application/json"}, asked[0])
+        check("the same words are not asked twice within an hour", await tried("Secret words") == found and len(asked) == 1)
+        for failure, expected in ((netclient.HTTPError(429), module.SPENT), (netclient.HTTPError(500), module.SILENT),
+                                  (OSError("synthetic"), module.SILENT), (b"<html>", module.SILENT), ({"error": "x"}, module.SILENT),
+                                  ([], module.SILENT)):
+            answer["now"] = failure
+            check("a search that fails is explained: " + repr(failure)[:40], await tried("other") == expected)
+        answer["now"] = {"hits": []}
+        check("a failed answer is not kept", await tried("other") == [])
+
+        proxy = NetworkConfig(kind="socks5", host="127.0.0.1", port=9)
+        route, collector.outside_route = collector.outside_route, lambda: proxy
+        await tried("through a proxy")
+        check("a proxy for outside requests carries the search", asked[-1][1] == "socks5", asked[-1])
+        collector.outside_route = lambda: SimpleNamespace(kind="none", error=netclient.RouteError("no route"))
+        channels = search.channels
+        check("the search opens no direct route of its own", await tried("no route") == [] and asked[-1][1] == "none", asked[-1])
+        channels.allow_direct(True)
+        await tried("direct")
+        check("it goes directly only where t.me may be opened directly", asked[-1][1] == "direct", asked[-1])
+        policy = {**collector.route_policy(), "exposure": "hide"}
+        store.set_setting("route_policy", policy)
+        before = len(asked)
+        check("a changed connection policy ends the permission and Hide IP never goes direct",
+              await tried("hidden") == module.OFF and channels.route().kind == "none" and len(asked) == before)
+        store.set_setting("route_policy", None)
+        check("a permission that ended does not come back with the old policy",
+              not search.allowed() and channels.route().kind == "none")
+        collector.outside_route = route
+        search.allow(True)
+        search.allow(False)
+        check("the search can be turned off", await tried("secret words") == module.OFF and len(asked) == before)
+        written = store.events(kind="public_channel.search")
+        check("the journal keeps the permission, not the words", [event["payload"]["on"] for event in written] == [False, True, True]
+              and "secret" not in json.dumps([event["payload"] for event in store.events(limit=500)]), written)
+    finally:
+        netclient.request = original
+        store.close()
+
+
+async def public_channel_wiped(root):
+    """Hundreds of posts removed at once are all confirmed soon, not a few per check."""
+    from tgwitness import netclient, public_channels as module, public_page
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.run_id = "synthetic"
+    site, original, pause = PublicSite(), netclient.request, module.PAUSE
+    chat = public_page.CHANNEL_BASE - site.channel
+    netclient.request, module.PAUSE = site.request, 0
+    watch = module.PublicChannels(collector)
+
+    async def visit():
+        before = head(store)
+        await watch.visit(chat)
+        return [(event["kind"], event["message_id"]) for event in records(store, before)]
+
+    try:
+        for number in range(1, 9):
+            site.put(number, "post %d" % number)
+        await watch.add(module.NewChannel(link="t.me/" + site.name, history="100"))
+        await visit()
+        entry, slept = watch.entries[chat], time.time() - 3 * 3600
+        entry["next"], entry["checked_at"] = slept, datetime.fromtimestamp(slept, timezone.utc).isoformat()
+        check("the first check after a restart does not count the time the program was closed twice", await visit() == [])
+        entry["next"], entry["checked_at"] = slept, datetime.fromtimestamp(slept, timezone.utc).isoformat()
+        watch.begun = slept - 60
+        found = await visit()
+        check("hours in which the computer slept are an interruption, not a time of watching",
+              found == [("coverage.gap", None), ("public_channel.available", None)] and await visit() == []
+              and store.events(kind="coverage.gap", limit=1)[0]["payload"]["last_check"][:19]
+              == datetime.fromtimestamp(slept, timezone.utc).isoformat()[:19], found)
+
+        entry["next"], watch.awake = slept, time.time()
+        found, detail = await visit(), store.events(kind="coverage.gap", limit=1)[0]["payload"]["detail"]
+        check("a check that came late although the program worked all the time is not called a time it was closed",
+              found[:1] == [("coverage.gap", None)] and detail == module.READ_LATE, (found, detail))
+        entry["next"], watch.awake = time.time() - 1200, time.time()
+        check("twenty minutes of waiting for other channels are no interruption", await visit() == [])
+        site.failure = ConnectionError("synthetic")
+        await visit()
+        site.failure, entry["state"], entry["next"] = None, "watching", slept
+        watch.reconnected()
+        entry.pop("offline", None)
+        watch.awake = slept - 60
+        found = await visit()
+        check("a sleep right after a lost connection is recorded as well", found[:1] == [("coverage.gap", None)]
+              and store.events(kind="coverage.gap", limit=1)[0]["payload"]["detail"] == module.ASLEEP, found)
+        site.about = "Write to @first_contact"
+        changed = [await visit()]
+        site.about = ""
+        changed += [await visit(), await visit()]
+        facts = store.events(kind="public_channel.changed", limit=1)[0]["payload"]
+        check("a description that was taken down is recorded once, with its text",
+              changed == [[("public_channel.changed", None)]] * 2 + [[]] and facts["before"]["about"] == "Write to @first_contact"
+              and not facts["after"]["about"], (changed, facts))
+
+        for number in range(100, 180):
+            site.put(number, "to be wiped %d" % number)
+        for _ in range(3):
+            await visit()
+        for number in range(100, 179):
+            del site.posts[number]
+        site.unclear, runs = set(range(144, 179)), []
+        for _ in range(12):
+            runs.append(sum(kind == "message.missing_on_recheck" for kind, _ in await visit()))
+            if sum(runs) == 44:
+                break
+        check("a channel that wiped many posts is asked about the rest at once, also behind posts nothing is known about",
+              sum(runs) == 44 and max(runs) <= module.CONFIRM and runs[0] > 0, runs)
+        site.unclear = set()
+        soon = []
+        while sum(kind == "message.missing_on_recheck" for kind, _ in await visit()):
+            soon.append(watch.entries[chat]["next"] <= time.time())
+        check("a wipe is read without the usual pause, and the pause is back after it",
+              soon == [True, False] and watch.entries[chat]["next"] > time.time() + 30, soon)
+    finally:
+        netclient.request, module.PAUSE = original, pause
+        store.close()
+
+
+async def public_channels_state_only_facts(root):
+    """What the page cannot prove is never written as a removal, an edit or a file of another version."""
+    from tgwitness import message_content, netclient, public_channels as module, public_page
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.run_id = "synthetic"
+    site, original, pause = PublicSite(), netclient.request, module.PAUSE
+    chat, broken = public_page.CHANNEL_BASE - site.channel, {}
+
+    async def request(method, url, network, **options):
+        if (failure := broken.get("files")) and "telesco.pe" in url:
+            raise failure
+        answer = await site.request(method, url, network, **options)
+        if broken.get("taken") and b"Post not found" in answer[2]:
+            site.channel = 1999888777
+        return answer
+
+    netclient.request, module.PAUSE = request, 0
+    watch = module.PublicChannels(collector)
+
+    async def visit(files=True):
+        before = head(store)
+        await watch.visit(chat)
+        while files and not watch.queue.empty():
+            await watch.fetch(watch.queue.get_nowait())
+        return [(event["kind"], event["message_id"]) for event in records(store, before)]
+
+    def account(number, text, group=None):
+        return store.append("message.new", {"text": text, "source": "live_update", "grouped_id": group, "edited_at": None,
+                                            "raw": {"message": text}}, chat, number)
+
+    try:
+        for number in range(1, 6):
+            site.put(number, "post %d" % number)
+        await watch.add(module.NewChannel(link="t.me/" + site.name, history="page"))
+        await visit()
+        kept, site.posts = site.posts, {}
+        found = [await visit(), await visit()]
+        check("a page without posts cannot confirm the channel and marks nothing removed",
+              found == [[("coverage.gap", None)], []] and watch.entries[chat]["error"] == module.UNCONFIRMED, found)
+        site.posts, owner = kept, site.channel
+        await visit()
+        lost, broken["taken"] = site.posts.pop(2), True
+        found = await visit()
+        check("a name that changes hands while a removal is being confirmed marks nothing removed",
+              found == [("coverage.gap", None)] and not store.events(kind="message.missing_on_recheck"), found)
+        site.posts[2], site.channel, broken["taken"] = lost, owner, False
+        await visit()
+
+        account(6, "original words")
+        site.put(6, '<div class="message_media_not_supported"></div>')
+        found = await visit()
+        check("a post whose content the page withholds is not an edit of the saved one", found == [], found)
+        page_copy = {"source": "public_web", "text": "", "withheld": 1, "grouped_id": None}
+        album_copy = {"source": "public_web", "text": "", "withheld": 0, "grouped_id": 7}
+        check("the account's first reading of a withheld post or an album item is not an edit either",
+              [message_content.reading(one, {"text": "words", "source": "recheck"}) for one in (page_copy, album_copy)]
+              == ["unclear"] * 2)
+
+        first_file = hashlib.sha256(b"original").hexdigest()
+        for number, text in ((7, ""), (8, "caption")):
+            event = account(number, text, 77)
+            store.append("media.saved", {"message_event": event["seq"], "media_sha256": first_file, "mime_type": "image/jpeg",
+                                         "size": 8}, chat, number)
+        site.put(7, "caption", album=(8,), edited=True)
+        found = [await visit(), await visit()]
+        check("an album saved by the account is not edited when the page shows its caption and its own copies",
+              sorted(found[0]) == [("media.saved", 7), ("media.saved", 8)] and found[1] == [], found)
+        site.swapped["a8"] = site.photo + b"another"
+        found = await visit()
+        item = watch.feed([chat], "edited")["items"][0]
+        check("a photo replaced later in that album is found, and the original is shown before it",
+              found == [("message.edited", 8), ("media.saved", 8)] and item["files_before"][0]["sha256"] == first_file, (found, item))
+
+        site.put(9, "two photos", album=(10,), edited=True)
+        await visit()
+        del site.posts[9]
+        site.put(10, "two photos", photo=9010, edited=True)
+        found = [await visit(), await visit()]
+        check("deleting one photo of an album does not make the other one edited",
+              sorted(found[0]) == [("message.missing_on_recheck", 9), ("message.snapshot", 10)] and found[1] == [], found)
+
+        site.put(11, "photo", photo=9011)
+        await visit(files=False)
+        site.put(11, "photo", photo=9911)
+        site.swapped["11"] = site.photo + b"second"
+        await visit(files=False)
+        edited = store.events(kind="message.edited", limit=1)[0]
+        broken["files"] = netclient.HTTPError(404)
+        while not watch.queue.empty():
+            await watch.fetch(watch.queue.get_nowait())
+        broken["files"] = None
+        await visit()
+        saved = [event["payload"] for event in store.events(kind="media.saved") if event["message_id"] == 11]
+        check("a file is saved for the version of the post it belongs to", edited["message_id"] == 11 and [
+            (item["message_event"], item["media_sha256"]) for item in saved]
+            == [(edited["seq"], hashlib.sha256(site.swapped["11"]).hexdigest())] and not watch.entries[chat]["files"], saved)
+
+        broken["files"] = ConnectionError("synthetic")
+        site.put(12, "photo", photo=9012)
+        for _ in range(5):
+            await visit()
+            watch.entries[chat]["files"]["12"][3:] = [0]
+        broken["files"] = None
+        found = await visit()
+        check("a file is not given up while the file server cannot be reached", found == [("media.saved", 12)]
+              and not store.events(kind="media.failed"), found)
+
+        store.append("message.deleted", {"raw": {}}, chat, 12)
+        found = [await visit() for _ in range(3)]
+        check("a deleted post that the page still shows is recorded once", ("message.recovered", 12) in found[0]
+              and found[1:] == [[], []], found)
+
+        site.put(13, "", album=(14,))
+        await visit()
+        del site.posts[13]
+        site.put(14, '<div class="tgme_widget_message_grouped_wrap"></div>')
+        found = [await visit(), await visit()]
+        check("the empty frame Telegram draws for the last photo of an album is not a photo taken out by an edit",
+              found == [[("message.missing_on_recheck", 13)], []], found)
+        del site.posts[14]
+        await visit()
+
+        for number in range(20, 40):
+            site.put(number, "burst %d" % number)
+        whole, stopped = watch.missing, []
+
+        async def stop(*args):
+            stopped.append(args)
+            raise asyncio.CancelledError
+
+        watch.missing = stop
+        try:
+            await watch.visit(chat)
+        except asyncio.CancelledError:
+            pass
+        watch.missing = whole
+        watch = module.PublicChannels(collector)
+        await visit()
+        check("a stop in the middle of catching up loses no post", len(stopped) == 1
+              and store.saved_message_ids(chat, range(20, 40)) == set(range(20, 40)))
+        check("the journal verifies after all of it", store.verify(vault.public_key).get("events") == head(store))
+    finally:
+        netclient.request, module.PAUSE = original, pause
+        store.close()
+
+
+def watched_values_match(root):
+    """Everything the findings list shows can be watched: the watchlist reads a post the same way."""
+    from tgwitness import public_channels as module, public_findings, watchlists
+    root.mkdir()
+    vault, store = open_workspace(root)
+    from tgwitness.indicators import crc16
+    first, second = (base64.urlsafe_b64encode(body + crc16(body).to_bytes(2, "big")).decode()
+                     for body in (b"\x11\x00" + fill * 32 for fill in (b"\xab", b"\xcd")))
+    posts = {
+        "wallet": ("pay ton://transfer/" + first + "?amount=1", {}),
+        "wallet in a link": ("https://tonviewer.com/" + second, {}),
+        "phone": ("call 8 999 123-45-67", {"entities": [{"_": "MessageEntityPhone", "offset": 5, "length": 15}]}),
+        "telegram-invite": ("join t.me/+AbCdEfGh123", {}),
+        "domain": ("look", {"media": {"_": "MessageMediaWebPage", "webpage": {"_": "WebPage", "url": "https://preview.example/x"}}})}
+    missed, operator = [], {"label": "synthetic", "owner": "synthetic"}
+    findings = public_findings.Findings(store)
+    try:
+        for index, (kind, (text, raw)) in enumerate(posts.items(), 1):
+            def write(number):
+                return store.append("message.new", {"text": text, "raw": {"message": text, **raw}}, -index, number)
+            write(1)
+            listed = [item for item in findings.page({-index: ""}, "wallets", 50)["items"]
+                      + findings.page({-index: ""}, "accounts", 50)["items"] + findings.page({-index: ""}, "domains", 50)["items"]
+                      + findings.page({-index: ""}, "contacts", 50)["items"] if item["kind"] == kind.split()[0]]
+            if len(listed) != 1:
+                missed.append((kind, "listed", listed))
+                continue
+            findings.watch(module.watched_entry(module.Watched(kind=listed[0]["kind"], value=listed[0]["value"])), True, operator)
+            write(2)
+            watchlists.scan_new(store, False)
+            hit = watchlists.hits(store, chats=[-index])
+            if len(hit) != 1 or hit[0]["message_id"] != 2:
+                missed.append((kind, listed[0]["value"], hit))
+        check("a value that is listed is recognised when it appears again, however it was written", not missed, missed)
+        own = findings.own_list(None)
+        watchlists.update_list(store, own["id"], watchlists.Listing(name=own["name"], enabled=False), operator)
+        off = findings.watched()
+        findings.watch(watchlists.Entry(kind="term", value="again"), True, operator)
+        check("asking to be told about a value turns a list that was switched off on again",
+              off == [] and findings.own_list(None)["enabled"] and len(findings.watched()) >= 5, findings.own_list(None))
+    finally:
+        store.close()
+
+
+def public_patterns_found(root):
+    """The analysis lists what several channels share and what was replaced or wiped, and nothing that only looks like it."""
+    from tgwitness import public_findings, public_patterns
+    root.mkdir()
+    vault, store = open_workspace(root)
+    findings, names = public_findings.Findings(store), {-1: "first_one", -2: "second_one", -3: "third_one"}
+    wallets = ["0x" + digit * 40 for digit in "12"]
+    offer = "\U0001f525 Send the payment to %s today and receive double the amount back, support %s"
+    forward = {"raw": {"fwd_from": {"_": "MessageFwdHeader", "from_id": {"_": "PeerChannel", "channel_id": 5}, "date": 1}}}
+
+    def post(chat, number, text, **more):
+        return store.append("message.new", {"text": text, **more}, chat, number)
+
+    def edit(before, text):
+        return store.append("message.edited", {"text": text, "previous_version": {"seq": before["seq"], "hash": before["hash"]}},
+                            before["chat_id"], before["message_id"])
+
+    def ask(group, **options):
+        return public_patterns.page(findings, names, group, 50, **options)
+
+    try:
+        post(-2, 1, offer % (wallets[0], "@helper_one"))
+        post(-1, 1, offer.replace("\U0001f525 ", "").replace("today", "to\u200bday") % (wallets[1], "@helper_two"))
+        for chat in (-1, -2):
+            post(chat, 2, "Good morning, all!")
+            post(chat, 3, "Only %d here, and @name_%s" % (-chat, "ab"[chat + 2]))
+        post(-3, 1, offer % (wallets[0], "@helper_one"), **forward)
+        page = ask("texts")
+        item = page["items"][0] if page["items"] else {}
+        check("a text copied with another wallet, contact, emoji or hidden characters is found, a short one is not",
+              page["totals"]["texts"] == 1 and item["chats"] == [-2, -1, -3] and item["varied"] and item["forwarded"] == 1
+              and [copy["forwarded"] for copy in item["copies"]] == [False, False, True]
+              and sorted(findings.posts(list(names), item["identity"])) == [(-3, 1), (-2, 1), (-1, 1)], page)
+        check("a chosen channel is compared with the others and only its own part is listed",
+              ask("texts", only=-3)["totals"]["texts"] == 1 and ask("texts", text="double the")["totals"]["texts"] == 1
+              and ask("texts", text="absent words")["totals"]["texts"] == 0)
+        report = ("The ministry said on Friday that the bridge stays closed for heavy trucks until the end of the repair works, "
+                  "while cars and buses may use the left lane")
+        for number, day in enumerate(("cold", "warm", "rainy"), 20):
+            post(-2, number, "The weather is %s in the whole region today\nSubscribe to our channel for the news of the day" % day)
+        for chat, number, text in ((-1, 30, report), (-2, 30, report + "\n\nSubscribe to our channel for the news of the day"),
+                                   (-3, 30, report.replace("on Friday", "today").replace("buses", "vans")),
+                                   (-1, 31, "The ministry said on Friday that the bridge stays closed for heavy trucks, and the "
+                                            "governor answered at length why nobody had warned the drivers about it before")):
+            post(chat, number, text)
+        page = ask("texts", text="ministry")
+        item = page["items"][0] if page["items"] else {}
+        check("a copy with the channel's signature or a few other words is found, a text that shares only its beginning is not",
+              len(page["items"]) == 1 and item["chats"] == [-1, -2, -3] and item["reworded"] and not item["varied"]
+              and sorted(findings.posts(list(names), item["identity"])) == [(-3, 30), (-2, 30), (-1, 30)], page["items"])
+        own = public_patterns.values_of("@First_One t.me/first_one/5 https://t.me/s/first_one @first_one_help t.me/first_one_2", ["first_one"])
+        check("only the channel's own name is left out of the compared values, not another one that starts with it",
+              own == {"@first_one_help", "t.me/first_one_2"}, own)
+        page = ask("contacts")
+        check("a contact counts as shared only where a channel names it itself, not in a forwarded post",
+              page["totals"]["contacts"] == 0, page["items"])
+        post(-3, 2, "Write to @helper_one")
+        page = ask("contacts")
+        check("a contact two channels name is listed once with both",
+              [(one["value"], sorted(one["chats"])) for one in page["items"]] == [("@helper_one", [-3, -2])], page["items"])
+
+        edit(post(-1, 10, "soon"), "The short word became a long advertisement")
+        edit(post(-1, 11, "Pay to " + wallets[0]), "Pay to " + wallets[1])
+        edit(post(-1, 12, "Our own page is t.me/first_one"), "Our own page is @first_one, see also @another_name")
+        edit(post(-1, 13, "A sentence with a typo in it"), "A sentence without a typo in it")
+        edit(post(-1, 14, "Nothing but words"), "Nothing but words and @added_name")
+        page = ask("swaps")
+        check("an edit is a swap when a short text became long or one value took the place of another, not when words were "
+              "corrected or a value was added", [one["message"] for one in page["items"]] == [11, 10]
+              and [one["short"] for one in page["items"]] == [False, True]
+              and page["items"][0]["replaced"] == [{"before": [wallets[0]], "after": [wallets[1]]}]
+              and findings.posts([-1], page["items"][0]["identity"]) == [(-1, 11)]
+              and findings.posts([-2], page["items"][0]["identity"]) == [], page["items"])
+
+        for chat, amount in ((-1, 9), (-2, 10)):
+            for number in range(100, 100 + amount):
+                saved = post(chat, number, "Post number %s" % "abcdefghij"[number - 100])
+                store.append("message.missing_on_recheck", {"last_saved_event": {"seq": saved["seq"], "hash": saved["hash"]}},
+                             chat, number)
+        store.append("message.recovered", {"text": "Post number a"}, -2, 100)
+        page = ask("wipes")
+        item = page["items"][0] if page["items"] else {}
+        check("ten posts of a channel found gone within an hour are a wipe, nine are not, and those that came back are counted",
+              page["totals"]["wipes"] == 1 and (item["chats"], item["count"], item["returned"]) == ([-2], 10, 1)
+              and len(item["samples"]) == 3 and len(findings.posts([-2], item["identity"])) == 10, page)
+        rules, spread = public_patterns.ChatPatterns(), public_patterns.ChatPatterns()
+        for index in range(12):
+            for one, step in ((rules, 300), (spread, 420)):
+                at = datetime.fromtimestamp(1_790_000_000 + index * step, timezone.utc).isoformat()
+                one.removed({"seq": index, "observed_at": at, "message_id": index, "kind": "message.missing_on_recheck"}, {})
+        check("removals noticed too slowly do not add up to a wipe", [len(one) for one in rules.wipes()] == [12]
+              and spread.wipes() == [], (rules.wipes(), spread.wipes()))
+        begun = time.monotonic()
+        for text in ("a." * 2040 + " @1", "a" * 4080 + " @1", "a-" * 2040 + "@"):
+            public_patterns.words_of(text)
+        check("a post made of thousands of dots or letters is read at once", time.monotonic() - begun < .2, time.monotonic() - begun)
+        slow = public_findings.Findings(store)
+        rest, seen = slow.read(-1, 0), 0
+        while not rest["done"] and seen < 1000:
+            seen, rest = seen + 1, slow.read(-1, 0)
+        check("the time limit is kept after every record, and the rest is read by the next requests", seen > 3
+              and rest["items"].keys() == findings.read(-1)["items"].keys(), seen)
+        again = public_findings.Findings(store)
+        check("the analysis read anew from the journal is the same", all(
+            ask(group) == public_patterns.page(again, names, group, 50) for group in public_patterns.GROUPS))
+        odd = ["post:", "post:-1", "post:x:1", "wipe:-2:1", "wipe:-2:1:2:3", "text:", "text:zz", "wipe:-9:1:2"]
+        check("an unknown pattern has no posts", all(findings.posts(list(names), one) == [] for one in odd))
+    finally:
+        store.close()
+
+
+async def account_takes_over_public_channel(root):
+    """An account that collects every chat also takes a channel that was only read from its public page."""
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    try:
+        for chat, origin in ((-1001, "public_web"), (-1002, "manual")):
+            store.set_target(chat, "Channel", "channel", False, origin=origin, priority=0)
+        store.set_setting("scope", {"mode": "account", "new_chats": {"profile": False, "history": 0}})
+        collector.dialog_cache = {chat: {"title": "Channel", "kind": "channel", "entity": None, "archived": False}
+                                  for chat in (-1001, -1002)}
+        await collector.apply_scope(refresh=False)
+        found = {item["chat_id"]: bool(item["enabled"]) for item in store.targets()}
+        check("an account that collects every chat takes over a channel read from its public page, not one the operator "
+              "turned off", found == {-1001: True, -1002: False}, found)
+    finally:
+        store.close()
+
+
+def telegram_unanswered_at_start(root):
+    """Telegram answering a restarted workspace with internal errors is not a wrong setting: observation is tried again."""
+    from tgwitness import collector as collector_module
+    from tgwitness.app import create_app
+    root.mkdir()
+    for error, expected in (("Request was unsuccessful 4 time(s)", 3), ("Select at least one group or channel first.", 1)):
+        folder, calls = root / str(expected), []
+        folder.mkdir()
+        vault, store = open_workspace(folder)
+        store.set_target(CHAT, "Channel", "channel", True)
+        store.set_setting("resume", True)
+        store.close()
+
+        async def start(self):
+            calls.append(1)
+            if len(calls) < 3:
+                raise ValueError(error)
+
+        kept, delay = collector_module.Collector.start, collector_module.RECOVERY_RETRY_SECONDS
+        collector_module.Collector.start, collector_module.RECOVERY_RETRY_SECONDS = start, .05
+        try:
+            with Panel(create_app(data_dir=folder)):
+                for _ in range(60):
+                    if len(calls) >= 3:
+                        break
+                    time.sleep(.05)
+        finally:
+            collector_module.Collector.start, collector_module.RECOVERY_RETRY_SECONDS = kept, delay
+        check("after a restart, a start that fails with '%s' is tried %d time(s)" % (error, expected), len(calls) == expected, len(calls))
+
+
+def nothing_to_resume(root):
+    """A workspace that was observing and then lost its last selected chat starts without an error or a false gap."""
+    from tgwitness.app import create_app
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_setting("resume", True)
+    before = head(store)
+    store.close()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        time.sleep(.5)
+        status = http.get("/api/status", headers={"Authorization": "Bearer " + app.state.access.vault.token}).json()
+        gaps = [event for event in records(app.state.store, before) if event["kind"] == "coverage.gap"]
+        check("a start with no chat selected is neither a failed resume nor a gap",
+              status["collector"]["last_error"] is None and not gaps and status["public_channels"] == {}, gaps)
+
+
+def witnesses_of_a_channel(root):
+    """A page and an account in separate workspaces watch one channel: the feed names each fact once with everyone who
+    recorded it, lists what only one of them has, and shows an access only the workspaces it opens."""
+    from datetime import timedelta
+    from urllib.parse import quote
+    from tgwitness import channel_witnesses
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    from tgwitness.store import utcnow
+    root.mkdir()
+    chat, page_source, grace = -1001111111111, {"source": "public_web"}, channel_witnesses.GRACE
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        channel_witnesses.GRACE = timedelta(0)
+        try:
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            other = http.post("/api/profiles", headers=admin, json={"label": "Second"}).json()["id"]
+            page, account = app.state.store, app.state.profiles.entries[other]["app"].state.store
+            entry = app.state.public_channels.entries[chat] = {
+                "name": "one_channel", "title": "one_channel", "paused": False, "state": "watching", "next": time.time() + 9999,
+                "files": {}, "tally": {}, "pages": 0, "reported": time.time(), "added_at": utcnow(), "low": 1}
+
+            def ask(path, headers=admin):
+                return http.get(("/api/public-channels/" + path).rstrip("/"), headers=headers).json()
+
+            def write(store, kind, number, text=None, before=None, **more):
+                time.sleep(.003)
+                return store.append(kind, {**({} if text is None else {"text": text}), **(page_source if store is page else {}), **more,
+                                           **({"previous_version": {"seq": before["seq"], "hash": before["hash"]}} if before else {})},
+                                    chat, number)
+
+            write(page, "message.snapshot", 1, "before the second witness")
+            alone = ask("feed")
+            check("a channel with one witness is shown as before", "labels" not in alone and len(alone["items"]) == 1
+                  and "witnesses" not in alone["items"][0] and "witnesses" not in ask("")["channels"][0], alone)
+
+            account.append("observation.started", {}, None)
+            account.set_target(chat, "one_channel", "channel", True)
+            account.append("target.changed", {"enabled": True}, chat)
+            first = [write(store, "message.new", 2, "the  first text" if store is page else "the first text") for store in (account, page)]
+            brief = write(account, "message.edited", 2, "seen for a moment", first[0])
+            write(account, "message.edited", 2, "the last text", brief)
+            write(page, "message.edited", 2, "the last text", first[1])
+            write(account, "message.new", 3, "caption", grouped_id=7)
+            write(page, "message.new", 3, "", grouped_id=7)
+            write(account, "message.new", 4, "gone soon")
+            write(page, "message.new", 4, "gone soon")
+            write(page, "message.missing_on_recheck", 4)
+            write(account, "message.deleted", 4)
+            write(page, "message.new", 5, "only on the page")
+            write(account, "message.deleted", 6)
+            time.sleep(.003)
+            account.append("collector.heartbeat", {"connected": True}, None)
+            entry["checked_at"] = utcnow()
+            whole = ask("feed")
+            facts = [(one["message_id"], one["kind"].split(".")[1], [who["kind"] for who in one["witnesses"]],
+                      ["account" if key == other else "page" for key in one["absent"]]) for one in whole["items"]]
+            check("each fact is listed once with everyone who recorded it, the first one first; the removal of a post nobody has is missed by no one", facts == [
+                (6, "deleted", ["account"], []), (5, "new", ["page"], ["account"]), (4, "missing_on_recheck", ["page", "account"], []),
+                (4, "new", ["account", "page"], []), (3, "new", ["account", "page"], []),
+                (2, "edited", ["account", "page"], []), (2, "edited", ["account"], ["page"]),
+                (2, "new", ["account", "page"], []), (1, "snapshot", ["page"], [])], facts)
+            check("a record of another workspace is shown with its own earlier text",
+                  [(one["before"], one["text"], one.get("workspace") == other) for one in whole["items"] if one["kind"] == "message.edited"]
+                  == [("seen for a moment", "the last text", True), ("the first text", "seen for a moment", True)], whole["items"])
+            partial = ask("feed?kind=partial")
+            check("only what a watching witness has no record of is listed as not seen by everyone",
+                  [(one["message_id"], one["text"]) for one in partial["items"]] == [(5, "only on the page"), (2, "seen for a moment")],
+                  partial)
+            pages, before = [], None
+            for _ in range(20):
+                one = ask("feed?limit=1" + ("&before=" + quote(before) if before else ""))
+                pages, before = pages + one["items"], one["next_before"]
+                if not before:
+                    break
+            check("the merged feed read piece by piece is the same feed", pages == whole["items"], pages)
+            entry["checked_at"], entry["low"] = utcnow(), 3
+            check("a post the page has not read again is not called unrecorded by it",
+                  [one["message_id"] for one in ask("feed?kind=partial")["items"]] == [5])
+            entry["reread"] = utcnow()
+            check("it is once the page has read the older posts again",
+                  [one["message_id"] for one in ask("feed?kind=partial")["items"]] == [5, 2])
+            account.set_setting("public_targets", [chat])
+            waits = [one["message_id"] for one in ask("feed?kind=partial")["items"]]
+            channel_witnesses.ASKED, asked = timedelta(0), channel_witnesses.ASKED
+            try:
+                later = [one["message_id"] for one in ask("feed?kind=partial")["items"]]
+                app.state.profiles.entries[other]["app"].state.collector.short_poll_state = {"waiting": [{"chat_id": chat}]}
+                unread = [one["message_id"] for one in ask("feed?kind=partial")["items"]]
+            finally:
+                channel_witnesses.ASKED = asked
+                app.state.profiles.entries[other]["app"].state.collector.short_poll_state = None
+                account.set_setting("public_targets", None)
+            check("an account that asks Telegram for the channel is given longer than one that receives it",
+                  (waits, later, unread) == ([2], [5, 2], [2]), (waits, later, unread))
+            token, _ = app.state.access.issue(GrantSettings(label="one workspace", permissions=["view"], workspaces={"default": [chat]}))
+            scoped = {"Authorization": "Bearer " + app.state.access.login(token, "testclient", "")[0]}
+            answers = [ask(path, scoped) for path in ("", "feed", "feed?q=moment", "%d/witnesses" % chat)]
+            check("an access sees no witness in a workspace it does not open",
+                  other not in json.dumps(answers) and "moment" not in json.dumps(answers) and answers[1]["items"], answers)
+            check("the search reaches what only another witness saved",
+                  [one["text"] for one in ask("feed?q=moment")["items"]].count("seen for a moment") == 1, ask("feed?q=moment"))
+            found = {one["kind"]: one for one in ask("%d/witnesses" % chat)["witnesses"]}
+            check("both witnesses of the channel are listed, the account that is not collecting as stopped",
+                  found["page"]["state"] == "watching" and found["account"]["state"] == "stopped"
+                  and found["page"]["records"] == 7 and found["account"]["records"] == 7, found)
+        finally:
+            channel_witnesses.GRACE = grace
+
+
+def witness_report(root):
+    """The signed report names what each witness recorded; verify.py finds a change in it, also one signed again."""
+    from datetime import timedelta
+    from tgwitness import channel_witnesses
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    from tgwitness.store import canonical, utcnow
+    root.mkdir()
+    chat, grace = -1001111111111, channel_witnesses.GRACE
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        channel_witnesses.GRACE = timedelta(0)
+        try:
+            admin = {"Authorization": "Bearer " + app.state.access.vault.token}
+            url = "/api/public-channels/%d/agreement" % chat
+            other = http.post("/api/profiles", headers=admin, json={"label": "Second"}).json()["id"]
+            page, second = app.state.store, app.state.profiles.entries[other]["app"].state
+            entry = app.state.public_channels.entries[chat] = {
+                "name": "one_channel", "title": "One <channel>", "paused": False, "state": "watching", "next": time.time() + 9999,
+                "files": {}, "tally": {}, "pages": 0, "reported": time.time(), "added_at": utcnow(), "low": 1}
+
+            def write(store, kind, number, text=None, before=None):
+                time.sleep(.003)
+                return store.append(kind, {**({} if text is None else {"text": text}), **({"source": "public_web"} if store is page else {}),
+                                           **({"previous_version": {"seq": before["seq"], "hash": before["hash"]}} if before else {})},
+                                    chat, number)
+
+            write(page, "message.snapshot", 1, "loaded by the page alone")
+            alone = http.get(url, headers=admin)
+            check("there is no report on one witness", alone.status_code == 409 and "Only one witness" in alone.text, alone.text)
+            second.store.append("observation.started", {}, None)
+            second.store.set_target(chat, "One channel", "channel", True)
+            second.store.append("target.changed", {"enabled": True}, chat)
+            write(page, "message.snapshot", 2, "history of one witness")
+            for store in (page, second.store):
+                write(store, "message.snapshot", 3, "history of both")
+            first = [write(store, "message.new", 4, "a  post" if store is page else "a post") for store in (page, second.store)]
+            write(second.store, "message.edited", 4, "=1+1 seen for a moment", first[1])
+            write(second.store, "message.deleted", 5)
+            time.sleep(.003)
+            second.store.append("collector.heartbeat", {"connected": True}, None)
+            entry["checked_at"] = utcnow()
+            answer = http.get(url + "?language=ar", headers=admin)
+            good = root / "report.zip"
+            good.write_bytes(answer.content)
+            with zipfile.ZipFile(good) as archive:
+                files = {name: archive.read(name) for name in archive.namelist()}
+            signed, facts = json.loads(files["agreement.json"]), [json.loads(line) for line in files["facts.jsonl"].splitlines()]
+            check("the report counts what several witnesses, not everyone and only one could record; history of one is left out",
+                  [(one["post"], one["what"], one["status"]) for one in facts] == [
+                      (3, "message.snapshot", "together"), (4, "message.new", "together"), (4, "message.edited", "missed"),
+                      (5, "message.deleted", "alone")]
+                  and signed["statement"]["counts"] == {"together": 2, "missed": 1, "alone": 1}, facts)
+            check("the readable report escapes the title and follows the language, its table opens without a formula",
+                  b"One &lt;channel&gt;" in files["report.html"] and b'dir="rtl"' in files["report.html"]
+                  and b",=1+1" not in files["facts.csv"] and b"seen for a moment" in files["facts.csv"])
+
+            def verified(changed=None, again=False, *extra):
+                path = good
+                if changed is not None:
+                    held = {**files, **changed}
+                    if again:
+                        statement = json.loads(held["agreement.json"])["statement"]
+                        statement["files"] = {name: hashlib.sha256(data).hexdigest() for name, data in held.items() if name != "agreement.json"}
+                        held["agreement.json"] = canonical({"statement": statement, "signature": app.state.vault.sign(canonical(statement))})
+                    path = root / "changed.zip"
+                    with zipfile.ZipFile(path, "w") as archive:
+                        for name, data in held.items():
+                            archive.writestr(name, data)
+                run = subprocess.run([sys.executable, "-I", str(ROOT / "tgwitness" / "verify.py"), str(path), "--json", *extra],
+                                     capture_output=True, text=True, encoding="utf-8", timeout=120)
+                return run.returncode, json.loads(run.stdout)
+
+            whole = verified(None, False, "--fingerprint", signed["statement"]["fingerprint"])
+            check("verify.py checks the report without any other file", whole[0] == 0 and whole[1]["result"]["signer_pinned"]
+                  and [one["records"] for one in whole[1]["result"]["witnesses"]] == [2, 4], whole)
+            check("another signing key is refused", verified(None, False, "--fingerprint", "0" * 64)[0] == 1)
+            lines = files["facts.jsonl"].decode("utf-8")
+            record = facts[1]["records"][1]
+            results = {
+                "a changed file": verified({"report.html": files["report.html"] + b" "}),
+                "a file added": verified({"note.txt": b"x"}),
+                "a record of the other witness, signed again": verified(
+                    {"facts.jsonl": lines.replace(record["hash"], "0" * 64).encode("utf-8")}, True),
+                "a missed record called agreed, signed again": verified(
+                    {"facts.jsonl": lines.replace('"missed"', '"together"').encode("utf-8")}, True)}
+            check("a changed report is refused, also when the workspace that made it signs it again",
+                  all(code == 1 for code, _ in results.values()), results)
+            exported = []
+            for name, base in (("page", ""), ("account", "/profiles/" + other)):
+                archive = http.post(base + "/api/handover", headers=admin, json={
+                    "purpose": "Witness archive", "chats": [chat], "others": "show", "text": "all", "attachments": "none"})
+                exported += ["--archive", str(root / (name + ".zip"))]
+                (root / (name + ".zip")).write_bytes(archive.content)
+            found = verified(None, False, *exported)
+            check("the records it names are found in the archives of the witnesses", found[0] == 0 and
+                  [(one["found"], one["named"]) for one in found[1]["result"]["archives"]] == [(2, 2), (4, 4)], found)
+            answers = []
+            for permissions in (["view"], ["view", "export"]):
+                token, _ = app.state.access.issue(GrantSettings(label="limited", permissions=permissions, workspaces={"default": [chat]}))
+                answers.append(http.get(url, headers={"Authorization": "Bearer " + app.state.access.login(token, "testclient", "")[0]}).status_code)
+            check("the report needs the right to export and holds only workspaces the access opens", answers == [403, 409], answers)
+        finally:
+            channel_witnesses.GRACE = grace
+
+
+def interruptions_are_covered(root):
+    """The time a web page was not read is taken from the journal, also when the program ended without a last record."""
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from tgwitness.channel_witnesses import covered, page_periods
+    now = datetime.now(timezone.utc)
+    ago = lambda minutes: now - timedelta(minutes=minutes)
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE events(seq INTEGER PRIMARY KEY, kind TEXT, observed_at TEXT, chat_id INTEGER, payload TEXT)")
+    for minutes, kind, chat, payload in (
+            (200, "public_channel.added", 1, {}), (180, "coverage.gap", 1, {"source": "public_web", "last_check": ago(190).isoformat()}),
+            (150, "public_channel.available", 1, {}), (120, "public_channel.paused", 1, {}), (100, "public_channel.paused", 2, {}),
+            (90, "public_channel.resumed", 1, {}), (60, "public_channel.checked", 2, {}), (30, "process.started", None, {})):
+        db.execute("INSERT INTO events(kind,observed_at,chat_id,payload) VALUES (?,?,?,?)",
+                   (kind, ago(minutes).isoformat(timespec="milliseconds"), chat, json.dumps(payload)))
+    witness = SimpleNamespace(store=SimpleNamespace(reading=lambda: contextlib.nullcontext(db)))
+    periods = page_periods(witness, 1, ago(200), now)
+    spans = [tuple(round((now - end).total_seconds() / 60) for end in pair) for pair in periods]
+    check("a lost page, a pause and a sudden end of the program interrupt a web page witness",
+          spans == [(200, 190), (150, 120), (90, 60), (30, 0)], spans)
+    spans = [[tuple(round((now - end).total_seconds() / 60) for end in pair) for pair in page_periods(witness, 1, ago(start), now)]
+             for start in (110, 170)]
+    check("a pause or a loss that began before the asked time still counts", spans == [
+        [(90, 60), (30, 0)], [(150, 120), (90, 60), (30, 0)]], spans)
+    for minutes, kind in ((20, "public_channel.paused"), (15, "process.started"), (10, "public_channel.removed"),
+                          (5, "public_channel.added")):
+        db.execute("INSERT INTO events(kind,observed_at,chat_id,payload) VALUES (?,?,?,'{}')",
+                   (kind, ago(minutes).isoformat(timespec="milliseconds"), None if kind == "process.started" else 1))
+    spans = [tuple(round((now - end).total_seconds() / 60) for end in pair) for pair in page_periods(witness, 1, ago(40), now)]
+    check("a restart during a pause does not turn it into a time of watching, and a channel added again starts afresh",
+          spans == [(40, 40), (30, 20), (5, 0)], spans)
+    check("only a witness that was watching all the time covers an interruption",
+          covered(ago(110), ago(100), [(ago(150), ago(95))], timedelta(minutes=5))
+          and not covered(ago(110), ago(80), [(ago(150), ago(95))], timedelta(minutes=5)))
+
+
+async def account_reads_without_joining(root):
+    """A public channel followed through an account that is not subscribed to it stays a source after a restart."""
+    from types import SimpleNamespace
+    from telethon.tl import types
+    from tgwitness.collector import Collector
+    root.mkdir()
+    vault, store = open_workspace(root)
+    entity = types.Channel(id=1111111111, title="Open channel", photo=types.ChatPhotoEmpty(), date=None, left=True, broadcast=True,
+                           username="open_channel", access_hash=1)
+    asked = []
+
+    class Client:
+        async def iter_dialogs(self, limit=None):
+            for dialog in ():
+                yield dialog
+
+        async def get_entity(self, name):
+            asked.append(name)
+            return entity
+
+        async def get_input_entity(self, peer):
+            return peer
+
+        async def __call__(self, request):
+            return SimpleNamespace(chats=[entity], filters=[])
+
+    async def ready():
+        return None
+
+    chat = -1001111111111
+    try:
+        for start in range(2):
+            collector = Collector(store, vault)
+            collector.client, collector.restore = Client(), ready
+            if start == 0:
+                collector.follow_public(entity)
+                store.set_target(chat, "Open channel", "channel", True)
+            await collector.dialogs()
+            await collector.check_access(chat, None)
+            check("a public channel read without joining is a visible source" + (" after a restart" if start else ""),
+                  collector.source_status[str(chat)]["state"] == "visible_in_dialogs" and not collector.lost_sources(),
+                  (collector.source_status, collector.lost_sources()))
+        check("the channel is asked for by its name once per start", asked == ["open_channel"], asked)
+        from telethon.errors import FloodWaitError
+
+        async def limited(name):
+            asked.append(name)
+            raise FloodWaitError(request=None, capture=3600)
+
+        collector = Collector(store, vault)
+        collector.client, collector.restore = Client(), ready
+        collector.client.get_entity = limited
+        store.set_target(-1001111111112, "Another", "channel", True)
+        store.set_setting("public_targets", [chat, -1001111111112])
+        asked.clear()
+        try:
+            await collector.dialogs()
+            started = True
+        except FloodWaitError as exc:
+            started = repr(exc)
+        check("a limit on looking channels up does not keep the account from starting, and is asked for once",
+              started is True and len(asked) <= 1, (started, asked))
+        store.set_setting("public_targets", [])
+        await collector.check_access(chat, None)
+        check("a chat the account has left is still reported as lost", str(chat) in collector.lost_sources())
+    finally:
+        store.close()
+
+
+def shared_files_open_again(root):
+    """Workspaces keep one copy of identical files; the permission check accepts it and still refuses a link from outside."""
+    from tgwitness.security import owner_only
+    root.mkdir()
+    data, member, outside = root / "data", root / "data" / "profiles" / "a", root / "outside"
+    for folder in (member / "media", data / "cas", outside):
+        folder.mkdir(parents=True)
+    (data / "cas" / "one").write_text("same file")
+    os.link(data / "cas" / "one", member / "media" / "one")
+    try:
+        owner_only(member.resolve(), required=True)
+        owner_only(data.resolve(), required=True)
+        opened = True
+    except RuntimeError as exc:
+        opened = str(exc.__cause__)
+    check("a workspace that shares a saved file with another one opens again", opened is True, opened)
+    if os.name == "nt":
+        (outside / "two").write_text("foreign")
+        os.link(outside / "two", member / "media" / "two")
+        try:
+            owner_only(member.resolve(), required=True)
+            refused = False
+        except RuntimeError:
+            refused = True
+        check("a file that also has a name outside the data directory is refused", refused)
+
+
+def fast_cipher():
+    """Where Telethon has no fast cipher of its own, the one taken from Python's OpenSSL gives the same bytes."""
+    from telethon.crypto import AES, aes, libssl
+    from tgwitness.transport import cipher
+    fast = cipher.install()
+    if not fast:
+        print("SKIP no OpenSSL library to compare with")
+        return
+    key, iv, text = os.urandom(32), os.urandom(32), os.urandom(4096)
+    sealed, opened = AES.encrypt_ige(text, key, iv), AES.decrypt_ige(text, key, iv)
+    known = aes.cryptg, libssl.decrypt_ige, libssl.encrypt_ige
+    aes.cryptg = libssl.decrypt_ige = libssl.encrypt_ige = None
+    try:
+        slow = AES.encrypt_ige(text, key, iv), AES.decrypt_ige(text, key, iv)
+    finally:
+        aes.cryptg, libssl.decrypt_ige, libssl.encrypt_ige = known
+    check("the fast cipher and the one in Python agree", slow == (sealed, opened))
+
+
+def scoped_findings(root):
+    """An access limited to one public channel finds nothing of another one and watches nothing there."""
+    from tgwitness import watchlists
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    opened, closed = -1001111111111, -1002222222222
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        store, watch, access = app.state.store, app.state.public_channels, app.state.access
+        for chat, name in ((opened, "open_channel"), (closed, "closed_channel")):
+            watch.entries[chat] = {"name": name, "title": name, "paused": True, "next": 0, "files": {}, "tally": {}, "pages": 0,
+                                   "reported": time.time()}
+            store.append("message.new", {"text": "shared words https://" + name.replace("_", "-") + ".example/x"}, chat, 1)
+        token, _ = access.issue(GrantSettings(label="one channel", permissions=["view", "export"],
+                                              workspaces={"default": [opened]}))
+        admin = {"Authorization": "Bearer " + access.vault.token}
+        scoped = {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+        value = "domain:closed-channel.example"
+        asked = ["findings?group=domains", "findings?group=domains&chat_id=%d" % closed, "findings.csv", "feed?q=shared",
+                 "feed?q=closed", "feed?value=" + value, "feed?chat_id=%d" % closed, "feed"]
+        answers = {who: [http.get("/api/public-channels/" + path, headers=headers) for path in asked]
+                   for who, headers in (("admin", admin), ("scoped", scoped))}
+        check("an access limited to one public channel gets no findings, search results or posts of another",
+              all(item.status_code == 200 for found in answers.values() for item in found)
+              and all("closed" in item.text for item in answers["admin"])
+              and not any("closed" in item.text.replace(value, "") for item in answers["scoped"])
+              and "open-channel.example" in answers["scoped"][0].text,
+              [(path, item.status_code, item.text[:120]) for path, item in zip(asked, answers["scoped"])])
+        for chat in (opened, closed):
+            store.append("message.new", {"text": "One text that both of the channels published for their readers"}, chat, 5)
+        texts = {who: http.get("/api/public-channels/patterns" + ask, headers=headers) for who, headers, ask in (
+            ("admin", admin, ""), ("scoped", scoped, ""), ("asked", scoped, "?chat_id=%d" % closed),
+            ("everywhere", scoped, "?everywhere=true"))}
+        check("the analysis compares only the channels an access opens", texts["admin"].json()["totals"]["texts"] == 1
+              and "closed" in texts["admin"].text and all(texts[who].status_code == 200 and "closed" not in texts[who].text
+              and not any(texts[who].json()["totals"].values()) for who in ("scoped", "asked", "everywhere")),
+              {who: item.text[:200] for who, item in texts.items()})
+        store.append("message.new", {"text": "private https://private.example/x"}, 777, 1)
+        everywhere = {who: [http.get("/api/public-channels/" + path + "everywhere=true", headers=headers).text for path in (
+            "findings?group=domains&", "findings.csv?", "feed?value=domain:private.example&")]
+            for who, headers in (("admin", admin), ("scoped", scoped))}
+        check("findings of all chats stay inside the chats an access opens", all("private.example" in text for text in everywhere["admin"])
+              and not any("private.example" in text or "closed" in text for text in everywhere["scoped"]), everywhere["scoped"])
+        wanted = {"value": "shared words"}
+        refused = http.post("/api/public-channels/findings/watch", json=wanted, headers=scoped).status_code
+        token, _ = access.issue(GrantSettings(label="one channel and settings", permissions=["view", "settings"],
+                                              workspaces={"default": [opened]}))
+        keeper = {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+        added = [http.post("/api/public-channels/findings/watch", json=wanted, headers=who).status_code for who in (admin, keeper)]
+        for chat in (opened, closed):
+            store.append("message.new", {"text": "shared words once more"}, chat, 2)
+        watchlists.scan_new(store)
+        seen = {who: http.get("/api/public-channels/findings?group=watched", headers=headers).json()["items"]
+                for who, headers in (("admin", admin), ("keeper", keeper))}
+        check("an access limited to one channel watches only that channel", refused == 403 and added == [200, 200]
+              and [item["watched"]["count"] for item in seen["admin"]] == [2]
+              and [(item["watched"]["count"], item["watched"]["last_chat"]) for item in seen["keeper"]] == [(1, opened)],
+              (refused, added, seen))
+
+
 def main():
     # A Windows console or log may use a code page that has no emoji or Cyrillic letters.
     sys.stdout.reconfigure(errors="backslashreplace")
@@ -9046,6 +10424,7 @@ def main():
         if mine(34):
             print("-- 46. collector recovery state machine and shutdown", flush=True)
             asyncio.run(recovery_states(Path(folder) / "recovery_states"))
+            asyncio.run(session_listed_again(Path(folder) / "session_listed_again"))
             update_position_kill(Path(folder) / "update_position_kill")
             asyncio.run(shutdown_steps(Path(folder) / "shutdown_steps"))
         if mine(35):
@@ -9114,6 +10493,25 @@ def main():
         if mine(48):
             print("-- 60. column titles of PDF tables", flush=True)
             table_headings_keep_words()
+
+        if mine(49):
+            print("-- 61. public channels without an account", flush=True)
+            asyncio.run(public_channels(Path(folder) / "public_channels"))
+            asyncio.run(public_channel_search(Path(folder) / "public_channel_search"))
+            asyncio.run(public_channel_wiped(Path(folder) / "public_channel_wiped"))
+            asyncio.run(public_channels_state_only_facts(Path(folder) / "public_channels_state_only_facts"))
+            watched_values_match(Path(folder) / "watched_values_match")
+            public_patterns_found(Path(folder) / "public_patterns_found")
+            asyncio.run(account_takes_over_public_channel(Path(folder) / "account_takes_over_public_channel"))
+            nothing_to_resume(Path(folder) / "nothing_to_resume")
+            telegram_unanswered_at_start(Path(folder) / "telegram_unanswered_at_start")
+            scoped_findings(Path(folder) / "scoped_findings")
+            witnesses_of_a_channel(Path(folder) / "witnesses_of_a_channel")
+            witness_report(Path(folder) / "witness_report")
+            interruptions_are_covered(Path(folder) / "interruptions_are_covered")
+            asyncio.run(account_reads_without_joining(Path(folder) / "account_reads_without_joining"))
+            shared_files_open_again(Path(folder) / "shared_files_open_again")
+            fast_cipher()
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

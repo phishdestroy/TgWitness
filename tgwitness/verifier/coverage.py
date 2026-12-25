@@ -21,6 +21,7 @@ SOURCE_KINDS = ("message.new", "message.snapshot", "message.recovered", "message
 SOURCE_GROUPS = (("live observation", ("live_update", "update_recovery")),
                  ("history reads", ("history_snapshot", "baseline_snapshot", "new_chat_snapshot", "history_acquisition",
                                     "recheck")),
+                 ("public web pages", ("public_web",)),
                  ("panel actions", ("panel_action", "panel_button_check")))
 KEY_ORIGINS = {"created": "created by signing in from this workspace", "imported": "imported from an existing session"}
 LOGIN_METHODS = {"qr": "QR code", "phone_code": "phone code", "session_import": "session import"}
@@ -141,6 +142,8 @@ class Coverage:
         elif kind == "connection.restored" and payload.get("reason") == "probe_ack_live":
             self.release("probe_ack_missed_live", at, resume=True)
         elif kind == "account.authorized":
+            self.release("session_revoked_externally", at, resume=True)
+        elif kind == "account.sessions" and payload.get("current"):
             self.release("session_revoked_externally", at, resume=True)
         elif kind == "coverage.gap":
             reason = payload.get("reason")
