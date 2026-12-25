@@ -8979,6 +8979,11 @@ async def public_channels(root):
         private = [await refused(link) for link in ("https://t.me/+AbCdEf", "t.me/c/123/4", "https://example.com/durov")]
         check("a private or foreign link is refused before any request", all(private) and not site.asked, private)
         check("a channel without a web page is refused", await refused("other_channel") == module.NO_PAGE)
+        before = head(store)
+        seen = (await watch.glance("@" + site.name))["posts"]
+        check("the newest posts can be read before a channel is added, and nothing is saved",
+              [(post["text"], post["media"]) for post in seen] == [("post 12", "photo"), ("post 11", None), ("post 10", None)]
+              and head(store) == before and not watch.entries, seen)
         site.refusals = 1
         await watch.add(module.NewChannel(link="t.me/" + site.name, history="100"))
         found = await visit()
@@ -9209,6 +9214,82 @@ async def public_channels(root):
         check("the journal verifies after all of it", store.verify(vault.public_key).get("events") == head(store))
     finally:
         netclient.request, module.PAUSE = original, pause
+        store.close()
+
+
+async def public_channel_search(root):
+    """The outside catalogue is asked only with permission, its words stay out of the journal and its answer is not trusted."""
+    from types import SimpleNamespace
+    from tgwitness import channel_search as module, netclient, public_channels
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.run_id = "synthetic"
+    asked, original, answer = [], netclient.request, {}
+
+    async def request(method, url, network, **options):
+        asked.append((url, network.kind, options["headers"]))
+        if isinstance(answer["now"], Exception):
+            raise answer["now"]
+        return 200, {}, answer["now"] if isinstance(answer["now"], bytes) else json.dumps(answer["now"]).encode()
+
+    netclient.request = request
+    search = public_channels.PublicChannels(collector).catalogue
+
+    async def tried(words):
+        try:
+            return await search.find(words)
+        except (module.SearchError, netclient.RouteError) as exc:
+            return str(exc)
+
+    def hit(**facts):
+        return {"kind": "channel", "username": "some_channel", "title": "Title", "about": "", "member_count": 5, **facts}
+
+    try:
+        check("nothing is asked before the operator allows the search", await tried("secret words") == module.OFF and not asked)
+        search.allow(True)
+        answer["now"] = {"hits": [
+            hit(username="paid_place", pinned=True), hit(about="two\n lines"), hit(username="SOME_channel", title="Twice"),
+            hit(username="a_group", kind="group"), hit(username="../evil"), hit(username=None), "junk",
+            hit(username="no_count", member_count="many")]}
+        found = await tried("  secret   words ")
+        check("only channels with a usable name are listed, each once, sold places last",
+              [(one["name"], one["about"], one["subscribers"]) for one in found]
+              == [("some_channel", "two lines", 5), ("no_count", "", None), ("paid_place", "", 5)], found)
+        url, _, headers = asked[0]
+        check("the catalogue gets the words and neutral headers, nothing else",
+              url == "https://qusou.app/api/search?q=secret+words&type=channel&sort=relevance&limit=50&compact=1"
+              and headers == {"User-Agent": "Mozilla/5.0 (compatible)", "Accept": "application/json"}, asked[0])
+        check("the same words are not asked twice within an hour", await tried("Secret words") == found and len(asked) == 1)
+        for failure, expected in ((netclient.HTTPError(429), module.SPENT), (netclient.HTTPError(500), module.SILENT),
+                                  (OSError("synthetic"), module.SILENT), (b"<html>", module.SILENT), ({"error": "x"}, module.SILENT),
+                                  ([], module.SILENT)):
+            answer["now"] = failure
+            check("a search that fails is explained: " + repr(failure)[:40], await tried("other") == expected)
+        answer["now"] = {"hits": []}
+        check("a failed answer is not kept", await tried("other") == [])
+
+        proxy = NetworkConfig(kind="socks5", host="127.0.0.1", port=9)
+        route, collector.outside_route = collector.outside_route, lambda: proxy
+        await tried("through a proxy")
+        check("a proxy for outside requests carries the search", asked[-1][1] == "socks5", asked[-1])
+        collector.outside_route = lambda: SimpleNamespace(kind="none", error=netclient.RouteError("no route"))
+        check("without a route the permission opens a direct one", search.route().kind == "direct")
+        policy = {**collector.route_policy(), "exposure": "hide"}
+        store.set_setting("route_policy", policy)
+        before = len(asked)
+        check("a changed connection policy ends the permission and Hide IP never goes direct",
+              await tried("hidden") == module.OFF and search.route().kind == "none" and len(asked) == before)
+        collector.outside_route = route
+        search.allow(True)
+        search.allow(False)
+        check("the search can be turned off", await tried("secret words") == module.OFF and len(asked) == before)
+        written = store.events(kind="public_channel.search")
+        check("the journal keeps the permission, not the words", [event["payload"]["on"] for event in written] == [False, True, True]
+              and "secret" not in json.dumps([event["payload"] for event in store.events(limit=500)]), written)
+    finally:
+        netclient.request = original
         store.close()
 
 
@@ -10345,6 +10426,7 @@ def main():
         if mine(49):
             print("-- 61. public channels without an account", flush=True)
             asyncio.run(public_channels(Path(folder) / "public_channels"))
+            asyncio.run(public_channel_search(Path(folder) / "public_channel_search"))
             asyncio.run(public_channel_wiped(Path(folder) / "public_channel_wiped"))
             asyncio.run(public_channels_state_only_facts(Path(folder) / "public_channels_state_only_facts"))
             watched_values_match(Path(folder) / "watched_values_match")

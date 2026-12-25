@@ -403,6 +403,7 @@ const labels = {
   "public_channel.changed": [tr("Public channel changed"), "edit", "system"], "public_channel.checked": [tr("Public page checked"), "refresh", "system"],
   "public_channel.paused": [tr("Public channel paused"), "pause", "coverage"], "public_channel.resumed": [tr("Public channel resumed"), "play", "system"],
   "public_channel.available": [tr("Public page available again"), "refresh", "system"], "public_channel.route": [tr("Direct requests for public channels changed"), "settings", "system"],
+  "public_channel.search": [tr("Channel search changed"), "settings", "system"],
   "replica.completed": [tr("Off-site copy"), "export", "system"], "replica.changed": [tr("Off-site copy settings changed"), "settings", "system"],
   "alerts.changed": [tr("Notification settings changed"), "settings", "system"],
   "source.checked": [tr("Code checked against GitHub"), "shield", "system"],

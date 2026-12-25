@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
-from . import crypto_ids, netclient, public_page, public_patterns, qr_codes, watchlists
+from . import channel_search, crypto_ids, netclient, public_page, public_patterns, qr_codes, watchlists
 from .alerts import alert_settings
 from .fulltext import Query as SearchQuery
 from .indicators import ton_valid
@@ -69,6 +69,11 @@ class NewChannel(BaseModel):
     model_config = ConfigDict(extra="forbid")
     link: str = Field(min_length=1, max_length=300)
     history: Literal["page", "100", "500", "all"] = "100"
+
+
+class Glance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    link: str = Field(min_length=1, max_length=300)
 
 
 class DirectRoute(BaseModel):
@@ -148,6 +153,7 @@ class PublicChannels:
         self.wakeup, self.queue, self.asked = asyncio.Event(), asyncio.LifoQueue(), 0.0
         self.offers, self.downloading = {}, set()
         self.findings, self.pictures = Findings(self.store), asyncio.Event()
+        self.catalogue = channel_search.ChannelSearch(self)
         self.held_until, self.now, self.begun = 0.0, None, time.time()
 
     def save(self):
@@ -795,6 +801,12 @@ class PublicChannels:
 
     # Actions ------------------------------------------------------------------------------------------------------
 
+    async def glance(self, link):
+        """The newest posts of a channel that may not be on the list, for a look before adding it. Nothing is saved."""
+        found = await self.window(public_page.channel_name(link))
+        return {"posts": [{"text": post["text"][:400], "sent_at": post["sent_at"], "media": (post["media"] or {}).get("type")}
+                          for post in reversed([post for post in found["posts"] if not post["service"]][-3:])]}
+
     async def add(self, body):
         name = public_page.channel_name(body.link)
         async with self.adding:
@@ -891,7 +903,7 @@ class PublicChannels:
         seen = [item for item in self.findings.watched(allowed) if item["last_hit"]]
         latest = max(seen, key=lambda item: item["last_hit"], default=None)
         return {"channels": channels, "problem": str(route.error) if route.kind == "none" else None,
-                "can_allow": self.can_allow(),
+                "can_allow": self.can_allow(), "can_search": self.catalogue.allowed(),
                 "seen_again": latest and {key: latest[key] for key in ("value", "note", "last_hit", "last_at", "last_chat")}}
 
     def every_chat(self, allowed=None):
@@ -1021,6 +1033,17 @@ def register(app, authenticate, require_live, visible_chats):
     async def listing(request):
         return await asyncio.to_thread(lambda: channel_witnesses.listed(
             witnesses(request), channels().listing(visible_chats(request))))
+
+    async def answered(work):
+        """The result of a request to the public page, or the reason there is none."""
+        try:
+            return await work
+        except (public_page.PageError, Refused, netclient.RouteError) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except netclient.HTTPError as exc:
+            raise HTTPException(502, "Telegram's web page answered HTTP " + str(exc.status) + ".") from None
+        except (OSError, ValueError, TimeoutError, EOFError):
+            raise HTTPException(502, "Telegram's web page did not answer.") from None
 
     def known(chat_id):
         if chat_id not in channels().entries:
@@ -1157,19 +1180,19 @@ def register(app, authenticate, require_live, visible_chats):
             raise HTTPException(409, str(exc)) from None
         return TemporaryDownload(path, filename="tgwitness-witnesses-" + chat["name"] + ".zip", media_type="application/zip")
 
+    @app.post("/api/public-channels/glance", dependencies=guarded)
+    async def glance(request: Request, body: Glance):
+        require_live()
+        if visible_chats(request) is not None:
+            raise HTTPException(403, "This access opens only chosen chats; it cannot add another channel.")
+        return await answered(channels().glance(body.link))
+
     @app.post("/api/public-channels", dependencies=guarded)
     async def add(request: Request, body: NewChannel):
         require_live()
         if visible_chats(request) is not None:
             raise HTTPException(403, "This access opens only chosen chats; it cannot add another channel.")
-        try:
-            chat_id = await channels().add(body)
-        except (public_page.PageError, Refused, netclient.RouteError) as exc:
-            raise HTTPException(409, str(exc)) from None
-        except netclient.HTTPError as exc:
-            raise HTTPException(502, "Telegram's web page answered HTTP " + str(exc.status) + ".") from None
-        except (OSError, ValueError, TimeoutError, EOFError):
-            raise HTTPException(502, "Telegram's web page did not answer.") from None
+        chat_id = await answered(channels().add(body))
         return {"chat_id": chat_id, **await listing(request)}
 
     @app.post("/api/public-channels/route", dependencies=guarded)
@@ -1179,6 +1202,24 @@ def register(app, authenticate, require_live, visible_chats):
             raise HTTPException(409, "Hide IP mode is on for this workspace. Set a proxy for requests outside Telegram "
                                      "under Connection settings.")
         channels().allow_direct(body.direct)
+        return await listing(request)
+
+    @app.post("/api/public-channels/search", dependencies=guarded)
+    async def search(request: Request, body: channel_search.Words):
+        require_live()
+        if visible_chats(request) is not None:
+            raise HTTPException(403, "This access opens only chosen chats; it cannot add another channel.")
+        try:
+            return {"channels": await channels().catalogue.find(body.words)}
+        except (channel_search.SearchError, netclient.RouteError) as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.post("/api/public-channels/search/permission", dependencies=guarded)
+    async def search_permission(request: Request, body: channel_search.Permission):
+        require_live()
+        if body.on and channels().catalogue.route().kind == "none":
+            raise HTTPException(409, str(channels().catalogue.route().error))
+        channels().catalogue.allow(body.on)
         return await listing(request)
 
     @app.post("/api/public-channels/{chat_id}/{action}", dependencies=guarded)

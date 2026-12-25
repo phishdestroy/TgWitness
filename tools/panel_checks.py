@@ -1,3 +1,4 @@
+import base64
 import copy
 import hashlib
 import json
@@ -2057,6 +2058,83 @@ def watch_analysis(root, port=18995):
                    "posts": 2} and not errors, (seen, errors))
 
 
+def watch_search(root, port=18998):
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness import netclient
+    from tgwitness.app import create_app
+    app = create_app(data_dir=root)
+    asked, original = [], netclient.request
+
+    async def request(method, url, network, **options):
+        asked.append(url)
+        if url.startswith("https://qusou.app/"):
+            return 200, {}, json.dumps({"hits": [
+                {"kind": "channel", "username": "found_one", "title": "<b>Found</b> one", "about": "About it", "member_count": 1234},
+                {"kind": "channel", "username": "found_two", "title": "Found two", "about": "", "member_count": 0}]}).encode()
+        name = url.removeprefix("https://t.me/s/").partition("?")[0]
+        if name == "found_two":
+            raise netclient.HTTPError(404)
+        view = base64.urlsafe_b64encode(json.dumps({"c": -1555666777, "p": 1}).encode()).decode()
+        return 200, {}, ('<div class="tgme_channel_info"><div class="tgme_channel_info_header_title"><span>Found one</span></div></div>'
+                         '<div class="tgme_widget_message js-widget_message" data-post="%s/1" data-view="%s">'
+                         '<div class="tgme_widget_message_text js-message_text">a post</div><a class="tgme_widget_message_date">'
+                         '<time datetime="2026-12-24T10:00:00+00:00">x</time></a></div>' % (name, view)).encode()
+
+    netclient.request = request
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}, []
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    call(base, token, "POST", "/api/public-channels/route", {"direct": True})
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US")
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/watch")
+            page.fill("#link", "a topic")
+            page.press("#link", "Enter")
+            seen["asks"] = page.is_visible("#look-allow"), page.is_visible("#look-form"), len(asked)
+            page.click("#look-allow")
+            page.wait_for_selector("#look-list li", timeout=15000)
+            seen["found"] = page.locator("#look-list b").all_inner_texts(), page.inner_text("#look-list small >> nth=0"), len(asked)
+            page.click("#look-list li:first-child button[aria-expanded]")
+            page.wait_for_selector("#look-list .glance time", timeout=15000)
+            seen["glance"] = "a post" in page.inner_text("#look-list .glance"), page.locator(".channel").count()
+            page.click("#look-list li:last-child button:not([aria-expanded])")
+            page.click("#look-list li:first-child button:not([aria-expanded])")
+            page.wait_for_selector("#look-list li:last-child .bad", timeout=30000)
+            page.wait_for_selector("#look-list li:first-child button:disabled", timeout=30000)
+            page.wait_for_selector(".channel", timeout=15000)
+            seen["added"] = page.locator(".channel").count(), page.locator("#look-list button:disabled").count()
+            seen["focus"] = page.evaluate("document.activeElement.closest('li')?.dataset.name")
+            page.set_viewport_size({"width": 360, "height": 740})
+            seen["narrow"] = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.click("#look-off")
+            page.wait_for_selector("#look-allow", timeout=15000)
+            seen["off"] = page.is_visible("#look-form"), page.locator("#look-list li").count()
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+        netclient.request = original
+    check("a topic is looked for on the outside catalogue only after a permission, a found channel can be read before it is "
+          "added, each one answers in its own line, and the search can be turned off again",
+          seen == {"asks": (True, False, 0), "found": (["<b>Found</b> one", "Found two"], "@found_one · Subscribers: 1,234", 1),
+                   "glance": (True, 0), "added": (1, 1), "focus": "found_one", "narrow": True, "off": (False, 0)} and not errors, {**seen, "errors": errors})
+
+
 def watch_witnesses(root, port=18996):
     import uvicorn
     from datetime import timedelta
@@ -3060,6 +3138,8 @@ def main():
         watch_language(Path(folder) / "watch_language")
         print("-- watch_analysis", flush=True)
         watch_analysis(Path(folder) / "watch_analysis")
+        print("-- watch_search", flush=True)
+        watch_search(Path(folder) / "watch_search")
         print("-- watch_witnesses", flush=True)
         watch_witnesses(Path(folder) / "watch_witnesses")
         print("-- journal_first_page", flush=True)

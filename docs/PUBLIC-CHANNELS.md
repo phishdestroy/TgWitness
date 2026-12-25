@@ -30,6 +30,24 @@ sees its IP address. A proxy set under **Connection settings** for requests outs
 Telegram is used instead when there is one, and **Hide IP** mode never opens the page
 without a proxy.
 
+<a id="find-channels"></a>
+### Find channels by a word
+
+**Find channels by a word** looks for public channels in the catalogue of
+[qusou.app](https://qusou.app/), which belongs neither to Telegram nor to TgWitness. The
+search is off until you allow it, because the catalogue receives your words and the address
+the requests come from, and can see what you are looking into. Requests take the same route
+as those to `t.me`. **Turn off this search** ends the permission, and so does a change of the
+connection settings. A topic typed in the field for links starts the same search.
+
+**Latest posts** shows the three newest posts of a found channel. TgWitness reads them from
+`t.me` and does not save them. **Add** puts a channel on the list, with the amount of history
+chosen above; several can be pressed one after another. An added channel is read from
+`t.me` like one added by its link. The catalogue's own data, such as the number of
+subscribers, is only shown in the results and never recorded. The journal notes that the
+search was turned on or off, not the words. The catalogue limits free searches per day, and
+some of its channels no longer exist. Groups are left out: they have no public page to read.
+
 ## What is saved
 
 | Observation | Record |

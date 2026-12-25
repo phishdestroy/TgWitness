@@ -28,7 +28,7 @@
     "public_channel.changed": ["edited", "edit", () => tr("Changed")], "public_channel.available": ["back", "back", () => tr("Returned")],
     "coverage.gap": ["gone", "gone", () => tr("Unavailable")]};
 
-  let channels = [], chosen = null, filter = "all", cursor = null, newest = 0, ticket = 0, mark = "", timer = null, objects = [];
+  let channels = [], results = null, chosen = null, filter = "all", cursor = null, newest = 0, ticket = 0, mark = "", timer = null, objects = [];
   // Other workspaces are other witnesses: each keeps its own journal, and the feed brings their records together.
   let labels = {}, witnessed = null, showWitnesses = false, period = "";
   const ROOT = "default";
@@ -71,7 +71,7 @@
 
   function showLogin() {
     clearTimeout(timer);
-    for (const id of ["add", "fine", "board", "consent", "problem", "live", "panel-link"]) $(id).hidden = true;
+    for (const id of ["add", "look", "catalogue", "fine", "board", "consent", "problem", "live", "panel-link"]) $(id).hidden = true;
     $("login").hidden = false;
   }
 
@@ -83,7 +83,9 @@
     small(channels.length > 0);
     const asks = Boolean(state.problem && state.can_allow);
     $("login").hidden = true; $("board").hidden = !channels.length;
-    for (const id of ["add", "live", "panel-link"]) $(id).hidden = false;
+    for (const id of ["add", "look", "live", "panel-link"]) $(id).hidden = false;
+    $("look-consent").hidden = state.can_search; for (const id of ["look-form", "look-off"]) $(id).hidden = !state.can_search;
+    if (!state.can_search) results = null; drawFound();
     $("consent").hidden = !asks; $("fine").hidden = asks;
     $("problem").hidden = !state.problem || asks; $("problem").textContent = state.problem ? tr(state.problem) : "";
     $("live").classList.toggle("off", !channels.some(item => !item.paused && item.state === "watching"));
@@ -324,6 +326,81 @@
     if (state) {chosen = null; showBoard(state); await load(); tick();}
     say(reasons.join("\n"), Boolean(reasons.length)); return refused;
   }
+
+  // Channels of the catalogue. Only the operator's click adds one, and it is then read from t.me like a typed link.
+  const looks = new Map(); let queue = Promise.resolve(), queued = 0;
+  function drawFound() {
+    const listed = new Set(channels.map(one => one.name.toLowerCase()));
+    if (same("found", results, [...listed], [...looks])) return;
+    const held = document.activeElement?.closest?.("#look-list button")?.closest("li").dataset.name;
+    $("look-list").replaceChildren(...(results || []).map(item => {
+      const line = node("li"), top = node("div", "top-line"), body = node("div", "body"), actions = node("div", "actions");
+      const has = listed.has(item.name.toLowerCase()), look = looks.get(item.name) || {}; line.dataset.name = item.name;
+      body.append(node("b", "", item.title), node("small", "", "@" + item.name + (item.subscribers ? " · " + tr("Subscribers: {n}", {n: number(item.subscribers)}) : "")));
+      if (item.about) body.append(node("p", "", item.about));
+      const act = (label, run) => {const button = node("button", "button small", label); button.type = "button"; button.setAttribute("aria-label", label + ": " + item.title); button.addEventListener("click", run); actions.append(button); return button;};
+      act(tr("Latest posts"), () => glance(item)).setAttribute("aria-expanded", String(Boolean(look.open)));
+      act(has ? tr("On the list") : look.adding ? tr("Checking…") : tr("Add"), () => take(item)).disabled = has || Boolean(look.adding);
+      top.append(body, actions); line.append(top);
+      if (look.error) line.append(node("p", "bad", look.error));
+      if (look.open) {
+        const posts = node("div", "glance"); line.append(posts);
+        if (!look.posts) posts.append(node("p", "", tr("Loading…")));
+        else if (!look.posts.length) posts.append(node("p", "", tr("This channel shows no posts on its page.")));
+        else posts.append(...look.posts.map(post => {
+          const row = node("div"), kind = {photo: tr("Photo"), video: tr("Video"), preview: ""}[post.media] ?? (post.media || !post.text ? tr("Attachment") : "");
+          row.append(node("time", "", (post.sent_at ? moment(post.sent_at) : "") + (kind ? " · " + kind : "")));
+          if (post.text) row.append(node("p", "", post.text.replace(/\n\s*\n/g, "\n"))); return row;
+        }));
+      }
+      return line;
+    }));
+    if (held) [...$("look-list").children].find(line => line.dataset.name === held)?.querySelector("button").focus({preventScroll: true});
+  }
+  const noted = (item, facts) => {looks.set(item.name, {...looks.get(item.name), ...facts}); drawFound();};
+
+  // The newest posts of a found channel, before it is added. They come through TgWitness and are not saved.
+  async function glance(item) {
+    const look = looks.get(item.name) || {}; if (!allowed()) return;
+    noted(item, {open: !look.open, error: ""}); if (look.open || look.posts) return;
+    try {noted(item, {posts: (await call("public-channels/glance", {method: "POST", body: {link: "@" + item.name}})).posts});}
+    catch (error) {noted(item, {open: false, error: error.message});}
+  }
+
+  // Several channels can be pressed one after another; each is checked in its turn and answers in its own line.
+  function take(item) {
+    if (!allowed()) return;
+    noted(item, {adding: true, error: ""}); queued++;
+    queue = queue.then(async () => {
+      let state = null, error = "";
+      try {state = await call("public-channels", {method: "POST", body: {link: "@" + item.name, history: $("history").value}});}
+      catch (problem) {error = problem.message;}
+      queued--; if (state) showBoard(state); noted(item, {adding: false, error});
+      if (state && !queued) {await load(); tick();}
+    }).catch(error => say(error.message, true));
+  }
+
+  // t.me is opened only after its own permission.
+  function allowed() {if ($("consent").hidden) return true; $("allow").focus(); return false;}
+
+  async function lookUp() {
+    const note = (text, error = false) => {$("look-note").textContent = text; $("look-note").classList.toggle("error", error);};
+    note(tr("Checking…"));
+    try {
+      results = (await call("public-channels/search", {method: "POST", body: {words: $("look-words").value.trim()}})).channels;
+      for (const [name, look] of looks) if (!look.adding) looks.delete(name);
+      drawFound(); $("look-list").scrollTop = 0;
+      note(results.length ? tr("Found on qusou.app: {n}. TgWitness checks a channel on t.me when you add it.", {n: number(results.length)}) : tr("Nothing was found on qusou.app."));
+    } catch (error) {note(error.message, true);}
+  }
+
+  function showCatalogue(shown) {
+    $("catalogue").hidden = !shown; $("look").setAttribute("aria-expanded", String(shown));
+    if (shown) ($("look-form").hidden ? $("look-allow") : $("look-words")).focus();
+  }
+
+  // Words typed in place of a link: none of them is an address, and at least one cannot be a name.
+  const topic = text => !/[@/.:]/.test(text) && text.split(/[\s,;]+/).some(word => word && !/^[a-z]\w{3,31}$/i.test(word));
 
   // Words that were removed and added between two versions of a post.
   function difference(before, after) {
@@ -750,7 +827,20 @@
     $("link").value = refused.join(" ");
   });
   // Without the permission nothing can be read yet: the question comes first, and the answer carries on with the link.
-  $("add").addEventListener("submit", event => {event.preventDefault(); if ($("consent").hidden) add(); else $("allow").focus();});
+  $("add").addEventListener("submit", event => {
+    event.preventDefault(); const text = $("link").value.trim();
+    if (topic(text)) {$("look-words").value = text.slice(0, 80); $("link").value = ""; say(""); showCatalogue(true); if (!$("look-form").hidden) busy($("look-button"), lookUp); return;}
+    if (allowed()) add();
+  });
+  $("look").addEventListener("click", () => showCatalogue($("catalogue").hidden));
+  $("look-form").addEventListener("submit", event => {event.preventDefault(); if ($("look-words").value.trim()) busy($("look-button"), lookUp);});
+  const permit = (button, on) => busy(button, async () => {
+    showBoard(await call("public-channels/search/permission", {method: "POST", body: {on}})); say("");
+    $("look-note").textContent = ""; if (!on) return;
+    $("look-words").focus(); if ($("look-words").value.trim()) await lookUp();
+  });
+  $("look-allow").addEventListener("click", () => permit($("look-allow"), true));
+  $("look-off").addEventListener("click", () => permit($("look-off"), false));
   // A list copied from a document has one link per line; the field itself would join the lines.
   $("link").addEventListener("paste", event => {
     const text = event.clipboardData.getData("text"); if (!/\n/.test(text.trim())) return;

@@ -43,11 +43,26 @@
     </form>
 
     <form id="add" class="bar" hidden>
-      <label class="sr" for="link">Channel link or @name</label>
-      <span class="field"><svg aria-hidden="true"><use href="#i-link"/></svg><input id="link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8000" placeholder="Channel link or @name" required></span>
+      <label class="sr" for="link">Channel link, @name or a topic to search</label>
+      <span class="field"><svg aria-hidden="true"><use href="#i-link"/></svg><input id="link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8000" placeholder="Channel link, @name or a topic to search" required></span>
       <select id="history" aria-label="Load history"></select>
       <button class="primary" id="add-button">Start watching</button>
     </form>
+    <button class="link" id="look" type="button" aria-expanded="false" aria-controls="catalogue" hidden>Find channels by a word</button>
+    <div id="catalogue" hidden>
+      <div class="consent" id="look-consent" hidden>
+        <div><h2>Search for channels on qusou.app?</h2><p>This catalogue belongs neither to Telegram nor to TgWitness. It will receive the words you search for and the address your requests come from, so it can see what you are looking into. The search is off until you allow it.</p></div>
+        <div class="actions"><button class="primary" id="look-allow" type="button">Allow this search</button></div>
+      </div>
+      <form class="bar" id="look-form" role="search" hidden>
+        <label class="sr" for="look-words">Word or topic</label>
+        <span class="field"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="look-words" type="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Word or topic" required></span>
+        <button class="button" id="look-button">Search</button>
+      </form>
+      <p class="found-note" id="look-note" role="status"></p>
+      <ul class="found" id="look-list"></ul>
+      <button class="link" id="look-off" type="button" hidden>Turn off this search</button>
+    </div>
     <p id="status" role="status" aria-live="polite"></p>
     <p class="fine" id="fine" hidden>Telegram sees this computer's address, but no account. Private chats and groups need an account.</p>
   </section>
