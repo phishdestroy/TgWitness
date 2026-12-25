@@ -233,8 +233,9 @@ async def _request(method, url, network, headers=None, body=b"", length=None, si
     reader, writer = await open_stream(url, network, timeout, private)
     try:
         size = len(body) if isinstance(body, (bytes, bytearray)) else length
-        lines = [method + " " + path + " HTTP/1.1", "Host: " + parts.netloc, "User-Agent: TgWitness",
-                 "Connection: close"]
+        lines = [method + " " + path + " HTTP/1.1", "Host: " + parts.netloc, "Connection: close"]
+        if "User-Agent" not in (headers or {}):
+            lines.append("User-Agent: TgWitness")
         if size or method in ("PUT", "POST"):
             lines.append("Content-Length: " + str(size or 0))
         lines += [k + ": " + v for k, v in (headers or {}).items()]

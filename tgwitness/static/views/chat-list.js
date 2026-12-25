@@ -62,6 +62,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
   addButton.after(addMenu);
   const addChoices = () => [
     ['sources', tr('Add a chat or channel'), adds.chooseChats, adds.canChoose],
+    ['eye', tr('Watch a public channel'), () => location.assign('/watch'), adds.canWatchPublic],
     ['link', tr('Open Telegram link'), () => openLink(''), adds.canOpenLink],
     ['lock', tr('Pseudo-secret') + ' · ' + tr('Start chat'), adds.startSecret, adds.canSecret],
   ].filter(([, , run, allowed]) => run && allowed?.());
@@ -267,7 +268,8 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     return state.chats.map(saved => {
       const chat = {...saved, ...targets.get(saved.chat_id), known: targets.has(saved.chat_id)};
       chat.source = sources[String(chat.chat_id)];
-      chat.collectionState = excluded.has(chat.chat_id) ? 'excluded' : !chat.enabled || !state.status?.collector?.running
+      const page = !chat.enabled && state.status?.public_channels?.[String(chat.chat_id)];
+      chat.collectionState = page ? {watching: 'active', paused: 'paused', unavailable: 'lost'}[page] : excluded.has(chat.chat_id) ? 'excluded' : !chat.enabled || !state.status?.collector?.running
         ? 'paused' : chat.source?.state === 'access_lost' ? 'lost' : chat.source?.state === 'access_unconfirmed' ? 'unconfirmed' : 'active';
       chat.observedTime = Date.parse(chat.last_message_at || chat.last_observed_at || '') || 0;
       return chat;

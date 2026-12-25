@@ -244,6 +244,7 @@ html[data-ui-level=simple] #mode-switch,html[data-ui-level=standard] #mode-switc
 .wizard-pane:not([data-direction=none]) .first-run-body>.answer-cards>.answer-card:nth-child(3){animation-delay:.14s}
 .wizard-pane:not([data-direction=none]) .first-run-body>.answer-cards>.answer-card:nth-child(4){animation-delay:.21s}
 
+.wizard-watch{display:inline-flex;align-items:center;min-height:44px;justify-self:start}
 .wizard-more,.wizard-options{margin:8px 0 0;padding:0 18px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--surface-2) 70%,transparent)}
 .wizard-more>summary,.wizard-options>summary{display:flex;align-items:center;gap:10px;min-height:48px;color:var(--text-2);font-size:13px;font-weight:600;cursor:pointer;list-style:none}
 .wizard-more>summary::-webkit-details-marker,.wizard-options>summary::-webkit-details-marker{display:none}

@@ -343,7 +343,7 @@ async def test_alerts(*, ctx=Depends(current_context)):
     result = await asyncio.to_thread(
         alerts.deliver,
         urls,
-        alerts.tr(words, "TgWitness · {name}: test", name=alerts.workspace_name(store)),
+        alerts.heading(alerts.tr(words, "TgWitness · {name}: test", name=alerts.workspace_name(store))),
         alerts.tr(words, "Notifications from this workspace reach this destination."),
         ctx.app.state.collector.outside_route(),
     )

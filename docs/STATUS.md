@@ -28,6 +28,7 @@ available under [Releases](https://github.com/phishdestroy/TgWitness/releases).
 | GitHub capture with a session time budget and encrypted delivery | [GitHub capture](SEALED-ACTIONS.md) |
 | Intel TDX collection, independent quote verification and an offline quote check in `verify.py` | [High assurance](PHALA.md) |
 | Guided first setup: Just download, Follow chats or Evidence for a case | [First setup](SETTINGS.md) |
+| Public channels from their web page, without a Telegram account: posts, edits and removals in the signed journal | [Public channels](PUBLIC-CHANNELS.md) |
 | Case documentation: subject cards, conversation plans, translation, watchlists, online watch and a BagIt case package with court templates | [Investigation mode](INVESTIGATION-MODE.md) |
 | Exposure check of the investigating account's privacy rules and profile | [Account control](INVESTIGATION-MODE.md#account-control) |
 | Live map of panel access, account routes, Telegram targets and outside services, with recent network observations | [System map](SYSTEM-MAP.md) |

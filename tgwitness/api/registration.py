@@ -29,6 +29,7 @@ from ..search_record import register as register_search_record
 from ..subject import register as register_subject
 from ..undercover import register as register_undercover
 from ..presence_watch import register as register_presence
+from ..public_channels import register as register_public_channels
 from ..qr_codes import register as register_qr
 from ..watchlists import register as register_watchlists
 from ..middleware import RequestLimit
@@ -370,6 +371,9 @@ def register(app, ctx):
     )
     router.post("/api/targets", dependencies=[Depends(authenticate)])(
         routes_chats.target
+    )
+    router.post("/api/targets/public", dependencies=[Depends(authenticate)])(
+        routes_chats.public_target
     )
     router.post("/api/targets/batch", dependencies=[Depends(authenticate)])(
         routes_chats.targets_batch
@@ -895,6 +899,7 @@ def register(app, ctx):
     register_visibility(app, authenticate, ctx.require_live, ctx.operation)
     register_qr(app, authenticate, ctx.require_live, ctx.visible_chats, ctx.root / "media")
     register_watchlists(app, authenticate, ctx.require_live, ctx.visible_chats)
+    register_public_channels(app, authenticate, ctx.require_live, ctx.visible_chats)
     from .continuity import register as register_continuity
     register_continuity(app, authenticate, ctx.visible_chats)
     register_channel_graph(app, authenticate, ctx.require_live)

@@ -509,11 +509,18 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     const box = node('section', 'home-card home-running');
     box.append(node('h2', '', tr('Running now')));
     const items = profiles.filter(p => taskInfo(p.collector?.activity) && p.collector.activity.task !== 'sign_in_required');
-    if (!items.length) {
+    const watched = Object.values(getState().status?.public_channels || {}).filter(one => one !== 'paused').length;
+    if (!items.length && !watched) {
       box.append(node('p', 'home-empty', tr('Nothing is running. Every connected account is free for a new task.')));
       return box;
     }
     const list = node('ul', 'home-process');
+    if (watched) {
+      const item = node('li'), link = node('a', '', tr('Public channels'));
+      link.href = '/watch';
+      item.append(link, node('span', '', ' · ' + number(watched)));
+      list.append(item);
+    }
     for (const profile of items) {
       for (const kind of profile.collector.activity.tasks || [profile.collector.activity.task]) {
       const activity = {...profile.collector.activity, task: kind}, info = taskInfo(activity), item = node('li');

@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [Unreleased](#unreleased)
 - [1.1.5 · 23 December 2026](#115--23-december-2026)
 - [1.1.4 · 23 December 2026](#114--23-december-2026)
 - [1.1.3 · 21 December 2026](#113--21-december-2026)
@@ -30,6 +31,30 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## Unreleased
+
+- Public channels can be watched without a Telegram account. Paste a link on the new `/watch` page, or start with `--watch`: posts, edits and removals from the channel's `t.me/s/` page are saved in the same signed journal and exported in the same archives. See [Public channels without an account](PUBLIC-CHANNELS.md) for what the page does not show.
+- The `/watch` page searches every saved version of the posts, removed ones included, and lists the wallets, domains, links, accounts and contacts found in them across all channels, with the posts that named each one and a CSV file. QR codes in saved pictures are read as well, and **All chats** adds what was found in the other chats of the workspace.
+- **Notify me** on the `/watch` page marks a wallet, domain or other value: the page shows when a new post or QR code names it again, the browser can show a notification while the page is open, and watchlist notifications deliver the match if they are turned on.
+- The **Analysis** tab of the `/watch` page compares the saved posts of all channels: the same text in several channels, even when its links, names, numbers or a few words were changed; edits that swapped a wallet, contact or domain or turned a short text into a long one; many posts gone at once; and contacts that several channels name.
+- Several **Witnesses** can watch one public channel: the web page and accounts from other workspaces, each with its own journal and key. The `/watch` page shows how many of them recorded a post, an edit or a disappearance and how much later each one noticed it, lists what not everyone saw, and shows who was watching while another witness was interrupted. An account reads a public channel this way without joining it. See [Witnesses](PUBLIC-CHANNELS.md#witnesses).
+- **Agreement report**: a signed ZIP on where the witnesses of a channel agree, how much later each one noticed the same thing and what one of them missed. The key of each witness signs the list of its records. `verify.py witnesses` checks the report offline and, with `--archive`, finds the records in the archives of the witnesses.
+- A channel that changes its title, `@name` or description, closes its page or opens it again is shown among its posts on the `/watch` page.
+- Several public channels can be exported in one signed archive.
+- Watchlists match a value however a message writes it: a TON address in a payment or explorer link, a phone number without a plus, an invite link without `https://` and an address that only the link preview holds. TON addresses inside links are also listed among the wallets of a report.
+- The English copy of a report in another language is optional: **English copy of the report** in the report settings, on as before, and off by default on the `/watch` page. An archive without it is prepared faster and says so in `README.txt`.
+- Handover extracts that hide nobody keep the QR codes read in their pictures, and the notices about deleted messages that were never saved.
+- **Chats** and **Sources** show a public channel read from its web page as watched. They called it paused before and offered to turn its recording on.
+- Notifications about watchlist matches name the chat and link to the message; they named only the list and the value before. Several values in one message are one line. The daily summary counts public channels.
+- A session that Telegram leaves out of its list for a moment is asked about again and is no longer recorded as ended. Reports count observation again once the session is back on the list; before, everything after such a moment was reported as not observed until the next sign-in.
+- PDF reports are laid out faster, with the same result.
+- Windows: a second workspace no longer refuses to open after a restart when it shares saved files with the first one.
+- Windows: messages and files from Telegram are decrypted much faster. New posts no longer arrive half a minute late when several channels are read at once.
+- The signed comparison of observations counts records loaded from history. It listed such messages as not recorded before. Posts without text are no longer called matching.
+- An account no longer stays stopped after a restart when Telegram answers with a temporary error: the start is tried again.
+- A workspace with no selected chat no longer shows a collector error and no longer records a coverage gap each time TgWitness starts. The start page counts the public channels being watched.
+- Handover extracts with videos are prepared faster: saved files are stored in the archive as they are, as in the other exports, instead of being compressed again.
 
 ## 1.1.5 · 23 December 2026
 

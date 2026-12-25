@@ -438,8 +438,8 @@ def problem_line(event, titles, words):
         return tr(words, "A probe answer reached the probe chat but not this session live. Another client probably "
                          "uses the same session key.")
     if kind == "coverage.gap":
-        return tr(words, "Coverage gap{where}: {reason}", where=" (" + where + ")" if where else "",
-                  reason=p.get("reason") or "")
+        reason = tr(words, p["detail"]) if str(p.get("reason")).startswith("public_page_") and p.get("detail") else p.get("reason")
+        return tr(words, "Coverage gap{where}: {reason}", where=" (" + where + ")" if where else "", reason=reason or "")
     if kind == "collector.error":
         return tr(words, "Collection error during {operation}: {error}", operation=p.get("operation") or "?",
                   error=p.get("error_type") or "?")
@@ -772,12 +772,15 @@ def capped(lines, words, limit=MAX_LINES):
     return "\n".join(lines[:limit] + [tr(words, "…and {n} more.", n=len(lines) - limit)])
 
 
-def summary(store, words, now=None, limit=MAX_LINES):
+def summary(store, words, now=None, limit=MAX_LINES, reading=None):
+    """Counts of the last day for the chats of the account and for the public channels read from their page."""
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=1)).isoformat(timespec="milliseconds")
     counts = store.counts_since(since, SUMMARY_KINDS)
     lines = []
     targets = store.targets(True)
+    targets += [{"chat_id": key, "title": title} for key, title in (reading or {}).items()
+                if key not in {target["chat_id"] for target in targets}]
     for target in targets:
         c = {kind: counts.get((target["chat_id"], kind), 0) for kind in SUMMARY_KINDS}
         if any(c.values()):
@@ -797,6 +800,11 @@ def workspace_name(store):
     if (account.get("name") or "").strip():
         return account["name"].strip()
     return "ID " + str(account["id"]) if account.get("id") else "TgWitness"
+
+
+def heading(title):
+    """A workspace without an account has no name of its own; the program is named once."""
+    return title.replace("TgWitness · TgWitness", "TgWitness", 1)
 
 
 def completion_line(event, titles, words):
@@ -846,6 +854,8 @@ def _destination_pass(store, vault, network, now=None, urls=None):
         store.set_setting("alerts_cursor", head)
         return None
     words, name = i18n.words(settings["language"]), workspace_name(store)
+    reading = {int(key): item["title"] for key, item in (store.get_setting("public_channels", {}) or {}).items()
+               if not item["paused"]}
     titles = {t["chat_id"]: t["title"] for t in store.targets()}
     start = store.get_setting("alerts_cursor", head)
     limit = tuning.value(store, "alerts_max_lines")
@@ -862,7 +872,7 @@ def _destination_pass(store, vault, network, now=None, urls=None):
                          capped(discovered + lines + excerpts, words, limit)))
     if settings["watchlists"]:
         from .watchlists import alert_lines
-        found = alert_lines(store, start, cursor, words, tr, limit)
+        found = alert_lines(store, start, cursor, limit)
         if found:
             messages.append((tr(words, "TgWitness · {name}: watchlist hits", name=name), capped(found, words, limit)))
     if settings["completions"]:
@@ -873,12 +883,12 @@ def _destination_pass(store, vault, network, now=None, urls=None):
     local = (now or datetime.now(timezone.utc)).astimezone()
     daily_due = settings["daily"] and local.hour >= settings["daily_hour"] \
         and store.get_setting("alerts_daily", None) != local.date().isoformat()
-    if daily_due:
+    if daily_due and (reading or store.targets(True)):
         messages.append((tr(words, "TgWitness · {name}: last 24 hours", name=name),
-                         summary(store, words, now, limit)))
+                         summary(store, words, now, limit, reading)))
     sent, error = 0, None
     for title, body in messages:
-        result = deliver(urls, title, body, network)
+        result = deliver(urls, heading(title), body, network)
         sent += 1 if result["sent"] else 0
         if result["error"]:
             error = result["error"]

@@ -798,7 +798,7 @@ def main(argv=None):
     if argv and argv[0] == "resolve":
         from .refs import ref_command
         return ref_command(argv[1:])
-    if argv and (argv[0] in ("timeline", "analysis") or argv[0].lower().endswith(".zip")):
+    if argv and (argv[0] in ("timeline", "analysis", "witnesses") or argv[0].lower().endswith(".zip")):
         from .timeline import offline_command
         handled = offline_command(argv)
         if handled is not None:

@@ -118,8 +118,40 @@ def paths(root):
             pending.extend(path.iterdir())
 
 
+def link_names(path):
+    """Every name of a file that has hard links, as Windows lists them."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.FindFirstFileNameW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR]
+    kernel.FindFirstFileNameW.restype = wintypes.HANDLE
+    kernel.FindNextFileNameW.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR]
+    kernel.FindNextFileNameW.restype = wintypes.BOOL
+    kernel.FindClose.argtypes = [wintypes.HANDLE]
+    path, size, buffer = Path(path).resolve(), 32768, ctypes.create_unicode_buffer(32768)
+    length = wintypes.DWORD(size)
+    handle = kernel.FindFirstFileNameW(str(path), 0, ctypes.byref(length), buffer)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    found = []
+    try:
+        while True:
+            found.append(Path(path.drive + buffer.value))
+            length = wintypes.DWORD(size)
+            if not kernel.FindNextFileNameW(handle, ctypes.byref(length), buffer):
+                if ctypes.get_last_error() != 38:  # ERROR_HANDLE_EOF: every name was listed
+                    raise ctypes.WinError(ctypes.get_last_error())
+                return found
+    finally:
+        kernel.FindClose(handle)
+
+
+def installation(root):
+    """The data directory a workspace belongs to. Its workspaces share one copy of identical saved files."""
+    root = Path(root).resolve()
+    return root.parent.parent if root.parent.name == "profiles" else root
+
+
 def owner_acl(root, sid, *, repair=False):
-    linked = {}
+    linked, names, whole = {}, {}, installation(root)
     for path in paths(root):
         info = path.lstat()
         if path.is_file() and info.st_nlink > 1:
@@ -127,8 +159,9 @@ def owner_acl(root, sid, *, repair=False):
             count, expected = linked.get(key, (0, info.st_nlink))
             if expected != info.st_nlink:
                 raise OSError("Data directory links changed during permission inspection")
-            linked[key] = (count + 1, expected)
-    if any(count != expected for count, expected in linked.values()):
+            linked[key], names[key] = (count + 1, expected), path
+    if any(count != expected and not all(name.is_relative_to(whole) for name in link_names(names[key]))
+           for key, (count, expected) in linked.items()):
         raise OSError("Data directory contains a hardlink outside its tree; its permissions were not changed")
     acl = WindowsAcl(sid)
     try:

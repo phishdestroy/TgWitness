@@ -20,6 +20,10 @@ selected language and listed with their SHA-256 in the signed manifest, which na
 `report.original`. A report exported in English is itself the original. The report in the selected
 language opens with the same recommendation and names the English file.
 
+The copy can be left out to prepare an archive faster: turn off **English copy of the report** in the
+report settings. On the [public channels page](PUBLIC-CHANNELS.md) it is off until you tick it. An archive
+without the copy says so in `README.txt`; for a certified translation, export the same records again with it.
+
 Before translating, check the original against the archive:
 
 ```sh

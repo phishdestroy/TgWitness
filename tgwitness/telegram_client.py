@@ -17,6 +17,7 @@ from telethon.tl.alltlobjects import tlobjects
 from telethon.tl.tlobject import TLRequest
 
 from .rpc_pacing import bulk_request
+from .transport import cipher
 from .transport.burst import guard
 from .transport.multi_connection import DEFAULT_SESSIONS, MediaConnectionPool, download_file, media_owner
 
@@ -40,6 +41,7 @@ def accept_legacy_layouts():
 
 
 accept_legacy_layouts()
+cipher.install()
 
 
 @contextmanager

@@ -56,6 +56,7 @@ class ReportOptions(report_analytics.Presentation):
     case_board: Literal["off", "bookmarks", "comments"] = "bookmarks"
     part_size: int = Field(default=5000, ge=500, le=100000)
     group_heartbeats: bool = True
+    english_copy: bool = True
     template: Literal["dossier", "brief", "activity", "custom"] = "dossier"
     review_question: str = Field(default="", max_length=2000)
     review_method: str = Field(default="", max_length=4000)
@@ -637,7 +638,7 @@ def custody(context):
                    "host": {"os": platform.system() + " " + platform.release(), "python": platform.python_version()},
                    "time_standard": "UTC, ISO 8601", "report_language": options.get("language"),
                    "report_options": {k: options.get(k) for k in ("theme", "timeline", "raw_records", "media_previews",
-                                                                   "part_size", "group_heartbeats", "show_changes", "show_indicators", "template",
+                                                                   "part_size", "group_heartbeats", "show_changes", "show_indicators", "english_copy", "template",
                                                                    *report_analytics.Presentation.model_fields)}},
         "integrity": {"hash": "SHA-256 (FIPS 180-4)", "signature": "Ed25519 (RFC 8032)",
                       "public_key": context["public_key"], "fingerprint": fingerprint(context["public_key"]),
@@ -781,6 +782,9 @@ def readme(context, files, english):
     if original.get("html") and say.language != "en":
         lines += ["  " + original["html"] + " — " + say("English original of this report, sealed"),
                   translation_text(say)]
+    elif say.language != "en" and not options.get("english_copy", True):
+        lines += [say("This archive has no English copy of the report. For a certified translation, export the same records "
+                      "again with the English copy.")]
     lines += [say("Keep the original ZIP unchanged. Save selections and working notes outside the extracted folder.")]
     lines += ["", say("What is in this archive"), "-" * 64]
     folders = ("media/", "anchors/", "records/", "messages/", "viewer/")

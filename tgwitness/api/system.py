@@ -256,6 +256,7 @@ async def status(request: Request, *, ctx=Depends(current_context)):
         if allowed is None
         else None,
         "targets": targets,
+        "public_channels": ctx.app.state.public_channels.watched(allowed),
         "capture": capture_settings(store),
         "monitoring": monitoring_settings(store),
         "scope": collector_status["scope"],

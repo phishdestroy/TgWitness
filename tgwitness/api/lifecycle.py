@@ -13,7 +13,7 @@ from ..account_export import AccountExport
 from ..history_forward import HistoryForward
 from ..anchoring import anchor_loop
 from ..app import create_app
-from ..collector import Collector, storage_busy, storage_failed
+from ..collector import Collector, storage_busy, storage_failed, unanswered
 from ..demo import seed_demo
 from ..disclosure import Disclosures
 from ..distributed_export import DistributedExport
@@ -28,7 +28,9 @@ from ..swarm.dashboard import meter
 from ..monitoring import capture_settings
 from ..operator_bot import OperatorBot
 from ..profiles import Profiles
+from ..public_channels import FILE_WORKERS, PublicChannels
 from ..provenance import run_receipt
+from ..scope import scope_settings
 from ..security import InstanceLock
 from ..security import Vault
 from ..storage import Storage, remote_media
@@ -83,6 +85,7 @@ class LifecycleOperations:
         replica_task = None
         storage_task = operator_bot_task = None
         alert_task = None
+        public_tasks = ()
         integrity_task = None
         host_task = address_task = None
         pool_task = None
@@ -261,11 +264,16 @@ class LifecycleOperations:
 
             app.state.capture = CaptureConnections(store, vault, collector.outside_route)
             app.state.operator_bot = OperatorBot(app.state)
+            app.state.public_channels = PublicChannels(collector)
             integrity_wakeup, loop = asyncio.Event(), asyncio.get_running_loop()
             store.listeners.append(lambda event: loop.is_closed() or loop.call_soon_threadsafe(integrity_wakeup.set))
             integrity_task = asyncio.create_task(journal_check_loop(store, vault, integrity_wakeup))
             if not store.get_setting("demo", False):
                 storage_task = asyncio.create_task(app.state.storage.loop())
+                public_tasks = (asyncio.create_task(app.state.public_channels.loop()),
+                                *(asyncio.create_task(app.state.public_channels.files_loop())
+                                  for _ in range(FILE_WORKERS)),
+                                asyncio.create_task(app.state.public_channels.codes_loop()))
                 operator_bot_task = asyncio.create_task(app.state.operator_bot.loop())
                 alert_task = asyncio.create_task(
                     alerts.alert_loop(
@@ -328,6 +336,9 @@ class LifecycleOperations:
                     await collector.start()
 
             async def resume():
+                # Nothing is chosen, as with public channels alone: there is no observation to resume and no gap to record.
+                if scope_settings(store)["mode"] == "selected" and not store.targets(True):
+                    return
                 try:
                     await restart()
                 except Exception as exc:
@@ -353,7 +364,7 @@ class LifecycleOperations:
                         collector.storage_stopped(write_error)
                         return
                     if not collector.authorization_required and (
-                        not isinstance(exc, ValueError) or collector.account_busy()
+                        not isinstance(exc, ValueError) or unanswered(exc) or collector.account_busy()
                     ):
                         collector.recover("transient", type(exc).__name__, gap_recorded=True)
 
@@ -437,6 +448,7 @@ class LifecycleOperations:
                     anchor_task,
                     replica_task,
                     alert_task,
+                    *public_tasks,
                     integrity_task,
                     host_task,
                     address_task,
@@ -450,6 +462,8 @@ class LifecycleOperations:
                     if task:
                         task.cancel()
                         await close_step("background task", lambda task=task: asyncio.gather(task, return_exceptions=True))
+                if public_tasks:
+                    await close_step("public channels", app.state.public_channels.close)
                 if collector:
                     await close_step("collector", lambda: collector.stop(shutdown=True))
                 if getattr(app.state, "connection", None):

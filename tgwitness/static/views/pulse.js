@@ -177,7 +177,7 @@ export function createPulse({anchor, chartsAnchor, node, tr, icon, json, session
     tile("edits", "Edits", "edit", "orange", sums.edits, go("message.edited"));
     tile("deletions", "Deletions", "trash", "red", sums.deletions, go("message.deleted,message.missing_on_recheck"));
     tile("gaps", "Gaps", "alert", counts["coverage.gap"] ? "pink" : "green", counts["coverage.gap"] || 0, go("coverage.gap"));
-    tile("chats", "Chats", "sources", "teal", status.targets.filter(target => target.enabled).length, can("chats") ? () => openChat(null) : null);
+    tile("chats", "Chats", "sources", "teal", status.targets.filter(target => target.enabled).length + Object.values(status.public_channels || {}).filter(one => one !== "paused").length, can("chats") ? () => openChat(null) : null);
     renderCharts(status);
     load(status);
   }

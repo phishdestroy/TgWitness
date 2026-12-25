@@ -101,6 +101,7 @@ class ExportRefused(ValueError):
 
 
 SESSIONS_EVERY = 15 * 60
+SESSIONS_AGAIN = 5
 SESSIONS_OBSERVING_EVERY = 120
 SECURITY_LOG_EVERY = 60
 LIVENESS_PROBE_SECONDS = 15
@@ -451,6 +452,9 @@ ACTIVITY_CLAIMS = (("snapshot:", "loading_messages"), ("scale:", "measuring_chat
                    ("manual:", "panel_action"), ("plan:", "planning_export"), ("export-preflight-", "checking_export"))
 
 
+PUBLIC_BASELINE = 100
+
+
 def recovered_source(update):
     return getattr(update, "tgwitness_recovery", None) or (
         "update_recovery" if getattr(update, "pts", None) == 0 or getattr(update, "tgwitness_recovered", False)
@@ -707,6 +711,11 @@ def storage_failed(exc):
 
 def storage_busy(exc):
     return isinstance(exc, sqlite3.OperationalError) and any(word in str(exc).lower() for word in ("locked", "busy"))
+
+
+def unanswered(exc):
+    """Telethon gives up on a request Telegram keeps failing with a plain ValueError, like the one for a wrong setting."""
+    return isinstance(exc, ValueError) and str(exc).startswith("Request was unsuccessful")
 
 
 RECOVERY_RETRY_SECONDS = 5
@@ -1198,7 +1207,11 @@ class Collector:
         if chat_id not in self.store.get_setting("baseline_pending", []):
             return
         if self.admitted(chat_id) and not strict_selected(self.store):
-            await self.snapshot(chat_id, self.param("snapshot_max"), origin="baseline")
+            limit = self.param("snapshot_max")
+            if chat_id in self.read_without_joining():
+                # A second witness of a channel starts with its newest posts and does not load its whole history.
+                limit = min(limit, PUBLIC_BASELINE)
+            await self.snapshot(chat_id, limit, origin="baseline")
         self.store.set_setting("baseline_pending",
                                [c for c in self.store.get_setting("baseline_pending", []) if c != chat_id])
 
@@ -1439,7 +1452,10 @@ class Collector:
                         (resumed if wanted else paused).append(chat_id)
             if scope["mode"] != "selected" and failure is None:
                 for chat_id, entry in self.dialog_cache.items():
-                    if chat_id in known or chat_id in excluded or not allowed(scope, entry["kind"]):
+                    # A channel that was only read from its public page is taken over like any other new chat.
+                    saved = known.get(chat_id)
+                    if saved and (saved["enabled"] or saved["origin"] != "public_web") or chat_id in excluded \
+                            or not allowed(scope, entry["kind"]):
                         continue
                     if scope["mode"] == "folder" and not in_folder(rule, chat_id, entry["kind"], entry["entity"],
                                                                    entry["archived"]):
@@ -2980,6 +2996,14 @@ class Collector:
                 "role": "creator" if getattr(entity, "creator", False)
                         else "administrator" if getattr(entity, "admin_rights", None) else "member_or_unknown",
             }
+        for target in self.store.targets(True):
+            chat_id = target["chat_id"]
+            if chat_id not in dialogs and chat_id in self.read_without_joining():
+                # Not among the account's chats; what is already known about it is kept.
+                entry = self.dialog_cache.get(chat_id) or self.public_entry(
+                    await self.lookup_entity(self.saved_username(chat_id) or chat_id))
+                if entry and entry["chat_id"] == chat_id:
+                    dialogs[chat_id] = entry
         self.prune_untracked()
         await self.load_folders()
         self.dialog_cache = dialogs
@@ -3142,6 +3166,11 @@ class Collector:
         self.sessions_checking += 1
         try:
             result = await asyncio.wait_for(client(functions.account.GetAuthorizationsRequest()), 30)
+            if not any(a.current for a in result.authorizations) \
+                    and (self.store.get_setting("sessions_seen", None) or {}).get("current") is not None:
+                # Right after a connection opens, the list can leave out the session that asks for it.
+                await asyncio.sleep(SESSIONS_AGAIN)
+                result = await asyncio.wait_for(client(functions.account.GetAuthorizationsRequest()), 30)
         except AUTHORIZATION_ERRORS:
             if not current():
                 return None
@@ -3627,6 +3656,23 @@ class Collector:
             if saved.get(key) != username:
                 self.store.set_setting("public_chat_usernames", {**saved, key: username})
         return entity
+
+    def read_without_joining(self):
+        """Public channels the operator follows through this account although it is not subscribed to them."""
+        return set(self.store.get_setting("public_targets", None) or ())
+
+    @staticmethod
+    def public_entry(entity):
+        return None if entity is None else {
+            "chat_id": utils.get_peer_id(entity), "title": utils.get_display_name(entity), "kind": kind_of(entity),
+            "entity": entity, "archived": False, "visibility": visibility(entity), "restricted": restriction(entity),
+            "role": "member_or_unknown"}
+
+    def follow_public(self, entity):
+        entry = self.public_entry(self.remember_public_chat(entity))
+        if getattr(entity, "left", False):
+            self.store.set_setting("public_targets", sorted(self.read_without_joining() | {entry["chat_id"]}))
+        self.dialog_cache.setdefault(entry["chat_id"], entry)
 
     def saved_username(self, chat_id):
         return (self.store.get_setting("public_chat_usernames", None) or {}).get(str(chat_id))
@@ -4306,7 +4352,7 @@ class Collector:
                     if isinstance(exc, AUTHORIZATION_ERRORS) or self.authorization_required:
                         self.recovery_state("permanent_failure", cause="authorization", last_error=type(exc).__name__)
                         return
-                    if isinstance(exc, ValueError) and not self.account_busy():
+                    if isinstance(exc, ValueError) and not unanswered(exc) and not self.account_busy():
                         self.phase, self.last_error = "resume_failed", type(exc).__name__
                         self.recovery_state("permanent_failure", cause="configuration", last_error=str(exc)[:200])
                         return
@@ -4524,11 +4570,13 @@ class Collector:
                 return
             content = self.store.message_state(event.chat_id, event.message.id)["content"]
             payload = describe_message(event.message)
-            if content and content["observable"] == message_content.of_payload(payload) \
-                    and content["edited_at"] == payload.get("edited_at"):
+            found = message_content.reading(content, payload) if content else "changed"
+            if found == "same":
                 return
             update = getattr(event, "original_update", None)
-            await self.capture_message(event.message, "message.edited", event.chat_id, update, recovered_source(update))
+            source = recovered_source(update)
+            await self.capture_message(event.message, *(("message.edited", event.chat_id, update, source) if found == "changed"
+                                                        else ("message.snapshot", event.chat_id, update, source or "recheck")))
         except Exception as exc:
             await self.live_failure(exc, "message.edited", client, [getattr(event, "chat_id", None)], event)
 
@@ -4629,7 +4677,8 @@ class Collector:
             chat = None
         if chat is None or isinstance(chat, (types.ChannelForbidden, types.ChatForbidden)):
             self.access_lost(chat_id, "no_access", update)
-        elif getattr(chat, "left", False) or getattr(chat, "deactivated", False):
+        elif getattr(chat, "deactivated", False) or getattr(chat, "left", False) \
+                and chat_id not in self.read_without_joining():
             self.access_lost(chat_id, "not_a_member", update)
 
     def access_lost(self, chat_id, reason, update=None):
@@ -5180,9 +5229,11 @@ class Collector:
                 state = self.store.message_state(chat_id, message_id)
                 content = state["content"]
                 payload = describe_message(message)
-                changed = content and (content["observable"] != message_content.of_payload(payload)
-                                       or content["edited_at"] != payload.get("edited_at"))
-                if settings["edits"] and changed:
+                found = message_content.reading(content, payload) if content else "same"
+                if found == "unclear":
+                    # The saved copy is a public page's and cannot be compared: this is a first reading, not an edit.
+                    await self.capture_message(message, "message.snapshot", chat_id, source="recheck")
+                elif settings["edits"] and found == "changed":
                     await self.capture_message(message, "message.edited", chat_id, source="recheck")
                     result["edited"] += 1
                 elif state["missing"]:

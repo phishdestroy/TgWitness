@@ -140,6 +140,7 @@ class HandoverRequest(handover.Options):
     password: str | None = Field(default=None, min_length=12, max_length=256)
     encryption: Literal["zip", "tgwpw"] = "zip"
     language: str | None = Field(default=None, max_length=16)
+    english_copy: StrictBool | None = None
 
 
 class ModeChange(BaseModel):
@@ -153,6 +154,11 @@ class Target(BaseModel):
     chat_id: int
     enabled: bool
     priority: bool | None = None
+
+
+class PublicTarget(BaseModel):
+    chat_id: int
+    name: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
 
 
 class TargetPriority(BaseModel):
