@@ -22,11 +22,14 @@ python -m tgwitness --watch
 In a running panel, open `/watch`, or choose **Chats → Add → Watch a public channel**.
 Paste a link such as `t.me/durov` or an `@name`, choose how much history to load and
 press **Start watching**. A list of links, one per line or separated by spaces, is added
-in one go; links that were refused stay in the field with the reason.
+in one go; links that were refused stay in the field with the reason. Channels are kept in the
+main workspace, also when the page is opened from another one.
 
 A new workspace sends nothing outside Telegram's own protocol until you allow it. The
 page asks once whether `t.me` may be opened directly from this computer. Telegram then
-sees its IP address. A proxy set under **Connection settings** for requests outside
+sees its IP address. **Stop opening t.me directly** takes this permission back, and a change of
+the connection settings ends it too: the page then asks again, and nothing is checked until
+you answer. A proxy set under **Connection settings** for requests outside
 Telegram is used instead when there is one, and **Hide IP** mode never opens the page
 without a proxy.
 
@@ -38,7 +41,8 @@ without a proxy.
 search is off until you allow it, because the catalogue receives your words and the address
 the requests come from, and can see what you are looking into. Requests take the same route
 as those to `t.me`. **Turn off this search** ends the permission, and so does a change of the
-connection settings. A topic typed in the field for links starts the same search.
+connection settings. A topic typed in the field for links starts the same search. A single
+word may be a topic or the name of a channel, so the channel of that name is offered first.
 
 **Latest posts** shows the three newest posts of a found channel. TgWitness reads them from
 `t.me` and does not save them. **Add** puts a channel on the list, with the amount of history
@@ -68,7 +72,8 @@ An active channel is checked about once a minute. The interval grows to 3, 10 an
 minutes for channels that post less often. Each check reads the newest posts and up to
 two older stretches of saved posts, so an edit or removal deep in a long history is noticed
 later than one among the latest posts. After a lost connection every channel is checked
-as soon as one of them answers again.
+as soon as one of them answers again. When a check is more than half an hour late because many
+channels are waiting, that is recorded as a gap too.
 
 The page names a photo only when it is posted alone. For an album, a video or a voice
 message in a post labelled "edited", TgWitness downloads the file again and compares it

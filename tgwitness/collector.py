@@ -2066,9 +2066,13 @@ class Collector:
             self.vault.save("outside_proxy", outside.model_dump())
         elif remove_outside:
             self.vault.save("outside_proxy", {})
-        proxy = self.outside_proxy()
+        proxy, before = self.outside_proxy(), self.store.get_setting("route_policy", None)
         with self.store.transaction():
             self.store.set_setting("route_policy", policy.model_dump())
+            if before != policy.model_dump() or outside is not None or remove_outside:
+                # What was allowed for public channels alone was allowed under the old policy.
+                for name in ("public_channels_direct", "public_channels_search"):
+                    self.store.set_setting(name, None)
             self.store.append("network.policy_changed", {
                 **policy.model_dump(), "outside_proxy": proxy.receipt() if proxy else None,
                 "outside_route": self.outside_route().kind, "meaning": EXPOSURE_MEANING[policy.exposure]})
@@ -2996,12 +3000,18 @@ class Collector:
                 "role": "creator" if getattr(entity, "creator", False)
                         else "administrator" if getattr(entity, "admin_rights", None) else "member_or_unknown",
             }
+        limited = False
         for target in self.store.targets(True):
             chat_id = target["chat_id"]
             if chat_id not in dialogs and chat_id in self.read_without_joining():
                 # Not among the account's chats; what is already known about it is kept.
-                entry = self.dialog_cache.get(chat_id) or self.public_entry(
-                    await self.lookup_entity(self.saved_username(chat_id) or chat_id))
+                entry = self.dialog_cache.get(chat_id)
+                if entry is None and not limited:
+                    try:
+                        entry = self.public_entry(await self.lookup_entity(self.saved_username(chat_id) or chat_id))
+                    except FLOOD_ERRORS:
+                        # Telegram limits looking channels up by name. The account's own chats do not wait for that.
+                        limited = True
                 if entry and entry["chat_id"] == chat_id:
                     dialogs[chat_id] = entry
         self.prune_untracked()

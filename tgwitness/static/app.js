@@ -6322,6 +6322,7 @@ const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m'))
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
     adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic:()=>viewAllowed('sources')&&!window.TGW_ONLINE_DEMO&&!state.status?.demo,
+      watchPublicPlace:()=>state.profile==='default'?'':state.profiles.find(p=>p.id==='default')?.label||tr('Main workspace'),
       canOpenLink:()=>!viewQuery('chats','.chat-open').hidden&&!state.status?.demo&&accountSignedIn(),
       startSecret:()=>openSecretChat(null,true),canSecret:()=>viewAllowed('secret-chats')&&!state.status?.demo&&may('interact')&&accountSignedIn(),
       dialogs:()=>state.dialogs||[],

@@ -30,7 +30,7 @@
 
   let channels = [], results = null, chosen = null, filter = "all", cursor = null, newest = 0, ticket = 0, mark = "", timer = null, objects = [];
   // Other workspaces are other witnesses: each keeps its own journal, and the feed brings their records together.
-  let labels = {}, witnessed = null, showWitnesses = false, period = "";
+  let labels = {}, showWitnesses = false, period = "";
   const ROOT = "default";
   let words = "", picked = null, group = "", sign = "texts", signChosen = false, shownFinds = 100, shownSigns = 50, typing = null, titles = {}, bundle = null, english = false, unread = null;
 
@@ -45,7 +45,9 @@
   const drawn = {}, same = (part, ...facts) => {const key = JSON.stringify(facts); if (drawn[part] === key) return true; drawn[part] = key; return false;};
   const FEW = 6, places = new Map(), cards = new Map(); let every = false, told = 0;
   const SEEN = "tgwitness-watch-seen", SMALL = "tgwitness-watch-small";
-  const lastSeen = () => {try {return Number(localStorage.getItem(SEEN)) || 0;} catch {return 0;}};
+  // Numbers of records belong to one journal, and another one can answer at the same address.
+  let journal = "";
+  const lastSeen = () => {try {return Number(localStorage.getItem(SEEN + journal)) || 0;} catch {return 0;}};
   const titleOf = id => channels.find(one => one.chat_id === id)?.title || titles[id] || String(id);
 
   function storedToken() {try {return sessionStorage.getItem(TOKEN) || "";} catch {return "";}}
@@ -63,15 +65,31 @@
     throw new Error(typeof detail === "string" ? tr(detail) : tr("Request failed") + " · HTTP " + response.status);
   }
 
-  function say(text, error = false) {$("status").textContent = text; $("status").classList.toggle("error", error);}
+  // A message whose place is out of sight stands at the bottom of the window for a while.
+  let unheard = null, broken = false;
+  function say(text, error = false) {
+    const line = $("status"); clearTimeout(unheard); broken = false;
+    line.classList.remove("float"); line.textContent = text; line.classList.toggle("error", error);
+    const place = line.getBoundingClientRect(); if (!text || place.bottom > 0 && place.top < innerHeight) return;
+    line.classList.add("float"); if (error) unheard = setTimeout(() => line.classList.remove("float"), 12000);
+  }
+  // Tells whether it worked. The button keeps the keyboard focus it loses while it is switched off.
   async function busy(button, run) {
-    button.disabled = true;
-    try {await run();} catch (error) {say(error.message, true);} finally {button.disabled = false;}
+    const held = document.activeElement === button; button.disabled = true;
+    try {await run(); return true;} catch (error) {say(error.message, true); return false;}
+    finally {button.disabled = false; if (held && button.isConnected && idle()) button.focus({preventScroll: true});}
+  }
+  const idle = () => !document.activeElement || document.activeElement === document.body;
+  // Draws a part again and gives the focus back to the button that had it, or to the one that took its place.
+  function redraw(box, draw) {
+    const buttons = () => [...box.querySelectorAll("button")], at = buttons().indexOf(document.activeElement), key = document.activeElement?.dataset?.key;
+    draw(); if (at < 0 || !idle()) return;
+    (buttons().find(one => key && one.dataset.key === key) || buttons()[Math.min(at, buttons().length - 1)])?.focus({preventScroll: true});
   }
 
   function showLogin() {
     clearTimeout(timer);
-    for (const id of ["add", "look", "catalogue", "fine", "board", "consent", "problem", "live", "panel-link"]) $(id).hidden = true;
+    for (const id of ["add", "look", "catalogue", "fine", "board", "consent", "problem", "live", "panel-link", "direct-off"]) $(id).hidden = true;
     $("login").hidden = false;
   }
 
@@ -80,12 +98,13 @@
     const first = !places.size;
     state.channels.forEach((item, index) => {if (!places.has(item.chat_id)) places.set(item.chat_id, first ? index : -places.size);});
     channels = state.channels.sort((a, b) => places.get(a.chat_id) - places.get(b.chat_id));
+    boards++; journal = state.journal ? ":" + state.journal : "";
     small(channels.length > 0);
     const asks = Boolean(state.problem && state.can_allow);
     $("login").hidden = true; $("board").hidden = !channels.length;
     for (const id of ["add", "look", "live", "panel-link"]) $(id).hidden = false;
     $("look-consent").hidden = state.can_search; for (const id of ["look-form", "look-off"]) $(id).hidden = !state.can_search;
-    if (!state.can_search) results = null; drawFound();
+    if (!state.can_search) results = null; drawFound(); $("direct-off").hidden = !state.direct;
     $("consent").hidden = !asks; $("fine").hidden = asks;
     $("problem").hidden = !state.problem || asks; $("problem").textContent = state.problem ? tr(state.problem) : "";
     $("live").classList.toggle("off", !channels.some(item => !item.paused && item.state === "watching"));
@@ -93,7 +112,13 @@
     const partial = [...$("filters").children].find(button => button.value === "partial"), many = channels.some(watchedByMany);
     partial.hidden = !many; if (!many && filter === "partial") choose("all");
     drawTiles(); drawChannels(); drawManage(); drawBundle(); drawAgain(state.seen_again);
-    if (showWitnesses && chosen !== null) drawWitnesses();
+    if (showWitnesses && chosen !== null) drawWitnesses().catch(() => {});
+  }
+
+  // Another channel, or none, is chosen: the panels below never keep what belongs to the one before.
+  function select(id) {
+    chosen = id; $("witnesses").hidden = true; delete drawn.witnesses; drawTiles(); drawChannels(); drawManage();
+    if (showWitnesses && id !== null) drawWitnesses().catch(error => say(error.message, true));
   }
 
   // The introduction is for the first visit; with channels on the list only the field stays.
@@ -108,8 +133,8 @@
     const show = node("button", "button small", tr("Show")); show.type = "button";
     const text = tr("Seen again: {value} · {chat}", {value: found.note || found.value, chat: titleOf(found.last_chat)});
     const open = () => {
-      try {localStorage.setItem(SEEN, String(found.last_hit));} catch {}
-      drawAgain(null); chosen = null; group = "watched"; drawTiles(); drawChannels(); drawManage(); choose("found");
+      try {localStorage.setItem(SEEN + journal, String(found.last_hit));} catch {}
+      drawAgain(null); group = "watched"; select(null); choose("found");
     };
     show.addEventListener("click", open); box.replaceChildren(node("span", "", text), show);
     if (found.last_hit > told && !document.hasFocus()) announce(text, open);
@@ -126,15 +151,20 @@
   function drawBundle() {
     const box = $("bundle"); if (box.dataset.busy) return;
     const act = (label, run, cls = "") => {const button = node("button", "button small " + cls, label); button.type = "button"; button.addEventListener("click", () => run(button)); return button;};
-    const pick = value => {bundle = value; chosen = null; drawTiles(); drawChannels(); drawManage(); drawBundle();};
+    const pick = value => {bundle = value; select(null); redraw(box, drawBundle);};
     if (same("bundle", channels.map(one => one.chat_id), bundle && [...bundle], english, every)) return;
     if (channels.length < 2) {bundle = null; box.replaceChildren(); return;}
     const rest = channels.length - FEW;
     if (!bundle) {box.replaceChildren(...(rest > 2 ? [act(every ? tr("Hide") : tr("Show more") + " · " + number(rest), () => {every = !every; drawChannels(); drawBundle();})] : []),
       act(tr("Export several channels"), () => {const had = chosen; pick(new Set(had === null ? [] : [had])); if (had !== null) load();})); return;}
     bundle = new Set([...bundle].filter(id => channels.some(one => one.chat_id === id)));
-    const save = act(tr("Export signed ZIP"), button => {box.dataset.busy = "1"; busy(button, () => exported(channels.filter(one => bundle.has(one.chat_id))))
-      .then(() => {bundle = null;}).finally(() => {delete box.dataset.busy; drawChannels(); drawBundle();});}, "primary");
+    const save = act(tr("Export signed ZIP"), async button => {
+      const those = channels.filter(one => bundle.has(one.chat_id)), others = [...box.querySelectorAll("button, input")];
+      box.dataset.busy = "1"; for (const one of others) one.disabled = true; drawChannels();
+      const done = await busy(button, () => exported(those));
+      for (const one of others) one.disabled = false;
+      delete box.dataset.busy; if (done) bundle = null; save.disabled = !bundle?.size; drawChannels(); redraw(box, drawBundle);
+    }, "primary");
     save.disabled = !bundle.size;
     box.replaceChildren(node("b", "", tr("Channels selected: {n}", {n: number(bundle.size)})), act(tr("Select all"), () => pick(new Set(channels.map(one => one.chat_id)))),
       ...copyChoice(), save, act(tr("Cancel"), () => pick(null)));
@@ -167,8 +197,8 @@
     : ["", ago(item.checked_at)];
 
   function pressed(id) {
-    if (bundle) {if ($("bundle").dataset.busy) return; bundle.has(id) ? bundle.delete(id) : bundle.add(id); drawChannels(); drawBundle(); return;}
-    chosen = chosen === id ? null : id; drawTiles(); drawChannels(); drawManage(); load();
+    if (bundle) {bundle.has(id) ? bundle.delete(id) : bundle.add(id); drawChannels(); drawBundle(); return;}
+    select(chosen === id ? null : id); load();
   }
 
   function newCard(id) {
@@ -182,6 +212,7 @@
     const all = every || bundle || channels.length <= FEW + 2;
     const shown = channels.filter((item, index) => all || index < FEW || chosen === item.chat_id || item.error && !item.paused).map(item => {
       const card = cards.get(item.chat_id) || newCard(item.chat_id), [state, note] = condition(item), [face, who, count, dot] = card.children;
+      card.disabled = Boolean(bundle && $("bundle").dataset.busy);
       card.setAttribute("aria-pressed", String(bundle ? bundle.has(item.chat_id) : chosen === item.chat_id));
       card.title = state ? note : tr("Last check {time}", {time: note}); dot.className = "dot " + state;
       face.textContent = [...item.title][0]?.toUpperCase() || "#"; who.firstChild.textContent = item.title;
@@ -198,29 +229,29 @@
     const item = channels.find(one => one.chat_id === chosen), box = $("manage");
     box.hidden = !item;
     if (!item) $("witnesses").hidden = true;
-    if (!item || box.dataset.busy || same("manage", item.chat_id, item.name, item.title, item.about, item.error, item.state, item.paused, english, showWitnesses)) return;
+    if (!item || box.dataset.busy === String(item.chat_id) || same("manage", item.chat_id, item.name, item.title, item.about, item.error, item.state, item.paused, english, showWitnesses)) return;
     if (!showWitnesses) $("witnesses").hidden = true;
-    const about = node("div", "about"), actions = node("div", "actions"), path = "public-channels/" + item.chat_id;
-    about.append(node("div", item.error && item.state !== "account" ? "bad" : "", item.error ? tr(item.error) : item.about || "@" + item.name));
-    const act = (label, cls, run) => {
+    const about = node("div", "about"), actions = node("div", "actions"), path = "public-channels/" + item.chat_id, own = String(item.chat_id);
+    delete box.dataset.busy; about.append(node("b", "", item.title), node("div", item.error && item.state !== "account" ? "bad" : "", item.error ? tr(item.error) : item.about || "@" + item.name));
+    const act = (key, label, cls, run) => {
       const button = node("button", "button small " + cls, label); button.type = "button";
       button.addEventListener("click", () => {
-        box.dataset.busy = "1";
-        busy(button, run).finally(() => {delete box.dataset.busy; drawManage();});
+        box.dataset.busy = own;
+        busy(button, run).finally(() => {if (box.dataset.busy === own) delete box.dataset.busy; drawManage();});
       });
-      actions.append(button); return button;
+      button.dataset.key = key; actions.append(button); return button;
     };
-    if (!item.paused) act(tr("Check now"), "", async () => {showBoard(await call(path + "/check", {method: "POST"})); await fresh();});
-    act(item.paused ? tr("Resume") : tr("Pause"), "", async () => showBoard(await call(path + (item.paused ? "/resume" : "/pause"), {method: "POST"})));
-    act(tr("Witnesses"), "", async () => {showWitnesses = !showWitnesses; witnessed = null; delete drawn.witnesses; $("witnesses").hidden = !showWitnesses; if (showWitnesses) await drawWitnesses();})
+    if (!item.paused) act("check", tr("Check now"), "", async () => {showBoard(await call(path + "/check", {method: "POST"})); await fresh();});
+    act("pause", item.paused ? tr("Resume") : tr("Pause"), "", async () => showBoard(await call(path + (item.paused ? "/resume" : "/pause"), {method: "POST"})));
+    act("witnesses", tr("Witnesses"), "", async () => {showWitnesses = !showWitnesses; delete drawn.witnesses; $("witnesses").hidden = !showWitnesses; if (showWitnesses) await drawWitnesses();})
       .setAttribute("aria-expanded", String(showWitnesses));
     actions.append(...copyChoice());
-    act(tr("Export signed ZIP"), "", () => exported([item]));
-    act(tr("Remove"), "danger", async () => {
+    act("export", tr("Export signed ZIP"), "", () => exported([item]));
+    act("remove", tr("Remove"), "danger", async () => {
       if (!confirm(tr("Stop watching {name}? Saved posts stay in the journal.", {name: item.title}))) return;
       showBoard(await call(path, {method: "DELETE"})); await load();
     });
-    box.replaceChildren(about, actions);
+    redraw(box, () => box.replaceChildren(about, actions));
   }
 
   const via = kind => kind === "page" ? tr("Web page") : tr("Account");
@@ -229,16 +260,16 @@
   async function drawWitnesses() {
     const item = channels.find(one => one.chat_id === chosen), box = $("witnesses"); if (!item) return;
     const chat = item.chat_id, found = await call("public-channels/" + chat + "/witnesses");
-    if (chat !== chosen || !showWitnesses || box.dataset.busy) return;
-    box.hidden = false; for (const one of found.witnesses) labels[one.workspace] = one.label;
+    if (chat !== chosen || !showWitnesses || box.dataset.busy === String(chat)) return;
+    delete box.dataset.busy; box.hidden = false; for (const one of found.witnesses) labels[one.workspace] = one.label;
     if (same("witnesses", chat, found)) return;
     const STATES = {watching: ["", tr("Watching")], paused: ["idle", tr("Paused")], stopped: ["idle", tr("Stopped")],
       signed_out: ["bad", tr("Not signed in")], unavailable: ["bad", tr("Unavailable")]};
     const act = (label, run, cls = "") => {
       const button = node("button", "button small " + cls, label); button.type = "button";
       button.addEventListener("click", () => {
-        box.dataset.busy = "1"; say("");
-        busy(button, run).finally(async () => {delete box.dataset.busy; delete drawn.witnesses; showBoard(await call("public-channels")); await fresh();}).catch(error => say(error.message, true));
+        box.dataset.busy = String(chat); say("");
+        busy(button, run).finally(async () => {if (box.dataset.busy === String(chat)) delete box.dataset.busy; delete drawn.witnesses; showBoard(await call("public-channels")); await fresh();}).catch(error => say(error.message, true));
       });
       return button;
     };
@@ -277,7 +308,7 @@
     });
     const list = node("ul", "witness-list"), note = node("p", "note", tr("Each account works in its own workspace with its own journal and key. It reads a public channel without joining it.") + " "), more = node("a", "", tr("Add account"));
     more.href = "/accounts"; note.append(more); list.append(...lines, ...free);
-    box.replaceChildren(node("h2", "", tr("Witnesses")), list, ...(found.witnesses.length > 1 ? [agreement(item)] : []), note);
+    redraw(box, () => box.replaceChildren(node("h2", "", tr("Witnesses")), list, ...(found.witnesses.length > 1 ? [agreement(item)] : []), note));
   }
 
   // The signed report on where the witnesses of a channel agree, for the chosen time.
@@ -313,7 +344,7 @@
   // Links are added one after another; those that were refused stay in the field with the reason. In a list, a channel
   // that is already watched is passed over.
   async function watch(links) {
-    const refused = [], reasons = [], list = links.length > 1; let state = null;
+    const refused = [], reasons = [], list = links.length > 1, had = chosen; let state = null;
     for (const [index, link] of links.entries()) {
       say(tr("Checking…") + (list ? " " + number(index + 1) + "/" + number(links.length) : ""));
       try {state = await call("public-channels", {method: "POST", body: {link, history: $("history").value}}); showBoard(state);}
@@ -323,20 +354,23 @@
         refused.push(link); reasons.push((list ? link + ": " : "") + error.message);
       }
     }
-    if (state) {chosen = null; showBoard(state); await load(); tick();}
+    if (state) {if (chosen === had) select(null); await load(); tick();}
     say(reasons.join("\n"), Boolean(reasons.length)); return refused;
   }
 
   // Channels of the catalogue. Only the operator's click adds one, and it is then read from t.me like a typed link.
-  const looks = new Map(); let queue = Promise.resolve(), queued = 0;
+  // A single word in the field for links may be a name or a topic, so the channel of that name is offered first.
+  const looks = new Map(); let queue = Promise.resolve(), queued = 0, named = null;
   function drawFound() {
+    const items = [...(named && !results?.some(one => one.name.toLowerCase() === named.toLowerCase()) ? [{name: named, title: "@" + named}] : []), ...(results || [])];
     const listed = new Set(channels.map(one => one.name.toLowerCase()));
-    if (same("found", results, [...listed], [...looks])) return;
-    const held = document.activeElement?.closest?.("#look-list button")?.closest("li").dataset.name;
-    $("look-list").replaceChildren(...(results || []).map(item => {
+    if (same("found", items, [...listed], [...looks])) return;
+    const button = document.activeElement?.closest?.("#look-list button"), held = button?.closest("li").dataset.name, reads = button?.hasAttribute("aria-expanded");
+    $("look-list").replaceChildren(...items.map(item => {
       const line = node("li"), top = node("div", "top-line"), body = node("div", "body"), actions = node("div", "actions");
       const has = listed.has(item.name.toLowerCase()), look = looks.get(item.name) || {}; line.dataset.name = item.name;
-      body.append(node("b", "", item.title), node("small", "", "@" + item.name + (item.subscribers ? " · " + tr("Subscribers: {n}", {n: number(item.subscribers)}) : "")));
+      body.append(node("b", "", item.title));
+      if (item.title !== "@" + item.name) body.append(node("small", "", "@" + item.name + (item.subscribers ? " · " + tr("Subscribers: {n}", {n: number(item.subscribers)}) : "")));
       if (item.about) body.append(node("p", "", item.about));
       const act = (label, run) => {const button = node("button", "button small", label); button.type = "button"; button.setAttribute("aria-label", label + ": " + item.title); button.addEventListener("click", run); actions.append(button); return button;};
       act(tr("Latest posts"), () => glance(item)).setAttribute("aria-expanded", String(Boolean(look.open)));
@@ -355,7 +389,8 @@
       }
       return line;
     }));
-    if (held) [...$("look-list").children].find(line => line.dataset.name === held)?.querySelector("button").focus({preventScroll: true});
+    const line = held && [...$("look-list").children].find(line => line.dataset.name === held);
+    if (line) (!reads && line.querySelector("button:not([aria-expanded]):not(:disabled)") || line.querySelector("button")).focus({preventScroll: true});
   }
   const noted = (item, facts) => {looks.set(item.name, {...looks.get(item.name), ...facts}); drawFound();};
 
@@ -384,6 +419,7 @@
   function allowed() {if ($("consent").hidden) return true; $("allow").focus(); return false;}
 
   async function lookUp() {
+    if (!allowed()) return;
     const note = (text, error = false) => {$("look-note").textContent = text; $("look-note").classList.toggle("error", error);};
     note(tr("Checking…"));
     try {
@@ -399,8 +435,8 @@
     if (shown) ($("look-form").hidden ? $("look-allow") : $("look-words")).focus();
   }
 
-  // Words typed in place of a link: none of them is an address, and at least one cannot be a name.
-  const topic = text => !/[@/.:]/.test(text) && text.split(/[\s,;]+/).some(word => word && !/^[a-z]\w{3,31}$/i.test(word));
+  // Words typed in place of a link. Bare names count as a list only with commas between them, as a pasted list has.
+  const NAME = /^[a-z]\w{3,31}$/i, topic = text => !/[@/.:]/.test(text) && (NAME.test(text) || !text.split(/[,;]/).every(part => NAME.test(part.trim())));
 
   // Words that were removed and added between two versions of a post.
   function difference(before, after) {
@@ -417,7 +453,7 @@
       else put("ins", b[j++]);
     }
     // Two versions without a common word are shown one after the other, not glued together.
-    return before.trim() && after.trim() && !parts.some(([kind, part]) => !kind && part.trim()) ? [["del", before], ["", " → "], ["ins", after]] : parts;
+    return before.trim() && after.trim() && !parts.some(([kind, part]) => !kind && part.trim()) ? [["del", before], ["", /^\P{L}*[\p{sc=Arabic}\p{sc=Hebrew}]/u.test(before) ? " ← " : " → "], ["ins", after]] : parts;
   }
 
   async function blob(file) {
@@ -426,9 +462,16 @@
   }
   const visible = new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) if (isIntersecting) {
-      visible.unobserve(target); blob(target.file).then(url => {target.src = url; target.alt = target.name;}).catch(() => target.remove());
+      visible.unobserve(target); blob(target.file).then(url => {target.src = url; target.alt = target.name;}).catch(() => target.replaceWith(again(target)));
     }
   }, {rootMargin: "300px"});
+
+  // A picture that did not load leaves a button that asks for it once more.
+  function again(image) {
+    const button = node("button", "button small", image.name + " · " + bytes(image.file.size)); button.type = "button";
+    button.addEventListener("click", () => busy(button, async () => {image.src = await blob(image.file); image.alt = image.name; button.replaceWith(image);}));
+    return button;
+  }
 
   function attachment(item, file) {
     const name = {photo: tr("Photo"), video: tr("Video")}[item.media] || tr("Attachment");
@@ -568,10 +611,10 @@
   // The groups of a list, each with the number of its entries.
   function drawGroups(label, names, totals, current, pick) {
     $("groups").setAttribute("aria-label", label);
-    $("groups").replaceChildren(...names.map(([name, title]) => {
-      const button = node("button", "", title() + " · " + number(totals[name])); button.type = "button"; button.value = name;
+    redraw($("groups"), () => $("groups").replaceChildren(...names.map(([name, title]) => {
+      const button = node("button", "", title() + " · " + number(totals[name])); button.type = "button"; button.value = button.dataset.key = name;
       button.addEventListener("click", () => {pick(name); load();}); return button;
-    }));
+    })));
     press($("groups"), current);
   }
 
@@ -605,6 +648,13 @@
     return box;
   }
 
+  // Over plain HTTP from another device the browser offers only the old way to copy.
+  async function copied(text) {
+    if (navigator.clipboard) return navigator.clipboard.writeText(text);
+    const field = node("textarea"), held = document.activeElement; field.value = text; field.style.position = "fixed"; document.body.append(field);
+    field.select(); const done = document.execCommand("copy"); field.remove(); held?.focus({preventScroll: true}); if (!done) throw new Error(tr("Request failed"));
+  }
+
   function find(item) {
     const line = node("article", "find"), value = node("button", "value", item.shown), about = node("div", "meta"), actions = node("div", "actions");
     value.type = "button"; value.dir = "ltr"; value.title = tr("Show messages");
@@ -632,7 +682,7 @@
     if (item.kind === "telegram" && !channels.some(one => "@" + one.name.toLowerCase() === item.value.toLowerCase()))
       act(tr("Start watching"), () => watch([item.value]));
     act(tr(item.watched ? "Stop notifying" : "Notify me"), async () => {await watching(item, !item.watched); await load();});
-    act(tr("Copy"), async button => {await navigator.clipboard.writeText(item.shown); button.textContent = tr("Copied");});
+    act(tr("Copy"), async button => {await copied(item.shown); button.textContent = tr("Copied");});
     const main = node("div", "body"); main.append(value, about); line.append(main, actions); return line;
   }
 
@@ -654,7 +704,7 @@
     if (same("list", filter, page, group, words, chosen, channels.map(one => one.name)) && $("feed").childElementCount) return;
     drawGroups(tr("Wallets and links"), Object.entries(GROUPS).filter(([name]) => name !== "watched" || page.totals.watched || group === name),
       page.totals, group, name => {group = name; shownFinds = 100;});
-    $("csv").hidden = !filled || Boolean(words) || group === "watched"; $("more").hidden = !page.more;
+    $("csv").hidden = !filled || Boolean(words) || group === "watched"; $("more").hidden = !page.more || shownFinds >= 2000;
     $("feed").replaceChildren(...page.items.map(find));
     if (!page.items.length && !page.waiting_chats) $("feed").append(nothing());
   }
@@ -696,7 +746,8 @@
       if (item.seconds !== null) fact(tr("Edited {time} after posting", {time: lasted(item.seconds)}));
       main.append(about);
       for (const one of item.replaced) {
-        const values = node("p", "values"), side = (kind, list) => {const part = node(kind, "", list.join(", ")); part.dir = "ltr"; return part;};
+        // The arrow points to the new value in every language.
+        const values = node("p", "values"); values.dir = "ltr"; const side = (kind, list) => {const part = node(kind, "", list.join(", ")); part.dir = "ltr"; return part;};
         values.append(side("del", one.before), " → ", side("ins", one.after)); main.append(values);
       }
       for (const [kind, part] of difference(item.before, item.text)) text.append(kind ? node(kind, "", part) : part);
@@ -710,7 +761,7 @@
     const show = node("button", "button small", tr("Show messages")); show.type = "button";
     show.addEventListener("click", () => {
       picked = {identity: item.identity, shown: SIGNS[sign][0]() + (item.text ? ": " + item.text.slice(0, 80) + (item.text.length > 80 ? "…" : "") : "")};
-      chosen = null; drawTiles(); drawChannels(); drawManage(); choose("all");
+      select(null); choose("all");
     });
     actions.append(show); line.append(main, actions); return line;
   }
@@ -729,13 +780,13 @@
     drawPicked(); newest = 0; cursor = null; mark = signature();
     if (same("list", filter, page, sign, words, chosen, channels.map(one => one.name)) && $("feed").childElementCount) return;
     drawGroups(tr("Analysis"), Object.entries(SIGNS).map(([name, [title]]) => [name, title]), page.totals, sign, name => {sign = name; signChosen = true; shownSigns = 50;});
-    $("csv").hidden = true; $("more").hidden = !page.more;
+    $("csv").hidden = true; $("more").hidden = !page.more || shownSigns >= 1000;
     $("feed").replaceChildren(...page.items.map(sign === "contacts" ? find : pattern));
     if (!page.items.length && !page.waiting_chats) $("feed").append(nothing());
   }
 
   async function load(append = false) {
-    const mine = ++ticket; $("feed").setAttribute("aria-busy", "true");
+    const mine = ++ticket, seen = signature(); $("feed").setAttribute("aria-busy", "true");
     try {
       if (filter === "found") {if (append) shownFinds += 100; await finds(mine); return;}
       if (filter === "signs") {if (append) shownSigns += 50; await signs(mine); return;}
@@ -750,8 +801,8 @@
       if (append && first && album(first) && tail?.items && album(tail.items[0]) === album(first)) {page.items.unshift(...tail.items); tail.remove();}
       $("feed").append(...rows(page.items));
       if (!$("feed").childElementCount) $("feed").append(nothing());
-      cursor = page.next_before; $("more").hidden = !cursor; mark = signature(); drawPicked(page);
-    } catch (error) {if (mine === ticket) say(error.message, true);}
+      cursor = page.next_before; $("more").hidden = !cursor; if (!append) mark = seen; drawPicked(page);
+    } catch (error) {if (mine === ticket) {say(error.message, true); broken = true;}}
     finally {if (mine === ticket) $("feed").removeAttribute("aria-busy");}
   }
 
@@ -783,12 +834,15 @@
     if ($("feed").childElementCount > 400 && scrollY < 200) await load();
   }
 
+  let boards = 0;
   async function tick() {
     clearTimeout(timer);
     try {
-      const state = await call("public-channels");
-      if (document.hidden) drawAgain(state.seen_again); else {showBoard(state); if (channels.length) await fresh();}
-    } catch (error) {if (storedToken()) say(error.message, true);}
+      // What a button brought meanwhile is newer than this answer.
+      const before = boards, state = await call("public-channels");
+      if (broken) say("");
+      if (document.hidden) drawAgain(state.seen_again); else {if (boards === before) showBoard(state); if (channels.length) await fresh();}
+    } catch (error) {if (storedToken()) {say(error.message, true); broken = true;}}
     if (storedToken()) timer = setTimeout(tick, document.hidden ? 30000 : channels.some(item => item.loading_history || item.waiting_files) ? 3000 : 10000);
   }
 
@@ -816,25 +870,34 @@
   $("login").addEventListener("submit", event => {
     event.preventDefault();
     busy($("login").querySelector("button"), async () => {
-      const response = await fetch("/api/access/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token: $("token").value.trim()})});
+      const response = await fetch("/api/access/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token: $("token").value.trim()})})
+        .catch(() => {throw new Error(tr("The panel did not answer. Check that TgWitness is running and that this device can reach it."));});
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof result.detail === "string" ? tr(result.detail) : tr("Request failed"));
       remember(result.session); $("token").value = ""; await open();
     });
   });
   const add = () => busy($("add-button"), async () => {
-    const refused = await watch([...new Set($("link").value.split(/[\s,;]+/).filter(Boolean))]);
-    $("link").value = refused.join(" ");
+    const text = $("link").value, refused = await watch([...new Set(text.split(/[\s,;]+/).filter(Boolean))]);
+    // What was typed meanwhile stays, after the links that were refused.
+    const now = $("link").value, more = now === text ? "" : now.startsWith(text) ? now.slice(text.length) : now;
+    $("link").value = [...refused, more.replace(/^[\s,;]+/, "")].filter(Boolean).join(" ");
   });
   // Without the permission nothing can be read yet: the question comes first, and the answer carries on with the link.
   $("add").addEventListener("submit", event => {
     event.preventDefault(); const text = $("link").value.trim();
-    if (topic(text)) {$("look-words").value = text.slice(0, 80); $("link").value = ""; say(""); showCatalogue(true); if (!$("look-form").hidden) busy($("look-button"), lookUp); return;}
+    if (topic(text)) {
+      named = NAME.test(text) ? text : null; results = null; $("look-words").value = text.slice(0, 80); $("link").value = ""; $("look-note").textContent = ""; say(""); showCatalogue(true); drawFound();
+      if (!$("look-form").hidden) busy($("look-button"), lookUp);
+      if (named) $("look-list").querySelector("button:not([aria-expanded]):not(:disabled)")?.focus();
+      return;
+    }
     if (allowed()) add();
   });
   $("look").addEventListener("click", () => showCatalogue($("catalogue").hidden));
-  $("look-form").addEventListener("submit", event => {event.preventDefault(); if ($("look-words").value.trim()) busy($("look-button"), lookUp);});
+  $("look-form").addEventListener("submit", event => {event.preventDefault(); named = null; if ($("look-words").value.trim()) busy($("look-button"), lookUp);});
   const permit = (button, on) => busy(button, async () => {
+    if (on && !allowed()) return;
     showBoard(await call("public-channels/search/permission", {method: "POST", body: {on}})); say("");
     $("look-note").textContent = ""; if (!on) return;
     $("look-words").focus(); if ($("look-words").value.trim()) await lookUp();
@@ -844,7 +907,7 @@
   // A list copied from a document has one link per line; the field itself would join the lines.
   $("link").addEventListener("paste", event => {
     const text = event.clipboardData.getData("text"); if (!/\n/.test(text.trim())) return;
-    event.preventDefault(); $("link").setRangeText(text.trim().split(/\s+/).join(" "), $("link").selectionStart, $("link").selectionEnd, "end");
+    event.preventDefault(); $("link").setRangeText(text.trim().split(/[\s,;]+/).join(", "), $("link").selectionStart, $("link").selectionEnd, "end");
   });
   const search = () => {
     clearTimeout(typing); const text = $("words").value.trim(); if (text === words && !picked) return;
@@ -858,6 +921,7 @@
     showBoard(await call("public-channels/route", {method: "POST", body: {direct: true}}));
     if ($("link").value.trim() && $("consent").hidden) await add(); else $("link").focus();
   }));
+  $("direct-off").addEventListener("click", () => busy($("direct-off"), async () => showBoard(await call("public-channels/route", {method: "POST", body: {direct: false}}))));
   $("more").addEventListener("click", () => busy($("more"), () => load(true)));
   document.addEventListener("visibilitychange", () => {if (!document.hidden && storedToken()) tick();});
 

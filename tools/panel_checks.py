@@ -2121,6 +2121,19 @@ def watch_search(root, port=18998):
             page.click("#look-off")
             page.wait_for_selector("#look-allow", timeout=15000)
             seen["off"] = page.is_visible("#look-form"), page.locator("#look-list li").count()
+            page.set_viewport_size({"width": 1280, "height": 800})
+            before = len(asked)
+            for text in ("crypto news", "casino"):
+                page.fill("#link", text)
+                page.press("#link", "Enter")
+                page.wait_for_timeout(300)
+            seen["words"] = [url for url in asked[before:] if "found_one" not in url], page.locator("#look-list b").all_inner_texts(), page.evaluate(
+                "document.activeElement.closest('li')?.dataset.name"), page.locator(".channel").count()
+            page.reload()
+            page.wait_for_selector(".channel", timeout=15000)
+            page.click("#direct-off")
+            page.wait_for_selector("#consent:not([hidden])", timeout=15000)
+            seen["closed"] = page.is_visible("#direct-off"), app.state.public_channels.route().kind
             context.close()
             browser.close()
     except Exception as exc:
@@ -2132,7 +2145,121 @@ def watch_search(root, port=18998):
     check("a topic is looked for on the outside catalogue only after a permission, a found channel can be read before it is "
           "added, each one answers in its own line, and the search can be turned off again",
           seen == {"asks": (True, False, 0), "found": (["<b>Found</b> one", "Found two"], "@found_one · Subscribers: 1,234", 1),
-                   "glance": (True, 0), "added": (1, 1), "focus": "found_one", "narrow": True, "off": (False, 0)} and not errors, {**seen, "errors": errors})
+                   "glance": (True, 0), "added": (1, 1), "focus": "found_one", "narrow": True, "off": (False, 0),
+                   "words": ([], ["@casino"], "casino", 1), "closed": (False, "none")} and not errors, {**seen, "errors": errors})
+
+
+def watch_state(root, port=18997):
+    """What the page keeps while its parts are drawn again: whose panel is open, the focus, the text, the newest posts."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    from tgwitness.store import utcnow
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}, []
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    call(base, token, "POST", "/api/public-channels/route", {"direct": True})
+    chats = {"first_one": -1001111111111, "second_one": -1002222222222}
+    for name, chat in chats.items():
+        app.state.public_channels.entries[chat] = {
+            "name": name, "title": name, "paused": False, "state": "watching", "next": time.time() + 9999, "files": {}, "tally": {},
+            "pages": 0, "reported": time.time(), "added_at": utcnow(), "checked_at": utcnow(), "low": 1}
+        for number in range(1, 51):
+            app.state.store.append("message.new", {"text": "%s post %d 0x%040x" % (name, number, number), "source": "public_web"}, chat, number)
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 800})
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/watch")
+            page.wait_for_selector(".row", timeout=15000)
+            first, second = page.locator(".channel", has_text="first_one"), page.locator(".channel", has_text="second_one")
+
+            held = []
+            page.route("**/check", lambda route: held.append(route))
+            first.click()
+            page.click("#manage button[data-key=check]")
+            second.click()
+            seen["panel"] = page.inner_text("#manage b"), page.locator("#manage button:disabled").count()
+            page.focus("#manage button[data-key=pause]")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#manage button[data-key=pause]:text('Resume')", timeout=15000)
+            seen["paused"] = [app.state.public_channels.entries[chat]["paused"] for chat in chats.values()]
+            seen["pause_focus"] = page.evaluate("document.activeElement.dataset.key")
+            held[0].fulfill(status=409, json={"detail": "refused by the check"})
+            page.wait_for_selector("text=refused by the check", timeout=15000)
+
+            page.click("#manage button[data-key=witnesses]")
+            page.wait_for_selector("#witnesses .witness", timeout=15000)
+            first.click()
+            page.wait_for_selector("#witnesses .witness", timeout=15000)
+            seen["witnesses"] = page.inner_text("#manage b"), page.get_attribute("#manage button[data-key=witnesses]", "aria-expanded")
+            first.click()
+
+            page.click("#filters button[value=found]")
+            page.wait_for_selector("#groups button[value=wallets]", timeout=15000)
+            page.focus("#groups button[value=wallets]")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(800)
+            seen["group_focus"] = page.evaluate("document.activeElement.value")
+
+            page.click("#filters button[value=all]")
+            page.wait_for_selector("#more:not([hidden])", timeout=15000)
+            app.state.store.append("message.new", {"text": "a post that must not be lost", "source": "public_web"}, chats["first_one"], 51)
+            page.click("#more")
+            page.wait_for_selector("text=a post that must not be lost", timeout=25000)
+            page.route("**/feed?*", lambda route: route.fulfill(status=503, json={"detail": "too busy"}))
+            page.locator("#more").scroll_into_view_if_needed()
+            page.click("#more")
+            page.wait_for_selector("#status.float", timeout=15000)
+            seen["error"] = page.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('#status').getBoundingClientRect())")
+            page.unroute("**/feed?*")
+
+            page.click("#bundle button")
+            page.click("#bundle button:text('Select all')")
+            page.route("**/api/handover", lambda route: route.fulfill(status=503, json={"detail": "too busy"}))
+            page.click("#bundle .primary")
+            page.wait_for_timeout(500)
+            seen["bundle"] = page.inner_text("#bundle b"), page.locator("#bundle button:disabled, .channel:disabled").count()
+            page.click("#bundle button:text('Cancel')")
+
+            adding = []
+            page.route("**/api/public-channels", lambda route: adding.append(route) if route.request.method == "POST" else route.continue_())
+            page.fill("#link", "@refused_one")
+            page.press("#link", "Enter")
+            page.wait_for_timeout(300)
+            page.fill("#link", "@typed_meanwhile")
+            adding[0].fulfill(status=409, json={"detail": "refused again"})
+            page.wait_for_selector("text=refused again", timeout=15000)
+            page.wait_for_timeout(200)
+            seen["typed"] = page.input_value("#link")
+            page.unroute("**/api/public-channels")
+            page.route("**/api/public-channels", lambda route: route.abort())
+            page.wait_for_selector("text=The panel did not answer", timeout=25000)
+            page.unroute("**/api/public-channels")
+            page.wait_for_selector("text=The panel did not answer", state="detached", timeout=25000)
+            seen["recovered"] = page.inner_text("#status")
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("the panels follow the chosen channel, the keyboard focus, typed text and selections survive, new posts are not lost and "
+          "errors are seen where the reader is",
+          seen == {"panel": ("second_one", 0), "paused": [False, True], "pause_focus": "pause", "witnesses": ("first_one", "true"),
+                   "group_focus": "wallets", "error": True, "bundle": ("Channels selected: 2", 0),
+                   "typed": "@refused_one @typed_meanwhile", "recovered": ""} and not errors, {**seen, "errors": errors})
 
 
 def watch_witnesses(root, port=18996):
@@ -3138,6 +3265,8 @@ def main():
         watch_language(Path(folder) / "watch_language")
         print("-- watch_analysis", flush=True)
         watch_analysis(Path(folder) / "watch_analysis")
+        print("-- watch_state", flush=True)
+        watch_state(Path(folder) / "watch_state")
         print("-- watch_search", flush=True)
         watch_search(Path(folder) / "watch_search")
         print("-- watch_witnesses", flush=True)

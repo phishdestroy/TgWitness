@@ -18,6 +18,7 @@ from . import channel_search, crypto_ids, netclient, public_page, public_pattern
 from .alerts import alert_settings
 from .fulltext import Query as SearchQuery
 from .indicators import ton_valid
+from .journal_index import SHOWN_AT
 from .media_jobs import durable_replace, sync_file
 from .media_preview import content_type
 from .monitoring import capture_settings, media_action
@@ -32,6 +33,8 @@ MAX_CHANNELS = 200
 AGENT = "Mozilla/5.0 (compatible)"
 PAGE_BYTES, PAGE_SECONDS, PAUSE = 4 * 1024 * 1024, 30, 0.5
 CATCH_UP, BACKFILL, RECHECK, LATE = 10, 10, 2, 60
+# How much of a long history is read at a time while other channels wait for their newest posts.
+BACKFILL_LATE = 2
 FILE_WORKERS = 3
 CODES, PICTURES = "public_channels_codes", 50
 READ_SECONDS = 4
@@ -62,6 +65,7 @@ COPY = ("The copy published on the channel's public page. Telegram re-encodes ph
 READING = ("Read from the channel's public web page, without an account. Edits and removals between two checks are seen "
            "only as their result; counters are rounded by the page.")
 ASLEEP = "TgWitness was not running: messages sent and deleted in this time could not be recorded."
+READ_LATE = "The page was read much later than planned: many channels were waiting, or Telegram asked to slow down."
 HISTORY = {"page": 0, "100": 5, "500": 25, "all": None}
 
 
@@ -87,6 +91,16 @@ class Watched(BaseModel):
     kind: str = Field(default="", max_length=20)
     value: str = Field(min_length=1, max_length=500)
     on: StrictBool = True
+
+
+def permitted(store, setting):
+    """Whether the operator's permission still stands. It ends with any change of the workspace's connection policy and does
+    not come back when the old policy does."""
+    saved = store.get_setting(setting, None)
+    if saved and saved["policy"] != store.get_setting("route_policy", None):
+        store.set_setting(setting, None)
+        return False
+    return bool(saved)
 
 
 class Refused(ValueError):
@@ -155,6 +169,7 @@ class PublicChannels:
         self.findings, self.pictures = Findings(self.store), asyncio.Event()
         self.catalogue = channel_search.ChannelSearch(self)
         self.held_until, self.now, self.begun = 0.0, None, time.time()
+        self.awake, self.slept = self.begun, (0.0, 0.0)
 
     def save(self):
         with self.guard:
@@ -170,8 +185,7 @@ class PublicChannels:
         """The route for requests outside Telegram's protocol. Without one, a direct connection the operator allowed
         for public channels alone; that permission ends when the workspace's connection policy is changed."""
         route = self.collector.outside_route()
-        allowed = self.store.get_setting(DIRECT, None) if route.kind == "none" else None
-        if allowed and self.can_allow() and allowed["policy"] == self.store.get_setting("route_policy", None):
+        if route.kind == "none" and permitted(self.store, DIRECT) and self.can_allow():
             return NetworkConfig(kind="direct")
         return route
 
@@ -187,15 +201,28 @@ class PublicChannels:
                 "meaning": "The operator allowed t.me and its file servers to be opened directly from this computer, for "
                            "public channels only; they see its IP address." if direct
                            else "Direct requests for public channels were turned off."})
-        for entry in self.entries.values():
-            entry["next"] = 0
+        self.hurry(self.entries.values())
         self.wakeup.set()
+
+    @staticmethod
+    def hurry(entries):
+        """Checks these channels now. One that is late already keeps the time it was due, so the delay is not forgotten."""
+        for entry in entries:
+            entry["next"] = min(entry["next"], time.time())
+
+    def pulse(self, expected=0):
+        """Notices that the computer slept: far more time has passed since the last sign of work than was planned."""
+        now = time.time()
+        if now - self.awake > OVERDUE + expected:
+            self.slept = self.awake, now
+        self.awake = now
 
     async def ask(self, path):
         """One polite request to t.me through the route for requests outside Telegram's own protocol."""
         now = time.monotonic()
         self.asked = max(now, self.asked + PAUSE)
         await asyncio.sleep(self.asked - now)
+        self.pulse()
         try:
             _, _, data = await netclient.request(
                 "GET", "https://t.me/" + path, self.route(),
@@ -208,6 +235,8 @@ class PublicChannels:
                 wait = exc.headers.get("retry-after", "")
                 self.held_until = time.time() + min(3600, max(60, int(wait) if wait.isdigit() else 300))
             raise
+        finally:
+            self.pulse()
         return await asyncio.to_thread(public_page.page, data.decode("utf-8", "replace"))
 
     async def window(self, name, chat_id=None, before=None):
@@ -641,8 +670,11 @@ class PublicChannels:
                 if reached <= floor + 1 or reached == 1:
                     entry["behind"] = None
                     break
+        # When other channels wait for their check, their newest posts come before this one's history.
+        late = any(not other["paused"] and time.time() - other["next"] > LATE
+                   for key, other in list(self.entries.items()) if key != chat_id and other["next"])
         if entry.get("back"):
-            for _ in range(BACKFILL):
+            for _ in range(BACKFILL_LATE if late else BACKFILL):
                 if entry["left"] == 0 or not entry["back"]:
                     break
                 _, reached = await self.read(chat_id, entry, entry["back"], history=True)
@@ -652,9 +684,7 @@ class PublicChannels:
                 entry["back"] = None
             return
         # Older saved posts are read again in turn, so an edit or removal deep in the history is noticed too. When other
-        # channels wait for their check, their newest posts come first and only one check in ten looks back.
-        late = any(not other["paused"] and time.time() - other["next"] > LATE
-                   for key, other in list(self.entries.items()) if key != chat_id and other["next"])
+        # channels wait, only one check in ten looks back.
         for _ in range(RECHECK if not late or random.random() < .1 else 0):
             start = entry.get("cursor") or low
             if not entry.get("cursor"):
@@ -675,8 +705,9 @@ class PublicChannels:
         facts = found["channel"] or {}
         before = {key: entry.get(key) for key in ("title", "about", "name")}
         for key in ("title", "about", "subscribers"):
-            if facts.get(key):
-                entry[key] = facts[key]
+            # A page with the channel's title but without a description shows that the description was removed.
+            if facts.get(key) or key == "about" and facts.get("title"):
+                entry[key] = facts.get(key)
         if facts.get("username") and public_page.NAME.fullmatch(facts["username"]):
             entry["name"] = facts["username"]
         after = {key: entry.get(key) for key in before}
@@ -722,26 +753,32 @@ class PublicChannels:
                 self.failed(chat_id, entry, exc)
             finally:
                 self.now = None
+                self.pulse()
                 self.summarise(chat_id, entry)
                 await complete_in_thread(self.save)
 
     def overdue(self, chat_id, entry, now):
-        """Records that nothing was read since the last check when this one comes long after its time: the computer slept.
-        A stop of the program has a record of its own."""
-        if entry.get("state") != "watching" or not entry["next"] or now - max(entry["next"], self.begun) < OVERDUE:
+        """Records that nothing was read since the last check when this one comes long after its time: the computer slept, or
+        the channels before it took too long. A stop of the program has a record of its own."""
+        self.pulse()
+        if entry.get("state") != "watching" or not entry["next"]:
+            return
+        due = max(entry["next"], self.begun)
+        asleep = self.slept[1] - max(self.slept[0], due) >= OVERDUE
+        # A quiet channel is read every half an hour, so a delay that short is nothing unusual by itself.
+        if not asleep and now - due < QUIET:
             return
         entry.update(state="unavailable", since=utcnow())
         self.store.append("coverage.gap", {
-            "reason": "public_page_not_checked", "detail": ASLEEP, "last_check": entry.get("checked_at"),
-            "late_seconds": round(now - entry["next"]), "source": SOURCE,
-            "meaning": "The page was not read on time: the computer slept or was too busy. New posts are read now; what was "
-                       "removed or edited meanwhile is seen only as its result."}, chat_id)
+            "reason": "public_page_not_checked", "detail": ASLEEP if asleep else READ_LATE, "last_check": entry.get("checked_at"),
+            "late_seconds": round(now - due), "source": SOURCE,
+            "meaning": ("The page was not read on time because the computer slept. " if asleep else
+                        "The page was not read on time because other channels were read first or Telegram limited the requests. ")
+                       + "New posts are read now; what was removed or edited meanwhile is seen only as its result."}, chat_id)
 
     def reconnected(self):
         """The connection works again: channels that only waited for it are checked now, not after their own pause."""
-        for other in list(self.entries.values()):
-            if other.get("offline"):
-                other["next"] = 0
+        self.hurry([other for other in list(self.entries.values()) if other.get("offline")])
 
     def failed(self, chat_id, entry, exc):
         entry["failures"] = entry.get("failures", 0) + 1
@@ -789,10 +826,12 @@ class PublicChannels:
                 LOG.exception("Public channels could not be checked")
                 pause = 60
             self.wakeup.clear()
+            pause = max(1, min(pause, 3600))
             try:
-                await asyncio.wait_for(self.wakeup.wait(), max(1, min(pause, 3600)))
+                await asyncio.wait_for(self.wakeup.wait(), pause)
             except TimeoutError:
                 pass
+            self.pulse(pause)
 
     async def close(self):
         for chat_id, entry in self.entries.items():
@@ -903,8 +942,15 @@ class PublicChannels:
         seen = [item for item in self.findings.watched(allowed) if item["last_hit"]]
         latest = max(seen, key=lambda item: item["last_hit"], default=None)
         return {"channels": channels, "problem": str(route.error) if route.kind == "none" else None,
-                "can_allow": self.can_allow(), "can_search": self.catalogue.allowed(),
+                "can_allow": self.can_allow(), "can_search": self.catalogue.allowed(), "direct": permitted(self.store, DIRECT),
+                "journal": self.journal(),
                 "seen_again": latest and {key: latest[key] for key in ("value", "note", "last_hit", "last_at", "last_chat")}}
+
+    def journal(self):
+        """Tells this journal from another one opened at the same address."""
+        with self.store.reading() as db:
+            first = db.execute("SELECT hash FROM events WHERE seq=1").fetchone()
+        return first and first[0][:16]
 
     def every_chat(self, allowed=None):
         """Every chat with saved messages, public channels with their @name."""
@@ -961,11 +1007,11 @@ class PublicChannels:
             " AND (chat_id,message_id) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))")
         with self.store.reading() as db:
             return db.execute(
-                "SELECT seq,hash,observed_at,kind,chat_id,message_id,payload,at FROM (SELECT *,CASE kind WHEN "
-                "'message.snapshot' THEN coalesce(source_at,observed_at) ELSE observed_at END AS at FROM events WHERE kind IN ("
-                + ",".join("?" * len(kinds)) + ") AND chat_id IN (" + ",".join("?" * len(chat_ids)) + ")" + chosen + ")"
-                + (" WHERE (at,seq)" + ("<=" if including else "<") + "(?,?)" if before else "")
-                + " ORDER BY at DESC,seq DESC LIMIT ?",
+                "SELECT seq,hash,observed_at,kind,chat_id,message_id,payload," + SHOWN_AT + " AS at FROM events "
+                + ("INDEXED BY event_shown " if posts is None else "") + "WHERE kind IN ("
+                + ",".join("?" * len(kinds)) + ") AND chat_id IN (" + ",".join("?" * len(chat_ids)) + ")" + chosen
+                + (" AND (" + SHOWN_AT + ",seq)" + ("<=" if including else "<") + "(?,?)" if before else "")
+                + " ORDER BY " + SHOWN_AT + " DESC,seq DESC LIMIT ?",
                 (*kinds, *chat_ids, SOURCE if posts is None else json.dumps(posts), *(before or ()), limit)).fetchall()
 
     def shown(self, rows, channels=()):
@@ -1041,7 +1087,8 @@ def register(app, authenticate, require_live, visible_chats):
         except (public_page.PageError, Refused, netclient.RouteError) as exc:
             raise HTTPException(409, str(exc)) from None
         except netclient.HTTPError as exc:
-            raise HTTPException(502, "Telegram's web page answered HTTP " + str(exc.status) + ".") from None
+            LOG.info("The public page answered HTTP %s", exc.status)
+            raise HTTPException(502, "Telegram's web page refused the request. Try again later.") from None
         except (OSError, ValueError, TimeoutError, EOFError):
             raise HTTPException(502, "Telegram's web page did not answer.") from None
 
@@ -1217,8 +1264,8 @@ def register(app, authenticate, require_live, visible_chats):
     @app.post("/api/public-channels/search/permission", dependencies=guarded)
     async def search_permission(request: Request, body: channel_search.Permission):
         require_live()
-        if body.on and channels().catalogue.route().kind == "none":
-            raise HTTPException(409, str(channels().catalogue.route().error))
+        if body.on and channels().route().kind == "none":
+            raise HTTPException(409, str(channels().route().error))
         channels().catalogue.allow(body.on)
         return await listing(request)
 

@@ -104,6 +104,10 @@ def nul_text(payload):
     return value if isinstance(value, str) else ""
 
 
+# When an event stands in the feed: history at the time of its posts, everything else when it was noticed.
+SHOWN_AT = "CASE kind WHEN 'message.snapshot' THEN coalesce(source_at,observed_at) ELSE observed_at END"
+
+
 class JournalIndex:
     def __init__(self, db):
         self.db = db
@@ -134,6 +138,8 @@ class JournalIndex:
             "CREATE INDEX IF NOT EXISTS event_media ON events("
             "json_extract(payload,'$.media_sha256'),chat_id,kind)",
             "CREATE INDEX IF NOT EXISTS event_text_nul ON events(seq) WHERE " + NUL_PAYLOAD,
+            # The feed of public channels, newest first: reading it does not sort the whole journal.
+            "CREATE INDEX IF NOT EXISTS event_shown ON events(" + SHOWN_AT + ",seq,kind,chat_id)",
             "CREATE TABLE IF NOT EXISTS media_identity_index (identity TEXT PRIMARY KEY, sha256 TEXT NOT NULL,"
             "bytes INTEGER NOT NULL, seq INTEGER NOT NULL) WITHOUT ROWID",
         ):

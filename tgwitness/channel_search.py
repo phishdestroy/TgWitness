@@ -11,7 +11,6 @@ from urllib.parse import urlencode
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from . import netclient, public_page
-from .network import NetworkConfig
 
 SETTING, HOST, AGENT = "public_channels_search", "qusou.app", "Mozilla/5.0 (compatible)"
 LIMIT, SECONDS, KEPT, REMEMBERED = 50, 30, 3600, 50
@@ -61,8 +60,8 @@ class ChannelSearch:
 
     def allowed(self):
         """The permission ends when the workspace's connection policy is changed, like the one for t.me."""
-        saved = self.store.get_setting(SETTING, None)
-        return bool(saved) and saved["policy"] == self.policy()
+        from .public_channels import permitted
+        return permitted(self.store, SETTING)
 
     def allow(self, on):
         with self.store.transaction():
@@ -73,10 +72,6 @@ class ChannelSearch:
                            "the address the requests come from. The words are not recorded here." if on
                            else "Searching for public channels on " + HOST + " was turned off."})
         self.answers.clear()
-
-    def route(self):
-        route = self.channels.collector.outside_route()
-        return NetworkConfig(kind="direct") if route.kind == "none" and self.channels.can_allow() else route
 
     async def find(self, words):
         words = " ".join(words.split())
@@ -95,7 +90,7 @@ class ChannelSearch:
     async def ask(self, words):
         query = urlencode({"q": words, "type": "channel", "sort": "relevance", "limit": LIMIT, "compact": 1})
         try:
-            _, _, data = await netclient.request("GET", "https://" + HOST + "/api/search?" + query, self.route(),
+            _, _, data = await netclient.request("GET", "https://" + HOST + "/api/search?" + query, self.channels.route(),
                                                  headers={"User-Agent": AGENT, "Accept": "application/json"},
                                                  timeout=SECONDS)
         except netclient.HTTPError as exc:

@@ -8892,7 +8892,7 @@ class PublicSite:
     def __init__(self, name="synthetic_news", channel=1555666777):
         self.name, self.channel, self.posts, self.size = name, channel, {}, 5
         self.failure, self.asked, self.turn, self.photo = None, [], 0, b"\xff\xd8\xff" + b"synthetic photo" * 40
-        self.swapped, self.unclear, self.refusals = {}, set(), 0
+        self.swapped, self.unclear, self.refusals, self.about = {}, set(), 0, ""
 
     def put(self, number, text, photo=None, edited=False, album=()):
         self.posts[number] = {"text": text, "photo": photo, "edited": edited, "album": album}
@@ -8916,8 +8916,8 @@ class PublicSite:
         numbers = [n for n in sorted(self.posts) if before is None or n < before][-self.size:]
         more = [n for n in self.posts if numbers and n < numbers[0]]
         return ('<div class="tgme_channel_info"><div class="tgme_channel_info_header_title"><span>Synthetic news</span></div>'
-                '<div class="tgme_channel_info_header_username"><a>@%s</a></div></div>%s%s' % (
-                    self.name, '<a class="tme_messages_more" data-before="%d"></a>' % numbers[0] if more else "",
+                '<div class="tgme_channel_info_header_username"><a>@%s</a></div>%s</div>%s%s' % (
+                    self.name, '<div class="tgme_channel_info_description">' + self.about + "</div>" if self.about else "", '<a class="tme_messages_more" data-before="%d"></a>' % numbers[0] if more else "",
                     "".join(self.post(n) for n in numbers)))
 
     async def request(self, method, url, network, headers=None, sink=None, **options):
@@ -9060,7 +9060,7 @@ async def public_channels(root):
         site.failure, watch.entries[-1] = None, {"offline": True, "next": time.time() + 300, "paused": False}
         await visit()
         check("a lost connection is retried every five minutes and its return wakes every channel that waited for it",
-              wait <= 300 and watch.entries.pop(-1)["next"] == 0 and "offline" not in watch.entries[chat], wait)
+              wait <= 300 and watch.entries.pop(-1)["next"] <= time.time() and "offline" not in watch.entries[chat], wait)
         original_channel, site.channel = site.channel, 1999888777
         site.posts, kept = {1: {"text": "another owner", "photo": None, "edited": False, "album": ()}}, site.posts
         found = await visit()
@@ -9103,7 +9103,7 @@ async def public_channels(root):
         check("a wallet and a link of a post are found, a channel's link to itself is not",
               [(item["value"], item["chain"], item["count"], item["removed"]) for item in named["items"]]
               == [(coin, "Bitcoin", 1, 0)] and named["totals"]["accounts"] == 0
-              and "pay.example.net" in [item["value"] for item in watch.findings.page(names, "domains", 10)["items"]], named)
+              and {"pay.example.net"} <= {item["value"] for item in watch.findings.page(names, "domains", 10)["items"]}, named)
         site.put(61, "the address was taken out")
         await visit()
         again_named = watch.findings.page(names, "wallets", 10)["items"]
@@ -9275,12 +9275,19 @@ async def public_channel_search(root):
         await tried("through a proxy")
         check("a proxy for outside requests carries the search", asked[-1][1] == "socks5", asked[-1])
         collector.outside_route = lambda: SimpleNamespace(kind="none", error=netclient.RouteError("no route"))
-        check("without a route the permission opens a direct one", search.route().kind == "direct")
+        channels = search.channels
+        check("the search opens no direct route of its own", await tried("no route") == [] and asked[-1][1] == "none", asked[-1])
+        channels.allow_direct(True)
+        await tried("direct")
+        check("it goes directly only where t.me may be opened directly", asked[-1][1] == "direct", asked[-1])
         policy = {**collector.route_policy(), "exposure": "hide"}
         store.set_setting("route_policy", policy)
         before = len(asked)
         check("a changed connection policy ends the permission and Hide IP never goes direct",
-              await tried("hidden") == module.OFF and search.route().kind == "none" and len(asked) == before)
+              await tried("hidden") == module.OFF and channels.route().kind == "none" and len(asked) == before)
+        store.set_setting("route_policy", None)
+        check("a permission that ended does not come back with the old policy",
+              not search.allowed() and channels.route().kind == "none")
         collector.outside_route = route
         search.allow(True)
         search.allow(False)
@@ -9325,6 +9332,30 @@ async def public_channel_wiped(root):
               found == [("coverage.gap", None), ("public_channel.available", None)] and await visit() == []
               and store.events(kind="coverage.gap", limit=1)[0]["payload"]["last_check"][:19]
               == datetime.fromtimestamp(slept, timezone.utc).isoformat()[:19], found)
+
+        entry["next"], watch.awake = slept, time.time()
+        found, detail = await visit(), store.events(kind="coverage.gap", limit=1)[0]["payload"]["detail"]
+        check("a check that came late although the program worked all the time is not called a time it was closed",
+              found[:1] == [("coverage.gap", None)] and detail == module.READ_LATE, (found, detail))
+        entry["next"], watch.awake = time.time() - 1200, time.time()
+        check("twenty minutes of waiting for other channels are no interruption", await visit() == [])
+        site.failure = ConnectionError("synthetic")
+        await visit()
+        site.failure, entry["state"], entry["next"] = None, "watching", slept
+        watch.reconnected()
+        entry.pop("offline", None)
+        watch.awake = slept - 60
+        found = await visit()
+        check("a sleep right after a lost connection is recorded as well", found[:1] == [("coverage.gap", None)]
+              and store.events(kind="coverage.gap", limit=1)[0]["payload"]["detail"] == module.ASLEEP, found)
+        site.about = "Write to @first_contact"
+        changed = [await visit()]
+        site.about = ""
+        changed += [await visit(), await visit()]
+        facts = store.events(kind="public_channel.changed", limit=1)[0]["payload"]
+        check("a description that was taken down is recorded once, with its text",
+              changed == [[("public_channel.changed", None)]] * 2 + [[]] and facts["before"]["about"] == "Write to @first_contact"
+              and not facts["after"]["about"], (changed, facts))
 
         for number in range(100, 180):
             site.put(number, "to be wiped %d" % number)
@@ -9634,6 +9665,16 @@ def public_patterns_found(root):
                 one.removed({"seq": index, "observed_at": at, "message_id": index, "kind": "message.missing_on_recheck"}, {})
         check("removals noticed too slowly do not add up to a wipe", [len(one) for one in rules.wipes()] == [12]
               and spread.wipes() == [], (rules.wipes(), spread.wipes()))
+        begun = time.monotonic()
+        for text in ("a." * 2040 + " @1", "a" * 4080 + " @1", "a-" * 2040 + "@"):
+            public_patterns.words_of(text)
+        check("a post made of thousands of dots or letters is read at once", time.monotonic() - begun < .2, time.monotonic() - begun)
+        slow = public_findings.Findings(store)
+        rest, seen = slow.read(-1, 0), 0
+        while not rest["done"] and seen < 1000:
+            seen, rest = seen + 1, slow.read(-1, 0)
+        check("the time limit is kept after every record, and the rest is read by the next requests", seen > 3
+              and rest["items"].keys() == findings.read(-1)["items"].keys(), seen)
         again = public_findings.Findings(store)
         check("the analysis read anew from the journal is the same", all(
             ask(group) == public_patterns.page(again, names, group, 50) for group in public_patterns.GROUPS))
@@ -9947,6 +9988,17 @@ def interruptions_are_covered(root):
     spans = [tuple(round((now - end).total_seconds() / 60) for end in pair) for pair in periods]
     check("a lost page, a pause and a sudden end of the program interrupt a web page witness",
           spans == [(200, 190), (150, 120), (90, 60), (30, 0)], spans)
+    spans = [[tuple(round((now - end).total_seconds() / 60) for end in pair) for pair in page_periods(witness, 1, ago(start), now)]
+             for start in (110, 170)]
+    check("a pause or a loss that began before the asked time still counts", spans == [
+        [(90, 60), (30, 0)], [(150, 120), (90, 60), (30, 0)]], spans)
+    for minutes, kind in ((20, "public_channel.paused"), (15, "process.started"), (10, "public_channel.removed"),
+                          (5, "public_channel.added")):
+        db.execute("INSERT INTO events(kind,observed_at,chat_id,payload) VALUES (?,?,?,'{}')",
+                   (kind, ago(minutes).isoformat(timespec="milliseconds"), None if kind == "process.started" else 1))
+    spans = [tuple(round((now - end).total_seconds() / 60) for end in pair) for pair in page_periods(witness, 1, ago(40), now)]
+    check("a restart during a pause does not turn it into a time of watching, and a channel added again starts afresh",
+          spans == [(40, 40), (30, 20), (5, 0)], spans)
     check("only a witness that was watching all the time covers an interruption",
           covered(ago(110), ago(100), [(ago(150), ago(95))], timedelta(minutes=5))
           and not covered(ago(110), ago(80), [(ago(150), ago(95))], timedelta(minutes=5)))
@@ -9995,6 +10047,25 @@ async def account_reads_without_joining(root):
                   collector.source_status[str(chat)]["state"] == "visible_in_dialogs" and not collector.lost_sources(),
                   (collector.source_status, collector.lost_sources()))
         check("the channel is asked for by its name once per start", asked == ["open_channel"], asked)
+        from telethon.errors import FloodWaitError
+
+        async def limited(name):
+            asked.append(name)
+            raise FloodWaitError(request=None, capture=3600)
+
+        collector = Collector(store, vault)
+        collector.client, collector.restore = Client(), ready
+        collector.client.get_entity = limited
+        store.set_target(-1001111111112, "Another", "channel", True)
+        store.set_setting("public_targets", [chat, -1001111111112])
+        asked.clear()
+        try:
+            await collector.dialogs()
+            started = True
+        except FloodWaitError as exc:
+            started = repr(exc)
+        check("a limit on looking channels up does not keep the account from starting, and is asked for once",
+              started is True and len(asked) <= 1, (started, asked))
         store.set_setting("public_targets", [])
         await collector.check_access(chat, None)
         check("a chat the account has left is still reported as lost", str(chat) in collector.lost_sources())

@@ -60,9 +60,10 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
   addButton.replaceChildren(icon('plus')); addButton.title = tr('Add'); addButton.setAttribute('aria-label', tr('Add'));
   addButton.setAttribute('aria-haspopup', 'menu'); addButton.setAttribute('aria-expanded', 'false'); addButton.setAttribute('aria-controls', addMenu.id);
   addButton.after(addMenu);
+  // Public channels are kept in the main workspace; from another one the menu says so.
   const addChoices = () => [
     ['sources', tr('Add a chat or channel'), adds.chooseChats, adds.canChoose],
-    ['eye', tr('Watch a public channel'), () => location.assign('/watch'), adds.canWatchPublic],
+    ['eye', [tr('Watch a public channel'), adds.watchPublicPlace?.()].filter(Boolean).join(' · '), () => location.assign('/watch'), adds.canWatchPublic],
     ['link', tr('Open Telegram link'), () => openLink(''), adds.canOpenLink],
     ['lock', tr('Pseudo-secret') + ' · ' + tr('Start chat'), adds.startSecret, adds.canSecret],
   ].filter(([, , run, allowed]) => run && allowed?.());

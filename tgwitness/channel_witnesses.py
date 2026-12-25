@@ -35,7 +35,7 @@ class Witness:
         with self.store.reading() as db:
             self.recorded = {row[0] for row in db.execute("SELECT chat_id FROM known_chat_index")}
         self.targets = {item["chat_id"]: item for item in self.store.targets()}
-        self.periods, self.starts = None, {}
+        self.periods, self.starts, self.spans = None, {}, {}
 
     def opens(self, chat_id):
         return self.allowed is None or chat_id in self.allowed
@@ -79,11 +79,12 @@ class Witness:
             self.starts[chat_id] = found and parse_time(found)
         return self.starts[chat_id]
 
-    def paused_at(self, chat_id, at):
-        with self.store.reading() as db:
-            row = db.execute("SELECT kind FROM events WHERE chat_id=? AND kind IN ('public_channel.paused','public_channel.resumed') "
-                             "AND observed_at<=? ORDER BY seq DESC LIMIT 1", (chat_id, iso(at))).fetchone()
-        return bool(row) and row[0] == "public_channel.paused"
+    def page_read(self, chat_id, moment):
+        """When the page of this channel was read without interruption, from a week before this moment at the latest."""
+        if chat_id not in self.spans or self.spans[chat_id][0] > moment - WINDOW:
+            since = moment - 2 * WINDOW
+            self.spans[chat_id] = since, page_periods(self, chat_id, since, datetime.now(timezone.utc))
+        return self.spans[chat_id][1]
 
     def account_periods(self, moment):
         """When the account was observing, from a week before this moment at the latest."""
@@ -108,7 +109,8 @@ class Witness:
             return datetime.now(timezone.utc) - at > grace and any(
                 low <= at and at + grace <= high for low, high in self.account_periods(at))
         entry = self.pages.entries[chat_id]
-        if entry["paused"] or entry.get("low") is None or self.paused_at(chat_id, at):
+        if entry["paused"] or entry.get("low") is None or not any(
+                low <= at and at + GRACE <= high for low, high in self.page_read(chat_id, at)):
             return False
         # The newest posts are on the page of every check; older ones are read again in turn.
         seen = entry.get("checked_at") if number >= entry["low"] else entry.get("reread")
@@ -300,17 +302,38 @@ def listed(witnesses, listing):
     return listing
 
 
+def held_before(db, chat_id, start):
+    """What already kept the page from being read at this moment: a loss of the page or a pause with no end before it."""
+    held = set()
+    for name, ends, begins in (("page", ("public_channel.available",), "kind='coverage.gap' AND json_extract(payload,'$.source')='"
+                                + SOURCE + "'"),
+                               ("pause", ("public_channel.resumed",), "kind='public_channel.paused'")):
+        # A channel put on the list again starts afresh.
+        ends += ("public_channel.added",)
+        last = db.execute("SELECT kind FROM events WHERE chat_id=? AND observed_at<? AND (kind IN (?,?) OR " + begins
+                          + ") ORDER BY seq DESC LIMIT 1", (chat_id, iso(start), *ends)).fetchone()
+        if last and last[0] not in ends:
+            held.add(name)
+    return held
+
+
 def page_periods(witness, chat_id, start, now):
     """When the web page was read without interruption: between a loss of the page, a pause or a stop and its end."""
     periods, begun = [], start
     with witness.store.reading() as db:
         rows = db.execute(
             "SELECT kind,observed_at,payload,(SELECT p.observed_at FROM events p WHERE p.seq=events.seq-1) AS before FROM events WHERE observed_at>=? AND (chat_id=? AND kind IN ("
-            "'coverage.gap','public_channel.available','public_channel.paused','public_channel.resumed') OR kind IN "
+            "'coverage.gap','public_channel.available','public_channel.paused','public_channel.resumed','public_channel.added') OR kind IN "
             "('process.started','process.stopped')) ORDER BY seq", (iso(start), chat_id)).fetchall()
-    held = set()
+        held = held_before(db, chat_id, start)
     for row in rows:
         payload, at = json.loads(row["payload"]), parse_time(row["observed_at"])
+        if row["kind"] == "public_channel.added":
+            # Put on the list again: what held it before no longer counts.
+            if held and not held - {"page", "pause"}:
+                begun = at
+            held -= {"page", "pause"}
+            continue
         if row["kind"] == "coverage.gap":
             if payload.get("source") != SOURCE:
                 continue
@@ -322,8 +345,10 @@ def page_periods(witness, chat_id, start, now):
                       "process.started": ("process", False)}[row["kind"]]
         if change == ("process", False) and "process" not in held:
             # The program ended without a last record; the one before this start is the last sign of it.
-            at, held = parse_time(row["before"] or row["observed_at"]), held or {"process"}
-            periods.append((begun, max(begun, at)))
+            at = parse_time(row["before"] or row["observed_at"])
+            if not held:
+                periods.append((begun, max(begun, at)))
+            held.add("process")
         elif change[1] and not held:
             periods.append((begun, max(begun, at)))
         stopped = bool(held)

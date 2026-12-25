@@ -40,16 +40,13 @@ class Findings:
     """Each chat keeps the last record it has read, so a request reads only what was saved since the previous one."""
     def __init__(self, store):
         self.store, self.lock, self.chats, self.jobs = store, threading.Lock(), {}, {}
-        self.alike = None, []
+        self.alike = None, [], 0
 
     def read(self, chat_id, until=None):
         """Reads the new records of a chat; past the time limit it stops and leaves the rest for the next request."""
         from .report import shown_details
         state = self.state(chat_id)
         while True:
-            if until is not None and time.monotonic() > until:
-                state["done"] = False
-                return state
             with self.store.reading() as db:
                 rows = db.execute(
                     "SELECT seq,hash,kind,message_id,payload,observed_at,CASE kind WHEN 'message.edited' THEN observed_at ELSE "
@@ -74,6 +71,9 @@ class Findings:
                     if "media" in ((payload.get("previous_version") or {}).get("changed") or ()):
                         self.keep(state, number, {}, QR)
                 state["seq"] = row["seq"]
+                if until is not None and time.monotonic() > until:
+                    state["done"] = False
+                    return state
             if len(rows) < BATCH:
                 state["done"] = True
                 return state

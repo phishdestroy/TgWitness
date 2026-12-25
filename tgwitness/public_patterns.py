@@ -3,6 +3,8 @@ lost many posts at once and contacts that several channels name."""
 import hashlib
 import json
 import re
+import struct
+import time
 import unicodedata
 from collections import deque
 from itertools import combinations
@@ -26,7 +28,9 @@ WIPES = {"message.missing_on_recheck": (10, 3600),
          "message.deleted": (report_bulk_deletions.LEAST, report_bulk_deletions.WINDOW)}
 SAMPLES, COPIES, EXCERPT = 3, 20, 1200
 UNSEEN = re.compile("[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]")
-VALUES = re.compile(r"(?:https?://|tg://|ton://)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|@\w+|(?:[\w-]+\.)+[a-z]{2,}/\S*"
+# An address or a domain is tried only from its beginning, so a post of thousands of dots or letters is read at once.
+VALUES = re.compile(r"(?:https?://|tg://|ton://)\S+|(?<![\w.+-])[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+|@\w+"
+                    r"|(?<![\w-])(?<!\w\.)(?:[\w-]+\.)+[a-z]{2,}/\S*"
                     r"|\b(?=\w*\d)\w{16,}\b|\d+(?:[.,:]\d+)*", re.IGNORECASE)
 # Every value holds one of these.
 HINT = re.compile(r"[@/\d]")
@@ -36,6 +40,9 @@ WORDS = re.compile("[" + JOINED + "]|[^\\W\\d_" + JOINED + "]+")
 # Two texts are the same when they share this part of all their runs of three words.
 ALIKE, COMPARED, CROWD, SIGNED, ENDING = .6, 200, 50, 3, 3
 SLOTS = 32
+BANDS = struct.Struct("%dq" % (SLOTS // 2))
+# Comparing the texts of a very large journal takes a while; the last result is then shown for this many times as long.
+SLOW, REUSED = 1, 10
 
 
 def plain(text):
@@ -77,7 +84,23 @@ def sketch(words):
         # A slot that a short text leaves empty takes the value of the next one that is not.
         step = next(step for step in range(SLOTS) if least[(at + step) % SLOTS] is not None)
         filled.append((step, least[(at + step) % SLOTS]))
-    return tuple(hash((at, *filled[at], *filled[at + 1])) for at in range(0, SLOTS, 2))
+    return BANDS.pack(*(hash((at, *filled[at], *filled[at + 1])) for at in range(0, SLOTS, 2)))
+
+
+def repeated(sketches):
+    """Tells which numbers come up in more than one sketch; now and then also names one that does not. Two bits for each
+    number are enough for that, so a journal of half a million posts needs little memory."""
+    size = max(16, (len(sketches) * SLOTS // 2 * 16).bit_length())
+    once, twice, mask = bytearray(1 << size - 3), bytearray(1 << size - 3), (1 << size) - 1
+    for one in sketches:
+        for band in BANDS.unpack(one):
+            band &= mask
+            at, bit = band >> 3, 1 << (band & 7)
+            if once[at] & bit:
+                twice[at] |= bit
+            else:
+                once[at] |= bit
+    return lambda band: twice[(band & mask) >> 3] & 1 << (band & 7)
 
 
 class ChatPatterns:
@@ -104,9 +127,13 @@ class ChatPatterns:
             key = None
         endings = [digest(line, 8) for line in [found for found in lines if found][-ENDING:]]
         for ending in endings:
-            seen = self.endings.setdefault(ending, set())
-            if len(seen) < SIGNED:
-                seen.add(number)
+            # Most last lines come up once: only one that comes up again gets a set.
+            seen = self.endings.setdefault(ending, number)
+            if isinstance(seen, set):
+                if len(seen) < SIGNED:
+                    seen.add(number)
+            elif seen != number:
+                self.endings[ending] = {seen, number}
         if key and key not in self.sketches:
             signed = self.signed(lines)
             self.sketches[key] = [endings, self.signature(endings),
@@ -129,13 +156,17 @@ class ChatPatterns:
 
     def signature(self, endings):
         """Which of these last lines the channel is known to put under its posts."""
-        return [ending for ending in endings if len(self.endings[ending]) >= SIGNED]
+        return [ending for ending in endings if self.known(ending)]
+
+    def known(self, ending):
+        seen = self.endings.get(ending)
+        return isinstance(seen, set) and len(seen) >= SIGNED
 
     def signed(self, lines):
         """The numbers of the last lines this channel puts under its posts. Lines without words, such as a wallet, stay."""
         found = set()
         for at in reversed(range(len(lines))):
-            if lines[at] and len(self.endings.get(digest(lines[at], 8), ())) < SIGNED:
+            if lines[at] and not self.known(digest(lines[at], 8)):
                 break
             if lines[at]:
                 found.add(at)
@@ -186,10 +217,10 @@ def saved_text(findings, seq):
 
 def alike(findings, chats):
     """Groups of texts of more than one chat that are the same but for a few words or a channel's signature. The result
-    is kept until one of the chats has a new record."""
-    mark = tuple((chat, findings.chats[chat]["seq"]) for chat in chats)
-    if findings.alike[0] == mark:
-        return findings.alike[1]
+    is kept until one of the chats has a new record, and a little longer when it took long to find."""
+    mark, (last, kept_groups, until), begun = {chat: findings.chats[chat]["seq"] for chat in chats}, findings.alike, time.monotonic()
+    if last == mark or last is not None and last.keys() == mark.keys() and begun < until:
+        return kept_groups
     homes, near, root, known = {}, {}, {}, {}
     for chat in chats:
         patterns = findings.chats[chat]["patterns"]
@@ -199,7 +230,10 @@ def alike(findings, chats):
                 # The first posts were read before their last line turned out to be the channel's signature.
                 text = saved_text(findings, min(patterns.texts[key].values())[1])
                 kept[1:] = signature, sketch(words_of(patterns.unsigned(text)))
-            for band in kept[2]:
+    again = repeated([kept[2] for chat in chats for kept in findings.chats[chat]["patterns"].sketches.values()])
+    for chat in chats:
+        for key, kept in findings.chats[chat]["patterns"].sketches.items():
+            for band in filter(again, BANDS.unpack(kept[2])):
                 near.setdefault(band, {})[key] = None
 
     def top(key):
@@ -231,7 +265,8 @@ def alike(findings, chats):
     for key in homes:
         groups.setdefault(top(key), []).append(key)
     found = [keys for keys in groups.values() if len({chat for key in keys for chat in homes[key]}) > 1]
-    findings.alike = mark, found
+    ended = time.monotonic()
+    findings.alike = mark, found, ended + (REUSED * (ended - begun) if ended - begun > SLOW else 0)
     return found
 
 
