@@ -7,7 +7,7 @@
 <details>
 <summary>On this page</summary>
 
-- [Unreleased](#unreleased)
+- [1.2.0 · 25 December 2026](#120--25-december-2026)
 - [1.1.5 · 23 December 2026](#115--23-december-2026)
 - [1.1.4 · 23 December 2026](#114--23-december-2026)
 - [1.1.3 · 21 December 2026](#113--21-december-2026)
@@ -32,7 +32,7 @@
 
 </details>
 
-## Unreleased
+## 1.2.0 · 25 December 2026
 
 - Public channels can be watched without a Telegram account. Paste a link on the new `/watch` page, or start with `--watch`: posts, edits and removals from the channel's `t.me/s/` page are saved in the same signed journal and exported in the same archives. See [Public channels without an account](PUBLIC-CHANNELS.md) for what the page does not show.
 - The `/watch` page searches every saved version of the posts, removed ones included, and lists the wallets, domains, links, accounts and contacts found in them across all channels, with the posts that named each one and a CSV file. QR codes in saved pictures are read as well, and **All chats** adds what was found in the other chats of the workspace.
