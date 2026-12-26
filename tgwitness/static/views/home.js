@@ -29,6 +29,17 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
   const sessionKey = () => getState().workspaceRevision + ':' + getState().profile;
   window.addEventListener('tgwitness:lock', () => resetSession(null));
 
+  // A rebuild between press and release replaces the pressed button, and the browser then sends no click.
+  let pressed = false, waiting = false, released = 0;
+  root?.addEventListener('pointerdown', event => {if (event.button === 0) {clearTimeout(released); pressed = true;}});
+  for (const name of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(name, event => {
+    // The press itself moves the focus, so only the window losing it counts.
+    if (!pressed || (name === 'blur' && event.target !== window)) return;
+    // Touch screens send the click a moment after the release.
+    clearTimeout(released);
+    released = setTimeout(() => {pressed = false; if (waiting) render();}, 100);
+  }, true);
+
   function resetSession(next) {
     session = next;
     for (const resource of Object.values(resources)) {
@@ -154,20 +165,27 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     return trustCard(resources.live.value, async () => { resources.live.checkedAt = 0; await refresh(); });
   }
 
+  function publicChannels() {
+    return Object.values(getState().status?.public_channels || {}).filter(one => one !== 'paused').length;
+  }
+
   function hero(state) {
     const live = resources.live.value;
     const collector = state.status?.collector || {}, observation = live?.observation || {};
     const running = !!collector.running, starting = collector.activity?.task === 'starting_observation';
     const none = !running && !starting && !collector.has_session && !state.status?.demo;
+    // Public channels are read without an account: then the page says what is running, not what is missing.
+    const channels = none ? publicChannels() : 0;
     // A running collector with chosen-chats scope and no enabled chat records no conversation: say so, not "Observing".
     const s = state.status || {}, unchosen = running && collector.connected && !s.demo && !s.chats_limited
       && (s.scope?.mode || 'selected') === 'selected' && !(s.targets || []).some(target => target.enabled);
     const reconnecting = running && !collector.connected && !s.demo;
-    const box = node('section', 'home-hero ' + (running && !unchosen && !reconnecting ? 'is-live' : starting || reconnecting ? 'is-starting'
+    const box = node('section', 'home-hero ' + ((running && !unchosen && !reconnecting) || channels ? 'is-live' : starting || reconnecting ? 'is-starting'
       : none ? 'is-empty' : 'is-paused'));
     const head = node('div', 'home-hero-head'), title = node('h2', 'home-hero-title');
     title.append(node('span', 'home-hero-dot'), document.createTextNode(unchosen ? tr('Connected · no chats chosen')
       : reconnecting ? tr('Reconnecting') : running ? tr('Observing') : starting ? tr('Starting observation')
+      : channels ? tr('Public channels') + ' · ' + number(channels)
       : none ? tr('No Telegram account connected') : tr(collector.has_session && !accountState(state.status).needsSignIn ? 'Connected · observation off' : 'Observation off')));
     if (observation.since && !starting && !none && !unchosen) title.append(node('span', 'home-hero-since', ' · '), clock(observation.since, 'lasting'));
     head.append(title);
@@ -193,7 +211,13 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     if (pending) box.append(pending);
     const facts = node('p', 'home-hero-facts');
     if (none) {
-      const connect = node('button', 'primary', tr('Connect account'));
+      if (channels) {
+        const open = node('button', 'primary', tr('Open'));
+        open.type = 'button';
+        open.addEventListener('click', () => location.assign('/watch'));
+        head.append(open);
+      }
+      const connect = node('button', channels ? 'secondary' : 'primary', tr('Connect account'));
       connect.type = 'button';
       connect.addEventListener('click', () => navigate('connection'));
       head.append(connect);
@@ -509,7 +533,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     const box = node('section', 'home-card home-running');
     box.append(node('h2', '', tr('Running now')));
     const items = profiles.filter(p => taskInfo(p.collector?.activity) && p.collector.activity.task !== 'sign_in_required');
-    const watched = Object.values(getState().status?.public_channels || {}).filter(one => one !== 'paused').length;
+    const watched = publicChannels();
     if (!items.length && !watched) {
       box.append(node('p', 'home-empty', tr('Nothing is running. Every connected account is free for a new task.')));
       return box;
@@ -572,6 +596,8 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       const next = state.status ? sessionKey() : null;
       if (session !== next) resetSession(next);
       if (!state.status) {root.replaceChildren(); return;}
+      waiting = pressed;
+      if (waiting) return;
       const focused = root.contains(document.activeElement) ? document.activeElement.dataset.overviewRetry || document.activeElement.dataset.overviewFocus : null;
       const control = !focused && root.contains(document.activeElement) && document.activeElement.matches('button, a[href], [tabindex]') ? focusMark(document.activeElement) : null;
       if (!document.hidden && state.view === 'start') loadResource('activity');

@@ -1,6 +1,9 @@
 import ctypes
 from ctypes import wintypes
+import functools
+import os
 from pathlib import Path
+import stat
 
 
 FILE_ALL_ACCESS = 0x1F01FF
@@ -59,7 +62,7 @@ class WindowsAcl:
         self.kernel.LocalFree(self.sid)
         self.kernel.LocalFree(self.administrators)
 
-    def restricted(self, path, *, protected=False):
+    def restricted(self, path, *, protected=False, folder=None):
         owner, acl, descriptor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
         error = self.api.GetNamedSecurityInfoW(str(path), 1, OWNER_INFORMATION | DACL_INFORMATION,
                                               ctypes.byref(owner), None, ctypes.byref(acl), None,
@@ -87,7 +90,7 @@ class WindowsAcl:
                     effective = True
                     if ace.flags & 0x07 == 0x03:
                         inheritable = True
-            return effective and (not path.is_dir() or inheritable)
+            return effective and (inheritable or not (os.path.isdir(path) if folder is None else folder))
         finally:
             self.kernel.LocalFree(descriptor)
 
@@ -108,33 +111,46 @@ class WindowsAcl:
 
 
 def paths(root):
-    pending = [Path(root)]
+    """Every file and folder of the data directory with its lstat, the root first."""
+    pending = [os.fspath(root)]
     while pending:
         path = pending.pop()
-        if getattr(path.lstat(), "st_file_attributes", 0) & REPARSE_POINT:
-            raise OSError("Data directory contains a filesystem link; its permissions were not changed")
-        yield path
-        if path.is_dir():
-            pending.extend(path.iterdir())
+        try:
+            info = os.lstat(path)
+            if getattr(info, "st_file_attributes", 0) & REPARSE_POINT:
+                raise OSError("Data directory contains a filesystem link; its permissions were not changed")
+            if stat.S_ISDIR(info.st_mode):
+                pending.extend(entry.path for entry in os.scandir(path))
+        except FileNotFoundError:
+            # Another workspace of a running program removes its temporary files meanwhile.
+            if path == os.fspath(root):
+                raise
+            continue
+        yield path, info
 
 
-def link_names(path):
-    """Every name of a file that has hard links, as Windows lists them."""
+@functools.lru_cache(maxsize=1)
+def link_api():
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.FindFirstFileNameW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR]
     kernel.FindFirstFileNameW.restype = wintypes.HANDLE
     kernel.FindNextFileNameW.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR]
     kernel.FindNextFileNameW.restype = wintypes.BOOL
     kernel.FindClose.argtypes = [wintypes.HANDLE]
-    path, size, buffer = Path(path).resolve(), 32768, ctypes.create_unicode_buffer(32768)
-    length = wintypes.DWORD(size)
-    handle = kernel.FindFirstFileNameW(str(path), 0, ctypes.byref(length), buffer)
+    return kernel
+
+
+def link_names(path):
+    """Every name of a file that has hard links, as Windows lists them, without the drive."""
+    kernel, size = link_api(), 32768
+    buffer, length = ctypes.create_unicode_buffer(size), wintypes.DWORD(size)
+    handle = kernel.FindFirstFileNameW(os.fspath(path), 0, ctypes.byref(length), buffer)
     if handle == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     found = []
     try:
         while True:
-            found.append(Path(path.drive + buffer.value))
+            found.append(buffer.value)
             length = wintypes.DWORD(size)
             if not kernel.FindNextFileNameW(handle, ctypes.byref(length), buffer):
                 if ctypes.get_last_error() != 38:  # ERROR_HANDLE_EOF: every name was listed
@@ -151,27 +167,36 @@ def installation(root):
 
 
 def owner_acl(root, sid, *, repair=False):
-    linked, names, whole = {}, {}, installation(root)
-    for path in paths(root):
-        info = path.lstat()
-        if path.is_file() and info.st_nlink > 1:
-            key = (info.st_dev, info.st_ino)
-            count, expected = linked.get(key, (0, info.st_nlink))
-            if expected != info.st_nlink:
-                raise OSError("Data directory links changed during permission inspection")
-            linked[key], names[key] = (count + 1, expected), path
-    if any(count != expected and not all(name.is_relative_to(whole) for name in link_names(names[key]))
-           for key, (count, expected) in linked.items()):
-        raise OSError("Data directory contains a hardlink outside its tree; its permissions were not changed")
+    root = os.path.abspath(root)
+    found, linked = [], {}
+    for path, info in paths(root):
+        found.append((path, stat.S_ISDIR(info.st_mode)))
+        if info.st_nlink > 1 and stat.S_ISREG(info.st_mode):
+            linked.setdefault((info.st_dev, info.st_ino), [info.st_nlink, []])[1].append(path)
+    whole = os.path.splitdrive(installation(root))[1].rstrip("\\").casefold() + "\\"
+    for expected, names in linked.values():
+        if len(names) == expected:
+            continue
+        # Another workspace shares this file, or a link was added or removed during the scan: Windows knows every name.
+        try:
+            listed = link_names(names[0])
+        except FileNotFoundError:
+            continue
+        if not all(name.casefold().startswith(whole) for name in listed):
+            raise OSError("Data directory contains a hardlink outside its tree; its permissions were not changed")
     acl = WindowsAcl(sid)
     try:
-        for path in paths(root):
-            if not acl.restricted(path, protected=path == Path(root)):
-                if not repair:
-                    return False
-                acl.restrict(path)
-                if not acl.restricted(path, protected=True):
-                    return False
+        for index, (path, folder) in enumerate(found):
+            try:
+                if not acl.restricted(path, protected=index == 0, folder=folder):
+                    if not repair:
+                        return False
+                    acl.restrict(path)
+                    if not acl.restricted(path, protected=True, folder=folder):
+                        return False
+            except FileNotFoundError:
+                if index == 0:
+                    raise
         return True
     finally:
         acl.close()

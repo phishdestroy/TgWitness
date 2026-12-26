@@ -149,7 +149,7 @@ const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).t
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=21')),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=23')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
@@ -692,7 +692,7 @@ const timeReady=import("./core/time.js?v=2").then(({createTimeFormatter})=>{
     updateTimes();window.dispatchEvent(new CustomEvent("tgwitness:time-zone",{detail:{zone:panelTime.zone}}));
   });
 });
-const shellReady=import("./components/shell.js?v=rail4").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
+const shellReady=import("./components/shell.js?v=rail5").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
 let connectionNotice=null;
 const connectionReady=import('./components/connection-notice.js').then(({createConnectionNotice})=>{
   connectionNotice=createConnectionNotice({host:document.querySelector('.topbar').parentElement,tr,retry:()=>refreshStatus(),
@@ -1025,6 +1025,7 @@ function applyGoalNav(){
   if(goal==="evidence"&&board.parentElement===more)more.before(board);
   else if(goal!=="evidence"&&board.parentElement!==more)more.querySelector("summary").after(board);
 }
+function canWatchPublic(){return viewAllowed('sources')&&!window.TGW_ONLINE_DEMO&&!state.status?.demo;}
 function applyAccess(){
   const stamp=JSON.stringify([state.workspaceRevision,state.me,state.status?.chats_limited,state.status?.demo,state.status?.analysis,state.status?.setup_goal]);
   if(stamp===state.permissionsStamp)return;state.permissionsStamp=stamp;
@@ -1036,6 +1037,7 @@ function applyAccess(){
   if(analysisText)analysisText.textContent=" "+analysisTitle;
   $("view-analysis").querySelector("h1").textContent=analysisTitle;
   document.querySelectorAll(".sidebar .nav[data-view]").forEach(n=>n.hidden=!viewAllowed(n.dataset.view));
+  $("nav-public").hidden=!canWatchPublic();
   applyGoalNav();
   $('nav-more').hidden=![...$('nav-more').querySelectorAll('[data-view]')].some(button=>!button.hidden);syncHiddenNav();
   document.querySelectorAll(".nav-section").forEach(heading=>{
@@ -6321,7 +6323,7 @@ async function openSecretChat(id,start=false){
 const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m')).then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
-    adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic:()=>viewAllowed('sources')&&!window.TGW_ONLINE_DEMO&&!state.status?.demo,
+    adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic,
       watchPublicPlace:()=>state.profile==='default'?'':state.profiles.find(p=>p.id==='default')?.label||tr('Main workspace'),
       canOpenLink:()=>!viewQuery('chats','.chat-open').hidden&&!state.status?.demo&&accountSignedIn(),
       startSecret:()=>openSecretChat(null,true),canSecret:()=>viewAllowed('secret-chats')&&!state.status?.demo&&may('interact')&&accountSignedIn(),

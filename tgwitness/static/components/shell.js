@@ -1,4 +1,4 @@
-const RAIL = [["chats", "message"], ["secret-chats", "lock"], ["investigation", "eye"], ["evidence", "export"], ["accounts", "users"],
+const RAIL = [["chats", "message"], ["public", "channels"], ["secret-chats", "lock"], ["investigation", "eye"], ["evidence", "export"], ["accounts", "users"],
   ["settings", "settings"]];
 
 export function createResponsiveShell({node, icon, tr}) {
@@ -22,6 +22,7 @@ export function createResponsiveShell({node, icon, tr}) {
   railMenu.setAttribute("aria-controls", sidebar.id); railMenu.setAttribute("aria-expanded", "false"); railMenu.append(icon("menu"));
   rail.append(railMenu);
   const sourceOf = view => view === "investigation" ? sidebar.querySelector(".doc-toggle")
+    : view === "public" ? sidebar.querySelector("#nav-public")
     : sidebar.querySelector('.nav[data-view="' + view + '"]');
   const railItems = RAIL.map(([view, glyph]) => {
     const item = node("button", "rail-item");
