@@ -7,7 +7,7 @@
 <details>
 <summary>On this page</summary>
 
-- [Unreleased](#unreleased)
+- [1.2.1 · 26 December 2026](#121--26-december-2026)
 - [1.2.0 · 25 December 2026](#120--25-december-2026)
 - [1.1.5 · 23 December 2026](#115--23-december-2026)
 - [1.1.4 · 23 December 2026](#114--23-december-2026)
@@ -33,7 +33,7 @@
 
 </details>
 
-## Unreleased
+## 1.2.1 · 26 December 2026
 
 - **Public channels** is now in the panel menu, and the home page shows how many channels are being watched when no account is connected. Before, the page was reached only from **Chats → Add** and the home page said that no account was connected.
 - A button on the home page no longer misses a click when the page receives new data between the press and the release.
