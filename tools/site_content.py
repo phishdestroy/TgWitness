@@ -50,6 +50,7 @@ REFERENCE = {
     "connection": ("Connection, proxies and data protection", "Authentication, automatic proxy pools, IP modes, fallback policy, external requests and secret storage.", "proxy mtproxy pool socks5 http route IP mode fallback api id hash network", "docs/CONNECTION-SECURITY.md"),
     "deployment": ("Deployment", "Run TgWitness as a service on Windows, Linux, macOS or Docker, behind HTTPS, with backups and updates.", "server docker compose systemd launchd https caddy backup update", "docs/DEPLOYMENT.md"),
     "collection": ("How collection works", "Observation scope, live updates, rechecks, attachments, own actions and what a gap means, record by record.", "scope folder account recheck attachments gaps updates floodwait", "docs/COLLECTION.md"),
+    "public-channels": ("Public channels without an account", "Save posts, edits and removals from public Telegram channels without an account, search and compare them, and let several witnesses watch one channel.", "public channel without account web page watch monitor posts edits removals wallets witnesses agreement", "docs/PUBLIC-CHANNELS.md"),
     "operations": ("Workflows and operations", "Daily operation of the panel: modes, monitoring categories, parameters, notifications, exports, backup and capacity.", "panel operations parameters notifications backup restore capacity", "docs/OPERATIONS.md"),
     "investigation": ("Investigation mode", "Whole-account investigations across channels, groups, private chats and bots, from scope to a verified case package.", "investigation whole account bots people timeline case", "docs/INVESTIGATION.md"),
     "case-board": ("Case Board reference", "Bookmarks, exact highlights, action slices, discussions, scoped access and the signed annotation history used by Case Board.", "case board annotations revisions highlights slices permissions collections", "docs/CASE-BOARD.md"),
@@ -76,7 +77,7 @@ REFERENCE = {
 
 REFERENCE_GROUPS = (
     ("Set up", ("overview", "quickstart", "installation", "settings", "accounts", "access", "connection", "deployment", "verified-server")),
-    ("Collect", ("panel", "collection", "secret-chats", "history", "operations", "investigation", "features")),
+    ("Collect", ("panel", "collection", "public-channels", "secret-chats", "history", "operations", "investigation", "features")),
     ("Archive & integrations", ("case-board", "analysis", "search", "mcp", "cli", "media-analysis", "webhooks", "showcase")),
     ("Evidence", ("how-it-works", "case-reports", "account-export", "evidence", "translation", "witness", "timestamp", "storage", "phala")),
     ("Security & project", ("security", "architecture", "verification", "license", "notice", "changelog")),

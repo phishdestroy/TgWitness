@@ -45,6 +45,7 @@
 | Capability | What you get |
 | --- | --- |
 | **Deleted messages stay readable** | When a message is edited or deleted, every version TgWitness already captured stays in the record, next to the deletion notice and its time. [Collection →](docs/COLLECTION.md) |
+| **Public channels without an account** | Paste a link and TgWitness saves the channel's posts, edits and removals from its web page: no Telegram login, no API key. Search every version, list wallets and contacts across channels, and see which channels repeat the same text. [Public channels →](docs/PUBLIC-CHANNELS.md) |
 | **Self-destructing media is saved** | Timed photos, videos and voice messages go to a dedicated top-priority worker, even when that file type is otherwise excluded. [Self-destructing media →](docs/EPHEMERAL-MEDIA.md) |
 | **Secret Chats** | Record end-to-end encrypted Secret Chats that TgWitness starts or accepts. The protocol module installs from the panel with one button and is checked file by file before it loads. [Secret Chats →](docs/PSEUDO-SECRET.md) |
 | **Capture on GitHub, not on your machine** *(preview)* | Start a capture from your fork: a GitHub-hosted runner exports with pinned code and a fresh Telegram session, GitHub attests the archive, and only you can decrypt the delivery. A reviewer can check which code collected it. [GitHub capture →](docs/SEALED-ACTIONS.md) |

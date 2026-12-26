@@ -182,6 +182,7 @@ def index(base_url, repo_url, branch, version, guides, references):
         link("docs/case-board/", *guides["case-board"][:2]),
         link("docs/groups/", *guides["groups"][:2]),
         link("docs/reference/collection/", *references["collection"][:2]),
+        link("docs/reference/public-channels/", *references["public-channels"][:2]),
         link("docs/reference/history/", *references["history"][:2]),
         link("docs/exports/", *guides["exports"][:2]),
         link("docs/reports/", *guides["reports"][:2]),
