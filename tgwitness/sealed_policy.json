@@ -3,6 +3,10 @@
   "workflow": "phishdestroy/TgWitness/.github/workflows/sealed-collector.yml",
   "releases": [
     {
+      "workflow_sha": "75381a8f0161ce9c679eaf572f29606f73cffced",
+      "collector_sha": "ea7e99138aa876e5367e8ef3de4530d0bd42a003"
+    },
+    {
       "workflow_sha": "665cf94968464cb2c8e0d5bbf5ee38fd9877a69b",
       "collector_sha": "8b30e319d73cdcb5506cf76fbcab913cb3c53184"
     },
