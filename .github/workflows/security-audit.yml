@@ -202,3 +202,8 @@ jobs:
             trivy.sarif
             ocr-upstream-advisories.json
           retention-days: 14
+      - name: Remove the image of this run
+        if: always()
+        env:
+          AUDIT_IMAGE: tgwitness-security:${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: docker image rm --force "$AUDIT_IMAGE" || true

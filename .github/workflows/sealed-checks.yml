@@ -111,3 +111,6 @@ jobs:
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
           tgwitness-sealed:ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} python -I -c "import tgwitness.sealed, tgwitness.verify"
+      - name: Remove the image of this run
+        if: always()
+        run: docker image rm --force tgwitness-sealed:ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} || true
