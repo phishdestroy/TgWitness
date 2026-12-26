@@ -89,6 +89,7 @@ SERVICE_COMMANDS = ("setup", "open", "status", "start", "stop", "restart", "logs
 
 
 def main():
+    from . import __version__
     from .cli import COMMANDS
     if sys.argv[1:2] and sys.argv[1] in SERVICE_COMMANDS:
         raise SystemExit("tgwitness " + sys.argv[1] + " needs a copy installed by install.sh or install.ps1; this copy runs the "
@@ -110,6 +111,7 @@ def main():
     parser.add_argument("--data-dir", type=Path, default=None,
                         help="Data directory (default data/live, or data/demo with --demo; env TGWITNESS_DATA)")
     parser.add_argument("--demo", action="store_true", help="Use a separate synthetic journal; Telegram login disabled")
+    parser.add_argument("--version", action="version", version="TgWitness " + __version__, help="Show the version and exit")
     parser.add_argument("--check", action="store_true", help="Check local installation, storage, keys and port; do not start")
     parser.add_argument("--json", action="store_true", help="JSON output for --check")
     parser.add_argument("--no-browser", action="store_true",

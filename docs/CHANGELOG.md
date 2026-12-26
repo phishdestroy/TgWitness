@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [Unreleased](#unreleased)
 - [1.2.0 · 25 December 2026](#120--25-december-2026)
 - [1.1.5 · 23 December 2026](#115--23-december-2026)
 - [1.1.4 · 23 December 2026](#114--23-december-2026)
@@ -31,6 +32,13 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## Unreleased
+
+- **Public channels** is now in the panel menu, and the home page shows how many channels are being watched when no account is connected. Before, the page was reached only from **Chats → Add** and the home page said that no account was connected.
+- A button on the home page no longer misses a click when the page receives new data between the press and the release.
+- On Windows the check of the data directory's permissions reads each file once: with a large journal the panel starts and switches workspaces several times faster at this step. Files that appear or disappear during the check no longer stop the start with "Data directory links changed during permission inspection".
+- `tgwitness --version` prints the installed version.
 
 ## 1.2.0 · 25 December 2026
 

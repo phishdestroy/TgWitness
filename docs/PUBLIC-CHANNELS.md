@@ -19,7 +19,7 @@ Start TgWitness with `--watch` to open this page directly:
 python -m tgwitness --watch
 ```
 
-In a running panel, open `/watch`, or choose **Chats → Add → Watch a public channel**.
+In a running panel, choose **Public channels** in the menu, or open `/watch`.
 Paste a link such as `t.me/durov` or an `@name`, choose how much history to load and
 press **Start watching**. A list of links, one per line or separated by spaces, is added
 in one go; links that were refused stay in the field with the reason. Channels are kept in the

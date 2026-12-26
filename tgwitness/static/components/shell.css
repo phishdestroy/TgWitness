@@ -1,6 +1,7 @@
 .mobile-nav-toggle, .mobile-nav-close, .mobile-workspace-actions, .sidebar-scrim { display: none; }
 .sidebar .nav, .sidebar-help, .sidebar #lock-panel { white-space: normal; overflow-wrap: anywhere; }
 .sidebar .nav-icon { flex: 0 0 18px; }
+.sidebar a.nav { text-decoration: none; }
 .sidebar .language-pick, .sidebar .language-select { min-width: 0; max-width: 100%; }
 .sidebar .language-pick { display: flex; gap: 8px; flex: 1 1 100%; }
 .sidebar .language-pick select { width: 100%; flex: 1 1 0; }

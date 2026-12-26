@@ -8,7 +8,7 @@
 <title>TgWitness · Observation workspace</title>
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
 <link rel="stylesheet" href="/style.css?v=1.2.0">
-<link rel="stylesheet" href="/components/shell.css?v=3" data-workspace-style disabled>
+<link rel="stylesheet" href="/components/shell.css?v=4" data-workspace-style disabled>
 <link rel="stylesheet" href="/components/health.css?v=3" data-workspace-style disabled>
 <link rel="stylesheet" href="/components/collection.css?v=2" data-workspace-style disabled>
 <link rel="stylesheet" href="/components/notifications.css?v=1" data-workspace-style disabled>
@@ -43,7 +43,7 @@
 <script defer src="/dialogs.js?v=3m"></script>
 <script defer src="/gate.js?v=3"></script>
 <link href="/views/exports.css?v=42" rel="stylesheet" data-workspace-style disabled>
-<link href="/views/workflows.css?v=20" rel="stylesheet" data-workspace-style disabled>
+<link href="/views/workflows.css?v=21" rel="stylesheet" data-workspace-style disabled>
 <link href="/views/disclosure-preview.css?v=1" rel="stylesheet" data-workspace-style disabled>
 <link href="/components/forms.css?v=36" rel="stylesheet">
 <link href="/components/feedback.css?v=38" rel="stylesheet">
@@ -57,6 +57,7 @@
   <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-journal" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="i-channels" viewBox="0 0 24 24"><path d="M4 10.5v3M8 8v8l9.5 4V4L8 8H5.5A1.5 1.5 0 0 0 4 9.5v5A1.5 1.5 0 0 0 5.5 16H8M20.5 10v4"/></symbol>
   <symbol id="i-sources" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 8h8M8 12h5"/></symbol>
   <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M5 16v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-account" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></symbol>
@@ -149,6 +150,7 @@
   <nav aria-label="Main navigation">
     <button class="nav" data-view="start"><svg aria-hidden="true" class="nav-icon"><use href="#i-home"/></svg> Start here</button>
     <button class="nav" data-view="chats"><svg aria-hidden="true" class="nav-icon"><use href="#i-message"/></svg> Chats</button>
+    <a class="nav" href="/watch" id="nav-public" hidden><svg aria-hidden="true" class="nav-icon"><use href="#i-channels"/></svg> Public channels</a>
     <button class="nav" data-view="secret-chats"><svg aria-hidden="true" class="nav-icon"><use href="#i-lock"/></svg> Pseudo-secret</button>
     <button class="nav active" data-view="observations"><svg aria-hidden="true" class="nav-icon"><use href="#i-journal"/></svg> Journal <b id="nav-count">0</b></button>
     <button class="nav" data-view="evidence"><svg aria-hidden="true" class="nav-icon"><use href="#i-export"/></svg> Exports</button>

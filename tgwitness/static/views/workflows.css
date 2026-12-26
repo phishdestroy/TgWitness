@@ -153,6 +153,7 @@
 .home-hero.is-paused { border-color: var(--warning-border); background: linear-gradient(135deg, var(--warning-soft), var(--surface) 55%); }
 .home-hero-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .home-hero-head button { margin-inline-start: auto; }
+.home-hero-head button + button { margin-inline-start: 0; }
 .home-hero-title { display: block; min-width: 0; margin: 0; font: 600 22px/30px var(--font); overflow-wrap: anywhere; }
 .home-hero-title .home-clock { white-space: nowrap; }
 .home-hero-since, .home-hero-title .home-clock { color: var(--muted); font-weight: 500; }

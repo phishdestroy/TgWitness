@@ -2149,6 +2149,68 @@ def watch_search(root, port=18998):
                    "words": ([], ["@casino"], "casino", 1), "closed": (False, "none")} and not errors, {**seen, "errors": errors})
 
 
+def home_public_channels(root, port=18999):
+    """A panel with public channels and no account: the way to them, and a press that outlasts a rebuild of the page."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    base, token, seen, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, {}, []
+    app.state.store.set_setting("first_run", {"completed": True, "skipped": False})
+    call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
+    entries = app.state.public_channels.entries
+    for chat, name in ((-1001111111111, "first_one"), (-1002222222222, "second_one")):
+        entries[chat] = {"name": name, "title": name, "paused": False, "state": "watching", "next": time.time() + 9999, "files": {},
+                         "tally": {}, "pages": 0, "reported": time.time(), "low": 1}
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            context = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 900})
+            context.add_init_script("sessionStorage.setItem('tgwitness-token', %s)" % json.dumps(token))
+            page = context.new_page()
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/start")
+            wait_js(page, "() => document.querySelector('.home-hero')?.innerText.includes('Public channels')")
+            page.wait_for_timeout(1000)
+            seen["hero"] = page.evaluate("""() => [document.querySelector('.home-hero-title').textContent,
+                ...[...document.querySelectorAll('.home-hero-head button')].map(button => button.textContent)]""")
+            page.evaluate("""() => {window.rebuilt = 0; new MutationObserver(() => {window.rebuilt++;})
+                .observe(document.getElementById('home-dashboard'), {childList: true});}""")
+            wait_js(page, "() => window.rebuilt > 0")
+            spot = page.evaluate("""() => {const box = document.querySelectorAll('.home-hero-head button')[1].getBoundingClientRect();
+                window.rebuilt = 0; return [box.x + box.width / 2, box.y + box.height / 2];}""")
+            page.focus(".home-hero-head button >> nth=0")
+            page.mouse.move(*spot)
+            page.mouse.down()
+            before = page.evaluate("window.rebuilt")
+            page.wait_for_timeout(7000)
+            seen["held"] = page.evaluate("window.rebuilt") - before
+            page.mouse.up()
+            seen["pressed"] = wait_js(page, "() => location.pathname === '/account'", timeout=8)
+            page.goto(base + "/start")
+            page.wait_for_selector("[data-rail-view=public]", timeout=20000)
+            page.click("[data-rail-view=public]")
+            page.wait_for_url("**/watch*", timeout=15000)
+            page.wait_for_selector(".channel", timeout=15000)
+            seen["menu"] = page.locator(".channel").count()
+            context.close()
+            browser.close()
+    except Exception as exc:
+        seen["stopped"] = "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:200])
+    finally:
+        server.should_exit = True
+        time.sleep(2)
+    check("without an account the home page names the watched public channels, the menu leads to them, and a button that is held "
+          "down while the page has new data still works", seen == {"hero": ["Public channels · 2", "Open", "Connect account"],
+                                                                 "held": 0, "pressed": True, "menu": 2} and not errors, {**seen, "errors": errors})
+
+
 def watch_state(root, port=18997):
     """What the page keeps while its parts are drawn again: whose panel is open, the focus, the text, the newest posts."""
     import uvicorn
@@ -3265,6 +3327,8 @@ def main():
         watch_language(Path(folder) / "watch_language")
         print("-- watch_analysis", flush=True)
         watch_analysis(Path(folder) / "watch_analysis")
+        print("-- home_public_channels", flush=True)
+        home_public_channels(Path(folder) / "home_public_channels")
         print("-- watch_state", flush=True)
         watch_state(Path(folder) / "watch_state")
         print("-- watch_search", flush=True)

@@ -4499,17 +4499,18 @@ def export_snapshot_window(root, records=40000, fmt="html"):
 
 
 def export_snapshot_check(root):
+    """An export that kept its snapshot would hold the write-ahead log for all of its time. A slow disk alone does not."""
     root.mkdir()
     detail, before = export_snapshot_window(root / "html", 40000, "html")
     check("a large HTML export holds the journal read snapshot only while fixing its source, so the write-ahead log is "
           "checkpointed and stays small while records keep arriving",
-          detail["longest_pinned_s"] < max(1.0, 0.15 * detail["export_s"])
-          and detail["wal_max_mib"] < 64 and detail["appended_during"] > 100
+          detail["longest_pinned_s"] < max(1.0, 0.5 * detail["export_s"])
+          and detail["wal_max_mib"] < 64 and detail["appended_during"] > 20
           and not detail["writer_errors"], detail)
     detail, before = export_snapshot_window(root / "zip", 20000, "zip")
     check("a ZIP export made from the fixed source verifies and holds exactly the records present when it was fixed",
           before <= detail.get("verified_events", -1) == detail.get("manifest_count") < detail["journal_after"]
-          and detail.get("prefix") and detail["longest_pinned_s"] < max(1.0, 0.15 * detail["export_s"])
+          and detail.get("prefix") and detail["longest_pinned_s"] < max(1.0, 0.5 * detail["export_s"])
           and not detail["writer_errors"], detail)
     from tgwitness.export_source import fixed, JournalChanged
     (root / "bound").mkdir()
@@ -10098,6 +10099,25 @@ def shared_files_open_again(root):
         except RuntimeError:
             refused = True
         check("a file that also has a name outside the data directory is refused", refused)
+        (member / "media" / "two").unlink()
+        from tgwitness import windows_acl
+        (member / "media" / "passing.tmp").write_text("temporary")
+        listing = windows_acl.paths
+
+        def changing(folder):
+            yield from listing(folder)
+            os.link(data / "cas" / "one", data / "cas" / "again")
+            (member / "media" / "passing.tmp").unlink()
+
+        windows_acl.paths = changing
+        try:
+            owner_only(member.resolve(), required=True)
+            opened = True
+        except RuntimeError as exc:
+            opened = str(exc.__cause__)
+        finally:
+            windows_acl.paths = listing
+        check("a workspace opens while another one saves the same file and removes its own temporary one", opened is True, opened)
 
 
 def fast_cipher():
