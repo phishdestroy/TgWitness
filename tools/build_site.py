@@ -71,6 +71,7 @@ WIKI_ASSETS = {
     "assets/evidence-chain-animated.svg": "docs/assets/presentation/evidence-chain-animated.svg",
     "assets/evidence-tamper-animated.svg": "docs/assets/presentation/evidence-tamper-animated.svg",
     "assets/evidence-checkpoint-animated.svg": "docs/assets/presentation/evidence-checkpoint-animated.svg",
+    "assets/readme-channel-witnesses.svg": "docs/assets/presentation/readme-channel-witnesses.svg",
     "assets/sources.png": "docs/assets/sources.png",
     "assets/connection.png": "docs/assets/connection.png",
 }

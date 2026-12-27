@@ -21,7 +21,8 @@
 
 
 
-It records what the connected account gets.
+It records what the connected account gets. For public channels you need no account:
+[Public channels](Public-Channels.md).
 
 <p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/readme-feature-history-static.svg"><img src="../assets/presentation/readme-feature-history.svg" width="420" alt="Illustrated workflow: captured versions remain in the journal."></picture></p>
 

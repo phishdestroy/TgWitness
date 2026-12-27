@@ -143,6 +143,8 @@ text in notifications. Addresses in it are written so that a messenger does not 
 <a id="witnesses"></a>
 ## Witnesses
 
+![One public channel is watched by its web page and two accounts, each with its own journal and key. The agreement report compares them.](assets/presentation/readme-channel-witnesses.svg)
+
 Several witnesses can watch one channel at the same time: the web page and one or more
 Telegram accounts. Each account works in its own [workspace](ACCOUNTS.md) with its own
 journal and signing key, so no witness writes into the journal of another.

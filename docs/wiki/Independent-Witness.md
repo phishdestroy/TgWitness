@@ -26,6 +26,9 @@
 | Witness | Fetches the signed journal head, signs what it saw, can post it to a channel |
 | Controlled delivery test | Compares known sends/edits/deletes with what got captured |
 
+This witness watches the journal of a collector. To let several accounts watch one public
+channel, see [Add witnesses](Public-Channels.md#add-witnesses).
+
 The witness has its own key and a read-only token. That token can't read messages, control
 the collector or get the Telegram session.
 
