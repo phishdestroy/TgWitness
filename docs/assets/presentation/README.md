@@ -16,6 +16,7 @@ README, Wiki and documentation artwork. Screenshots use demo records.
 | `casework-hero*`, `casework-handbook*` | Project message-history cover and Wiki cover |
 | `readme-nav-*` | README buttons, including live capture, with shorter phone labels |
 | `readme-features*`, `readme-feature-*` | Export, investigation and saved-version animations |
+| `story-*` | README animations: cover, feature cards, zero-trust case, installer, counters, tamper check and closing strip |
 | `readme-proof*` | Tamper check, channel witnesses and offline verifier animations |
 | `readme-channel-witnesses*` | One public channel, its witnesses and the agreement report |
 | `readme-start-map*`, `readme-documentation*`, `readme-mode-*` | First start, system map, subject card, conversation plan and wallet-code animations |
@@ -36,10 +37,12 @@ README, Wiki and documentation artwork. Screenshots use demo records.
 ## Rebuild
 
 Run from the repo root. The SVG renderers need `fonttools` and local Manrope / Space
-Grotesk font files. Font licences: [Manrope](OFL-Manrope.txt), [Space Grotesk](OFL-SpaceGrotesk.txt).
+Grotesk font files. Font licences: [Manrope](OFL-Manrope.txt), [Space Grotesk](OFL-SpaceGrotesk.txt),
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt).
 
 ```sh
 python website/render_casework.py --display-font /path/to/SpaceGrotesk.ttf --text-font /path/to/Manrope.ttf
+python website/render_readme_story.py --font /path/to/Manrope.ttf --mono /path/to/JetBrainsMono-Medium.ttf
 python website/render_readme_navigation.py --font /path/to/Manrope.ttf
 python website/render_readme_panels.py --font /path/to/Manrope.ttf
 python website/render_notice_banner.py --font /path/to/Manrope.ttf
