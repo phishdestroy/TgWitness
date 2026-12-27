@@ -49,11 +49,27 @@
 | Every captured version of an edit | — | ✓ |
 | Records when a message is deleted | — | ✓ |
 | Public channels without an account | — | ✓ |
+| Several witnesses on one channel | — | ✓ |
 | Wallets and contacts across chats | — | ✓ |
 | PDF report with charts | — | ✓ |
 | Signed, verifiable archive | — | ✓ |
 
 TgWitness can only keep what it saw: an edit or deletion from before it started watching cannot be recovered.
+
+## Proof anyone can check
+
+<a href="docs/EVIDENCE.md">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-proof-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-proof-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-proof-mobile.svg">
+  <img src="docs/assets/presentation/readme-proof.svg" width="1200" alt="Three animated checks: a changed record fails verification, the web page and two accounts record the same channel, and the verifier from the archive checks everything offline. Fictional values.">
+</picture>
+</a>
+
+**3,598,381 records · 48 verified archives.** Documented public-history runs from 6 November 2026. [Measurements and verification →](docs/EXPORT-BENCHMARK-2026-11-06.md)
+
+[How the proof works →](#how-it-works) · [Witnesses for a channel](docs/PUBLIC-CHANNELS.md#witnesses) · [Evidence guide](docs/EVIDENCE.md)
 
 ## See it in action
 
@@ -209,8 +225,6 @@ Captured observations form a signed, hash-linked journal. Exports include preser
   <source media="(max-width: 640px)" srcset="docs/assets/presentation/casework-chain-mobile.svg">
   <img src="docs/assets/presentation/casework-chain.svg" width="1200" alt="New messages, saved edits and deletion observations form a linked, signed journal. Verify it against an independently trusted key.">
 </picture>
-
-**3,598,381 records · 48 verified archives.** Documented public-history runs from 6 November 2026. [Measurements and verification →](docs/EXPORT-BENCHMARK-2026-11-06.md)
 
 <details>
 <summary><strong>Try the verifier on a sample archive</strong></summary>
