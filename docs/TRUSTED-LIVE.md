@@ -206,15 +206,6 @@ image and namespace validation separately. Later WARP/provider network results a
 recorded in the integration run above. Real account login/export/hybrid comparison
 and TDX attestation of this recorder remain unexecuted.
 
-For a local synthetic UI demonstration (no Telegram connection is possible):
-
-```sh
-python tools/preview_trusted_live.py --ffmpeg /path/to/ffmpeg
-```
-
-Open `http://127.0.0.1:8794`, token `synthetic-ui-only-not-a-real-account-token`.
-The preview uses temporary data and a synthetic client. It is not a deployment mode.
-
 ## Protocol references
 
 - [Telegram message-ID sequences](https://core.telegram.org/api/updates).
