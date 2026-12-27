@@ -141,4 +141,4 @@ Also: [panel safeguards](PANEL-SAFETY.md), [storage and recovery](STORAGE.md),
 | Build and contribute | [Tools](../tools/README.md) · [Contribution guide](../.github/CONTRIBUTING.md) |
 | Maintain the documentation | [Website](../website/README.md) · [Wiki source](wiki/README.md) · [Assets](assets/README.md) |
 
-[Full repository map](../README.md#repository-map) · [Maintainer procedures](internal/README.md)
+[Full repository map](CODE-MAP.md) · [Maintainer procedures](internal/README.md)
