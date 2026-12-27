@@ -47,6 +47,9 @@ jobs:
           name: official-image-audit
           path: official-image-audit.json
           retention-days: 7
+      - name: Remove the image of this run
+        if: always()
+        run: docker image rm --force tgwitness-official-check:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} || true
   capture:
     name: Capture image builds and installed recorder smoke
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","tgwitness-ci"]') || 'ubuntu-24.04' }}
@@ -93,3 +96,6 @@ jobs:
           path: build/trusted-container-audit/
           if-no-files-found: warn
           retention-days: 7
+      - name: Remove the image of this run
+        if: always()
+        run: docker image rm --force tgwitness-trusted-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} || true

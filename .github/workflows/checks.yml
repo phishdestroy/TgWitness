@@ -277,6 +277,12 @@ jobs:
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
           tgwitness:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} python -I -m tgwitness --check --json --data-dir /tmp/readiness
+      - name: Remove the image of this run
+        if: always()
+        run: docker image rm --force tgwitness:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} || true
+      - name: Drop build cache older than three days
+        if: always()
+        run: docker builder prune --force --filter until=72h || true
   media:
     name: Media worker build and import smoke
     runs-on: [self-hosted, Linux, X64, tgwitness-ci]
@@ -295,3 +301,6 @@ jobs:
           docker run --rm --network none --read-only --cap-drop=ALL
           --security-opt=no-new-privileges --tmpfs /tmp:size=128m,mode=1777
           --entrypoint python tgwitness-media:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} -I -c "import faster_whisper, PIL"
+      - name: Remove the image of this run
+        if: always()
+        run: docker image rm --force tgwitness-media:test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} || true
