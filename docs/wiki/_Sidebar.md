@@ -11,6 +11,7 @@
 - [Accounts](Accounts.md)
 - [Proxies](Proxies.md)
 - [Collection](Collection.md)
+- [Public channels](Public-Channels.md)
 
 **02 · Investigate and export**
 

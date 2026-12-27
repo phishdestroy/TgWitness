@@ -17,6 +17,7 @@ README, Wiki and documentation artwork. Screenshots use demo records.
 | `readme-nav-*` | README buttons, including live capture, with shorter phone labels |
 | `readme-features*`, `readme-feature-*` | Export, investigation and saved-version animations |
 | `readme-proof*` | Tamper check, channel witnesses and offline verifier animations |
+| `readme-channel-witnesses*` | One public channel, its witnesses and the agreement report |
 | `readme-start-map*`, `readme-documentation*`, `readme-mode-*` | First start, system map, subject card, conversation plan and wallet-code animations |
 | `readme-capabilities*` | People, bot, archive, sealed cloud, investigation mode and case package cards |
 | `readme-workspace-*.webp` | Demo recording in both themes, plus phone crops and stills |

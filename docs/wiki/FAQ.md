@@ -16,6 +16,7 @@
 - [How is a message's Telegram origin established?](#how-is-a-messages-telegram-origin-established)
 - [What does archive verification check?](#what-does-archive-verification-check)
 - [How does TgWitness track event delivery?](#how-does-tgwitness-track-event-delivery)
+- [Can I watch a channel without an account?](#can-i-watch-a-channel-without-an-account)
 - [Which account does the collector use?](#which-account-does-the-collector-use)
 - [Do I need my own API ID and API hash?](#do-i-need-my-own-api-id-and-api-hash)
 - [Where are my Telegram sessions stored?](#where-are-my-telegram-sessions-stored)
@@ -82,6 +83,11 @@ second account checks that its answers arrive as live updates and records a gap 
 shows up only in the chat history.
 
 <a name="can-i-use-a-bot-token-instead-of-a-user-account"></a>
+
+## Can I watch a channel without an account?
+
+Yes, if it is public and its web preview is on. Paste its link under **Public channels**.
+Groups and private chats need an account. [Public channels](Public-Channels.md)
 
 ## Which account does the collector use?
 

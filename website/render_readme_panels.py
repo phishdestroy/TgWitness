@@ -488,6 +488,86 @@ def handbook(mobile, still):
     (OUT / (name + ".svg")).write_text(svg(width, height, title, result), encoding="utf-8")
 
 
+def drawn(path, color, still, start, flow):
+    """A connector that draws itself, then carries a moving record until the loop restarts."""
+    line = f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2.5" pathLength="1"'
+    if still:
+        return line + '/>'
+    line += (' stroke-dasharray="1"><animate attributeName="stroke-dashoffset" values="1;1;0;0" '
+             f'keyTimes="0;{start};{start+.07:.2f};1" dur="12s" repeatCount="indefinite"/></path>')
+    dots = ""
+    for shift in (0, .22):
+        begin = round(flow+shift, 2)
+        dots += (f'<circle r="5" fill="{INK}" opacity="0"><animateMotion path="{path}" calcMode="linear" '
+                 f'keyPoints="0;0;1;1" keyTimes="0;{begin};{begin+.1:.2f};1" dur="12s" repeatCount="indefinite"/>'
+                 f'<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;{begin};{begin+.09:.2f};{begin+.1:.2f};1" '
+                 'calcMode="discrete" dur="12s" repeatCount="indefinite"/></circle>')
+    return line + dots
+
+
+def appear(body, still, start):
+    if still or not start:
+        return '<g>' + body + '</g>'
+    return ('<g><animate attributeName="opacity" values="0;0;1;1" '
+            f'keyTimes="0;{start};{start+.04:.2f};1" dur="12s" repeatCount="indefinite"/>' + body + '</g>')
+
+
+def channel_witnesses(mobile, still):
+    width, height = (640, 1010) if mobile else (1200, 560)
+    body = ('<defs><linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#10263c"/>'
+            '<stop offset="1" stop-color="#070f1b"/></linearGradient>'
+            '<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">'
+            '<circle cx="1" cy="1" r=".7" fill="#8ccfff" opacity=".12"/></pattern></defs>'
+            f'<rect x="1" y="1" width="{width-2}" height="{height-2}" rx="20" fill="url(#paper)" stroke="#36516b"/>'
+            f'<rect x="2" y="2" width="{width-4}" height="{height-4}" rx="20" fill="url(#grid)"/>')
+    body += label("PUBLIC CHANNELS / WITNESSES", 40, 50, 17, BLUE, 600, 1.5)
+    if mobile:
+        body += label("One channel. Several", 40, 100, 38, INK, 650, -.8) + label("witnesses. One report.", 40, 146, 38, INK, 650, -.8)
+    else:
+        body += label("One channel. Several witnesses. One report.", 40, 102, 38, INK, 650, -.8)
+
+    def node(x, y, w, h, title, caption, color, start, tick=False):
+        card = box(x, y, w, h, color=color)
+        card += label(title, x+20, y+h/2-5, 22, INK, 600) + label(caption, x+20, y+h/2+22, 17)
+        if tick:
+            card += mark(x+w-30, y+h/2, GREEN)
+        return appear(card, still, start)
+
+    rows = (("Web page", "Public page, checked again", BLUE), ("Account A", "Its own Telegram session", GOLD),
+            ("Account B", "Its own Telegram session", GOLD))
+    edges, nodes = "", ""
+    if mobile:
+        nodes += node(150, 180, 340, 84, "Public channel", "A post is changed", BLUE, 0)
+        for i, (title, caption, color) in enumerate(rows):
+            y = 310 + i*122
+            edges += drawn(f"M150 222H22V{y+42}H40", color, still, .04+i*.05, .5)
+            edges += drawn(f"M334 {y+42}H380", color, still, .2+i*.05, .58)
+            nodes += node(40, y, 294, 84, title, caption, color, .1+i*.05)
+            nodes += node(380, y, 206, 84, "Journal", "Own signing key", GREEN, .26+i*.05, True)
+            edges += drawn(f"M586 {y+42}H616V742H490", GREEN, still, .42, .66)
+        nodes += node(150, 700, 340, 84, "Agreement report", "Signed with every key", GREEN, .48)
+        edges += drawn("M320 784V830", GREEN, still, .52, .74)
+        nodes += node(150, 830, 340, 84, "verify.py", "Checks it offline", GREEN, .58, True)
+        body += edges + nodes + label("Fictional channel. Each witness has its own times and key.", 40, 970, 18)
+    else:
+        nodes += node(40, 266, 220, 88, "Public channel", "A post is changed", BLUE, 0)
+        for i, (title, caption, color) in enumerate(rows):
+            y = 146 + i*122
+            route = "M260 310H340" if i == 1 else f"M260 310H300V{y+42}H340"
+            edges += drawn(route, color, still, .04+i*.05, .5)
+            edges += drawn(f"M620 {y+42}H680", color, still, .2+i*.05, .58)
+            nodes += node(340, y, 280, 84, title, caption, color, .1+i*.05)
+            nodes += node(680, y, 206, 84, "Journal", "Own signing key", GREEN, .26+i*.05, True)
+            route = "M886 310H930" if i == 1 else f"M886 {y+42}H908V310H930"
+            edges += drawn(route, GREEN, still, .42, .66)
+        nodes += node(930, 266, 234, 88, "Agreement report", "Signed with every key", GREEN, .48)
+        edges += drawn("M1047 354V390", GREEN, still, .52, .74)
+        nodes += node(930, 390, 234, 84, "verify.py", "Checks it offline", GREEN, .58, True)
+        body += edges + nodes + label("Fictional channel. Each witness has its own times and key.", 40, 526, 17)
+    name = "readme-channel-witnesses" + ("-mobile" if mobile else "") + ("-static" if still else "") + ".svg"
+    (OUT / name).write_text(svg(width, height, "One public channel is watched by its web page and two accounts. Each keeps a signed journal with its own key. The agreement report compares them, and verify.py checks it offline.", body), encoding="utf-8")
+
+
 BUTTONS = (
     ("accounts", "SET UP", "ACCOUNTS", BUTTON_BLUE, 64, 88),
     ("investigate", "INVESTIGATE", "GUIDE", BUTTON_GOLD, 105, 58),
@@ -537,6 +617,7 @@ def outline_captions(font_path):
     faces = {w: instantiateVariableFont(TTFont(font_path), {"wght": w}, inplace=False) for w in (400, 600, 650)}
     cache = {}
     files = [*OUT.glob("readme-card-*.svg"), *OUT.glob("readme-feature-*.svg"), *OUT.glob("readme-mode-*.svg"),
+             *OUT.glob("readme-channel-*.svg"),
              *OUT.glob("readme-handbook*.svg"), *OUT.glob("readme-button-*.svg")]
     for path in files:
         root = ET.fromstring(path.read_text(encoding="utf-8"))
@@ -597,7 +678,9 @@ def main():
         services(still)
         mode_cards(still)
         divider(still)
-        for mobile in (False, True):handbook(mobile, still)
+        for mobile in (False, True):
+            handbook(mobile, still)
+            channel_witnesses(mobile, still)
     outline_captions(args.font)
     feature_layouts()
     service_layouts()

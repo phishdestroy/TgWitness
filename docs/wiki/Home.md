@@ -16,6 +16,7 @@ Download chats, follow changes or prepare a case. Start with the task you need.
 | Task in the panel | Start here |
 | --- | --- |
 | **Just download** | [Export one chat](Chat-Export.md) or [download an account](../ACCOUNT-EXPORT.md). Read the HTML archive, save media and keep JSON for other tools. |
+| **Public channels** | [Watch channels without an account](Public-Channels.md). Paste a link, keep edits and removed posts, and add several witnesses. |
 | **Follow chats** | [Choose sources and coverage](Collection.md). Keep accessible history, captured edits and deletion notices. |
 | **Evidence for a case** | [Investigate saved records](Investigations.md), [prepare a report](../CASE_REPORTS.md) and [verify the export](Exports-and-Verification.md). |
 
@@ -54,6 +55,8 @@ Then verify the export and keep the result with the test archive.
 | Try it and connect an account | [Getting started](Getting-Started.md) → [Accounts](Accounts.md) |
 | Know what every screen does | [Panel guide](../PANEL.md) |
 | Choose chats, keep changes | [Collection and coverage](Collection.md) |
+| Watch public channels without an account | [Public channels](Public-Channels.md) |
+| Compare what several witnesses saw | [Add witnesses](Public-Channels.md#add-witnesses) |
 | Save one chat for offline reading | [Export one chat](Chat-Export.md) |
 | Run several accounts as a group | [Accounts](Accounts.md#import-accounts-and-share-settings) |
 | Investigate across chats | [Investigations](Investigations.md) |

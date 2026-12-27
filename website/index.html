@@ -167,7 +167,7 @@
     </ul>
 
     <nav class="tw-pills" aria-label="{{home.nav.label}}">
-      <a href="#github-capture">{{home.nav.gh}}</a><a href="#position">{{home.nav.position}}</a><a href="#story">{{home.nav.story}}</a><a href="#compare">{{home.nav.compare}}</a><a href="#zero-trust">{{home.nav.zero}}</a><a href="#time">{{home.nav.time}}</a><a href="#secret-chats">{{home.nav.secret}}</a><a href="#modes">{{home.nav.modes}}</a><a href="#levels">{{home.nav.levels}}</a><a href="#verify">{{home.nav.verify}}</a><a href="#install">{{home.nav.install}}</a>
+      <a href="#github-capture">{{home.nav.gh}}</a><a href="#public-channels">{{home.pub.eyebrow}}</a><a href="#position">{{home.nav.position}}</a><a href="#story">{{home.nav.story}}</a><a href="#compare">{{home.nav.compare}}</a><a href="#zero-trust">{{home.nav.zero}}</a><a href="#time">{{home.nav.time}}</a><a href="#secret-chats">{{home.nav.secret}}</a><a href="#modes">{{home.nav.modes}}</a><a href="#levels">{{home.nav.levels}}</a><a href="#verify">{{home.nav.verify}}</a><a href="#install">{{home.nav.install}}</a>
     </nav>
 
     <section class="tw-panel tw-gh will-reveal" id="github-capture" aria-labelledby="gh-title">
@@ -198,12 +198,38 @@
       <div class="tw-sources"><p class="tw-sources-label">{{home.ui.docs}}</p><a class="tw-chip" href="docs/capture/">{{home.gh.chip1}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a><a class="tw-chip" href="@@REPO_URL@@/blob/@@BRANCH@@/docs/TRUST.md">{{home.gh.chip2}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></div>
     </section>
 
+    <section class="tw-panel tw-gh will-reveal" id="public-channels" aria-labelledby="pub-title">
+      <div class="tw-section-head">
+        <span class="tw-section-icon tone-accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l8 4V6l-8 4Z"/><path d="M18 9a4 4 0 0 1 0 6M8 14l1.5 6"/></svg></span>
+        <div><p class="tw-kicker">02 · {{home.pub.eyebrow}}</p><h2 id="pub-title">{{home.pub.title1}} <span class="tw-accent">{{home.pub.title2}}</span></h2><p class="tw-section-lead">{{home.pub.lead}}</p></div>
+      </div>
+      <div class="tw-scene tw-pipe-scene" data-scene="pub" data-steps="200,900,1600,2300,3000,3700" data-idle="300">
+        <ol class="tw-pipe">
+          <li><span class="tw-pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><strong>{{home.pub.s1}}</strong><span>{{home.pub.s1.text}}</span></li>
+          <li><span class="tw-pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7.5h6M8 17h4"/></svg></span><strong>{{home.pub.s2}}</strong><span>{{home.pub.s2.text}}</span></li>
+          <li><span class="tw-pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16Z"/><path d="m13 7 4 4"/></svg></span><strong>{{home.pub.s3}}</strong><span>{{home.pub.s3.text}}</span></li>
+          <li><span class="tw-pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></span><strong>{{home.pub.s4}}</strong><span>{{home.pub.s4.text}}</span></li>
+          <li class="tw-pipe-final"><span class="tw-pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><strong>{{home.pub.s5}}</strong><span>{{home.pub.s5.text}}</span></li>
+        </ol>
+        <div class="tw-pipe-track" aria-hidden="true"><span class="tw-pipe-fill"></span><span class="tw-pipe-packet"></span></div>
+        <p class="sr-only">{{home.pub.scene}}</p>
+        <button class="tw-replay" type="button" hidden aria-label="{{home.ui.replay}}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="tw-gh-facts">
+        <div class="tw-gh-fact"><p class="tw-gh-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>{{home.pub.f1}}</p><p>{{home.pub.f1.text}}</p></div>
+        <div class="tw-gh-fact"><p class="tw-gh-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm0 0a2 2 0 0 1 2-2h10v2"/><path d="M16 13.5h.01"/></svg>{{home.pub.f2}}</p><p>{{home.pub.f2.text}}</p></div>
+        <div class="tw-gh-fact"><p class="tw-gh-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4Zm4 5h4"/></svg>{{home.pub.f3}}</p><p>{{home.pub.f3.text}}</p></div>
+      </div>
+      <p class="tw-callout tone-warning"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>{{home.pub.note}}</span></p>
+      <div class="tw-actions"><a class="tw-btn tw-btn-primary" href="docs/reference/public-channels/">{{home.pub.open}}<span aria-hidden="true">→</span></a></div>
+    </section>
+
     <section class="tw-panel tw-position will-reveal" id="position" aria-labelledby="position-title">
       <div class="tw-split">
         <div>
           <div class="tw-section-head">
             <span class="tw-section-icon tone-accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0Zm14 0-3 6a3 3 0 0 0 6 0Z"/></svg></span>
-            <div><p class="tw-kicker">02 · {{home.pos.eyebrow}}</p><h2 id="position-title">{{home.pos.l1a}} <span class="tw-accent">{{home.pos.l1b}}</span></h2></div>
+            <div><p class="tw-kicker">03 · {{home.pos.eyebrow}}</p><h2 id="position-title">{{home.pos.l1a}} <span class="tw-accent">{{home.pos.l1b}}</span></h2></div>
           </div>
           <blockquote class="tw-manifest"><p><strong>{{home.pos.manifest}}</strong></p><p>{{home.pos.manifest2}}</p></blockquote>
           <ul class="tw-points">
@@ -240,7 +266,7 @@
     <section class="tw-panel tw-story will-reveal" id="story" aria-labelledby="story-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3Z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg></span>
-        <div><p class="tw-kicker">03 · {{home.story.eyebrow}}</p><h2 id="story-title">{{home.story.title1}} <span class="tw-accent-bad">{{home.story.title2}}</span></h2><p class="tw-section-lead">{{home.story.lead}}</p></div>
+        <div><p class="tw-kicker">04 · {{home.story.eyebrow}}</p><h2 id="story-title">{{home.story.title1}} <span class="tw-accent-bad">{{home.story.title2}}</span></h2><p class="tw-section-lead">{{home.story.lead}}</p></div>
       </div>
       <ol class="tw-timeline">
         <li class="tw-tl tw-tl-bad"><span class="tw-tl-dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></span><div><h3>{{home.story.c1.title}}</h3><p>{{home.story.c1.text}}</p></div></li>
@@ -261,7 +287,7 @@
     <section class="tw-panel tw-compare will-reveal" id="compare" aria-labelledby="compare-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M4 7h5M4 12h5M4 17h5M15 7h5M15 12h5M15 17h5"/></svg></span>
-        <div><p class="tw-kicker">04 · {{home.cmp.eyebrow}}</p><h2 id="compare-title">{{home.cmp.title1}} <span class="tw-accent">{{home.cmp.title2}}</span></h2><p class="tw-section-lead">{{home.cmp.lead}}</p></div>
+        <div><p class="tw-kicker">05 · {{home.cmp.eyebrow}}</p><h2 id="compare-title">{{home.cmp.title1}} <span class="tw-accent">{{home.cmp.title2}}</span></h2><p class="tw-section-lead">{{home.cmp.lead}}</p></div>
       </div>
       <div class="tw-cmp-wrap">
         <table class="tw-cmp">
@@ -286,7 +312,7 @@
     <section class="tw-panel tw-zero will-reveal" id="zero-trust" aria-labelledby="zero-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-danger" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m9.5 9.5 5 5m0-5-5 5"/></svg></span>
-        <div><p class="tw-kicker">05 · {{home.zt.eyebrow}}</p><h2 id="zero-title">{{home.zt.title1}} {{home.zt.title2}}</h2><p class="tw-section-lead">{{home.zt.lead}}</p></div>
+        <div><p class="tw-kicker">06 · {{home.zt.eyebrow}}</p><h2 id="zero-title">{{home.zt.title1}} {{home.zt.title2}}</h2><p class="tw-section-lead">{{home.zt.lead}}</p></div>
       </div>
       <div class="tw-zt-grid">
 
@@ -389,7 +415,7 @@
     <section class="tw-panel tw-time will-reveal" id="time" aria-labelledby="time-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-warning" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-        <div><p class="tw-kicker">06 · {{home.time.eyebrow}}</p><h2 id="time-title">{{home.time.title1}} <span class="tw-accent-time">{{home.time.title2}}</span></h2><p class="tw-section-lead">{{home.time.lead}}</p></div>
+        <div><p class="tw-kicker">07 · {{home.time.eyebrow}}</p><h2 id="time-title">{{home.time.title1}} <span class="tw-accent-time">{{home.time.title2}}</span></h2><p class="tw-section-lead">{{home.time.lead}}</p></div>
       </div>
       <div class="tw-scene tw-time-scene" data-scene="time" data-steps="0,1000,2000,3000,3600,4200,5500" data-idle="600">
         <div class="tw-stage tw-time-stage">
@@ -457,7 +483,7 @@
         <div>
           <div class="tw-section-head">
             <span class="tw-section-icon tone-success" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
-            <div><p class="tw-kicker">07 · {{home.secret.eyebrow}}</p><h2 id="secret-title">{{home.secret.title1}} <span class="tw-accent-ok">{{home.secret.title2}}</span></h2></div>
+            <div><p class="tw-kicker">08 · {{home.secret.eyebrow}}</p><h2 id="secret-title">{{home.secret.title1}} <span class="tw-accent-ok">{{home.secret.title2}}</span></h2></div>
           </div>
           <p class="tw-body">{{home.secret.lead}}</p>
           <p class="tw-callout tone-warning"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>{{home.secret.note}}</span></p>
@@ -519,7 +545,7 @@
     <section class="tw-panel tw-modes will-reveal" id="modes" aria-labelledby="modes-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></span>
-        <div><p class="tw-kicker">08 · {{home.modes.eyebrow}}</p><h2 id="modes-title">{{home.modes.title1}} {{home.modes.title2}}</h2><p class="tw-section-lead">{{home.modes.lead}}</p></div>
+        <div><p class="tw-kicker">09 · {{home.modes.eyebrow}}</p><h2 id="modes-title">{{home.modes.title1}} {{home.modes.title2}}</h2><p class="tw-section-lead">{{home.modes.lead}}</p></div>
       </div>
       <div class="tw-mode-grid" data-modes data-loop>
 
@@ -583,7 +609,7 @@
     <section class="tw-panel tw-levels will-reveal" id="levels" aria-labelledby="levels-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4v-4h4v-4h4V8h4V4"/></svg></span>
-        <div><p class="tw-kicker">09 · {{home.levels.eyebrow}}</p><h2 id="levels-title">{{home.levels.title1}} {{home.levels.title2}}</h2><p class="tw-section-lead">{{home.levels.lead}}</p></div>
+        <div><p class="tw-kicker">10 · {{home.levels.eyebrow}}</p><h2 id="levels-title">{{home.levels.title1}} {{home.levels.title2}}</h2><p class="tw-section-lead">{{home.levels.lead}}</p></div>
       </div>
       <div class="tw-levels-grid" data-levels>
         <ol class="tw-stairs">
@@ -609,7 +635,7 @@
     <section class="tw-panel tw-uses will-reveal" aria-labelledby="uses-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-teal" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.3 2.4 3.8 5.5"/></svg></span>
-        <div><p class="tw-kicker">10 · {{home.uses.eyebrow}}</p><h2 id="uses-title">{{home.uses.title1}} {{home.uses.title2}}</h2></div>
+        <div><p class="tw-kicker">11 · {{home.uses.eyebrow}}</p><h2 id="uses-title">{{home.uses.title1}} {{home.uses.title2}}</h2></div>
       </div>
       <div class="tw-marquee tw-uses-marquee" data-marquee data-loop tabindex="0" aria-label="{{home.uses.label}}">
       <ul class="tw-marquee-track tw-uses-track">
@@ -628,7 +654,7 @@
         <div>
           <div class="tw-section-head">
             <span class="tw-section-icon tone-success" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>
-            <div><p class="tw-kicker">11 · {{home.verify.eyebrow}}</p><h2 id="verify-title">{{home.verify.title1}} <span class="tw-accent-ok">{{home.verify.title2}}</span></h2></div>
+            <div><p class="tw-kicker">12 · {{home.verify.eyebrow}}</p><h2 id="verify-title">{{home.verify.title1}} <span class="tw-accent-ok">{{home.verify.title2}}</span></h2></div>
           </div>
           <p class="tw-body">{{home.verify.lead}}</p>
           <a class="tw-file" href="@@ROOT@@demo/downloads/tgwitness-demo.zip" download draggable="true" data-demo-file>
@@ -667,7 +693,7 @@ ASSURANCE: fail</pre>
     <section class="tw-panel tw-simple will-reveal" id="install" aria-labelledby="simple-title">
       <div class="tw-section-head">
         <span class="tw-section-icon tone-accent" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg></span>
-        <div><p class="tw-kicker">12 · {{home.simple.eyebrow}}</p><h2 id="simple-title">{{home.simple.title1}} {{home.simple.title2}}</h2></div>
+        <div><p class="tw-kicker">13 · {{home.simple.eyebrow}}</p><h2 id="simple-title">{{home.simple.title1}} {{home.simple.title2}}</h2></div>
       </div>
       <ol class="tw-three">
         <li><h3>{{home.simple.s1}}</h3><p>{{home.simple.s1.text}}</p></li>
