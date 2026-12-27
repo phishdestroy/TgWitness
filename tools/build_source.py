@@ -66,7 +66,7 @@ BUILD_FILES = {
         "capture_readme.py", "render_case_assets.py", "render_casework.py", "render_directory_headers.py",
         "render_identity.py", "render_notice_banner.py", "render_presentation.py", "render_readme.py",
         "render_readme_capabilities.py", "render_readme_manifesto.py", "render_readme_navigation.py",
-        "render_readme_panels.py", "render_repository_banner.py", "render_wiki_headers.py", "validation/audit/VERIFY.py",
+        "render_readme_panels.py", "render_readme_story.py", "render_repository_banner.py", "render_wiki_headers.py", "validation/audit/VERIFY.py",
     ),
 }
 FILES.extend(directory + "/" + name for directory, names in BUILD_FILES.items() for name in names)

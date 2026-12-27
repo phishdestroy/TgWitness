@@ -1,8 +1,8 @@
 <picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/casework-hero-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/casework-hero-static.svg">
-  <source media="(max-width: 640px)" srcset="docs/assets/presentation/casework-hero-mobile.svg">
-  <img src="docs/assets/presentation/casework-hero.svg" width="1200" alt="TgWitness — Messages change. Keep the evidence. Capture conversations, preserve observed edits and deletions, and share a record others can verify.">
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-cover-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-cover-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/story-cover-mobile.svg">
+  <img src="docs/assets/presentation/story-cover.svg" width="1200" alt="Messages change. Keep the evidence. A fictional message is written, edited and deleted in a chat; the signed TgWitness journal keeps all three records.">
 </picture>
 
 <h3 align="center">Self-hosted Telegram exporter that keeps edits, logs deletions and signs the record.</h3>
@@ -20,7 +20,34 @@
   <a href="LICENSE"><img src="docs/assets/presentation/identity-meta-license.svg" width="60" height="30" alt="MIT"></a>
 </p>
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-numbers-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-numbers-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/story-numbers-mobile.svg">
+  <img src="docs/assets/presentation/story-numbers.svg" width="1200" alt="3,598,381 records in published runs. 48 archives, all verified. 25 interface languages. 0 accounts needed for public channels.">
+</picture>
+
+<a name="highlights"></a>
+<a name="what-tgwitness-does"></a>
+
+## Features
+
+<p align="center">
+<a href="docs/COLLECTION.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-edits-static.svg"><img src="docs/assets/presentation/story-edits.svg" width="415" alt="Every edit, side by side"></picture></a>
+<a href="docs/PUBLIC-CHANNELS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-channels-static.svg"><img src="docs/assets/presentation/story-channels.svg" width="415" alt="Public channels, no account"></picture></a>
+<a href="docs/INVESTIGATION-MODE.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-links-static.svg"><img src="docs/assets/presentation/story-links.svg" width="415" alt="One wallet, every chat"></picture></a>
+<a href="docs/CASE_REPORTS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-report-static.svg"><img src="docs/assets/presentation/story-report.svg" width="415" alt="A report people can read"></picture></a>
+<a href="docs/EPHEMERAL-MEDIA.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-timed-static.svg"><img src="docs/assets/presentation/story-timed.svg" width="415" alt="Timed media, kept"></picture></a>
+<a href="docs/SECURITY-MODEL.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-private-static.svg"><img src="docs/assets/presentation/story-private.svg" width="415" alt="Runs on your machine"></picture></a>
+</p>
+
+Chats export to a Telegram-style HTML view and Desktop-compatible JSON. TgWitness keeps only what it saw: it cannot recover an edit or deletion from before it started watching.
+[Search](docs/SEARCH.md) · [OCR and transcription](docs/MEDIA-ANALYSIS.md) · [Secret Chats](docs/PSEUDO-SECRET.md) · [Whole-account export](docs/ACCOUNT-EXPORT.md) · [System map](docs/SYSTEM-MAP.md)
+
 <a name="screenshots"></a>
+<a name="see-it-in-action"></a>
+
+## The real workspace
 
 <a href="https://phishdestroy.github.io/TgWitness/demo/">
 <picture>
@@ -31,43 +58,10 @@
 </picture>
 </a>
 
-<a name="highlights"></a>
-<a name="what-tgwitness-does"></a>
+<p align="center"><sub>Recorded in the program with fictional records. Click to try it, no Telegram login needed.</sub></p>
 
-## Features
-
-- **Export** chats and media to a Telegram-style HTML view and Desktop-compatible JSON.
-- **Follow** a chat: new messages, captured versions of every edit, deletion notices.
-- **[Watch public channels](docs/PUBLIC-CHANNELS.md)** without an account or API key, with several witnesses on one channel.
-- **[Investigate](docs/INVESTIGATION-MODE.md)**: full-text search, local OCR and transcription, wallets and contacts matched across chats.
-- **[Report](docs/CASE_REPORTS.md)** in PDF, HTML or JSON with a cover, charts and a timeline.
-- **[Prove it](docs/EVIDENCE.md)**: a signed, hash-linked journal, outside timestamps and a verifier inside every evidence archive.
-- **Catch what exports skip**: [self-destructing media](docs/EPHEMERAL-MEDIA.md) and [Secret Chats](docs/PSEUDO-SECRET.md).
-
-Runs on your machine with encrypted sessions, a localhost panel by default and no telemetry. TgWitness keeps only what it saw: it cannot recover an edit or deletion from before it started watching.
-
-<a name="quick-start"></a>
-
-## Install
-
-**Linux / macOS**
-
-```sh
-curl -fsSL https://get.destroy.tools/install.sh | bash
-```
-
-**Windows**
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.destroy.tools/install.ps1 | iex"
-```
-
-Python is included and signatures are checked. On an Ubuntu server run it as root, on a desktop as your normal user. Run it again to update, then `tgwitness restart`.
-[Verify before running](docs/INSTALLATION.md#verify-before-running) · [Docker](docs/DEPLOYMENT.md) · [From source](docs/QUICKSTART.md) · [Releases](https://github.com/phishdestroy/TgWitness/releases)
-
-<a name="see-it-in-action"></a>
-
-## Screens
+<details>
+<summary><strong>More screens</strong></summary>
 
 <table>
 <tr>
@@ -92,6 +86,8 @@ Python is included and signatures are checked. On an Ubuntu server run it as roo
 </tr>
 </table>
 
+</details>
+
 <!-- operator-notice:start -->
 
 <a href="docs/OPERATOR-INCOMPATIBILITY.md">
@@ -107,20 +103,46 @@ Python is included and signatures are checked. On an Ubuntu server run it as roo
 
 <!-- operator-notice:end -->
 
+<a name="quick-start"></a>
+
+## Install
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-install-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-install-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/story-install-mobile.svg">
+  <img src="docs/assets/presentation/story-install.svg" width="1200" alt="One command downloads, verifies and installs TgWitness, then the panel opens on your computer.">
+</picture>
+
+**Linux / macOS**
+
+```sh
+curl -fsSL https://get.destroy.tools/install.sh | bash
+```
+
+**Windows**
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.destroy.tools/install.ps1 | iex"
+```
+
+Python is included and signatures are checked. On an Ubuntu server run it as root, on a desktop as your normal user. Run it again to update, then `tgwitness restart`.
+[Verify before running](docs/INSTALLATION.md#verify-before-running) · [Docker](docs/DEPLOYMENT.md) · [From source](docs/QUICKSTART.md) · [Releases](https://github.com/phishdestroy/TgWitness/releases)
+
 <a name="how-it-works"></a>
 
 ## Proof anyone can check
 
 <a href="docs/EVIDENCE.md">
 <picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-proof-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-proof-static.svg">
-  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-proof-mobile.svg">
-  <img src="docs/assets/presentation/readme-proof.svg" width="1200" alt="Three animated checks: a changed record fails verification, the web page and two accounts record the same channel, and the verifier from the archive checks everything offline. Fictional values.">
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-tamper-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-tamper-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/story-tamper-mobile.svg">
+  <img src="docs/assets/presentation/story-tamper.svg" width="1200" alt="Change one word and the check fails. A chain of five fictional records breaks at the changed one, and the verifier names it: Changed content at event 3.">
 </picture>
 </a>
 
-Tested on 3,598,381 public records in 48 verified archives. [Measurements](docs/EXPORT-BENCHMARK-2026-11-06.md) · [How the evidence works](docs/EVIDENCE.md) · [Questions and checks](docs/QUESTIONS-AND-CHECKS.md) · [A signed GDPR answer, examined](https://phishdestroy.github.io/TgWitness/docs/signed-export/)
+The counters above come from [documented runs](docs/EXPORT-BENCHMARK-2026-11-06.md). [How the evidence works](docs/EVIDENCE.md) · [Questions and checks](docs/QUESTIONS-AND-CHECKS.md) · [A signed GDPR answer, examined](https://phishdestroy.github.io/TgWitness/docs/signed-export/)
 
 <details>
 <summary><strong>Check a sample archive yourself</strong></summary>
@@ -129,11 +151,11 @@ Python 3.11+ with `cryptography`:
 
 ```sh
 curl -LO https://phishdestroy.github.io/TgWitness/demo/downloads/tgwitness-demo.zip
-unzip -o tgwitness-demo.zip verify.py
-python verify.py tgwitness-demo.zip
+python -m zipfile -e tgwitness-demo.zip demo
+python demo/verify.py tgwitness-demo.zip
 ```
 
-A valid signature shows that the bytes have not changed since they were signed. The last line starts with `EVIDENCE: minimum not met` until you pass `--fingerprint` with a key fingerprint received through a separate channel. [Verification steps](docs/wiki/Exports-and-Verification.md)
+The output ends with `Integrity verified`: the bytes have not changed since they were signed. It also says that the signer is unpinned until you pass `--fingerprint` with a key fingerprint received through a separate channel. [Verification steps](docs/wiki/Exports-and-Verification.md)
 
 </details>
 

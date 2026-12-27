@@ -1,10 +1,10 @@
 <p align="right"><sub><a href="../../README.md">English</a></sub></p>
 
 <picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/casework-hero-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/casework-hero-static.svg">
-  <source media="(max-width: 640px)" srcset="../assets/presentation/casework-hero-mobile.svg">
-  <img src="../assets/presentation/casework-hero.svg" width="1200" alt="TgWitness — Сообщения меняются. Сохраняйте доказательства.">
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-cover-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-cover-static.svg">
+  <source media="(max-width: 640px)" srcset="../assets/presentation/story-cover-mobile.svg">
+  <img src="../assets/presentation/story-cover.svg" width="1200" alt="Сообщения меняются, доказательства остаются. Вымышленное сообщение пишут, правят и удаляют; подписанный журнал TgWitness хранит все три записи.">
 </picture>
 
 <h3 align="center">Экспорт Telegram, который хранит правки, отмечает удаления и подписывает запись.</h3>
@@ -18,7 +18,34 @@
   <a href="../../LICENSE"><img src="../assets/presentation/identity-meta-license.svg" width="60" height="30" alt="MIT"></a>
 </p>
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-numbers-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-numbers-static.svg">
+  <source media="(max-width: 640px)" srcset="../assets/presentation/story-numbers-mobile.svg">
+  <img src="../assets/presentation/story-numbers.svg" width="1200" alt="3 598 381 запись в опубликованных прогонах. 48 архивов, все проверены. 25 языков интерфейса. 0 аккаунтов для публичных каналов.">
+</picture>
+
+<a name="highlights"></a>
+<a name="what-tgwitness-does"></a>
+
+## Возможности
+
+<p align="center">
+<a href="COLLECTION.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-edits-static.svg"><img src="../assets/presentation/story-edits.svg" width="415" alt="Каждая правка рядом с прежним текстом"></picture></a>
+<a href="PUBLIC-CHANNELS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-channels-static.svg"><img src="../assets/presentation/story-channels.svg" width="415" alt="Публичные каналы без аккаунта"></picture></a>
+<a href="INVESTIGATION-MODE.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-links-static.svg"><img src="../assets/presentation/story-links.svg" width="415" alt="Один кошелёк во всех чатах"></picture></a>
+<a href="CASE_REPORTS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-report-static.svg"><img src="../assets/presentation/story-report.svg" width="415" alt="Отчёт, который удобно читать"></picture></a>
+<a href="EPHEMERAL-MEDIA.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-timed-static.svg"><img src="../assets/presentation/story-timed.svg" width="415" alt="Исчезающие медиа сохраняются"></picture></a>
+<a href="SECURITY-MODEL.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-private-static.svg"><img src="../assets/presentation/story-private.svg" width="415" alt="Работает на вашем компьютере"></picture></a>
+</p>
+
+Чаты выгружаются в HTML в стиле Telegram и в JSON, совместимый с Telegram Desktop. TgWitness хранит только то, что видел: правку или удаление до начала наблюдения восстановить нельзя.
+[Поиск](SEARCH.md) · [Распознавание текста и речи](MEDIA-ANALYSIS.md) · [Секретные чаты](PSEUDO-SECRET.md) · [Выгрузка всего аккаунта](ACCOUNT-EXPORT.md) · [Карта системы](SYSTEM-MAP.md)
+
 <a name="screenshots"></a>
+<a name="see-it-in-action"></a>
+
+## Настоящая программа
 
 <a href="https://phishdestroy.github.io/TgWitness/demo/?lang=ru">
 <picture>
@@ -29,43 +56,10 @@
 </picture>
 </a>
 
-<a name="highlights"></a>
-<a name="what-tgwitness-does"></a>
+<p align="center"><sub>Запись экрана программы с вымышленными данными. Нажмите, чтобы попробовать без входа в Telegram.</sub></p>
 
-## Возможности
-
-- **Экспорт** чатов и медиа в HTML в стиле Telegram и в JSON, совместимый с Telegram Desktop.
-- **Наблюдение**: новые сообщения, сохранённые версии каждой правки, отметки об удалении.
-- **[Публичные каналы](PUBLIC-CHANNELS.md)** без аккаунта и API-ключа, с несколькими свидетелями на один канал.
-- **[Расследование](INVESTIGATION-MODE.md)**: поиск по тексту, локальное распознавание картинок и речи, кошельки и контакты во всех чатах сразу.
-- **[Отчёт](CASE_REPORTS.md)** в PDF, HTML или JSON с обложкой, графиками и хронологией.
-- **[Доказательства](EVIDENCE.md)**: подписанный журнал с цепочкой хешей, внешние метки времени и верификатор в каждом доказательном архиве.
-- **То, что обычный экспорт пропускает**: [исчезающие медиа](EPHEMERAL-MEDIA.md) и [секретные чаты](PSEUDO-SECRET.md).
-
-Всё работает у вас: сессии зашифрованы, панель по умолчанию открыта только на localhost, телеметрии нет. TgWitness хранит только то, что видел: правку или удаление до начала наблюдения восстановить нельзя.
-
-<a name="quick-start"></a>
-
-## Установка
-
-**Linux и macOS**
-
-```sh
-curl -fsSL https://get.destroy.tools/install.sh | bash
-```
-
-**Windows**
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.destroy.tools/install.ps1 | iex"
-```
-
-Python входит в комплект, подписи проверяются. На сервере Ubuntu запускайте от root, на своём компьютере от обычного пользователя. Чтобы обновиться, повторите команду и выполните `tgwitness restart`.
-[Проверить перед запуском](INSTALLATION.md) · [Docker](DEPLOYMENT.md) · [Из исходников](QUICKSTART.md) · [Релизы](https://github.com/phishdestroy/TgWitness/releases)
-
-<a name="see-it-in-action"></a>
-
-## Как это выглядит
+<details>
+<summary><strong>Ещё экраны</strong></summary>
 
 <table>
 <tr>
@@ -90,6 +84,8 @@ Python входит в комплект, подписи проверяются. 
 </tr>
 </table>
 
+</details>
+
 <a href="OPERATOR-INCOMPATIBILITY.md">
 <picture>
   <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/readme-gdpr-impunity-mobile-static.svg">
@@ -101,20 +97,46 @@ Python входит в комплект, подписи проверяются. 
 
 [Уведомление для операторов →](OPERATOR-INCOMPATIBILITY.md) · [Первоисточник](https://phishdestroy.io/steam_dossier/taylor_wessing)
 
+<a name="quick-start"></a>
+
+## Установка
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-install-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-install-static.svg">
+  <source media="(max-width: 640px)" srcset="../assets/presentation/story-install-mobile.svg">
+  <img src="../assets/presentation/story-install.svg" width="1200" alt="Одна команда скачивает, проверяет и ставит TgWitness, затем панель открывается на вашем компьютере.">
+</picture>
+
+**Linux и macOS**
+
+```sh
+curl -fsSL https://get.destroy.tools/install.sh | bash
+```
+
+**Windows**
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.destroy.tools/install.ps1 | iex"
+```
+
+Python входит в комплект, подписи проверяются. На сервере Ubuntu запускайте от root, на своём компьютере от обычного пользователя. Чтобы обновиться, повторите команду и выполните `tgwitness restart`.
+[Проверить перед запуском](INSTALLATION.md) · [Docker](DEPLOYMENT.md) · [Из исходников](QUICKSTART.md) · [Релизы](https://github.com/phishdestroy/TgWitness/releases)
+
 <a name="how-it-works"></a>
 
 ## Проверить может каждый
 
 <a href="EVIDENCE.md">
 <picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/readme-proof-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/readme-proof-static.svg">
-  <source media="(max-width: 640px)" srcset="../assets/presentation/readme-proof-mobile.svg">
-  <img src="../assets/presentation/readme-proof.svg" width="1200" alt="Три проверки: изменённая запись не проходит проверку; веб-страница и два аккаунта записали один канал; верификатор из архива проверяет всё без сети. Значения вымышлены.">
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-tamper-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-tamper-static.svg">
+  <source media="(max-width: 640px)" srcset="../assets/presentation/story-tamper-mobile.svg">
+  <img src="../assets/presentation/story-tamper.svg" width="1200" alt="Измените одно слово, и проверка не пройдёт. Цепочка из пяти вымышленных записей рвётся на изменённой, верификатор называет её: Changed content at event 3.">
 </picture>
 </a>
 
-Проверено на 3 598 381 публичной записи в 48 архивах. [Замеры](../EXPORT-BENCHMARK-2026-11-06.md) · [Как устроены доказательства](EVIDENCE.md) · [Вопросы и проверки](QUESTIONS-AND-CHECKS.md) · [Разбор подписанного ответа по GDPR](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/)
+Цифры в счётчиках взяты из [описанных прогонов](../EXPORT-BENCHMARK-2026-11-06.md). [Как устроены доказательства](EVIDENCE.md) · [Вопросы и проверки](QUESTIONS-AND-CHECKS.md) · [Разбор подписанного ответа по GDPR](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/)
 
 <details>
 <summary><strong>Проверьте архив-образец сами</strong></summary>
@@ -123,11 +145,11 @@ Python входит в комплект, подписи проверяются. 
 
 ```sh
 curl -LO https://phishdestroy.github.io/TgWitness/demo/downloads/tgwitness-demo.zip
-unzip -o tgwitness-demo.zip verify.py
-python verify.py tgwitness-demo.zip
+python -m zipfile -e tgwitness-demo.zip demo
+python demo/verify.py tgwitness-demo.zip
 ```
 
-Верная подпись означает, что байты не менялись после подписания. Последняя строка начинается с `EVIDENCE: minimum not met`, пока вы не передадите в `--fingerprint` отпечаток ключа, полученный по отдельному каналу. [Порядок проверки](../wiki/Exports-and-Verification.md)
+В конце вывода будет `Integrity verified`: байты не менялись после подписания. Там же сказано, что подписавший не подтверждён (`unpinned`), пока вы не передадите в `--fingerprint` отпечаток ключа, полученный по отдельному каналу. [Порядок проверки](../wiki/Exports-and-Verification.md)
 
 </details>
 
