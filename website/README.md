@@ -30,7 +30,6 @@ Landing page, docs and demo. The app UI lives in
 ```sh
 python tools/sync_notice.py --check
 python tools/build_site.py
-python tools/check_site.py
 ```
 
 Edit source files here, not the output in `dist/`. Check keyboard navigation,

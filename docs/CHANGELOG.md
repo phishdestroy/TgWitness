@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [Unreleased](#unreleased)
 - [1.2.1 · 26 December 2026](#121--26-december-2026)
 - [1.2.0 · 25 December 2026](#120--25-december-2026)
 - [1.1.5 · 23 December 2026](#115--23-december-2026)
@@ -32,6 +33,12 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## Unreleased
+
+- The **Wallets and links** and **Analysis** tabs of the `/watch` page open while the CSV file of all findings is being made or the posts behind a finding are being looked up. Until now they waited until every saved post had been read, which on a long journal took far longer than the four seconds the page allows itself.
+- Closing or leaving a page while it loads no longer writes an error with a full traceback to the program log.
+- Panel translations: buttons and statuses that had the wrong meaning are corrected in 24 languages. **Discard selected**, which deletes failed deliveries for good, read as "clear the selection" in Russian, Arabic, Thai and Chinese; **Resume** read as a CV, a profile or a summary in seven languages; **Failed**, **Queued** and **Skipped** were left in English.
 
 ## 1.2.1 · 26 December 2026
 

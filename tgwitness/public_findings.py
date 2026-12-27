@@ -16,6 +16,7 @@ WATCHED_AS = {"wallet": "wallet", "domain": "domain", "url": "url", "telegram-in
 ORIGIN, LIST_NAME = "public_channels", "Public channels"
 QR, RECOGNIZED = "qr code", "recognized text"
 BATCH = 500
+TURN_SECONDS = 0.5
 
 
 def as_entry(kind, value, normalized=None):
@@ -277,13 +278,26 @@ class Findings:
                     **{key: found[key] for key in watchlists.Listing.model_fields if key in found}, "enabled": True}), actor, chats)
             watchlists.add_entries(self.store, found["id"], [entry], actor, chats, after=head)
 
+    def catch_up(self, chat_ids):
+        """Reads these chats to the end in short turns, so a page asked for meanwhile does not wait for all of it."""
+        left = list(chat_ids)
+        while left:
+            with self.lock:
+                until = time.monotonic() + TURN_SECONDS
+                while left and time.monotonic() < until and self.read(left[-1], until)["done"]:
+                    left.pop()
+            if left:
+                time.sleep(0.01)
+
     def csv(self, names):
+        self.catch_up(names)
         items, _ = self.collected(names)
         items.sort(key=lambda item: indicators.KINDS.index(item["kind"]))
         return indicators.csv_bytes(items)
 
     def posts(self, chat_ids, identity):
         """The posts that name this value in any saved version or picture, or that make up a pattern."""
+        self.catch_up(chat_ids)
         with self.lock:
             self.recognized()
             found = public_patterns.posts(self, chat_ids, identity)

@@ -35,14 +35,9 @@ errors and flagged corrupt packets fail the job instead of silently skipping
 frames. Some mutations are valid media, so the regression corpus distinguishes
 rejections from successful, bounded decodes.
 
-Install `espeak-ng` on the Linux test host, build the image, and set
-`TGWITNESS_MEDIA_IMAGE`. Prepare the small English test model outside the source
-tree with `python tools/prepare_media_test_model.py --output /path/to/test-model`,
-then set `TGWITNESS_WHISPER_MODEL_DIR` to that directory and run
-`python tools/check_media_worker.py`. Preparation downloads 78.1 MB from the
-fixed Systran `faster-whisper-tiny.en` revision recorded in the helper and verifies
-all four file sizes and SHA-256 hashes. The model is MIT licensed; its source and
-the original Whisper license are linked in the preparation receipt.
+The image is checked with maintainer tools that are not part of the public source,
+on a Linux host with `espeak-ng` and the MIT-licensed Systran `faster-whisper-tiny.en`
+model at a fixed revision with verified file sizes and SHA-256 hashes.
 
 The check runs the native decoder regression harness, real English and Russian
 OCR on generated images, and real ASR on speech generated locally by espeak-ng.

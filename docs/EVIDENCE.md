@@ -1002,8 +1002,9 @@ The off-site copy (**Settings → Notifications and off-site copy → Off-site c
 **More tools → Extras → Evidence & backups**; off by default) uploads journal segments, preserved files, checkpoints
 with their timestamps and finished chat exports to S3-compatible storage, encrypted with
 AES-256-GCM before upload under a key kept in the workspace vault; Object Lock retention applies
-when the bucket supports it. Without the downloaded key the copy cannot be read. Restore and verify
-with `python -m tgwitness.replica restore --key-file KEY.json --out DIR`.
+when the bucket supports it. Without the downloaded key the copy cannot be read. To restore and verify,
+set `TGWITNESS_S3_ACCESS_KEY` and `TGWITNESS_S3_SECRET_KEY` to credentials that can read the bucket, then run
+`python -m tgwitness.replica restore --key-file KEY.json --out DIR`.
 
 Restore requires an empty ordinary directory. Downloads and decrypted objects stay in private
 temporary storage until the entire journal and every retained checkpoint verify. Unsafe object
