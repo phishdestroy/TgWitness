@@ -61,13 +61,6 @@ def main_cover(display, text, mobile, still):
     d.add('<defs><linearGradient id="headline" x2="1" y2=".3">'
           '<stop stop-color="#9dbbff"/><stop offset="1" stop-color="#92e0cc"/>'
           '</linearGradient></defs>')
-    if not still:
-        d.add('''<style>
-.readme-stage{animation:readme-stage 12.6s ease-in-out infinite}
-.stage-1{animation-delay:-8.4s}.stage-2{animation-delay:-4.2s}
-@keyframes readme-stage{0%,26%,100%{opacity:1}33%,93%{opacity:.13}}
-@media(prefers-reduced-motion:reduce){.readme-stage{animation:none;opacity:1}}
-</style>''')
     mark(d, 40, 32)
     d.text("TgWitness", 89, 60, 29, INK, 700, -.8)
     d.text("TELEGRAM INVESTIGATIONS", 40, 101, 13 if mobile else 12, BLUE, 600, 1.4)
@@ -95,8 +88,13 @@ def main_cover(display, text, mobile, still):
         yy = y+49+i*72
         d.add(f'<rect x="{x+16}" y="{yy}" width="{w-32}" height="64" rx="10" '
               'fill="#152b42" stroke="#30485f"/>')
-        d.add(f'<rect class="readme-stage stage-{i}" x="{x+16}" y="{yy}" width="{w-32}" '
-              f'height="64" rx="10" fill="none" stroke="{color}" stroke-width="1.5"/>')
+        glow = "" if still else ' fill-opacity=".12"'
+        # Browsers do not play opacity-only CSS animations in an SVG used as an image.
+        motion = "" if still else (
+            '<animate attributeName="opacity" values="1;1;.13;.13;1" keyTimes="0;.26;.33;.93;1" '
+            f'dur="12.6s" begin="{(0, -8.4, -4.2)[i]}s" repeatCount="indefinite"/>')
+        d.add(f'<rect x="{x+16}" y="{yy}" width="{w-32}" height="64" rx="10" '
+              f'fill="{"none" if still else color}"{glow} stroke="{color}" stroke-width="1.5">{motion}</rect>')
         d.text(f"0{i+1}", x+30, yy+39, 15, color, 600)
         d.text(label, x+66, yy+22, 13 if mobile else 11, color, 600, .6)
         d.text(message, x+66, yy+49, 23 if mobile else 21, INK, 600)

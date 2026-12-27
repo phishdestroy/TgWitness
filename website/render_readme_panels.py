@@ -339,12 +339,73 @@ def codes_feature(still):
     return feature_footer(body, "Every hit points to its message.")
 
 
+def mark(x, y, color, ok=True):
+    path = f"m{x-6} {y} 5 5 8-10" if ok else f"m{x-5} {y-5} 10 10m0-10-10 10"
+    return (f'<circle cx="{x}" cy="{y}" r="13" fill="{color}"/><path d="{path}" fill="none" stroke="#0b1a2b" '
+            'stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def tamper_feature(still):
+    body = panel(540, "01 / TAMPER CHECK", "Change one word.", "The archive no longer passes.", RED)
+    body += box(24, 168, 552, 294, fill="#091726")
+    body += box(44, 188, 508, 86, color="#4c7c70")
+    body += label("SIGNED RECORD", 64, 217, 16, GREEN, 600, 1)
+    body += label("Meet at 16:00", 64, 253, 26, INK, 600)
+    body += mark(520, 231, GREEN)
+    body += trace("M300 275V304", RED, still, .1, .28)
+    changed = box(44, 306, 508, 86, color=RED, fill="#2a1a24")
+    changed += label("CHANGED LATER", 64, 335, 16, RED, 600, 1)
+    changed += label("Meet at 17:30", 64, 371, 26, INK, 600)
+    changed += mark(520, 349, RED, False)
+    body += reveal(changed, still, .3)
+    body += reveal(box(44, 408, 508, 38, color=RED, fill="#3a1f26", radius=8)
+                   + centered("CHECK FAILED", 298, 434, 19, RED, 600), still, .52)
+    return feature_footer(body, "One changed byte is enough.")
+
+
+def witnesses_feature(still):
+    body = panel(540, "02 / WITNESSES", "Several witnesses.", "Each one records the channel.", GOLD)
+    body += box(24, 168, 552, 294, fill="#091726")
+    body += box(44, 188, 508, 58, color=GOLD)
+    body += label("Channel post changed", 64, 225, 23, INK, 600)
+    rows = [("Web page", "14 s later", .2), ("Account A", "2 s later", .34), ("Account B", "3 s later", .48)]
+    for i, (name, seen, start) in enumerate(rows):
+        y = 262 + i*48
+        row = box(44, y, 508, 40, color="#6e624c", radius=8)
+        row += mark(70, y+20, GREEN)
+        row += label(name, 98, y+27, 20, INK, 600)
+        row += label(seen, 440, y+27, 18)
+        body += reveal(row, still, start)
+    body += reveal(box(44, 410, 508, 38, color=GOLD, fill="#302b25", radius=8)
+                   + centered("SEEN BY 3", 298, 436, 19, GOLD, 600), still, .64)
+    return feature_footer(body, "Each has its own journal and key.")
+
+
+def verifier_feature(still):
+    body = panel(540, "03 / VERIFIER", "Check it without us.", "The verifier is in the archive.", GREEN)
+    body += box(24, 168, 552, 294, fill="#091726")
+    body += box(44, 188, 508, 58, color="#4c7c70")
+    body += label("python verify.py", 64, 225, 23, INK)
+    for i, name in enumerate(["Files unchanged", "Records linked", "Signatures valid"]):
+        y = 262 + i*48
+        body += box(44, y, 508, 40, color="#36516b", radius=8)
+        body += label(name, 98, y+27, 20, INK, 600)
+        body += f'<circle cx="70" cy="{y+20}" r="12" fill="none" stroke="{MUTED}" stroke-width="2"/>'
+        body += reveal(mark(70, y+20, GREEN), still, .16+i*.14)
+    body += reveal(box(44, 410, 508, 38, color="#4c7c70", fill="#15312d", radius=8)
+                   + centered("ARCHIVE VERIFIED", 298, 436, 19, GREEN, 600), still, .62)
+    return feature_footer(body, "Runs offline, on your computer.")
+
+
 def mode_cards(still):
     entries = [("first-start", first_start_feature, "The first start asks one question: just download, follow chats or evidence for a case. The panel shows only the sections that choice needs."),
                ("system-map", system_map_feature, "Illustrated system map: panel, collector, Telegram, journal, witness and outside services, with network observations. Fictional values."),
                ("subject", subject_feature, "A subject card with Telegram's labels, and a later snapshot that records a username and photo change. Fictional identity."),
                ("plan", plan_feature, "A conversation plan whose goals close with journal records, with measured reply time and activity hours. Fictional values."),
-               ("codes", codes_feature, "A payment QR code decoded to a checksum-valid EVM address that triggers a watchlist hit. Fictional values.")]
+               ("codes", codes_feature, "A payment QR code decoded to a checksum-valid EVM address that triggers a watchlist hit. Fictional values."),
+               ("tamper", tamper_feature, "A signed record is changed later and the archive fails verification. Fictional values."),
+               ("witnesses", witnesses_feature, "The web page and two accounts record the same change of a channel post, each with its own delay. Fictional values."),
+               ("verifier", verifier_feature, "The verifier from the archive checks files, record links and signatures offline. Fictional values.")]
     for name, draw, description in entries:
         path = OUT / ("readme-mode-" + name + ("-static" if still else "") + ".svg")
         path.write_text(svg(600, 540, description, draw(still)), encoding="utf-8")
@@ -355,6 +416,8 @@ def mode_layouts():
                  "Pick the task. See every route. Guided first start and system map, illustrated with fictional values.")
     card_layouts(("subject", "plan", "codes"), "readme-mode-", "readme-documentation", 540,
                  "Know the other side. Plan what to obtain. Catch the wallet. Illustrated case documentation with fictional values.")
+    card_layouts(("tamper", "witnesses", "verifier"), "readme-mode-", "readme-proof", 540,
+                 "Change one word and the check fails. Several witnesses record one channel. Check the archive offline. Illustrated with fictional values.")
 
 
 def services(still):

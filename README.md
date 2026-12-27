@@ -18,9 +18,9 @@
 <p align="center"><a href="https://tgwitness-demo.destroy.tools/">Watch live capture</a> · <a href="#what-tgwitness-does">What you can do</a> · <a href="docs/CHANGELOG.md">Release notes</a></p>
 
 <p align="center">
-  <a href="docs/CHANGELOG.md"><img src="docs/assets/presentation/identity-meta-version.svg" width="146" height="30" alt="v1.2.1"></a>
+  <a href="docs/CHANGELOG.md"><img src="docs/assets/presentation/identity-meta-version.svg" width="70" height="30" alt="v1.2.1"></a>
   <a href="docs/VERIFICATION.md"><img src="docs/assets/presentation/identity-meta-verification.svg" width="158" height="30" alt="Tested environments"></a>
-  <img src="docs/assets/presentation/identity-meta-languages.svg" width="279" height="30" alt="25 interface languages · 26 guide languages">
+  <img src="docs/assets/presentation/identity-meta-languages.svg" width="281" height="30" alt="25 interface languages · 26 guide languages">
   <a href="LICENSE"><img src="docs/assets/presentation/identity-meta-license.svg" width="60" height="30" alt="MIT"></a>
 </p>
 
@@ -42,16 +42,80 @@
 
 ## What it does that a chat export doesn't
 
-| Capability | What you get |
-| --- | --- |
-| **Deleted messages stay readable** | When a message is edited or deleted, every version TgWitness already captured stays in the record, next to the deletion notice and its time. [Collection →](docs/COLLECTION.md) |
-| **Self-destructing media is saved** | Timed photos, videos and voice messages go to a dedicated top-priority worker, even when that file type is otherwise excluded. [Self-destructing media →](docs/EPHEMERAL-MEDIA.md) |
-| **Secret Chats** | Record end-to-end encrypted Secret Chats that TgWitness starts or accepts. The protocol module installs from the panel with one button and is checked file by file before it loads. [Secret Chats →](docs/PSEUDO-SECRET.md) |
-| **Capture on GitHub, not on your machine** *(preview)* | Start a capture from your fork: a GitHub-hosted runner exports with pinned code and a fresh Telegram session, GitHub attests the archive, and only you can decrypt the delivery. A reviewer can check which code collected it. [GitHub capture →](docs/SEALED-ACTIONS.md) |
-| **Proof that nothing was changed** | Every observation goes into a signed, hash-linked journal. Exports carry a standalone verifier, RFC 3161 and OpenTimestamps timestamps and drand rounds; an independent witness can keep checkpoints on another server. [Evidence →](docs/EVIDENCE.md) |
-| **Hardware-attested collection** | Run the collector in an Intel TDX confidential VM: the host cannot read its memory, and the processor signs what runs inside. [Intel TDX →](docs/PHALA.md) |
-| **The official app as a witness** *(preview)* | Record Telegram Web or Telegram Desktop itself — screenshots, rendered pages and video — without TgWitness's own API client. [Official-client capture →](docs/OPTIONAL-CAPTURE.md) |
-| **Tools for scam cases** | Open a bot's mini app in an isolated browser and record what it does, walk Telegram's similar-channel suggestions, run local OCR and transcription, and connect findings on a Case Board. [Investigation →](docs/INVESTIGATION.md) |
+| | Telegram Desktop export | TgWitness |
+| --- | :---: | :---: |
+| Chats and media in HTML and JSON | ✓ | ✓ |
+| Keeps watching for new messages | — | ✓ |
+| Every captured version of an edit | — | ✓ |
+| Records when a message is deleted | — | ✓ |
+| Public channels without an account | — | ✓ |
+| Several witnesses on one channel | — | ✓ |
+| Wallets and contacts across chats | — | ✓ |
+| PDF report with charts | — | ✓ |
+| Signed, verifiable archive | — | ✓ |
+
+TgWitness can only keep what it saw: an edit or deletion from before it started watching cannot be recovered.
+
+## Proof anyone can check
+
+<a href="docs/EVIDENCE.md">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-proof-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-proof-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-proof-mobile.svg">
+  <img src="docs/assets/presentation/readme-proof.svg" width="1200" alt="Three animated checks: a changed record fails verification, the web page and two accounts record the same channel, and the verifier from the archive checks everything offline. Fictional values.">
+</picture>
+</a>
+
+**3,598,381 records · 48 verified archives.** Documented public-history runs from 6 November 2026. [Measurements and verification →](docs/EXPORT-BENCHMARK-2026-11-06.md)
+
+[How the proof works →](#how-it-works) · [Witnesses for a channel](docs/PUBLIC-CHANNELS.md#witnesses) · [Evidence guide](docs/EVIDENCE.md)
+
+## See it in action
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/PUBLIC-CHANNELS.md"><img src="docs/assets/presentation/readme-shot-channels.webp" width="100%" alt="The public channels page: Watch any public channel. No account needed."></a>
+<br><strong>Public channels, no account</strong><br>
+Paste a link. Posts, edits and removals are saved without a Telegram login or API key. <a href="docs/PUBLIC-CHANNELS.md">Public channels →</a>
+</td>
+<td width="50%" valign="top">
+<a href="docs/COLLECTION.md"><img src="docs/assets/presentation/readme-shot-changes.webp" width="100%" alt="A report section showing the original and edited text of a fictional message side by side, with the time and signed record of each version."></a>
+<br><strong>Before and after, side by side</strong><br>
+Every captured version stays, with its time and signed record number. <a href="docs/COLLECTION.md">Collection →</a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/CASE_REPORTS.md"><img src="docs/assets/presentation/readme-shot-report.webp" width="100%" alt="The cover of a signed evidence dossier with fictional case details and record counts."></a>
+<br><strong>A report people can read</strong><br>
+Cover, charts, timeline and transcript in PDF, HTML or JSON, with a verifier in the archive. <a href="docs/CASE_REPORTS.md">Reports →</a>
+</td>
+<td width="50%" valign="top">
+<a href="docs/SYSTEM-MAP.md"><img src="docs/assets/presentation/readme-shot-network.webp" width="100%" alt="The network map of a fictional workspace: accounts, proxies and Telegram data centers."></a>
+<br><strong>Where every connection goes</strong><br>
+Accounts, proxies, WARP and Telegram data centers on one live map. <a href="docs/SYSTEM-MAP.md">System map →</a>
+</td>
+</tr>
+</table>
+
+<sub>Real screens with fictional records.</sub>
+
+<!-- operator-notice:start -->
+
+<a href="docs/OPERATOR-INCOMPATIBILITY.md">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile.svg">
+  <img src="docs/assets/presentation/readme-gdpr-impunity.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
+</picture>
+</a>
+
+[Read the operator notice →](docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing)
+
+<!-- operator-notice:end -->
 
 <a name="quick-start"></a>
 <a name="run-it-on-your-machine"></a>
@@ -100,20 +164,23 @@ Choose a task when you open the panel:
 | **Follow chats** | Collect accessible history and keep observing new messages, captured edits and deletion notices. |
 | **Evidence for a case** | Select records, add a cover and charts, then share PDF, HTML or JSON reports with verification data. |
 
-RFC 3161 and OpenTimestamps timestamps are on by default whenever requests outside Telegram have a route, and every evidence export timestamps its last record before it is built; the `.tsr` and `.ots` files in `anchors/` let anyone check an archive. When the server's IP is hidden and no separate proxy is set for outside requests, archives carry no external time and say so. **Evidence for a case** also records drand rounds, saves all files, hides the server's IP address from Telegram and turns off Telegram actions from the panel.
+**When an ordinary export is not enough**
+
+| Mode | What it adds |
+| --- | --- |
+| [Self-destructing media](docs/EPHEMERAL-MEDIA.md) | Timed photos, videos and voice messages go to a dedicated top-priority worker, even when that file type is otherwise excluded. |
+| [Secret Chats](docs/PSEUDO-SECRET.md) | Records end-to-end encrypted chats that TgWitness starts or accepts. The protocol module installs from the panel with one button and is checked file by file. |
+| [Scam investigation](docs/INVESTIGATION.md) | Opens a bot's mini app in an isolated browser, walks similar channels, runs local OCR and transcription, and connects findings on a Case Board. |
+| [GitHub capture](docs/SEALED-ACTIONS.md) *(preview)* | A GitHub-hosted runner exports with pinned code and a fresh session. GitHub attests the archive; only you can decrypt it. |
+| [Intel TDX](docs/PHALA.md) | Collects in a confidential VM: the host cannot read its memory, and the processor signs what runs inside. |
+| [Official-client capture](docs/OPTIONAL-CAPTURE.md) *(preview)* | Records Telegram Web or Telegram Desktop itself: screenshots, rendered pages and video. |
+
+Also included: profiles, avatars and gifts with a [history of changes](docs/PANEL.md), and [separate workspaces and keys](docs/COLLECTION-MODES.md) for each account.
 
 <details>
-<summary><strong>All capabilities · people, reports, accounts, Secret Chats and verification</strong></summary>
+<summary><strong>Timestamps and evidence defaults</strong></summary>
 
-| You want to… | What you get |
-| --- | --- |
-| **Keep what was said** | Messages, captured edits, deletion notices and preserved files in a signed journal. [Collection →](docs/COLLECTION.md) |
-| **Understand the people** | Available profiles, avatar and gift observations with dates, bio links and a history of changes. Collection can pause and resume. [Panel →](docs/PANEL.md) |
-| **Make a clear report** | Pick chats or individual messages, edit the cover, choose a design and charts, then preview and download PDF, HTML or JSON. [Reports →](docs/CASE_REPORTS.md) |
-| **Export once or keep watching** | Account exports, accessible history and continuous observation, with separate workspaces and keys for each account. [Collection modes →](docs/COLLECTION-MODES.md) |
-| **Watch a public channel without an account** | Paste a link: posts, edits and removals from the channel's web page go into the same signed journal. [Public channels →](docs/PUBLIC-CHANNELS.md) |
-| **Work with Secret Chats** | An integrated conversation view and exports for chats created or accepted by TgWitness, using a protocol module the panel installs with one button. [Secret Chats →](docs/PSEUDO-SECRET.md) |
-| **Let someone check the result** | Signed archives, a standalone verifier, retained checkpoints and optional timestamps, GitHub acquisition attestations or Intel TDX measurements. [Checks →](docs/EVIDENCE.md) |
+RFC 3161 and OpenTimestamps timestamps are on by default whenever requests outside Telegram have a route, and every evidence export timestamps its last record before it is built; the `.tsr` and `.ots` files in `anchors/` let anyone check an archive. When the server's IP is hidden and no separate proxy is set for outside requests, archives carry no external time and say so. **Evidence for a case** also records drand rounds, saves all files, hides the server's IP address from Telegram and turns off Telegram actions from the panel.
 
 </details>
 
@@ -150,7 +217,7 @@ Source visibility, unavailable data and collection gaps remain visible in the sa
 
 ## A record someone else can check
 
-Captured observations form a signed, hash-linked journal. Exports include preserved files and a verifier; recipients can check them against a signing-key fingerprint received separately.
+Captured observations form a signed, hash-linked journal. Exports include preserved files and a verifier; recipients can check them against a signing-key fingerprint received separately. RFC 3161, OpenTimestamps and drand add outside time, and an [independent witness](docs/WITNESS.md) can keep checkpoints on another server. [Evidence →](docs/EVIDENCE.md)
 
 <picture>
   <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/casework-chain-mobile-static.svg">
@@ -158,8 +225,6 @@ Captured observations form a signed, hash-linked journal. Exports include preser
   <source media="(max-width: 640px)" srcset="docs/assets/presentation/casework-chain-mobile.svg">
   <img src="docs/assets/presentation/casework-chain.svg" width="1200" alt="New messages, saved edits and deletion observations form a linked, signed journal. Verify it against an independently trusted key.">
 </picture>
-
-**3,598,381 records · 48 verified archives.** Documented public-history runs from 6 November 2026. [Measurements and verification →](docs/EXPORT-BENCHMARK-2026-11-06.md)
 
 <details>
 <summary><strong>Try the verifier on a sample archive</strong></summary>
@@ -268,21 +333,6 @@ Sessions and credentials stay in the encrypted vault. The [System map](docs/SYST
 [Repository guide](docs/CODE-MAP.md) · [Contributing](.github/CONTRIBUTING.md) · [Project guide](docs/PROJECT-GUIDE.md)
 
 </details>
-
-<!-- operator-notice:start -->
-
-<a href="docs/OPERATOR-INCOMPATIBILITY.md">
-<picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-static.svg">
-  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile.svg">
-  <img src="docs/assets/presentation/readme-gdpr-impunity.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
-</picture>
-</a>
-
-[Read the operator notice →](docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing)
-
-<!-- operator-notice:end -->
 
 <details>
 <summary><strong>Read the project overview in your language</strong></summary>
