@@ -86,6 +86,21 @@ Accounts, proxies, WARP and Telegram data centers on one live map. <a href="docs
 
 <sub>Real screens with fictional records.</sub>
 
+<!-- operator-notice:start -->
+
+<a href="docs/OPERATOR-INCOMPATIBILITY.md">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile.svg">
+  <img src="docs/assets/presentation/readme-gdpr-impunity.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
+</picture>
+</a>
+
+[Read the operator notice →](docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing)
+
+<!-- operator-notice:end -->
+
 <a name="quick-start"></a>
 <a name="run-it-on-your-machine"></a>
 
@@ -304,21 +319,6 @@ Sessions and credentials stay in the encrypted vault. The [System map](docs/SYST
 [Repository guide](docs/CODE-MAP.md) · [Contributing](.github/CONTRIBUTING.md) · [Project guide](docs/PROJECT-GUIDE.md)
 
 </details>
-
-<!-- operator-notice:start -->
-
-<a href="docs/OPERATOR-INCOMPATIBILITY.md">
-<picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-static.svg">
-  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile.svg">
-  <img src="docs/assets/presentation/readme-gdpr-impunity.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
-</picture>
-</a>
-
-[Read the operator notice →](docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing)
-
-<!-- operator-notice:end -->
 
 <details>
 <summary><strong>Read the project overview in your language</strong></summary>
