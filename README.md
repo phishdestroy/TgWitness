@@ -44,6 +44,31 @@
 Chats export to a Telegram-style HTML view and Desktop-compatible JSON. TgWitness keeps only what it saw: it cannot recover an edit or deletion from before it started watching.
 [Search](docs/SEARCH.md) · [OCR and transcription](docs/MEDIA-ANALYSIS.md) · [Secret Chats](docs/PSEUDO-SECRET.md) · [Whole-account export](docs/ACCOUNT-EXPORT.md) · [System map](docs/SYSTEM-MAP.md)
 
+<a name="why-zero-trust"></a>
+
+## Why zero trust
+
+<a href="https://phishdestroy.github.io/TgWitness/docs/signed-export/">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-trust-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-trust-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/story-trust-mobile.svg">
+  <img src="docs/assets/presentation/story-trust.svg" width="1200" alt="Zero trust case study. Dr. Tobias Schelinski and Dr. Patrick Zurheide of Taylor Wessing signed an answer to a GDPR request. The black boxes in its file come off with one keystroke.">
+</picture>
+</a>
+
+One of [The Best Lawyers in Germany 2026](https://web.archive.org/web/20261120110833/https://www.taylorwessing.com/en/people/germany/hamburg/dr-tobias-schelinski) for IT law and a partner from a firm with [five JUVE stars for data law](https://web.archive.org/web/20261120110938/https://www.taylorwessing.com/de/insights-and-events/news/media-centre/press-releases/2025/07/juve-ranking-2025-im-it-recht-und-datenschutz) answered one GDPR request. If their signed file cannot be taken on trust, no file can.
+
+| Taken on trust | What the file shows |
+| --- | --- |
+| A qualified signature | [905,672 characters](https://phishdestroy.github.io/TgWitness/docs/signed-export/#signature) still readable under the black boxes |
+| Data "cleaned by hand" for a full month | [36 seconds](https://phishdestroy.github.io/TgWitness/docs/signed-export/#refuted) from creation to last change, for 830 pages |
+| Third-party rights protected | Logins of [more than 1,800 other people](https://phishdestroy.github.io/TgWitness/docs/signed-export/#under) in the same file |
+| 1,938 complaints, "regardless of the details" | [50 of 1,995](https://phishdestroy.github.io/TgWitness/docs/signed-export/#convenient) left readable, 1,944 covered over |
+
+A signature says who sent a file. It does not say that the file is complete or true. TgWitness exports carry their own proof, so nobody has to believe the sender, including us.
+[Read the case study](https://phishdestroy.github.io/TgWitness/docs/signed-export/) · [The 106-day file](docs/TAYLOR-WESSING-GDPR-FILE.md)
+
 <a name="screenshots"></a>
 <a name="see-it-in-action"></a>
 

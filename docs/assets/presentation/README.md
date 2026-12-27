@@ -16,7 +16,7 @@ README, Wiki and documentation artwork. Screenshots use demo records.
 | `casework-hero*`, `casework-handbook*` | Project message-history cover and Wiki cover |
 | `readme-nav-*` | README buttons, including live capture, with shorter phone labels |
 | `readme-features*`, `readme-feature-*` | Export, investigation and saved-version animations |
-| `story-*` | README animations: cover, feature cards, installer, counters and the tamper check |
+| `story-*` | README animations: cover, feature cards, zero-trust case, installer, counters and the tamper check |
 | `readme-proof*` | Tamper check, channel witnesses and offline verifier animations |
 | `readme-channel-witnesses*` | One public channel, its witnesses and the agreement report |
 | `readme-start-map*`, `readme-documentation*`, `readme-mode-*` | First start, system map, subject card, conversation plan and wallet-code animations |

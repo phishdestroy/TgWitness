@@ -42,6 +42,31 @@
 Чаты выгружаются в HTML в стиле Telegram и в JSON, совместимый с Telegram Desktop. TgWitness хранит только то, что видел: правку или удаление до начала наблюдения восстановить нельзя.
 [Поиск](SEARCH.md) · [Распознавание текста и речи](MEDIA-ANALYSIS.md) · [Секретные чаты](PSEUDO-SECRET.md) · [Выгрузка всего аккаунта](ACCOUNT-EXPORT.md) · [Карта системы](SYSTEM-MAP.md)
 
+<a name="why-zero-trust"></a>
+
+## Почему нужен zero trust
+
+<a href="https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-trust-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-trust-static.svg">
+  <source media="(max-width: 640px)" srcset="../assets/presentation/story-trust-mobile.svg">
+  <img src="../assets/presentation/story-trust.svg" width="1200" alt="Разбор: зачем нужен zero trust. Dr. Tobias Schelinski и Dr. Patrick Zurheide из Taylor Wessing подписали ответ на запрос по GDPR. Чёрные плашки в файле снимаются одним нажатием.">
+</picture>
+</a>
+
+Один из [лучших юристов Германии 2026 года](https://web.archive.org/web/20261120110833/https://www.taylorwessing.com/en/people/germany/hamburg/dr-tobias-schelinski) по IT-праву (рейтинг Best Lawyers) и партнёр фирмы с [пятью звёздами JUVE за право данных](https://web.archive.org/web/20261120110938/https://www.taylorwessing.com/de/insights-and-events/news/media-centre/press-releases/2025/07/juve-ranking-2025-im-it-recht-und-datenschutz) ответили на один запрос по GDPR. Если на веру нельзя принять даже их подписанный файл, нельзя никакой.
+
+| Что предлагалось принять на веру | Что показывает файл |
+| --- | --- |
+| Квалифицированная подпись | [905 672 символа](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#signature) читаются под чёрными плашками |
+| Данные «чистили вручную» целый месяц | [36 секунд](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#refuted) от создания до последнего изменения, 830 страниц |
+| Права третьих лиц защищены | Логины [более 1 800 посторонних людей](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#under) в том же файле |
+| 1 938 жалоб «независимо от деталей» | [50 из 1 995](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#convenient) оставлены читаемыми, 1 944 закрыты |
+
+Подпись говорит, кто отправил файл. Она не говорит, что файл полный и правдивый. Выгрузки TgWitness несут доказательство в себе, поэтому верить не нужно никому, и нам тоже.
+[Читать разбор](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/) · [Дело о 106 днях](TAYLOR-WESSING-GDPR-FILE.md)
+
 <a name="screenshots"></a>
 <a name="see-it-in-action"></a>
 

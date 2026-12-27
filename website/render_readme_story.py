@@ -1,4 +1,4 @@
-"""Render the animated README story: cover, feature cards, installer, counters and the tamper check.
+"""Render the animated README story: cover, feature cards, zero-trust case, installer, counters and the tamper check.
 
 Every scene is one timeline in seconds. An attribute given as a list of (time, value) pairs is animated;
 the still version of a scene is the same drawing sampled at its poster time.
@@ -688,6 +688,73 @@ def numbers(s, narrow):
     return s.finish(20)
 
 
+def trust(s, narrow):
+    """The zero-trust case: a signed answer by ranked lawyers, and what its own file shows."""
+    s.poster = 11.8
+    s.ground(warm=True)
+    s.defs.append(f'<linearGradient id="hot" x1="0" y1="0" x2="1" y2="0"><stop stop-color="{RED}"/><stop offset="1" stop-color="{GOLD}"/></linearGradient>'
+                  '<linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4f8fc"/><stop offset="1" stop-color="#d5e1ec"/></linearGradient>')
+    left, close = 36 if narrow else 60, [(13.4, 1), (13.8, 0)]
+    big = 53 if narrow else 58
+    lines = (142, 204, 252, 286) if narrow else (132, 198, 242, 274)
+    s.add(s.chip(left, 40, "ZERO TRUST CASE STUDY", RED, 15),
+          s.text(left - 2, lines[0], "Top lawyers signed.", big, 800, track=-1.4), s.text(left - 2, lines[1], "The file disagreed.", big, 800, "url(#hot)", track=-1.4),
+          s.text(left, lines[2], "One GDPR request. 106 days. Two signatures.", 24, 500, SOFT), s.text(left, lines[3], "Real documents, checked byte by byte.", 24, 500, SOFT))
+    # who signed, with the rankings the firm publishes itself
+    wide = 568 if narrow else 590
+    for n, (who, rank) in enumerate((("Dr. Tobias Schelinski", "The Best Lawyers in Germany 2026: IT law"), ("Dr. Patrick Zurheide, LL.M.", "Taylor Wessing: five JUVE stars for data law"))):
+        at, y = .5 + n * .5, (316 if narrow else 302) + n * 74
+        star = "".join(("M" if k == 0 else "L") + f"{number(left + 34 + r * dx)} {number(y + 32 + r * dy)}" for k, (r, dx, dy) in enumerate(
+            (15 if k % 2 == 0 else 6.4, *((0, -1), (.588, -.809), (.951, -.309), (.951, .309), (.588, .809), (0, 1), (-.588, .809), (-.951, .309), (-.951, -.309), (-.588, -.809))[k]) for k in range(10))) + "Z"
+        body = (s.box(left, y, wide, 64, 16, "#152136", GOLD, 1.6, stroke_opacity=".55")
+                + s.move(f'<path d="{star}" fill="{GOLD}"/>', scale=[(0, 0), (at + .3, 0), (at + .8, 1.25), (at + 1.1, 1)], origin=(left + 34, y + 32))
+                + s.text(left + 66, y + 28, who, 21, 700) + s.text(left + 66, y + 51, rank, 18, 500, GOLD))
+        s.add(s.move(body, at=[(0, (-40, 0)), (at, (-40, 0)), (at + .7, (0, 0))], opacity=[(0, 0), (at, 0), (at + .3, 1), *close]))
+    # the answer: text, boxes over it, and one keystroke
+    px, py, pw = (36, 482, 568) if narrow else (690, 40, 450)
+    row, rows = 40, 6
+    sheet = (f'<rect x="{px + 8}" y="{py + 10}" width="{pw}" height="396" rx="14" fill="#000" fill-opacity=".35"/><rect x="{px}" y="{py}" width="{pw}" height="396" rx="14" fill="url(#paper)"/>'
+             + s.text(px + 26, py + 42, "Answer under Art. 15 GDPR", 23, 700, "#13243a") + s.text(px + 26, py + 68, "Annex 1, 830 pages", 17.5, 500, "#50657c")
+             + f'<path d="M{px + 26} {py + 84}h{pw - 52}" stroke="#a9bbcd" stroke-width="1.5"/>')
+    split = 170 if narrow else 144
+    for n in range(rows):
+        y = py + 96 + n * row
+        sheet += s.text(px + 34, y + 22, "login", 18, 500, "#1b3a5e", mono=True) + s.text(px + 34 + split, y + 22, "complaint text", 18, 500, "#1b3a5e", mono=True)
+        go, lift = 2.4 + n * .16, 5.9 + n * .12
+        for x, w in ((px + 26, split - 14), (px + 26 + split, pw - 52 - split)):
+            sheet += s.shape("rect", x=x, y=y, height=30, rx=3, fill="#0a0f16", width=[(0, 0), (go, 0), (go + .3, w), (13.9, w), (14, 0)], opacity=[(0, 1), (lift, 1), (lift + .4, .1), (13.7, .1), (13.9, 1)])
+        sheet += s.shape("rect", x=px + 26, y=y, height=30, rx=3, fill=BLUE, fill_opacity=".32", width=[(0, 0), (5.6 + n * .12, 0), (6.0 + n * .12, pw - 52), (13.7, pw - 52), (13.8, 0)])
+    fy = py + 366
+    sheet += s.check(px + 40, fy - 6, 25, 1.7) + s.text(px + 62, fy, "Qualified signature", 19, 600, "#1a5c49")
+    s.add(s.move(sheet, at=[(0, (0, 36)), (1.1, (0, 36)), (1.8, (0, 0))], opacity=[(0, 0), (1.1, 0), (1.5, 1), *close]))
+    key = f'<rect x="{px + pw - 150}" y="{fy - 34}" width="124" height="46" rx="11" fill="#13243a"/>' + s.text(px + pw - 88, fy - 4, "Ctrl + A", 20, 600, "#fff", "middle", mono=True)
+    s.add(s.move(s.move(key, scale=[(0, .7), (4.6, .7), (5.0, 1), (5.4, 1), (5.5, .88), (5.75, 1)], origin=(px + pw - 88, fy - 11)), opacity=[(0, 0), (4.6, 0), (4.8, 1), *close]),
+          s.ring(px + pw - 88, fy - 11, 5.5, BLUE, 90))
+    # what had to be believed, and what the file shows
+    cw, ch = (276, 178) if narrow else (258, 178)
+    spots = [(36 + n % 2 * 292, 904 + n // 2 * 194) for n in range(4)] if narrow else [(60 + n * 274, 466) for n in range(4)]
+    facts = (("QUALIFIED SIGNATURE", "905,672", "characters still readable", "under the black boxes"), ("CLEANED BY HAND", "36 seconds", "from creation to last", "change, for 830 pages"),
+             ("THIRD-PARTY RIGHTS", "1,800+", "other people's logins", "left in the same file"), ("REGARDLESS OF DETAILS", "50 of 1,995", "complaints left readable,", "1,944 covered over"))
+    for n, ((claim, value, one, two), (x, y)) in enumerate(zip(facts, spots)):
+        at, base = 6.9 + n * .85, 2.0 + n * .2
+        card = (f'<rect x="{x}" y="{y}" width="{cw}" height="{ch}" rx="18" fill="#101f33"/>'
+                + s.shape("rect", x=x, y=y, width=cw, height=ch, rx=18, fill=RED, opacity=[(0, 0), (at, 0), (at + .12, .4), (at + 1, .06), (13.4, .06), (13.8, 0)])
+                + s.shape("rect", x=x, y=y, width=cw, height=ch, rx=18, fill="none", stroke_width=1.8, stroke=[(0, "#5f5540"), (at, "#5f5540"), (at + .2, "#b4564d")])
+                + s.text(x + 20, y + 35, claim, 15, 700, GOLD, track=.7)
+                + f'<path d="M{x + 20} {y + 54}h{cw - 40}" stroke="#2a4461" stroke-width="1.5"/>')
+        shown = s.text(x + 20, y + 102, value, 39, 700, INK, track=-.6) + s.text(x + 20, y + 132, one, 18, 500, SOFT) + s.text(x + 20, y + 156, two, 18, 500, SOFT)
+        card += s.move(s.check(x + 33, y + 103, 25, base + .3) + s.text(x + 56, y + 110, "Taken on trust", 20, 600, MUTE), opacity=[(0, 1), (at - .1, 1), (at + .1, 0)])
+        card += s.move(shown, at=[(0, (0, 18)), (at + .1, (0, 18)), (at + .7, (0, 0))], opacity=[(0, 0), (at + .1, 0), (at + .4, 1)])
+        s.add(s.move(card, opacity=[(0, 0), (base, 0), (base + .4, 1), *close]))
+    note = "Zero trust: check the file, not the title."
+    width, foot = s.width_of(note, 22, 600) + 80, 1316 if narrow else 672
+    x = (s.width - width) / 2
+    s.add(s.move(f'<rect x="{number(x)}" y="{foot - 13}" width="{number(width)}" height="48" rx="24" fill="{MINT}" fill-opacity=".13" stroke="{MINT}" stroke-opacity=".55" stroke-width="1.5"/>'
+                 + s.check(x + 29, foot + 11, 25, 10.9) + s.text(x + 54, foot + 18, note, 22, 600, "#c9f7e6"),
+                 at=[(0, (0, 16)), (10.7, (0, 16)), (11.2, (0, 0))], opacity=[(0, 0), (10.7, 0), (11, 1), *close]))
+    return s.finish()
+
+
 SCENES = {
     "story-cover": (cover, (1200, 742), (640, 1262), 14, "Messages change. Keep the evidence. A fictional chat message is written, edited and deleted; the signed journal keeps all three records and passes verification."),
     "story-edits": (edits, (820, 600), None, 10, "Every edit, side by side: three saved versions of one fictional message with the changed words marked."),
@@ -698,6 +765,7 @@ SCENES = {
     "story-private": (private, (820, 600), None, 10, "Everything runs on your machine: encrypted sessions, a local panel and no telemetry."),
     "story-tamper": (tamper, (1200, 524), (640, 944), 14, "Change one word and the check fails: a linked chain of five records breaks at the changed one and the verifier names it. Fictional records."),
     "story-install": (install, (1200, 420), (640, 424), 12, "The one-line installer downloads, verifies and installs TgWitness, then the panel opens on this computer."),
+    "story-trust": (trust, (1200, 734), (640, 1378), 14, "Zero trust case study. Dr. Tobias Schelinski and Dr. Patrick Zurheide of Taylor Wessing signed a GDPR answer. In its file 905,672 characters stay readable under black boxes; the 830-page file took 36 seconds; it holds the logins of more than 1,800 other people; 50 of 1,995 complaints were left readable."),
     "story-numbers": (numbers, (1200, 168), (640, 300), 12, "3,598,381 records in published runs, 48 archives, all verified, 25 interface languages, 0 accounts needed for public channels."),
 }
 
