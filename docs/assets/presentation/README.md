@@ -19,6 +19,7 @@ README, Wiki and documentation artwork. Screenshots use demo records.
 | `readme-start-map*`, `readme-documentation*`, `readme-mode-*` | First start, system map, subject card, conversation plan and wallet-code animations |
 | `readme-capabilities*` | People, bot, archive, sealed cloud, investigation mode and case package cards |
 | `readme-workspace-*.webp` | Demo recording in both themes, plus phone crops and stills |
+| `readme-shot-*.webp` | README screenshots: public channels, sample dossier and demo network map |
 | `casework-chain*`, `casework-checkpoint*`, `evidence-*` | Evidence diagrams |
 | `casework-assurance*` | Local, audited VM and Phala / Intel TDX deployment checks |
 | `readme-services*`, `readme-card-*` | Alerts and encrypted S3 copies |
