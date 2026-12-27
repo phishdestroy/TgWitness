@@ -532,7 +532,13 @@ class SystemOperations:
             request.headers["content-length"]
         ) > request_limit(request.url.path):
             return refusal({"detail": "Request body too large"}, 413)
-        response = await traced(request, call_next, self.profile_id)
+        try:
+            response = await traced(request, call_next, self.profile_id)
+        except RuntimeError as exc:
+            # A client that left before its answer was ready is not a failure of the panel.
+            if str(exc) != "No response returned." or not await request.is_disconnected():
+                raise
+            response = Response(status_code=499)
         audit = getattr(request.state, "audit", None)
         if audit and audit[0] is self.app:
             path = request.url.path

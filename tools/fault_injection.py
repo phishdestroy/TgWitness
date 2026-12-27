@@ -9676,6 +9676,28 @@ def public_patterns_found(root):
             seen, rest = seen + 1, slow.read(-1, 0)
         check("the time limit is kept after every record, and the rest is read by the next requests", seen > 3
               and rest["items"].keys() == findings.read(-1)["items"].keys(), seen)
+        busy, taken, asked = public_findings.Findings(store), [], threading.Event()
+        whole, turn = busy.read, public_findings.TURN_SECONDS
+
+        def read_slowly(chat_id, until=None):
+            taken.append(until is not None)
+            asked.set()
+            time.sleep(.05)
+            return whole(chat_id, until)
+
+        busy.read, public_findings.TURN_SECONDS = read_slowly, .04
+        try:
+            many = {**names, **{-1000 - index: "" for index in range(40)}}
+            export = threading.Thread(target=busy.csv, args=(many,))
+            export.start()
+            asked.wait(10)
+            with busy.lock:
+                during, unfinished = len(taken), export.is_alive()
+            export.join(30)
+        finally:
+            public_findings.TURN_SECONDS = turn
+        check("a page does not wait for the whole CSV file to be read", unfinished and during < 20 and all(taken[:43])
+              and busy.csv(names) == findings.csv(names), (during, len(taken)))
         again = public_findings.Findings(store)
         check("the analysis read anew from the journal is the same", all(
             ask(group) == public_patterns.page(again, names, group, 50) for group in public_patterns.GROUPS))
@@ -9733,6 +9755,34 @@ def telegram_unanswered_at_start(root):
         finally:
             collector_module.Collector.start, collector_module.RECOVERY_RETRY_SECONDS = kept, delay
         check("after a restart, a start that fails with '%s' is tried %d time(s)" % (error, expected), len(calls) == expected, len(calls))
+
+
+async def clients_that_leave():
+    """A page closed while it loads is not reported as a failure; an error while the client waits still is."""
+    from starlette.requests import Request
+    from tgwitness.api.system import SystemOperations
+    operations = SystemOperations.__new__(SystemOperations)
+    operations.profile_id, operations.app = "default", None
+
+    async def ask(error, left):
+        async def receive():
+            if left:
+                return {"type": "http.disconnect"}
+            await asyncio.sleep(60)
+
+        async def call_next(request):
+            raise error
+
+        request = Request({"type": "http", "method": "GET", "path": "/app.js", "query_string": b"", "headers": [],
+                           "server": ("127.0.0.1", 1), "scheme": "http"}, receive)
+        try:
+            return (await operations.headers(request, call_next)).status_code
+        except RuntimeError as exc:
+            return str(exc)
+
+    gone = "No response returned."
+    answers = [await ask(RuntimeError(gone), True), await ask(RuntimeError(gone), False), await ask(RuntimeError("broken"), True)]
+    check("a client that left is not reported as a failure, any other error is", answers == [499, gone, "broken"], answers)
 
 
 def nothing_to_resume(root):
@@ -10524,6 +10574,7 @@ def main():
             public_patterns_found(Path(folder) / "public_patterns_found")
             asyncio.run(account_takes_over_public_channel(Path(folder) / "account_takes_over_public_channel"))
             nothing_to_resume(Path(folder) / "nothing_to_resume")
+            asyncio.run(clients_that_leave())
             telegram_unanswered_at_start(Path(folder) / "telegram_unanswered_at_start")
             scoped_findings(Path(folder) / "scoped_findings")
             witnesses_of_a_channel(Path(folder) / "witnesses_of_a_channel")
