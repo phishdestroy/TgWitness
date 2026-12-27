@@ -42,7 +42,7 @@ def quoted_html(text):
 
 
 def readme_excerpt():
-    art = 'docs/assets/presentation/readme-gdpr-impunity'
+    art = 'docs/assets/presentation/story-notice'
     return f'''<a href="docs/OPERATOR-INCOMPATIBILITY.md">
 <picture>
   <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="{art}-mobile-static.svg">
@@ -50,9 +50,7 @@ def readme_excerpt():
   <source media="(max-width: 640px)" srcset="{art}-mobile.svg">
   <img src="{art}.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
 </picture>
-</a>
-
-[Read the operator notice →](docs/OPERATOR-INCOMPATIBILITY.md) · [Source record]({SOURCE})'''
+</a>'''
 
 
 def excerpt(notice, licence, raw):

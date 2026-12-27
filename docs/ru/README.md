@@ -31,12 +31,12 @@
 ## Возможности
 
 <p align="center">
-<a href="COLLECTION.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-edits-static.svg"><img src="../assets/presentation/story-edits.svg" width="415" alt="Каждая правка рядом с прежним текстом"></picture></a>
-<a href="PUBLIC-CHANNELS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-channels-static.svg"><img src="../assets/presentation/story-channels.svg" width="415" alt="Публичные каналы без аккаунта"></picture></a>
-<a href="INVESTIGATION-MODE.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-links-static.svg"><img src="../assets/presentation/story-links.svg" width="415" alt="Один кошелёк во всех чатах"></picture></a>
-<a href="CASE_REPORTS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-report-static.svg"><img src="../assets/presentation/story-report.svg" width="415" alt="Отчёт, который удобно читать"></picture></a>
-<a href="EPHEMERAL-MEDIA.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-timed-static.svg"><img src="../assets/presentation/story-timed.svg" width="415" alt="Исчезающие медиа сохраняются"></picture></a>
-<a href="SECURITY-MODEL.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-private-static.svg"><img src="../assets/presentation/story-private.svg" width="415" alt="Работает на вашем компьютере"></picture></a>
+<a href="COLLECTION.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-edits-static.svg"><img src="../assets/presentation/story-edits.svg" width="410" alt="Каждая правка рядом с прежним текстом"></picture></a>
+<a href="PUBLIC-CHANNELS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-channels-static.svg"><img src="../assets/presentation/story-channels.svg" width="410" alt="Публичные каналы без аккаунта"></picture></a>
+<a href="INVESTIGATION-MODE.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-links-static.svg"><img src="../assets/presentation/story-links.svg" width="410" alt="Один кошелёк во всех чатах"></picture></a>
+<a href="CASE_REPORTS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-report-static.svg"><img src="../assets/presentation/story-report.svg" width="410" alt="Отчёт, который удобно читать"></picture></a>
+<a href="EPHEMERAL-MEDIA.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-timed-static.svg"><img src="../assets/presentation/story-timed.svg" width="410" alt="Исчезающие медиа сохраняются"></picture></a>
+<a href="SECURITY-MODEL.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-private-static.svg"><img src="../assets/presentation/story-private.svg" width="410" alt="Работает на вашем компьютере"></picture></a>
 </p>
 
 Чаты выгружаются в HTML в стиле Telegram и в JSON, совместимый с Telegram Desktop. TgWitness хранит только то, что видел: правку или удаление до начала наблюдения восстановить нельзя.
@@ -57,6 +57,9 @@
 
 Один из [лучших юристов Германии 2026 года](https://web.archive.org/web/20261120110833/https://www.taylorwessing.com/en/people/germany/hamburg/dr-tobias-schelinski) по IT-праву (рейтинг Best Lawyers) и партнёр фирмы с [пятью звёздами JUVE за право данных](https://web.archive.org/web/20261120110938/https://www.taylorwessing.com/de/insights-and-events/news/media-centre/press-releases/2025/07/juve-ranking-2025-im-it-recht-und-datenschutz) ответили на один запрос по GDPR. Если на веру нельзя принять даже их подписанный файл, нельзя никакой.
 
+<details>
+<summary><strong>Четыре заверения против файла, с доказательствами</strong></summary>
+
 | Что предлагалось принять на веру | Что показывает файл |
 | --- | --- |
 | Квалифицированная подпись | [905 672 символа](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#signature) читаются под чёрными плашками |
@@ -64,8 +67,10 @@
 | Права третьих лиц защищены | Логины [более 1 800 посторонних людей](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#under) в том же файле |
 | 1 938 жалоб «независимо от деталей» | [50 из 1 995](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/#convenient) оставлены читаемыми, 1 944 закрыты |
 
+</details>
+
 Подпись говорит, кто отправил файл. Она не говорит, что файл полный и правдивый. Выгрузки TgWitness несут доказательство в себе, поэтому верить не нужно никому, и нам тоже.
-[Читать разбор](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/) · [Дело о 106 днях](TAYLOR-WESSING-GDPR-FILE.md)
+[Читать разбор](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/) · [Дело о 106 днях](TAYLOR-WESSING-GDPR-FILE.md) · [Первоисточник](https://phishdestroy.io/steam_dossier/taylor_wessing)
 
 <a name="screenshots"></a>
 <a name="see-it-in-action"></a>
@@ -111,17 +116,6 @@
 
 </details>
 
-<a href="OPERATOR-INCOMPATIBILITY.md">
-<picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/readme-gdpr-impunity-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/readme-gdpr-impunity-static.svg">
-  <source media="(max-width: 640px)" srcset="../assets/presentation/readme-gdpr-impunity-mobile.svg">
-  <img src="../assets/presentation/readme-gdpr-impunity.svg" width="1200" alt="GDPR нарушен, доктора не наказаны. Уведомление для операторов.">
-</picture>
-</a>
-
-[Уведомление для операторов →](OPERATOR-INCOMPATIBILITY.md) · [Первоисточник](https://phishdestroy.io/steam_dossier/taylor_wessing)
-
 <a name="quick-start"></a>
 
 ## Установка
@@ -133,19 +127,19 @@
   <img src="../assets/presentation/story-install.svg" width="1200" alt="Одна команда скачивает, проверяет и ставит TgWitness, затем панель открывается на вашем компьютере.">
 </picture>
 
-**Linux и macOS**
+**Linux и macOS** · на сервере Ubuntu от root, на своём компьютере от обычного пользователя
 
 ```sh
 curl -fsSL https://get.destroy.tools/install.sh | bash
 ```
 
-**Windows**
+**Windows** · PowerShell или CMD
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.destroy.tools/install.ps1 | iex"
 ```
 
-Python входит в комплект, подписи проверяются. На сервере Ubuntu запускайте от root, на своём компьютере от обычного пользователя. Чтобы обновиться, повторите команду и выполните `tgwitness restart`.
+Python входит в комплект. Чтобы обновиться, повторите команду и выполните `tgwitness restart`.<br>
 [Проверить перед запуском](INSTALLATION.md) · [Docker](DEPLOYMENT.md) · [Из исходников](QUICKSTART.md) · [Релизы](https://github.com/phishdestroy/TgWitness/releases)
 
 <a name="how-it-works"></a>
@@ -161,7 +155,7 @@ Python входит в комплект, подписи проверяются. 
 </picture>
 </a>
 
-Цифры в счётчиках взяты из [описанных прогонов](../EXPORT-BENCHMARK-2026-11-06.md). [Как устроены доказательства](EVIDENCE.md) · [Вопросы и проверки](QUESTIONS-AND-CHECKS.md) · [Разбор подписанного ответа по GDPR](https://phishdestroy.github.io/TgWitness/ru/docs/signed-export/)
+[Как устроены доказательства](EVIDENCE.md) · [Вопросы и проверки](QUESTIONS-AND-CHECKS.md) · [Откуда цифры в счётчиках](../EXPORT-BENCHMARK-2026-11-06.md)
 
 <details>
 <summary><strong>Проверьте архив-образец сами</strong></summary>
@@ -183,12 +177,16 @@ python demo/verify.py tgwitness-demo.zip
 ## Документация
 
 <table>
-<tr><td><strong>Начать</strong></td><td><a href="QUICKSTART.md">Первые шаги</a> · <a href="SETTINGS.md">Настройки</a> · <a href="ACCOUNTS.md">Аккаунты</a> · <a href="https://github.com/phishdestroy/TgWitness/wiki">Руководство</a></td></tr>
-<tr><td><strong>Собрать</strong></td><td><a href="COLLECTION.md">Чаты</a> · <a href="ACCOUNT-EXPORT.md">Весь аккаунт</a> · <a href="OPTIONAL-CAPTURE.md">Официальные клиенты</a> <em>(предварительно)</em></td></tr>
-<tr><td><strong>Расследовать</strong></td><td><a href="SEARCH.md">Поиск</a> · <a href="INVESTIGATION.md">Скам-боты и каналы</a> · <a href="MEDIA-ANALYSIS.md">Распознавание текста и речи</a> · <a href="ANALYSIS.md">Анализ с ИИ</a></td></tr>
-<tr><td><strong>Доказать</strong></td><td><a href="TIMESTAMP.md">Метки времени</a> · <a href="WITNESS.md">Независимый свидетель</a> · <a href="SEALED-ACTIONS.md">Сбор на GitHub</a> <em>(предварительно)</em> · <a href="PHALA.md">Intel TDX</a></td></tr>
-<tr><td><strong>Поддерживать</strong></td><td><a href="OPERATIONS.md">Эксплуатация</a> · <a href="SECURITY-MODEL.md">Модель безопасности</a> · <a href="CONNECTION-SECURITY.md">Прокси и WARP</a> · <a href="ACCESS.md">Общий доступ</a></td></tr>
-<tr><td><strong>Встроить</strong></td><td><a href="CLI.md">CLI</a> · <a href="MCP.md">MCP</a> · <a href="WEBHOOKS.md">Веб-хуки</a> · <a href="CODE-MAP.md">Карта кода</a> · <a href="../../.github/CONTRIBUTING.md">Участие в разработке</a></td></tr>
+<tr>
+<td width="33%" valign="top"><strong>Начать</strong><br><a href="QUICKSTART.md">Первые шаги</a> · <a href="SETTINGS.md">Настройки</a> · <a href="ACCOUNTS.md">Аккаунты</a> · <a href="https://github.com/phishdestroy/TgWitness/wiki">Руководство</a></td>
+<td width="33%" valign="top"><strong>Собрать</strong><br><a href="COLLECTION.md">Чаты</a> · <a href="ACCOUNT-EXPORT.md">Весь аккаунт</a> · <a href="OPTIONAL-CAPTURE.md">Официальные клиенты</a> <em>(предварительно)</em></td>
+<td width="33%" valign="top"><strong>Расследовать</strong><br><a href="SEARCH.md">Поиск</a> · <a href="INVESTIGATION.md">Скам-боты и каналы</a> · <a href="MEDIA-ANALYSIS.md">Распознавание текста и речи</a> · <a href="ANALYSIS.md">Анализ с ИИ</a></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><strong>Доказать</strong><br><a href="TIMESTAMP.md">Метки времени</a> · <a href="WITNESS.md">Независимый свидетель</a> · <a href="SEALED-ACTIONS.md">Сбор на GitHub</a> <em>(предварительно)</em> · <a href="PHALA.md">Intel TDX</a></td>
+<td width="33%" valign="top"><strong>Поддерживать</strong><br><a href="OPERATIONS.md">Эксплуатация</a> · <a href="SECURITY-MODEL.md">Модель безопасности</a> · <a href="CONNECTION-SECURITY.md">Прокси и WARP</a> · <a href="ACCESS.md">Общий доступ</a></td>
+<td width="33%" valign="top"><strong>Встроить</strong><br><a href="CLI.md">CLI</a> · <a href="MCP.md">MCP</a> · <a href="WEBHOOKS.md">Веб-хуки</a> · <a href="CODE-MAP.md">Карта кода</a> · <a href="../../.github/CONTRIBUTING.md">Участие в разработке</a></td>
+</tr>
 </table>
 
 <details>
@@ -206,3 +204,12 @@ python demo/verify.py tgwitness-demo.zip
   <a href="../../.github/SECURITY.md">Сообщить об уязвимости</a> ·
   <a href="../../llms.txt">llms.txt</a>
 </p>
+
+<a href="OPERATOR-INCOMPATIBILITY.md">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-notice-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="../assets/presentation/story-notice-static.svg">
+  <source media="(max-width: 640px)" srcset="../assets/presentation/story-notice-mobile.svg">
+  <img src="../assets/presentation/story-notice.svg" width="1200" alt="GDPR нарушен, доктора не наказаны. Уведомление для операторов.">
+</picture>
+</a>

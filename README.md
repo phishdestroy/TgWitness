@@ -33,12 +33,12 @@
 ## Features
 
 <p align="center">
-<a href="docs/COLLECTION.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-edits-static.svg"><img src="docs/assets/presentation/story-edits.svg" width="415" alt="Every edit, side by side"></picture></a>
-<a href="docs/PUBLIC-CHANNELS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-channels-static.svg"><img src="docs/assets/presentation/story-channels.svg" width="415" alt="Public channels, no account"></picture></a>
-<a href="docs/INVESTIGATION-MODE.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-links-static.svg"><img src="docs/assets/presentation/story-links.svg" width="415" alt="One wallet, every chat"></picture></a>
-<a href="docs/CASE_REPORTS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-report-static.svg"><img src="docs/assets/presentation/story-report.svg" width="415" alt="A report people can read"></picture></a>
-<a href="docs/EPHEMERAL-MEDIA.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-timed-static.svg"><img src="docs/assets/presentation/story-timed.svg" width="415" alt="Timed media, kept"></picture></a>
-<a href="docs/SECURITY-MODEL.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-private-static.svg"><img src="docs/assets/presentation/story-private.svg" width="415" alt="Runs on your machine"></picture></a>
+<a href="docs/COLLECTION.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-edits-static.svg"><img src="docs/assets/presentation/story-edits.svg" width="410" alt="Every edit, side by side"></picture></a>
+<a href="docs/PUBLIC-CHANNELS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-channels-static.svg"><img src="docs/assets/presentation/story-channels.svg" width="410" alt="Public channels, no account"></picture></a>
+<a href="docs/INVESTIGATION-MODE.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-links-static.svg"><img src="docs/assets/presentation/story-links.svg" width="410" alt="One wallet, every chat"></picture></a>
+<a href="docs/CASE_REPORTS.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-report-static.svg"><img src="docs/assets/presentation/story-report.svg" width="410" alt="A report people can read"></picture></a>
+<a href="docs/EPHEMERAL-MEDIA.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-timed-static.svg"><img src="docs/assets/presentation/story-timed.svg" width="410" alt="Timed media, kept"></picture></a>
+<a href="docs/SECURITY-MODEL.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-private-static.svg"><img src="docs/assets/presentation/story-private.svg" width="410" alt="Runs on your machine"></picture></a>
 </p>
 
 Chats export to a Telegram-style HTML view and Desktop-compatible JSON. TgWitness keeps only what it saw: it cannot recover an edit or deletion from before it started watching.
@@ -59,6 +59,9 @@ Chats export to a Telegram-style HTML view and Desktop-compatible JSON. TgWitnes
 
 One of [The Best Lawyers in Germany 2026](https://web.archive.org/web/20261120110833/https://www.taylorwessing.com/en/people/germany/hamburg/dr-tobias-schelinski) for IT law and a partner from a firm with [five JUVE stars for data law](https://web.archive.org/web/20261120110938/https://www.taylorwessing.com/de/insights-and-events/news/media-centre/press-releases/2025/07/juve-ranking-2025-im-it-recht-und-datenschutz) answered one GDPR request. If their signed file cannot be taken on trust, no file can.
 
+<details>
+<summary><strong>Four assurances against the file, with evidence</strong></summary>
+
 | Taken on trust | What the file shows |
 | --- | --- |
 | A qualified signature | [905,672 characters](https://phishdestroy.github.io/TgWitness/docs/signed-export/#signature) still readable under the black boxes |
@@ -66,8 +69,10 @@ One of [The Best Lawyers in Germany 2026](https://web.archive.org/web/2026112011
 | Third-party rights protected | Logins of [more than 1,800 other people](https://phishdestroy.github.io/TgWitness/docs/signed-export/#under) in the same file |
 | 1,938 complaints, "regardless of the details" | [50 of 1,995](https://phishdestroy.github.io/TgWitness/docs/signed-export/#convenient) left readable, 1,944 covered over |
 
+</details>
+
 A signature says who sent a file. It does not say that the file is complete or true. TgWitness exports carry their own proof, so nobody has to believe the sender, including us.
-[Read the case study](https://phishdestroy.github.io/TgWitness/docs/signed-export/) · [The 106-day file](docs/TAYLOR-WESSING-GDPR-FILE.md)
+[Read the case study](https://phishdestroy.github.io/TgWitness/docs/signed-export/) · [The 106-day file](docs/TAYLOR-WESSING-GDPR-FILE.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing)
 
 <a name="screenshots"></a>
 <a name="see-it-in-action"></a>
@@ -113,21 +118,6 @@ A signature says who sent a file. It does not say that the file is complete or t
 
 </details>
 
-<!-- operator-notice:start -->
-
-<a href="docs/OPERATOR-INCOMPATIBILITY.md">
-<picture>
-  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile-static.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/readme-gdpr-impunity-static.svg">
-  <source media="(max-width: 640px)" srcset="docs/assets/presentation/readme-gdpr-impunity-mobile.svg">
-  <img src="docs/assets/presentation/readme-gdpr-impunity.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
-</picture>
-</a>
-
-[Read the operator notice →](docs/OPERATOR-INCOMPATIBILITY.md) · [Source record](https://phishdestroy.io/steam_dossier/taylor_wessing)
-
-<!-- operator-notice:end -->
-
 <a name="quick-start"></a>
 
 ## Install
@@ -139,19 +129,19 @@ A signature says who sent a file. It does not say that the file is complete or t
   <img src="docs/assets/presentation/story-install.svg" width="1200" alt="One command downloads, verifies and installs TgWitness, then the panel opens on your computer.">
 </picture>
 
-**Linux / macOS**
+**Linux / macOS** · as root on an Ubuntu server, as your normal user on a desktop
 
 ```sh
 curl -fsSL https://get.destroy.tools/install.sh | bash
 ```
 
-**Windows**
+**Windows** · PowerShell or CMD
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://get.destroy.tools/install.ps1 | iex"
 ```
 
-Python is included and signatures are checked. On an Ubuntu server run it as root, on a desktop as your normal user. Run it again to update, then `tgwitness restart`.
+Python is included. To update, run the command again, then `tgwitness restart`.<br>
 [Verify before running](docs/INSTALLATION.md#verify-before-running) · [Docker](docs/DEPLOYMENT.md) · [From source](docs/QUICKSTART.md) · [Releases](https://github.com/phishdestroy/TgWitness/releases)
 
 <a name="how-it-works"></a>
@@ -167,7 +157,7 @@ Python is included and signatures are checked. On an Ubuntu server run it as roo
 </picture>
 </a>
 
-The counters above come from [documented runs](docs/EXPORT-BENCHMARK-2026-11-06.md). [How the evidence works](docs/EVIDENCE.md) · [Questions and checks](docs/QUESTIONS-AND-CHECKS.md) · [A signed GDPR answer, examined](https://phishdestroy.github.io/TgWitness/docs/signed-export/)
+[How the evidence works](docs/EVIDENCE.md) · [Questions and checks](docs/QUESTIONS-AND-CHECKS.md) · [Where the counters come from](docs/EXPORT-BENCHMARK-2026-11-06.md)
 
 <details>
 <summary><strong>Check a sample archive yourself</strong></summary>
@@ -189,12 +179,16 @@ The output ends with `Integrity verified`: the bytes have not changed since they
 ## Documentation
 
 <table>
-<tr><td><strong>Start</strong></td><td><a href="docs/QUICKSTART.md">First steps</a> · <a href="docs/SETTINGS.md">Settings</a> · <a href="docs/ACCOUNTS.md">Accounts</a> · <a href="https://github.com/phishdestroy/TgWitness/wiki">Handbook</a></td></tr>
-<tr><td><strong>Collect</strong></td><td><a href="docs/COLLECTION.md">Chats</a> · <a href="docs/ACCOUNT-EXPORT.md">Whole account</a> · <a href="docs/OPTIONAL-CAPTURE.md">Official clients</a> <em>(preview)</em></td></tr>
-<tr><td><strong>Investigate</strong></td><td><a href="docs/SEARCH.md">Search</a> · <a href="docs/INVESTIGATION.md">Scam bots and channels</a> · <a href="docs/MEDIA-ANALYSIS.md">OCR and transcription</a> · <a href="docs/ANALYSIS.md">AI analysis</a></td></tr>
-<tr><td><strong>Prove</strong></td><td><a href="docs/TIMESTAMP.md">Timestamps</a> · <a href="docs/WITNESS.md">Independent witness</a> · <a href="docs/SEALED-ACTIONS.md">GitHub capture</a> <em>(preview)</em> · <a href="docs/PHALA.md">Intel TDX</a></td></tr>
-<tr><td><strong>Run</strong></td><td><a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/SECURITY-MODEL.md">Security model</a> · <a href="docs/CONNECTION-SECURITY.md">Proxies and WARP</a> · <a href="docs/ACCESS.md">Shared access</a></td></tr>
-<tr><td><strong>Build</strong></td><td><a href="docs/CLI.md">CLI</a> · <a href="docs/MCP.md">MCP</a> · <a href="docs/WEBHOOKS.md">Webhooks</a> · <a href="docs/CODE-MAP.md">Code map</a> · <a href=".github/CONTRIBUTING.md">Contributing</a></td></tr>
+<tr>
+<td width="33%" valign="top"><strong>Start</strong><br><a href="docs/QUICKSTART.md">First steps</a> · <a href="docs/SETTINGS.md">Settings</a> · <a href="docs/ACCOUNTS.md">Accounts</a> · <a href="https://github.com/phishdestroy/TgWitness/wiki">Handbook</a></td>
+<td width="33%" valign="top"><strong>Collect</strong><br><a href="docs/COLLECTION.md">Chats</a> · <a href="docs/ACCOUNT-EXPORT.md">Whole account</a> · <a href="docs/OPTIONAL-CAPTURE.md">Official clients</a> <em>(preview)</em></td>
+<td width="33%" valign="top"><strong>Investigate</strong><br><a href="docs/SEARCH.md">Search</a> · <a href="docs/INVESTIGATION.md">Scam bots and channels</a> · <a href="docs/MEDIA-ANALYSIS.md">OCR and transcription</a> · <a href="docs/ANALYSIS.md">AI analysis</a></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><strong>Prove</strong><br><a href="docs/TIMESTAMP.md">Timestamps</a> · <a href="docs/WITNESS.md">Independent witness</a> · <a href="docs/SEALED-ACTIONS.md">GitHub capture</a> <em>(preview)</em> · <a href="docs/PHALA.md">Intel TDX</a></td>
+<td width="33%" valign="top"><strong>Run</strong><br><a href="docs/OPERATIONS.md">Operations</a> · <a href="docs/SECURITY-MODEL.md">Security model</a> · <a href="docs/CONNECTION-SECURITY.md">Proxies and WARP</a> · <a href="docs/ACCESS.md">Shared access</a></td>
+<td width="33%" valign="top"><strong>Build</strong><br><a href="docs/CLI.md">CLI</a> · <a href="docs/MCP.md">MCP</a> · <a href="docs/WEBHOOKS.md">Webhooks</a> · <a href="docs/CODE-MAP.md">Code map</a> · <a href=".github/CONTRIBUTING.md">Contributing</a></td>
+</tr>
 </table>
 
 <details>
@@ -212,3 +206,16 @@ The output ends with `Integrity verified`: the bytes have not changed since they
   <a href=".github/SECURITY.md">Report a vulnerability</a> ·
   <a href="llms.txt">llms.txt</a>
 </p>
+
+<!-- operator-notice:start -->
+
+<a href="docs/OPERATOR-INCOMPATIBILITY.md">
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-notice-mobile-static.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/presentation/story-notice-static.svg">
+  <source media="(max-width: 640px)" srcset="docs/assets/presentation/story-notice-mobile.svg">
+  <img src="docs/assets/presentation/story-notice.svg" width="1200" alt="GDPR, violated. Doctors, unpunished. Read the operator notice.">
+</picture>
+</a>
+
+<!-- operator-notice:end -->

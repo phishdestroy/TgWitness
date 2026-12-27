@@ -1,4 +1,4 @@
-"""Render the animated README story: cover, feature cards, zero-trust case, installer, counters and the tamper check.
+"""Render the animated README story: cover, feature cards, zero-trust case, installer, counters, tamper check and closing strip.
 
 Every scene is one timeline in seconds. An attribute given as a list of (time, value) pairs is animated;
 the still version of a scene is the same drawing sampled at its poster time.
@@ -755,6 +755,34 @@ def trust(s, narrow):
     return s.finish()
 
 
+def notice(s, narrow):
+    """A slim closing strip that leads to the operator notice."""
+    s.poster = 5
+    s.ground(20, warm=True)
+    size, close = 35 if narrow else 36, [(9.4, 1), (9.8, 0)]
+    first, second = "GDPR, violated.", "Doctors, unpunished."
+    left = 36 if narrow else 44
+    spots = ((left, 58), (left, 104)) if narrow else ((left, 73), (left + s.width_of(first, size, 800, -.8) + 14, 73))
+    for n, (words, fill, (x, y)) in enumerate(zip((first, second), (INK, RED), spots)):
+        at = .3 + n * .5
+        s.add(s.move(s.text(x, y, words, size, 800, fill, track=-.8), at=[(0, (-24, 0)), (at, (-24, 0)), (at + .7, (0, 0))], opacity=[(0, 0), (at, 0), (at + .4, 1), *close]))
+    # the stamp lands, then the link lights up
+    cx, cy = (528, 76) if narrow else (806, 60)
+    wide = s.width_of("IMPUNITY", 22, 800, 2.4) + 32
+    stamp = (f'<rect x="{number(cx - wide / 2)}" y="{cy - 22}" width="{number(wide)}" height="44" rx="8" fill="{RED}" fill-opacity=".1" stroke="{RED}" stroke-width="2.6"/>'
+             + s.text(cx, cy + 8, "IMPUNITY", 22, 800, RED, "middle", track=2.4))
+    s.add(s.move(s.move(f'<g transform="rotate(-6 {cx} {cy})">{stamp}</g>', scale=[(0, 2.2), (1.7, 2.2), (2.0, .94), (2.2, 1)], origin=(cx, cy)), opacity=[(0, 0), (1.7, 0), (1.9, 1), *close]),
+          s.ring(cx, cy, 2.0, RED, 90))
+    words = "Operator notice"
+    width = s.width_of(words, 20, 600) + 74
+    x, y = (left, 134) if narrow else (1200 - 44 - width, 37)
+    glow = [(0, .1), (3, .1), (3.6, .28), (4.6, .1), (6.4, .1), (7.0, .28), (8.0, .1)]
+    s.add(s.shape("rect", x=number(x), y=y, width=number(width), height=46, rx=23, fill=SKY, fill_opacity=glow, stroke=SKY, stroke_opacity=".6", stroke_width=1.5), s.text(x + 22, y + 30, words, 20, 600),
+          s.move(f'<path d="M{number(x + width - 40)} {y + 23}h18m-7 -7l7 7l-7 7" fill="none" stroke="{SKY}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+                 at=[(0, (0, 0)), (3, (0, 0)), (3.5, (5, 0)), (4.2, (0, 0)), (6.4, (0, 0)), (6.9, (5, 0)), (7.6, (0, 0))]))
+    return s.finish(20)
+
+
 SCENES = {
     "story-cover": (cover, (1200, 742), (640, 1262), 14, "Messages change. Keep the evidence. A fictional chat message is written, edited and deleted; the signed journal keeps all three records and passes verification."),
     "story-edits": (edits, (820, 600), None, 10, "Every edit, side by side: three saved versions of one fictional message with the changed words marked."),
@@ -766,6 +794,7 @@ SCENES = {
     "story-tamper": (tamper, (1200, 524), (640, 944), 14, "Change one word and the check fails: a linked chain of five records breaks at the changed one and the verifier names it. Fictional records."),
     "story-install": (install, (1200, 420), (640, 424), 12, "The one-line installer downloads, verifies and installs TgWitness, then the panel opens on this computer."),
     "story-trust": (trust, (1200, 734), (640, 1378), 14, "Zero trust case study. Dr. Tobias Schelinski and Dr. Patrick Zurheide of Taylor Wessing signed a GDPR answer. In its file 905,672 characters stay readable under black boxes; the 830-page file took 36 seconds; it holds the logins of more than 1,800 other people; 50 of 1,995 complaints were left readable."),
+    "story-notice": (notice, (1200, 120), (640, 206), 10, "GDPR, violated. Doctors, unpunished. Operator notice."),
     "story-numbers": (numbers, (1200, 168), (640, 300), 12, "3,598,381 records in published runs, 48 archives, all verified, 25 interface languages, 0 accounts needed for public channels."),
 }
 
