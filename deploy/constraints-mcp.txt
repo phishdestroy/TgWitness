@@ -7,10 +7,10 @@ httpx==0.29.0
 httpx2==2.18.1
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
-mcp==2.3.0
-mcp-types==2.3.0
+mcp==2.4.0
+mcp-types==2.4.0
 pyjwt==2.15.1
-python-multipart==0.0.34
+python-multipart==0.0.37
 pywin32==312; sys_platform == 'win32'
 referencing==0.37.0
 rpds-py==2026.9.1
