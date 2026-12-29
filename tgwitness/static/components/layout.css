@@ -443,3 +443,9 @@ button.tip-toggle { width: 20px !important; height: 20px !important; min-height:
   :is(#view-accounts, #view-sources, #view-access) .tip-toggle { position: relative; margin-inline: 12px; }
   :is(#view-accounts, #view-sources, #view-access) .tip-toggle::after { content: ""; position: absolute; inset: -12px; }
 }
+@media (min-width: 901px) {
+  .chat-bar { display: flex; flex-wrap: wrap; align-items: stretch; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .workspace[data-current-view="chats"] .chat-bar > .chat-status { flex: 1 1 400px; min-width: 0; justify-content: center; border-bottom: 0; }
+  .chat-bar > .chat-search-form { flex: 1 1 260px; align-items: center; border-bottom: 0; }
+  .chat-bar:has(.chat-status > .chat-state) { display: block; }
+}

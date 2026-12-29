@@ -1,5 +1,5 @@
-const TYPES=[["messages","Messages"],["message.edited","Edits"],["message.deleted","Deletions"],
-  ["reaction.snapshot","Reactions"],["membership","Membership"],["media","Attachments"],["actions","Actions"],["coverage","Collection"],["secret_chat.","Pseudo-secret"]];
+const TYPES=[["messages","Messages"],["edits","Edits"],["deletions","Deletions"],
+  ["timer_deletions","Deleted by timer"],["reactions","Reactions"],["membership","Membership"],["media","Attachments"],["actions","Actions"],["coverage","Collection"],["secret_chat.","Pseudo-secret"]];
 
 export function groupEvents(events){
   const groups=[];
@@ -82,7 +82,7 @@ export function createJournal(context){
   const all=marked(button("All events","filter"));all.dataset.filter="";types.append(all);
   all.addEventListener("click",()=>{state.filter="";change();});
   for(const [value,label] of TYPES){
-    const b=marked(button(label,"filter"+(["messages","message.edited","message.deleted"].includes(value)?"":" filter-extra")));b.dataset.filter=value;
+    const b=marked(button(label,"filter"+(["messages","edits","deletions"].includes(value)?"":" filter-extra")));b.dataset.filter=value;
     b.addEventListener("click",()=>{const values=selected();values.has(value)?values.delete(value):values.add(value);state.filter=[...values].join(",");change();});
     types.append(b);
   }

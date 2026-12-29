@@ -11,13 +11,18 @@ The panel separates three tasks:
 | Task | What it does |
 | --- | --- |
 | Keep a backup | Copy the signed journal, checkpoints, preserved files and queued exports to the configured S3 destination. |
-| Free local space | Copy selected older attachments to S3 or an rclone cloud remote, read them back in full, verify the encrypted bytes, then remove the verified local copy. |
+| Free local space | Copy selected older attachments to a private Telegram channel of your own, S3 or an rclone cloud remote, read them back in full, verify the encrypted bytes, then remove the verified local copy. |
 | Keep an evidence copy | Configure S3 Object Lock and check the returned retention status. The service must confirm the requested mode and date. |
 
 Freeing space never deletes or rewrites the signed journal. Each attachment keeps
 its original SHA-256 and a recovery receipt. Optional gzip compression takes place
 before authenticated encryption. Cloud filenames do not contain Telegram names,
-chat IDs or original attachment names. One attachment may be up to 32 GiB.
+chat IDs or original attachment names. One attachment may be up to 32 GiB; in a
+Telegram channel, up to 2 GB.
+
+A moved file comes back by itself when you open it in the panel: files up to 20 MiB
+are downloaded, decrypted and checked against their SHA-256 on the spot. For larger
+files, choose **Restore all files**.
 
 An upload response alone is not permission to delete a file. TgWitness downloads
 the complete encrypted object and verifies its size and SHA-256, saves the receipt,
@@ -30,6 +35,7 @@ enabled evidence backup has not yet copied that file, removal also waits for it.
 
 - [When the disk is filling up](#when-the-disk-is-filling-up)
 - [Connect a destination](#connect-a-destination)
+- [Your own Telegram channel](#your-own-telegram-channel)
 - [Keep the recovery file](#keep-the-recovery-file)
 - [Recover after losing the installation](#recover-after-losing-the-installation)
 - [Operator bot and completion notices](#operator-bot-and-completion-notices)
@@ -110,6 +116,37 @@ refused. rclone currently requires an explicitly selected **Direct** route for
 external requests. Use native S3 storage for a workspace SOCKS5 or HTTP route;
 rclone does not silently bypass an unavailable route.
 
+### Your own Telegram channel
+
+Choose **My private Telegram channel** as the destination and save. After you confirm,
+TgWitness creates a private channel named "TgWitness storage" in the connected account
+and sends the files there. No cloud account and no key are needed. This is off until you
+choose it.
+
+- Files are encrypted on this machine first. File names in the channel do not contain
+  the chat or the original name.
+- Every file is downloaded again and compared before the local copy is removed, as with
+  any other destination.
+- The channel itself is never recorded, exported or listed among your chats. TgWitness
+  refuses to use a channel that has a public address or that belongs to another account.
+- Files go one at a time with a pause of three seconds, about a thousand small files an
+  hour, and TgWitness waits as long as Telegram asks. **Files per pass** under **Advanced
+  settings** sets how many leave at once.
+- One file can be up to 2 GB. Larger files stay on this disk and are counted in the panel.
+
+**The copies live as long as the account and the channel do.** If the account is banned
+or deleted, or the channel is removed, they are lost, and the journal still proves only
+which files existed. Keep the files of an important case on this disk or in S3 as well.
+
+Telegram does not let some restricted accounts create channels. TgWitness then offers to
+keep the same encrypted files in **Saved Messages** of the account. That chat is still
+recorded as before; only the workspace's own encrypted files are not saved a second time.
+Do not delete them there. An account that only reads, or that Telegram has frozen, cannot
+be used.
+
+The `recover` command does not read a Telegram channel. Connect the same account in the
+panel, import the recovery file there and choose **Restore all files**.
+
 ## Keep the recovery file
 
 Choose **Save recovery file** after copying files and keep it somewhere
@@ -169,15 +206,28 @@ backup.
 
 ## Operator bot and completion notices
 
-The Telegram bot belongs to the operator. Create it through BotFather and set its
-token, destination chat and explicit allowed Telegram user IDs in the panel. Both
-the sender and the chat must match. Forwarded messages and commands from other
-bots are ignored.
+The Telegram bot belongs to the operator. Create it through BotFather and paste its
+token in **Extras → Notifications**. The panel then shows a link that works for 15 minutes:
+the first person who opens it and presses **Start** becomes the only one the bot answers.
+A bot that already serves another program is refused. Connecting turns on external
+requests if they were off, because the bot talks to `api.telegram.org`.
 
-`/status` and `/stats` are available in the default status-only mode. Optional
-control mode adds `/pause`, `/resume` and `/copy`. `/copy` requests the configured
-storage task; it does not mean that a remote upload already finished. Commands
-cannot supply arbitrary URLs, files or shell programs.
+For a group or several people, set the destination chat and the allowed Telegram user IDs
+under **More options** instead. Both the sender and the chat must match. Forwarded messages
+and commands from other bots are ignored.
+
+The buttons show the state and the changes of the last 24 hours, pause and resume
+recording, follow a public channel, add a tracked word and prepare an evidence package
+of a chat. The package stays in the panel under **Exports**; the bot sends its size and
+SHA-256. Words sent to the bot are kept in the watchlist **Telegram bot**. `/status`,
+`/stats`, `/pause`, `/resume` and `/copy` still work. `/copy` requests the configured
+storage task; it does not mean that a remote upload already finished. With status-only
+commands the bot shows the state and the last 24 hours and changes nothing. Commands
+cannot supply files or shell programs.
+
+The bot can write by itself about problems and tracked words, and about messages deleted
+in starred chats. It names the chat and the number of messages. The text is added only if
+you turn it on; it then passes through Telegram's servers.
 
 Use the separate notification settings for alerts and task completion. Completion
 notices distinguish an account export with gaps from a complete export, and show

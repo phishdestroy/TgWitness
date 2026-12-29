@@ -6,6 +6,7 @@ from .. import pdf_report
 from .. import report
 from .. import report_profiles
 from ..access import POLICY
+from ..access import Principal
 from ..access import Refused
 from ..access import check as access_check
 from ..account_export import AccountExportOptions
@@ -625,8 +626,25 @@ async def export_handover(
     selection = handover.Options.model_validate(
         body.model_dump(exclude={"password", "language", "encryption", "english_copy"})
     )
+    async def recheck(receipt):
+        await ctx.recheck_export_scope(request, set(body.chats))
+        ctx.require_prepared_access(request, receipt)
+
+    path, receipt = await prepare_handover(ctx, body, selection, options, request.state.principal, recheck)
+    return TemporaryDownload(
+        path,
+        filename="tgwitness-handover"
+        + ("-encrypted" if body.password else "")
+        + ("." + body.encryption if body.password else ".zip"),
+        media_type="application/octet-stream" if body.password and body.encryption == "tgwpw" else "application/zip",
+        headers=export_history.headers(receipt),
+    )
+
+
+async def prepare_handover(ctx, body, selection, options, principal, recheck=None):
+    from .. import export_history
+
     receipt, summary = ({}, {})
-    principal = request.state.principal
     permissions = ["view", "export"] + (
         ["board.read"] if body.case_board != "off" else []
     )
@@ -678,12 +696,11 @@ async def export_handover(
         except Exception as exc:
             raise export_failure(ctx.app.state.store, "handover", exc) from None
     try:
-        await ctx.recheck_export_scope(request, set(body.chats))
-        ctx.require_prepared_access(request, receipt)
+        if recheck:
+            await recheck(receipt)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    principal = request.state.principal
     ctx.app.state.store.append(
         "handover.exported",
         {
@@ -694,14 +711,7 @@ async def export_handover(
             "meaning": "a minimised extract was prepared; its contents are not repeated here",
         },
     )
-    return TemporaryDownload(
-        path,
-        filename="tgwitness-handover"
-        + ("-encrypted" if body.password else "")
-        + ("." + body.encryption if body.password else ".zip"),
-        media_type="application/octet-stream" if body.password and body.encryption == "tgwpw" else "application/zip",
-        headers=export_history.headers(receipt),
-    )
+    return path, receipt
 
 
 async def prepared_exports(request: Request, *, ctx=Depends(current_context)):
@@ -1010,6 +1020,18 @@ async def external_signature_download(export_id: str, request: Request, *, ctx=D
 
 
 class ExportOperations:
+    async def prepare_chat_extract(self, chat_id, language):
+        """One chat as the panel exports it, asked for through the operator bot. It waits among the prepared exports."""
+        body = HandoverRequest(purpose="One chat, requested through the operator bot", chats=[chat_id], others="show",
+                               attachments="all", language=language)
+        selection = handover.Options.model_validate(body.model_dump(include=set(handover.Options.model_fields)))
+        path, receipt = await prepare_handover(
+            self, body, selection, {**report.resolved(self.app.state.store), "language": language}, Principal(True, "Operator bot"))
+        path.unlink(missing_ok=True)
+        if not receipt.get("available", True) or receipt.get("cache_warning"):
+            raise ValueError("The extract is too large to wait in the panel. Prepare it there: Exports.")
+        return receipt["bytes"], receipt["sha256"]
+
     def account_download_path(self, export_id, disclosure_id=None):
         try:
             path = (

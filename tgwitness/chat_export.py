@@ -22,6 +22,7 @@ from .evidence import english_original, producer, report_entry, write_indicators
 from .media_jobs import forget_files
 from .message_selection import Selection
 from .security import private_write
+from .journal_index import REACTION_EDIT
 from .store import canonical, utcnow
 from .verify import fingerprint, message_id_summary
 
@@ -95,7 +96,7 @@ REUSED_MEANING = ("file_reused marks an attachment whose bytes were not download
 
 def journal_changes(store, chat_id, folder=None):
     deleted = store.count_events(chat_id=chat_id, kind="message.deleted,message.missing_on_recheck")
-    edited = store.count_events(chat_id=chat_id, kind="message.edited")
+    edited = store.count_events(chat_id=chat_id, kind="edits")
     if not deleted and not edited:
         return None
     if folder is None:
@@ -105,7 +106,8 @@ def journal_changes(store, chat_id, folder=None):
     with store.snapshot() as snapshot, path.open("wb") as output:
         rows = snapshot.connection.execute(
             "SELECT * FROM events WHERE chat_id=? AND kind IN (" + kinds + ") AND message_id IN (SELECT message_id "
-            "FROM events WHERE chat_id=? AND kind IN (" + changes + ") AND message_id IS NOT NULL) ORDER BY seq",
+            "FROM events WHERE chat_id=? AND kind IN (" + changes + ") AND NOT (" + REACTION_EDIT + ") "
+            "AND message_id IS NOT NULL) ORDER BY seq",
             (chat_id, *JOURNAL_KINDS, chat_id, *CHANGE_KINDS))
         for row in rows:
             event = {**dict(row), "payload": json.loads(row["payload"])}
@@ -116,8 +118,8 @@ def journal_changes(store, chat_id, folder=None):
         if messages:
             for row in snapshot.connection.execute(
                     "SELECT seq, message_id, payload FROM events WHERE chat_id=? AND kind='media.saved' AND message_id IN "
-                    "(SELECT message_id FROM events WHERE chat_id=? AND kind IN (" + changes + ") AND message_id IS NOT "
-                    "NULL) ORDER BY seq", (chat_id, chat_id, *CHANGE_KINDS)):
+                    "(SELECT message_id FROM events WHERE chat_id=? AND kind IN (" + changes + ") AND NOT ("
+                    + REACTION_EDIT + ") AND message_id IS NOT NULL) ORDER BY seq", (chat_id, chat_id, *CHANGE_KINDS)):
                 digest = json.loads(row["payload"]).get("media_sha256")
                 source = Path(store.root) / "media" / str(digest)
                 if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) and source.is_file():

@@ -4,13 +4,11 @@ from .. import app as application
 from .. import assurance
 from .. import health
 from .. import i18n
-from .. import levels
-from .. import modes
 from .. import netclient
+from .. import protection
 from .. import replica
 from .. import report
 from .. import source_check
-from .. import tuning
 from .. import witness_api
 from ..anchor import request_archive
 from ..anchoring import EvidenceMode
@@ -18,16 +16,13 @@ from ..anchoring import evidence_settings
 from ..anchoring import request_anchor
 from ..app import AlertUpdate
 from ..app import GatewayLog
-from ..app import ModeChange
 from ..app import ReplicaUpdate
 from ..app import SourceCheck
 from ..evidence import checkpoint, verify_journal
 from ..failures import describe
-from ..monitoring import Capture
 from ..monitoring import capture_settings
 from ..scope import recheck_settings
 from ..store import canonical
-from ..store import utcnow
 from ..verify import fingerprint
 from ..workers import complete_in_thread
 from .dependencies import current_context
@@ -125,26 +120,8 @@ async def get_source_check(*, ctx=Depends(current_context)):
     return ctx.source_state()
 
 
-async def get_mode(*, ctx=Depends(current_context)):
-    return ctx.mode_state()
-
-
-async def change_mode(
-    request: Request, body: ModeChange, *, ctx=Depends(current_context)
-):
-    principal = request.state.principal
-    try:
-        modes.change(
-            ctx.app.state.store,
-            body.mode,
-            {"access_id": principal.owner, "label": principal.label},
-            confirm_downgrade=body.confirm_downgrade,
-            reason=body.reason,
-            active=ctx.mode_state()["active"],
-        )
-    except modes.Downgrade as exc:
-        raise HTTPException(409, str(exc)) from None
-    return ctx.mode_state()
+async def get_protection(*, ctx=Depends(current_context)):
+    return ctx.protection_state()
 
 
 async def acknowledge_journal_rollback(request: Request, *, ctx=Depends(current_context)):
@@ -220,53 +197,6 @@ async def get_health(request: Request, *, ctx=Depends(current_context)):
         request.state.principal, {}, parts, ctx.visible_chats(request)
     )
     return {"checked_at": health.iso(health.now_utc()), **parts}
-
-
-async def get_setup(*, ctx=Depends(current_context)):
-    return ctx.setup_state()
-
-
-async def apply_setup(body: levels.Setup, *, ctx=Depends(current_context)):
-    ctx.require_live()
-    store, vault = (ctx.app.state.store, ctx.app.state.vault)
-    evidence_was = evidence_settings(store)
-    try:
-        planned = levels.plan(
-            body, evidence_was, capture_settings(store), tuning.values(store)
-        )
-        saved, before, after = tuning.changes(store, planned["parameters"])
-    except (ValueError, tuning.Invalid) as exc:
-        raise HTTPException(422, str(exc)) from None
-    changed = [name for name in ("evidence", "capture") if planned[name]] + (
-        ["parameters"] if after else []
-    )
-    async with ctx.op_lock:
-        with store.transaction():
-            if planned["evidence"]:
-                ctx.save_evidence(store, EvidenceMode(**planned["evidence"]))
-            if planned["capture"]:
-                ctx.save_capture(store, Capture(**planned["capture"]).model_dump())
-            if after:
-                ctx.save_parameters(store, saved, before, after)
-            store.set_setting("setup", {**body.model_dump(), "at": utcnow()})
-            store.append("setup.applied", {**body.model_dump(), "changed": changed})
-    if (
-        planned["evidence"]
-        and planned["evidence"]["enabled"]
-        and (not evidence_was["enabled"])
-    ):
-        request_anchor(store, vault, ctx.app.state.anchor_wakeup)
-    if planned["capture"]:
-        ctx.app.state.collector.media_wakeup.set()
-    if after:
-        ctx.app.state.alert_wakeup.set()
-    return {**ctx.setup_state(), "changed": changed}
-
-
-async def skip_setup(*, ctx=Depends(current_context)):
-    ctx.require_live()
-    ctx.app.state.store.set_setting("setup", {"skipped": True, "at": utcnow()})
-    return ctx.setup_state()
 
 
 async def set_replica(body: ReplicaUpdate, *, ctx=Depends(current_context)):
@@ -639,6 +569,7 @@ class EvidenceOperations:
             self.app.state.anchor_status,
             outside["route_problem"],
             health.now_utc(),
+            connected=self.app.state.collector.status()["has_session"],
         )
 
     def replica_health(self, outside):
@@ -727,7 +658,7 @@ class EvidenceOperations:
             and last["source_tree_sha256"] == receipt["source_tree_sha256"],
         }
 
-    def mode_facts(self):
+    def protection_facts(self):
         store, vault, collector = (
             self.app.state.store,
             self.app.state.vault,
@@ -756,8 +687,8 @@ class EvidenceOperations:
             "assurance": bool(self.app.state.assurance),
         }
 
-    def mode_state(self):
-        return modes.state(self.app.state.store, self.mode_facts())
+    def protection_state(self):
+        return protection.state(self.app.state.store, self.protection_facts())
 
     def replica_state(self):
         store, vault, outside = (
@@ -775,44 +706,6 @@ class EvidenceOperations:
             **outside,
             "health": self.replica_health(outside),
             "location": replica.replica_prefix(settings, replica.fingerprint(vault.public_key)),
-        }
-
-    def setup_state(self):
-        store, outside = (self.app.state.store, self.outside_state())
-        saved = store.get_setting("setup", None)
-        place = (saved or {}).get("place") or (
-            "server" if self.app.state.assurance else "computer"
-        )
-        assessment = levels.assess(
-            evidence_settings(store),
-            replica.replica_settings(store),
-            alerts.alert_settings(store),
-            self.app.state.vault.read("alerts").get("urls", []),
-            self.app.state.assurance,
-            self.source_state(),
-            witness_api.state(self.app.state.vault, store)["tokens"],
-            place,
-            bool(self.app.state.vault.read("gateway").get("token")),
-        )
-        return {
-            "saved": saved,
-            "recommended": levels.RECOMMENDED,
-            "assessment": assessment,
-            "levels": levels.LEVELS,
-            "sealed": bool(self.app.state.assurance),
-            "limits": {
-                "dialog_limit": levels.DIALOG_LIMIT,
-                "reserve_mb": levels.LARGE_MEDIA_RESERVE_MB,
-            },
-            "current": {
-                "size": levels.size_choice(tuning.value(store, "dialog_limit")),
-                "files": levels.files_choice(capture_settings(store)),
-                "place": place,
-            },
-            "health": {
-                "timestamps": self.timestamps_health(outside)["state"],
-                "replica": self.replica_health(outside)["state"],
-            },
         }
 
     async def save_replica(self, body):

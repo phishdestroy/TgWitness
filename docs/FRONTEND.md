@@ -12,6 +12,10 @@ Restart the application after updating panel assets or translation dictionaries.
 startup, and the locale endpoint caches generated dictionaries. Replacing files in
 a running installation does not refresh that metadata.
 
+The page asks for every script and stylesheet by its content: `?h=` and a part of its
+hash. The browser keeps such a file for good, and a changed file gets a new address. An
+address without the current hash is checked again on every load.
+
 <details>
 <summary>On this page</summary>
 

@@ -162,7 +162,7 @@ def clear_text(say, payload):
 def previous_version(store, content, payload):
     before, after = content["observable"], message_content.of_payload(payload)
     changed = sorted(key for key in after if before.get(key) != after[key])
-    if content.get("edited_at") != payload.get("edited_at"):
+    if content.get("edited_at") != message_content.edited_at(payload):
         changed.append("edited_at")
     found = {"seq": content["seq"], "hash": content["hash"], "changed": changed}
     if "media" in changed:

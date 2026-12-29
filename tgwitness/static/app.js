@@ -1,7 +1,7 @@
 "use strict";
 const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
-const WORKSPACE_SCRIPTS=["services.js?v=1-m","independent-capture.js?v=2","investigate.js?v=22","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
+const WORKSPACE_SCRIPTS=["services.js?v=3","independent-capture.js?v=2","investigate.js?v=23","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
 let workspaceScripts=null;
 let workspaceStyles=null;
 function loadWorkspaceStyles(){
@@ -104,7 +104,7 @@ const boardReady=afterSignIn(()=>import('./views/board.js?v=11m')).then(({create
   const slice=node('button','quiet small',tr('Slice by time'));slice.type='button';slice.id='chat-to-slice';slice.addEventListener('click',()=>boardView.sliceDialog({chat_id:state.chat}));viewQuery('chats','.chat-toolbar').append(slice);
 });
 let settingsHub;
-const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout23m')).then(({createSettingsHub})=>{
+const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout24')).then(({createSettingsHub})=>{
   const authCard=$('credentials-form').closest('.auth-card');
   const catalog=()=>panelQueries('input[id],select[id],textarea[id]').filter(el=>!el.closest('#gate,#view-settings,#view-first-run,.hub-sheet')).map(el=>{
     const root=[...panelRoots].find(([,r])=>r.contains(el));
@@ -133,8 +133,6 @@ const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout2
     stateBadge,size:humanSize,healthLines:collectorLines,healthNames:healthPartNames,record:options=>window.TgWitnessRouter?.record({},options||{}),trn,
     openConnection:async preset=>{await navigate('connection');await connectionViewReady;connectionView.preset(preset);},
     applyPreferences:p=>{
-      for(const el of panelQueries('[data-mode-locked]'))el.removeAttribute('data-mode-locked');
-      for(const el of panelQueries('.mode-lock'))el.hidden=true;
       panelTime?.setZone(p.timezone);updateTimes();
       const choice=$('time-zone');if(choice){if(![...choice.options].some(o=>o.value===p.timezone))choice.add(new Option(p.timezone,p.timezone));choice.value=p.timezone;}
       window.tgwApplyTheme?.(p.theme);
@@ -149,11 +147,12 @@ const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).t
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=23')),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=25')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
-    openChatIn:(profile,chat)=>openChatIn(profile,chat),openArchives:openAccountArchives});
+    openChatIn:(profile,chat)=>openChatIn(profile,chat),openArchives:openAccountArchives,go:goPlace,openRecording:openRecordingSettings,
+    allowed:viewAllowed,scopeName,filesText:()=>state.status?.capture?.download_media?mediaLimitText(state.status.capture,true):tr('Off')});
 });
 function busyExplanation(detail,profile){
   if(typeof detail!=='string'||!detail.startsWith('This account is busy'))return null;
@@ -224,7 +223,7 @@ function resetViewContent(view){
   if(view==='evidence'){exportsView?.resetSession();resetAccountExport();}
   if(view==='accounts')accountsView?.resetSession();
   if(view==='group')groupView?.reset();
-  if(view==='witness'){setupView?.resetSession();state.evidenceDirty=false;state.replicaDirty=false;state.alertsDirty=false;state.githubDirty=false;}
+  if(view==='witness'){state.evidenceDirty=false;state.replicaDirty=false;state.alertsDirty=false;state.githubDirty=false;}
   if(view==='chats')chatListView?.resetSession();
   if(view==='secret-chats')secretChatsView?.reset();
   if(view==='sealed')window.TgWitnessCapture?.reset();
@@ -292,7 +291,7 @@ function restoreScroll(saved){
   setTimeout(()=>{for(const name of ["wheel","touchstart","keydown","pointerdown"])window.removeEventListener(name,stop,{capture:true});},1600);
 }
 function ensureRouter(){
-  if(!routerTask)routerTask=import("./router.js?v=16m").then(({createRouter})=>{
+  if(!routerTask)routerTask=import("./router.js?v=17").then(({createRouter})=>{
     window.TgWitnessRouter=createRouter({snapshot:routeSnapshot,ready:()=>!!state.me&&!$("workspace").hidden,scroll:scrollMemory,restoreScroll,
       error:message=>toast(tr(message),true),notice:path=>toast(tr("There is no page at {path}. Opened {page} instead.",
         {path,page:document.querySelector('.sidebar [data-view="'+CSS.escape(state.view)+'"]')?.textContent.trim()||state.view})),
@@ -524,6 +523,10 @@ const labels = {
   "account_export.completed": [tr("Account export completed"), "export", "system"],
   "search.recorded": [tr("Search recorded"), "search", "system"],
   "translation.created": [tr("Translation saved"), "message", "system"],
+  "link.copied": [tr("Copy of a linked page saved"), "link", "system"],
+  "link.copy_failed": [tr("Copy of a linked page not made"), "alert", "system"],
+  "link_copies.settings": [tr("Settings changed"), "settings", "system"],
+  "storage.channel_created": [tr("Storage settings changed"), "archive", "system"],
   "storage.settings": [tr("Storage settings changed"), "settings", "system"],
   "storage.copied": [tr("Files copied to storage"), "archive", "system"],
   "storage.offloaded": [tr("Files moved to storage"), "archive", "system"],
@@ -548,6 +551,7 @@ const labels = {
   "capture.opened": [tr("Independent capture opened"), "link", "system"],
 };
 function eventLabel(e){
+  if(e.kind==="message.edited"&&e.payload?.raw?.edit_hide===true&&String(e.payload.previous_version?.changed)==="edited_at")return labels["reaction.snapshot"];
   const label=labels[e.kind]||[String(e.kind||"").replace(/[._]+/g," ").replace(/^./,c=>c.toUpperCase()),"activity","system"];
   if(e.kind!=="anchor.completed")return label;
   const p=e.payload||{},done=[...(Array.isArray(p.results)?p.results.filter(r=>r?.ok):[]),...(Array.isArray(p.covered)?p.covered:[])];
@@ -692,7 +696,7 @@ const timeReady=import("./core/time.js?v=2").then(({createTimeFormatter})=>{
     updateTimes();window.dispatchEvent(new CustomEvent("tgwitness:time-zone",{detail:{zone:panelTime.zone}}));
   });
 });
-const shellReady=import("./components/shell.js?v=rail5").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
+const shellReady=import("./components/shell.js?v=rail6").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
 let connectionNotice=null;
 const connectionReady=import('./components/connection-notice.js').then(({createConnectionNotice})=>{
   connectionNotice=createConnectionNotice({host:document.querySelector('.topbar').parentElement,tr,retry:()=>refreshStatus(),
@@ -891,7 +895,7 @@ function lock() {
   resetChatExportTools();
   resetReportSettings();
   window.dispatchEvent(new Event("tgwitness:lock"));
-  $("quick-dialog").close();window.TgWitnessDialogs?.closeAll();modesUI?.reset();
+  $("quick-dialog").close();window.TgWitnessDialogs?.closeAll();protectionUI?.reset();
   $("workspace").inert=false;
   resetInteractions();
   const token=state.token,qrCancelled=cancelQR();
@@ -1130,7 +1134,7 @@ function navigate(view,options={}) {
     n.classList.toggle("active",selected);
     if(selected)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");
   });
-  const viewLabel={'system-map':'System map',topology:'Network topology',swarm:'Swarm',settings:'Settings','first-run':'First setup',start:"Start here",chats:"Chats","secret-chats":"Pseudo-secret",observations:"Journal",sources:"Sources",evidence:"Exports",sealed:"Exports",witness:"Extras",parameters:"Parameters",connection:"Account",accounts:"Accounts",group:"Group",access:"Access","system-log":"System log",integrations:"Integrations",analysis:state.status?.analysis?.enabled?"Ask the archive":"Machine recognition"}[view];
+  const viewLabel={'system-map':'System map',topology:'Network topology',swarm:'Swarm',settings:'Settings','first-run':'First setup',start:"Home",chats:"Chats","secret-chats":"Pseudo-secret",observations:"Journal",sources:"Sources",evidence:"Exports",sealed:"Exports",witness:"Extras",parameters:"Parameters",connection:"Account",accounts:"Accounts",group:"Group",access:"Access","system-log":"System log",integrations:"Integrations",analysis:state.status?.analysis?.enabled?"Ask the archive":"Machine recognition"}[view];
   $("view-label").textContent=tr(viewLabel);
   show("entry-header",view==="connection");
   if(view==="connection")connectionSettings(false);
@@ -1760,18 +1764,19 @@ const accountSwitchReady=import("./components/account-switch.js?v=5").then(({cre
   accountSwitch.update();return accountSwitch;
 });
 accountSwitchReady.catch(error=>toast(error.message,true));
-let modesUI=null;
-const modeSession=()=>state.workspaceRevision+":"+state.profile;
-const modesReady=import("./components/modes.js?v=4").then(({createModes})=>{
-  modesUI=createModes({node,tr,json,may,status:()=>state.status,query:panelQueries,go:goPlace,toast});
-  if(state.status&&!$("workspace").hidden)modesUI.sync(modeSession());
-  return modesUI;
+let protectionUI=null;
+const protectionSession=()=>state.workspaceRevision+":"+state.profile;
+const protectionReady=import("./components/protection.js?v=1").then(({createProtection})=>{
+  protectionUI=createProtection({node,tr,json,may,status:()=>state.status,query:panelQueries,go:goPlace,
+    goalName:goal=>tr({copy:"Just download",watch:"Follow chats",evidence:"Evidence for a case"}[goal]),chooseGoal:openGoal});
+  if(state.status&&!$("workspace").hidden)protectionUI.sync(protectionSession());
+  return protectionUI;
 });
-modesReady.catch(error=>toast(error.message,true));
+protectionReady.catch(error=>toast(error.message,true));
 const takeoverRiskNames={login_email:tr("Login email"),recovery_email:tr("Recovery email"),two_step_password:tr("Two-step password"),
   app_id_mismatch:tr("Session key made by another app")};
 let integrityState=null;
-const trustCardReady=import("./components/trust-card.js?v=2").then(module=>{integrityState=module.integrityState;if(state.view==="evidence"){renderVerification();renderJournalCheck();}return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind),canStamp:()=>may("settings")});});
+const trustCardReady=import("./components/trust-card.js?v=3").then(module=>{integrityState=module.integrityState;if(state.view==="evidence"){renderVerification();renderJournalCheck();}return module.createTrustCard({tr,node,json,busy,toast,formatTime,openJournal:kind=>openJournalFilter(kind),canStamp:()=>may("settings")});});
 async function renderExportsTrust(){
   const host=$("exports-trust"),profile=state.profile,revision=state.workspaceRevision,card=await trustCardReady;let live=null;
   try{live=state.status?.demo?null:await json("overview/live");}catch{}
@@ -1822,7 +1827,7 @@ function renderStatus() {
   renderSetup();
   renderWorkflowControls();
   if($("credentials-form").isConnected)renderAccountIdentity(s);
-  modesUI?.sync(modeSession());
+  protectionUI?.sync(protectionSession());
   viewHost?.updateStatus(s);
 }
 function compactCollectorError(){
@@ -1864,11 +1869,11 @@ function renderOverviewEmpty(s){
 function renderViewStatus(view){
   const s=state.status;if(!s||viewHost?.active!==view)return;
   const c=s.collector,counts=s.stats.counts;
-  if(view==='start'){renderWorkflowControls();renderSetupStart();}
+  if(view==='start')renderWorkflowControls();
   else if(view==='observations'){
     $("stat-messages").textContent=((counts["message.new"]||0)+(counts["message.snapshot"]||0)).toLocaleString(LANG);
-    $("stat-edits").textContent=(counts["message.edited"]||0).toLocaleString(LANG);
-    $("stat-deletes").textContent=(counts["message.deleted"]||0).toLocaleString(LANG);
+    $("stat-edits").textContent=(s.stats.changes?.edits??counts["message.edited"]??0).toLocaleString(LANG);
+    $("stat-deletes").textContent=(s.stats.changes?.deletions??counts["message.deleted"]??0).toLocaleString(LANG);
     $("stat-sources").textContent=s.targets.filter(x=>x.enabled||s.public_channels?.[String(x.chat_id)]==="watching").length;
     $("sources-footnote").textContent=tr(s.demo ? "Synthetic sources" : c.running ? "Observation enabled" : !c.has_session ? "Telegram is not connected" : c.operator_paused ? "Observation paused" : "Observation stopped");
     renderOverviewEmpty(s);
@@ -1914,7 +1919,7 @@ function renderSetup(){
 function nextSetupStep(){
   if(!accountSignedIn()){navigate("connection");setAuthStep('credentials');}
   else if(!hasSources(state.status))navigate("sources");
-  else{$("collector-toggle").click();if(modesUI?.mode()==="easy")navigate("chats");}
+  else{$("collector-toggle").click();}
 }
 $("setup-action").addEventListener("click",nextSetupStep);
 $("empty-action").addEventListener("click",()=>{
@@ -2228,7 +2233,7 @@ async function switchProfile(id,options={}){
   window.TgWitnessAnalysis?.clear();
   window.TgWitnessServices?.clear();
   window.TgWitnessIndependentCapture?.clear();
-  quickDialog.close();window.TgWitnessDialogs?.closeAll();modesUI?.reset();
+  quickDialog.close();window.TgWitnessDialogs?.closeAll();protectionUI?.reset();
   const revision=++state.workspaceRevision;
   settingsHub?.reset();
   viewHost?.resetSession();state.permissionsStamp=null;
@@ -2420,9 +2425,13 @@ function excerpt(e) {
     return (p.from?name(p.from)+" → ":"")+name(p.to)+({"existing installation":" · "+tr("set for an existing installation"),later:" · "+tr("kept until a choice is made")}[p.reason]||"");
   }
   if (e.kind==="handover.exported") return p.purpose||"";
+  if (e.kind==="link.copied") return p.service+" · "+p.url;
+  if (e.kind==="link.copy_failed") return p.service+" · "+p.url+" · "+tr(p.reason||"");
   if (e.kind==="storage.low") return tr("Photo & file downloads paused at {size} free; queued files are kept.",{size:humanSize(p.free_bytes)});
   if (e.kind==="storage.ok") return tr("Photo & file downloads resumed · {size} free",{size:humanSize(p.free_bytes)});
   if (e.kind==="recheck.completed") return tr("{chats} chat(s) · {recovered} recovered · {edited} edited · {missing} not found",{chats:p.chats.length,recovered:p.recovered,edited:p.edited,missing:p.missing});
+  const reacted=e.kind==="reaction.snapshot"&&p.raw?.reactions?.results;
+  if (reacted?.length) return reacted.map(r=>(r.reaction?.emoticon||"★")+" "+r.count).join("  ·  ");
   if (e.kind==="reaction.snapshot") return p.counts ? Object.entries(p.counts).map(([k,v])=>k+" "+v).join("  ·  ") : tr("Reaction snapshot received · actor list may be incomplete");
   const failure=p.error_type ? " · "+(errorName(p.error_type)||p.error_type) : "";
   switch (e.kind) {
@@ -2771,9 +2780,8 @@ const journalReady=import('./components/journal.js?v=layout11m').then(({createJo
   return window.TgWitnessJournal;
 });
 $("refresh").addEventListener("click",e=>busy(e.currentTarget,async()=>{await refreshStatus();await refreshEvents();}));
-const EVIDENCE_MODES=["witnessed","court","github","maximum"];
 function evidenceWorkspace(){
-  return state.status?.setup_goal==='evidence'||EVIDENCE_MODES.includes(modesUI?.mode());
+  return !state.status?.setup_goal||state.status.setup_goal==='evidence';
 }
 async function confirmOtherSessions(){
   if(state.status?.demo||!evidenceWorkspace()||(state.status?.scope?.mode==="selected"&&state.status?.scope?.strict))return true;
@@ -4387,6 +4395,7 @@ function timestampsLead(h){
     case "route":return tr(h.route_problem);
     case "sending":return tr("Sending the checkpoint hash to timestamp services…");
     case "loop_error":return tr("The timestamp pass stopped with an error: {error}",{error:h.error});
+    case "no_account":return tr("No Telegram account is connected.");
     case "first_pending":return tr("On — the first checkpoint will be anchored within a minute.");
     case "no_checkpoint":return tr("No checkpoint to timestamp yet.");
     case "stale":return tr("No timestamp pass for longer than the interval; the current state is unknown.");
@@ -4778,17 +4787,15 @@ const parametersReady=afterSignIn(()=>import("./views/parameters.js?v=3")).then(
 async function loadParameters(){if(state.view==="parameters")return (await parametersReady).enter(viewContexts.get("parameters")||{});}
 
 function selectExtra(name,options={}){
-  if(modesUI?.lockedExtra(name))name=null;
   state.extra=name;
   window.TgWitnessServices?.select();
   window.TgWitnessIndependentCapture?.select();
   show("extras-overview",!name);
-  for(const key of ["setup","alerts","evidence","cloud","bot","github","storage","capture"]){
+  for(const key of ["alerts","evidence","cloud","bot","github","storage","links","capture"]){
     show("extras-"+key,key===name);
     $("extras-open-"+key).setAttribute("aria-expanded",String(key===name));
   }
   if(name==="cloud")loadCloud().catch(error=>{if(!(error instanceof StaleView))toast(error.message,true);});
-  if(name==="setup")loadSetup().catch(error=>{if(!(error instanceof StaleView))toast(error.message,true);});
   if(state.view==="witness"&&options.history!==false)window.TgWitnessRouter?.record();
 }
 document.querySelectorAll("[data-extra]").forEach(button=>button.addEventListener("click",()=>{
@@ -4802,11 +4809,17 @@ document.querySelectorAll("[data-extra-close]").forEach(button=>button.addEventL
 document.querySelectorAll("[data-go-extra]").forEach(link=>link.addEventListener("click",event=>{
   event.preventDefault();navigate("witness",{history:false});$("extras-open-"+link.dataset.goExtra).click();
 }));
+async function openGoal(){
+  await navigate("settings");
+  if(state.view==="settings"){await settingsHubReady;await settingsHub.openGoal();}
+}
 function goPlace(place){
   const [view,part]=place.split(":");
   if(view==="setup"){nextSetupStep();return;}
   if(view==="extras"){
-    navigate("witness");selectExtra(part||null);
+    const opened=navigate("witness");selectExtra(part||null);
+    // The section can ask for its state only once the page is open.
+    Promise.resolve(opened).then(()=>window.TgWitnessServices?.load());
     if(part&&state.extra===part){const heading=$("extras-"+part+"-title");heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});}
   }else if(view==="sources"){
     navigate("sources");$({capture:"capture-form",recheck:"recheck-form"}[part])?.scrollIntoView({block:"start"});
@@ -4872,43 +4885,8 @@ function renderServerHealth(s){
 async function loadExtras(){
   window.TgWitnessServices?.load();
   window.TgWitnessIndependentCapture?.select();
-  await Promise.all([loadWitness(),loadAlerts(),loadEvidence(),loadReplica(),loadAssurance(),loadSourceCheck(),loadSetup(),modesUI?.refresh()]);
+  await Promise.all([loadWitness(),loadAlerts(),loadEvidence(),loadReplica(),loadAssurance(),loadSourceCheck(),protectionUI?.refresh()]);
 }
-
-let setupView=null;
-const setupReady=afterSignIn(()=>import("./views/setup.js?v=4")).then(({createSetup,renderScales})=>{
-  setupView=createSetup({root:$("extras-setup"),tr,json,node,toast,may,fmtFull,getState:()=>state,
-    answered:()=>{if(state.status)state.status.setup_answered=true;renderSetupStart();renderSetupCard();},
-    openExtra:name=>selectExtra(name)});
-  setupView.renderScales=renderScales;
-  return setupView;
-}).catch(error=>{toast(error.message,true);throw error;});
-async function loadSetup(){
-  if(!state.status||state.status.demo||!may("settings"))return;
-  const view=await setupReady,profile=state.profile;
-  await view.load();
-  if(profile===state.profile)renderSetupCard();
-}
-function renderSetupCard(){
-  const data=setupView?.data;if(!data||state.view!=="witness")return;
-  const goal=data.saved&&!data.saved.skipped?data.saved.goal:null,badge=$("extra-setup-badge");
-  const wide=["folder","account"].includes(state.status?.scope?.mode);
-  badge.textContent=goal?setupView.goalName(goal):wide?tr("No goal chosen · set up like {goal}",{goal:setupView.goalName("investigation")}):tr("No goal chosen");
-  badge.classList.toggle("on",!!goal);
-  setupView.renderScales($("setup-overview-scales"),data,{tr,node,compact:true});
-}
-function renderSetupStart(){
-  const s=state.status;if(viewHost?.active!=='start')return;
-  show("setup-start",!!s&&!s.demo&&!s.chats_limited&&!s.setup_answered&&may("settings"));
-}
-document.querySelectorAll("[data-setup-goal]").forEach(button=>button.addEventListener("click",async()=>{
-  const view=await setupReady;view.start(button.dataset.setupGoal);
-  navigate("witness");selectExtra("setup");
-  const heading=$("extras-setup-title");heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});
-}));
-$("setup-start-skip").addEventListener("click",ev=>busy(ev.currentTarget,async()=>{
-  await json("setup/skip",{});state.status.setup_answered=true;renderSetupStart();
-}));
 
 async function loadSourceCheck(){
   if(!state.status)return;
@@ -7139,6 +7117,8 @@ function messageRow(m,grouped,byId,{continued=false,post=false}={}){
   if(sticker)bubble.append(node("div","sticker-label",tr("Sticker {emoji}",{emoji:sticker})));
   const shared=sharedContentNode(m.details?.media_info);if(shared)bubble.append(shared);
   m.media.forEach(media=>bubble.append(mediaNode(media)));
+  for(const copy of m.link_copies||[]){const line=node("div","link-copy"),open=node("a","text-link",tr("Copy of the page")+" · "+copy.service+" ↗");
+    open.href=copy.copy_url;open.target="_blank";open.rel="noopener noreferrer";open.title=copy.url;line.append(icon("archive"),open);bubble.append(line);}
   const file=m.file?.state;
   if(m.has_media&&!m.media.length&&!file&&!shared){const missing=node('span','media-missing');missing.title=tr('Attachment file not saved');missing.setAttribute('role','img');missing.setAttribute('aria-label',missing.title);missing.append(icon('clip'));bubble.append(missing);}
   const counts=m.details?.reactions||[];
@@ -7153,7 +7133,7 @@ function messageRow(m,grouped,byId,{continued=false,post=false}={}){
   else if(file==="queued"||file==="retry")mark("span","pill-file pill-file-waiting","clock",tr("Queued"),tr("The attachment file is waiting to be downloaded."));
   else if(file&&!(shared&&String(m.file.reason||"").startsWith("metadata-only"))){const reason=excerpt({kind:m.file.kind,payload:{reason:m.file.reason,error_type:m.file.error_type}})||tr("Attachment file not saved");
     mark("span","pill-file pill-file-missing","clip",reason,tr("Attachment file not saved")+": "+reason);}
-  if(m.deleted&&m.auto_deleted)mark("button","pill-deleted","trash",tr("Deleted"),tr("Deletion seen {time}, when the message's auto-delete timer expired: an expected removal by the timer.",{time:fmtFull(m.deleted_observed_at)}));
+  if(m.deleted&&m.auto_deleted)mark("button","pill-deleted","trash",tr("Deleted by timer"),tr("Deletion seen {time}, when the message's auto-delete timer expired: an expected removal by the timer.",{time:fmtFull(m.deleted_observed_at)}));
   else if(m.deleted)mark("button","pill-deleted","trash",tr("Deleted"),tr("Deletion notice received {time}; the saved content stays.",{time:fmtFull(m.deleted_observed_at)}));
   else if(m.missing&&m.auto_deleted)mark("button","pill-missing","question",tr("Not found at recheck"),tr("Telegram no longer returned this message at {time}; its auto-delete timer had expired before that check.",{time:fmtFull(m.missing_observed_at)}));
   else if(m.missing)mark("button","pill-missing","question",tr("Not found at recheck"),tr("Telegram no longer returned this message at {time} and no deletion notice was received: deleted while notices were missed, removed by an auto-delete timer, or no longer visible to this account.",{time:fmtFull(m.missing_observed_at)}));
@@ -7858,6 +7838,8 @@ async function openExportDialog(){
     const n=list.querySelectorAll("input:checked").length;
     $("export-dialog-estimate").textContent=tr("{n} available accounts selected. Each account keeps its own connection and request limits.",{n});
     $("export-dialog-start").disabled=!n;
+    // One free account needs no choice; a busy one shows why the export cannot start.
+    show("export-accounts",list.children.length>1||!n);show("export-dialog-estimate",list.children.length>1);
   }
   for(const p of state.profiles){
     const c=p.collector,lead=p.id===state.profile,connected=!!c?.has_session&&!p.error_type,account=c?.account;
@@ -7877,6 +7859,10 @@ async function openExportDialog(){
   estimate();
   showExportBounds();
   $("export-media").checked=!!state.status?.capture?.download_media;
+  $("export-media-limits").textContent=state.status?.capture?mediaLimitText(state.status.capture):"";
+  // A choice left from the previous export must not narrow this one unnoticed.
+  $("export-more").open=[...$("export-more").querySelectorAll("select,input")].some(field=>field.type==="checkbox"?field.checked!==field.defaultChecked
+    :field.tagName==="SELECT"?field.selectedIndex>0:!field.disabled&&field.value!==field.defaultValue);
   const dialog=$("export-dialog");
   const saved=await json("multi-export/jobs",undefined,{root:true});
   if(revision!==state.workspaceRevision||generation!==chatGeneration)return;

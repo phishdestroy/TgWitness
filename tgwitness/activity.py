@@ -4,6 +4,7 @@ import time
 from collections import Counter
 from datetime import datetime, timezone
 
+from . import message_content
 from .fulltext import message_urls, reference_items
 from .people import stamp
 
@@ -136,7 +137,7 @@ def activity(store, *, chat_id=None, sender_id=None, chat_ids=None, since=None, 
                 name, username = names.get(sender, (None, None))
                 names[sender] = (name or plain(seen.get("display_name"), 256), username or plain(seen.get("username"), 64))
             if kind == "message.edited":
-                edits[key] += 1
+                edits[key] += not message_content.reaction_edit(kind, payload)
                 continue
             first[key] = (stamp(payload.get("sent_at") or row["source_at"]), sender)
         window = start if start is not None else stamp(observed[0]) if observed[0] else None

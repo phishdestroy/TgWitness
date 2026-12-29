@@ -2396,16 +2396,17 @@
     toggle.hidden = !allowed();
     if (toggle.hidden && open()) hide();
   }
-  window.TgWitnessDocumentation = {openAccount: async () => {
+  const opening = (tab, permission) => async () => {
     mount();
-    if (!allowed() || !may('account')) return false;
+    if (!allowed() || !may(permission)) return false;
     if (owner !== key()) {owner = key(); reset();}
     if (open() && drawer.querySelector('.doc-mark')) return false;
-    current = data = null; sessionTab = 'timeline'; homeTab = 'account';
+    current = data = null; sessionTab = 'timeline'; homeTab = tab;
     await show();
     drawer.querySelector('.doc-top button:last-child')?.focus();
     return true;
-  }};
+  };
+  window.TgWitnessDocumentation = {openAccount: opening('account', 'account'), openLists: opening('lists', 'view')};
   const begin = () => {watch(); setInterval(watch, 2000);};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();
 })();

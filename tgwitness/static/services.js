@@ -4,7 +4,7 @@
   const marks=new Set('telegram discord ntfy gmail matrix signal whatsapp mattermost rocketdotchat zulip pushbullet pagerduty ifttt homeassistant nextcloud synology mastodon googlechat streamlabs googledrive dropbox mega cloudflare backblaze rclone hetzner digitalocean vultr github protondrive box minio wasabi'.split(' '));
   const aliases={tgram:'telegram',email:'gmail','google mail':'gmail','google drive':'googledrive','microsoft teams':'teams'};
   const owner=()=>state.workspaceRevision+':'+state.profile;
-  let bound=null, catalog=null, selected=null, storageDirty=false, botDirty=false, mode='backup', loading=null;
+  let bound=null, catalog=null, selected=null, storageDirty=false, linksDirty=false, botDirty=false, mode='backup', loading=null;
   function brand(name){
     const key=aliases[name.toLowerCase()]||name.toLowerCase().replace(/[^a-z0-9]/g,''),el=node('span','service-brand');
     el.dataset.service=key;el.title=name;el.setAttribute('aria-hidden','true');
@@ -12,7 +12,7 @@
     else el.textContent=name.slice(0,1).toUpperCase();return el;
   }
   panelQueries('[data-service-icons]').forEach(row=>row.dataset.serviceIcons.split(',').forEach(name=>row.append(brand(name))));
-  function clear(){bound=null;storageDirty=botDirty=false;selected=null;loading=null;show('service-setup',false);$('service-setup').replaceChildren();show('storage-conflicts',false);$('storage-conflicts').replaceChildren();$('storage-form').reset();$('operator-bot-form').reset();$('services-search').value='';}
+  function clear(){bound=null;storageDirty=linksDirty=botDirty=modeChosen=false;storageChannel=null;storageMode('backup');linksWait=clearTimeout(linksWait);$('links-form').reset();$('links-list').replaceChildren();selected=null;loading=null;show('service-setup',false);$('service-setup').replaceChildren();show('storage-conflicts',false);$('storage-conflicts').replaceChildren();$('storage-form').reset();$('operator-bot-form').reset();$('services-search').value='';}
   function list(){
     if(!catalog)return;
     const query=$('services-search').value.toLowerCase().trim(),box=$('services-catalog');box.replaceChildren();
@@ -56,18 +56,31 @@
     $('replica-form').hidden=state.extra==='storage'&&value==='offload';
     if(value==='evidence')$('replica-form').querySelector('details').open=true;
   }
-  panelQueries('[data-storage-mode]').forEach(button=>button.addEventListener('click',()=>storageMode(button.dataset.storageMode)));
+  let modeChosen=false;
+  panelQueries('[data-storage-mode]').forEach(button=>button.addEventListener('click',()=>{modeChosen=true;storageMode(button.dataset.storageMode);}));
   const presets={wasabi:['https://s3.us-east-1.wasabisys.com','us-east-1','Enable Object Lock when creating a bucket. Choose its real endpoint and retention period.'],aws:['https://s3.us-east-1.amazonaws.com','us-east-1','Choose your bucket region. Object Lock requires a versioned bucket.'],b2:['','us-west-004','Copy the S3 endpoint and region from your Backblaze bucket.'],r2:['','auto','Use https://ACCOUNT_ID.r2.cloudflarestorage.com. Retention support differs from S3 Object Lock; check the result.'],minio:['','us-east-1','Enter your own HTTPS S3 endpoint. Enable versioning and Object Lock on the bucket if needed.']};
   $('replica-provider').addEventListener('change',()=>{const p=presets[$('replica-provider').value];if(!p)return;$('replica-endpoint').value=p[0];$('replica-region').value=p[1];$('replica-provider-hint').textContent=tr(p[2]);state.replicaDirty=true;});
+  let storageChannel=null,storageSaved=false,linksWait=null;
+  function storageBackend(){
+    const value=$('storage-backend').value;
+    show('storage-rclone',value==='rclone');show('storage-telegram',value==='telegram');show('storage-folder-label',value!=='telegram');
+    $('storage-telegram-state').textContent=storageChannel?storageChannel.saved?tr('Files are kept in Saved Messages of this account.'):tr('Channel {name}',{name:storageChannel.title}):'';
+  }
   function renderStorage(data){
+    storageChannel=data.telegram;storageSaved=data.configured;
+    // Saved settings of this form are shown at once, not behind another card.
+    if(data.configured&&!modeChosen&&mode==='backup')storageMode('offload');
+    // A first visit starts from the task of this form: free the disk, by itself, without another service.
+    if(!data.configured&&!storageDirty)Object.assign(data.settings,{backend:'telegram',purpose:'offload',enabled:true});
     if(!storageDirty){const s=data.settings;$('storage-backend').value=s.backend;$('storage-purpose').value=s.purpose;$('storage-age').value=s.older_than_days;$('storage-folder').value=s.remote_path;$('storage-compress').checked=s.compress;$('storage-enabled').checked=s.enabled;$('storage-interval').value=s.interval_minutes;$('storage-batch').value=s.batch_files;$('storage-pressure').checked=s.pressure_enabled;$('storage-pressure-low').value=s.pressure_low_mb;$('storage-pressure-high').value=s.pressure_high_mb;}
-    show('storage-rclone',$('storage-backend').value==='rclone');$('storage-config').placeholder=data.has_config?tr('Saved securely. Leave empty to keep.'):'[mycloud]\ntype = mega\nuser = …\npass = …';
+    storageBackend();$('storage-config').placeholder=data.has_config?tr('Saved securely. Leave empty to keep.'):'[mycloud]\ntype = mega\nuser = …\npass = …';
     $('storage-install').textContent=tr(data.rclone_installed?'Reinstall verified rclone':'Install verified rclone in this workspace');
     const stats=$('storage-stats');stats.replaceChildren();for(const [value,label] of [[data.copied_files,'Verified copies'],[data.remote_files,'Files stored remotely'],[humanSize(data.last?.freed_bytes||0),'Space freed in last pass'],[humanSize(data.disk?.free_bytes||0),'Disk space available'],[humanSize(data.disk?.reserve_bytes||0),'Space reserved during packing']]){const item=node('div');item.append(node('strong','',String(value)),node('small','',tr(label)));stats.append(item);}
     const disk=data.disk;
     $('storage-disk-status').textContent=tr(disk?.pressure_active?'Low-space offload is active. Eligible files are processed in batches; errors or no eligible files delay the next attempt by five minutes.':disk?.pressure_configured?'Low-space offload is armed. The signed journal stays local.':'Low-space offload is inactive. Enable automatic offloading and the low-space rule to use it.');
     $('storage-status').textContent=data.busy?tr('Storage operation in progress…'):data.last?.error?tr(data.last.error):data.last?.at?tr('Last pass: {time}',{time:fmtFull(data.last.at)}):tr('Ready to configure.');
     if(data.last?.skipped_space)$('storage-status').textContent+=' '+tr('{count} file(s) kept because packing needs more space. Smallest required free space, including reserve: {size}.',{count:data.last.skipped_space,size:humanSize(data.last.required_free_bytes)});
+    if(data.last?.skipped_large)$('storage-status').textContent+=' '+tr('{count} file(s) kept because Telegram does not accept files this large.',{count:data.last.skipped_large});
     const kept=data.local_conflicts,conflicts=$('storage-conflicts');conflicts.replaceChildren();show('storage-conflicts',!!kept?.count);
     if(kept?.count)conflicts.append(node('p','',tr('{count} local file(s) differed from the signed journal hash. Their bytes are kept unchanged in this workspace’s storage-conflicts folder as EXPECTED_SHA256.LOCAL_SHA256; each is recorded in the journal as storage.local_conflict.',{count:kept.count})),
       node('pre','',kept.files.map(file=>file.kept_as+' · '+humanSize(file.bytes)).join('\n')+(kept.count>kept.files.length?'\n…':'')));
@@ -97,28 +110,92 @@
     const bad=(data.corrupt||[]).length;
     toast(tr('{n} shared copies checked; {bad} no longer match their SHA-256.',{n:data.objects||0,bad}),bad>0);
   }));
+  // The bot: paste the token, press Start, done. The page asks about the second step by itself.
+  let botWait=null,loadingExtra=null;
+  function renderBot(data){
+    const bot=data.connection,link='https://t.me/'+bot.name;clearTimeout(botWait);
+    show('bot-connect-form',bot.state==='off');show('bot-pairing',bot.state==='pairing');show('bot-on',bot.state==='on');show('operator-bot-lead',bot.state!=='on');
+    if(bot.state==='pairing'){$('bot-pairing-link').href=bot.link;$('bot-pairing-link').textContent=tr('Open')+' @'+bot.name+' ↗';}
+    if(bot.state==='on'){
+      $('bot-on-title').textContent=bot.name?tr('Connected')+' · @'+bot.name:tr('Connected');show('bot-on-link',!!bot.name);if(bot.name){$('bot-on-link').href=link;$('bot-on-link').textContent=tr('Open')+' @'+bot.name+' ↗';}
+      for(const input of document.querySelectorAll('[data-bot-tells]')){input.checked=bot[input.dataset.botTells];input.disabled=input.dataset.botTells!=='alerts'&&!bot.alerts;}
+      show('bot-on-problem',!!bot.problem);$('bot-on-problem').textContent=bot.problem?tr('Bot connection unavailable: {error}',{error:bot.problem}):'';
+    }
+    $('operator-bot-status').textContent='';
+    if(!botDirty){const s=data.settings;$('operator-bot-enabled').checked=s.enabled;$('operator-bot-chat').value=s.chat_id;$('operator-bot-users').value=s.user_ids.join(', ');$('operator-bot-commands').value=s.commands;}
+    if(bot.state==='pairing')botWait=setTimeout(async()=>{
+      const expected=owner();if(state.view!=='witness'||state.extra!=='alerts'||!state.token)return;
+      try{const next=await json('operator-bot');if(owner()!==expected)return;renderBot(next);if(next.connection.state==='on')toast(tr('Connected'));}catch(e){$('operator-bot-status').textContent=e.message;}
+    },2500);
+  }
+  function renderLinks(data){
+    const s=data.settings;clearTimeout(linksWait);
+    extraBadge('links',s.enabled,'On','Off');
+    if(!linksDirty){$('links-chats').value=s.chats;$('links-visibility').value=s.visibility;$('links-limit').value=s.daily_limit;$('links-skip').value=s.skip.join('\n');$('links-enabled').checked=s.enabled||!data.services.length;
+      for(const name of ['urlscan','wayback'])$('links-'+name).placeholder=data.services.includes(name)?tr('Saved securely. Leave empty to keep.'):name==='wayback'?'access:secret':'';}
+    show('links-forget',data.services.length>0);show('links-no-star',$('links-chats').value==='starred'&&!data.starred);$('links-no-star').dataset.starred=data.starred;
+    $('links-status').textContent=data.problem&&s.enabled?tr(data.problem):data.links.length?tr('{saved} saved · {waiting} waiting · {failed} not made',data.counts):s.enabled?tr('No new link has arrived yet.'):'';
+    $('links-list').replaceChildren(...data.links.map(item=>{
+      const row=node('div','links-row'),text=node('div','links-text');row.dataset.state=item.status;
+      text.append(node('strong','',item.url),node('small','',[item.chat,item.service,fmtFull(new Date(item.at*1000).toISOString())].filter(Boolean).join(' · ')));
+      if(item.error)text.append(node('small','links-error',tr(item.error)));
+      row.append(text);
+      if(item.copy_url){const open=node('a','text-link',tr('Open')+' ↗');open.href=item.copy_url;open.target='_blank';open.rel='noopener noreferrer';row.append(open);}
+      else row.append(node('span','links-state',tr(item.status==='failed'?'Failed':'Waiting')));
+      return row;
+    }));
+    if(data.counts.waiting)linksWait=setTimeout(()=>{if(state.view==='witness'&&state.extra==='links'&&state.token)load();},10000);
+  }
+  $('links-form').addEventListener('input',()=>{linksDirty=true;show('links-no-star',$('links-chats').value==='starred'&&$('links-no-star').dataset.starred==='0');});
+  $('links-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{
+    const expected=owner(),enabled=$('links-enabled').checked;
+    const data=await json('link-copies',{enabled,chats:$('links-chats').value,visibility:$('links-visibility').value,daily_limit:Number($('links-limit').value),skip:$('links-skip').value.split(/\s+/).filter(Boolean),urlscan_key:$('links-urlscan').value.trim(),wayback_key:$('links-wayback').value.trim()});
+    if(expected!==owner())return;
+    $('links-urlscan').value=$('links-wayback').value='';linksDirty=false;renderLinks(data);
+    toast(tr('Saved.'));
+  });});
+  $('links-forget').addEventListener('click',event=>busy(event.currentTarget,async()=>{
+    const expected=owner(),data=await json('link-copies',{enabled:false,chats:$('links-chats').value,visibility:$('links-visibility').value,forget:['urlscan','wayback']});
+    if(expected!==owner())return;linksDirty=false;renderLinks(data);$('links-enabled').checked=false;
+  }));
   async function load(){
     if(state.view!=='witness'||!state.token)return;
     if(bound!==owner()){clear();bound=owner();}
-    if(loading)return loading;
+    const extra=state.extra;if(loading)return loadingExtra===extra?loading:loading.then(load);
+    loadingExtra=extra;
     const expected=owner();loading=(async()=>{
+      if(state.extra==='alerts'&&state.me?.admin&&!state.status?.demo){if($('bot-connect-form').hidden&&$('bot-pairing').hidden&&$('bot-on').hidden)$('operator-bot-status').textContent=tr('Loading…');
+        try{const data=await json('operator-bot');if(owner()!==expected)return;renderBot(data);}catch(e){if(owner()===expected)$('operator-bot-status').textContent=e.message;}}
       if(state.extra==='alerts'&&!catalog){try{catalog=await json('services/notifications');if(owner()!==expected)return;list();}catch(e){$('services-count').textContent=e.message;}}
       if(!state.me?.admin||state.status?.demo)return;
+      if(!state.extra||state.extra==='links'){try{const data=await json('link-copies');if(owner()===expected)renderLinks(data);}catch(e){if(owner()===expected)$('links-status').textContent=e.message;}}
       if(state.extra==='storage'){try{const data=await json('storage');if(owner()===expected)renderStorage(data);}catch(e){if(owner()===expected)$('storage-status').textContent=e.message;}
         try{const sharing=await json('storage/media-sharing');if(owner()===expected)renderSharing(sharing);}catch(e){if(owner()===expected)$('media-sharing-summary').textContent=e.message;}}
-      if(state.extra==='alerts'){try{const data=await json('operator-bot');if(owner()!==expected)return;if(!botDirty){const s=data.settings;$('operator-bot-enabled').checked=s.enabled;$('operator-bot-chat').value=s.chat_id;$('operator-bot-users').value=s.user_ids.join(', ');$('operator-bot-commands').value=s.commands;}$('operator-bot-status').textContent=data.last?.error?tr('Bot connection unavailable: {error}',{error:data.last.error}):data.has_token?tr('Bot token saved. Only listed users can send commands.'):tr('Create your own bot with BotFather.');}catch(e){if(owner()===expected)$('operator-bot-status').textContent=e.message;}}
     })().finally(()=>{loading=null;});return loading;
   }
-  $('storage-form').addEventListener('input',()=>{storageDirty=true;});$('storage-backend').addEventListener('change',()=>show('storage-rclone',$('storage-backend').value==='rclone'));
+  // Telegram may refuse a new channel; the account's own Saved Messages always exist.
+  async function telegramPlace(expected){
+    try{return (await json('storage/telegram',{})).telegram;}
+    catch(error){
+      if(error.parameter!=='saved_messages'||expected!==owner()||!(await askConfirm(tr('Telegram does not let this account create a channel. Keep the encrypted files in Saved Messages of this account instead? Do not delete them there.')))||expected!==owner())throw error;
+      return (await json('storage/telegram',{saved_messages:true})).telegram;
+    }
+  }
+  $('storage-form').addEventListener('input',()=>{storageDirty=true;});$('storage-backend').addEventListener('change',storageBackend);
   $('storage-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{
     const expected=owner();
-    const offload=$('storage-purpose').value==='offload';if(offload&&!(await askConfirm(tr('Remove local files only after a complete remote download matches the uploaded bytes? Keep the recovery file. Restore files before a full evidence export.'),{danger:true})))return;
+    const offload=$('storage-purpose').value==='offload',channel=$('storage-backend').value==='telegram'&&!storageChannel;
+    if(channel){if(!(await askConfirm(tr('TgWitness creates the private channel “TgWitness storage” in this Telegram account and sends encrypted files there.'))))return;if(expected!==owner())return;}
+    if(offload&&!(await askConfirm(tr('Remove local files only after a complete remote download matches the uploaded bytes? Keep the recovery file. Restore files before a full evidence export.'),{danger:true})))return;
     if(expected!==owner())return;
+    if(channel){storageChannel=await telegramPlace(expected);if(expected!==owner())return;storageBackend();}
     const data=await json('storage',{enabled:$('storage-enabled').checked,backend:$('storage-backend').value,purpose:$('storage-purpose').value,compress:$('storage-compress').checked,older_than_days:Number($('storage-age').value),interval_minutes:Number($('storage-interval').value),batch_files:Number($('storage-batch').value),pressure_enabled:$('storage-pressure').checked,pressure_low_mb:Number($('storage-pressure-low').value),pressure_high_mb:Number($('storage-pressure-high').value),remote_path:$('storage-folder').value.trim(),rclone_config:$('storage-config').value,confirm_offload:offload});
     if(expected!==owner())return;
     $('storage-config').value='';storageDirty=false;renderStorage(data);toast(tr('Storage settings saved.'));
   });});
-  for(const [id,endpoint,message] of [['storage-install','install','Verified helper installed.'],['storage-test','test','Upload and full download verified.'],['storage-copy','copy','Storage copy started.'],['storage-restore','restore','Restoring files. Keep this workspace running.']])$(id).addEventListener('click',event=>busy(event.currentTarget,async()=>{await json('storage/'+endpoint,{});toast(tr(message));await load();}));
+  for(const [id,endpoint,message] of [['storage-install','install','Verified helper installed.'],['storage-test','test','Upload and full download verified.'],['storage-copy','copy','Storage copy started.'],['storage-restore','restore','Restoring files. Keep this workspace running.']])$(id).addEventListener('click',event=>busy(event.currentTarget,async()=>{
+    if((endpoint==='test'||endpoint==='copy')&&(storageDirty||!storageSaved))throw new Error(tr('Save the storage settings first.'));
+    await json('storage/'+endpoint,{});toast(tr(message));await load();}));
   $('storage-recovery').addEventListener('click',event=>busy(event.currentTarget,async()=>{await download('storage/recovery','tgwitness-storage-recovery.json');}));
   $('storage-recovery-import').addEventListener('change',event=>busy(null,async()=>{
     const input=event.currentTarget,file=input.files[0],expected=owner();if(!file)return;
@@ -131,6 +208,11 @@
       await json('storage/recovery',{recovery});toast(tr('Recovery information verified. Configure the same cloud destination, then choose Restore all files.'));await load();
     }finally{input.value='';}
   }));
+  const botLanguage=()=>/^(ru|uk)/.test(document.documentElement.lang)?'ru':'en';
+  $('bot-connect-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{const data=await json('operator-bot/connect',{token:$('bot-connect-token').value.trim(),language:botLanguage()});$('bot-connect-token').value='';renderBot(data);$('bot-pairing-link').focus();});});
+  $('bot-pairing-cancel').addEventListener('click',event=>busy(event.currentTarget,async()=>{renderBot(await json('operator-bot/disconnect',{forget:false}));}));
+  $('bot-off').addEventListener('click',event=>busy(event.currentTarget,async()=>{if(!(await askConfirm(tr('Turn the bot off? It stops answering and writing, and its token is removed from this machine.'))))return;renderBot(await json('operator-bot/disconnect',{forget:true}));}));
+  for(const input of document.querySelectorAll('[data-bot-tells]'))input.addEventListener('change',()=>busy(input,async()=>{try{renderBot(await json('operator-bot/tell',{about:input.dataset.botTells,on:input.checked}));}catch(e){input.checked=!input.checked;throw e;}}));
   $('operator-bot-form').addEventListener('input',()=>{botDirty=true;});
   $('operator-bot-form').addEventListener('submit',event=>{event.preventDefault();busy(event.submitter,async()=>{await json('operator-bot',{enabled:$('operator-bot-enabled').checked,token:$('operator-bot-token').value.trim(),chat_id:$('operator-bot-chat').value.trim(),user_ids:$('operator-bot-users').value.split(/[,\s]+/).filter(Boolean).map(Number),commands:$('operator-bot-commands').value});$('operator-bot-token').value='';botDirty=false;await load();toast(tr('Operator bot saved.'));});});
   $('operator-bot-test').addEventListener('click',event=>busy(event.currentTarget,async()=>{await json('operator-bot/test',{});toast(tr('Status sent to your bot.'));}));

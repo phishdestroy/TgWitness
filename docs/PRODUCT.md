@@ -68,7 +68,7 @@ material, sections and one of eight designs for supported HTML/PDF exports.
 ## Optional extras
 
 Everyday setup is account → sources → observation. **More tools → Extras** is a separate
-destination for independent capture, storage, goal and protection level, notifications,
+destination for independent capture, storage, protection level, notifications,
 evidence and backups, an always-on server, a Telegram witness bot and a code check. Each
 states its availability and requirements before showing settings. Choosing a card opens
 instructions; it does not enroll or start a service.

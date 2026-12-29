@@ -30,6 +30,7 @@ from ..security import private_write
 from ..store import canonical, utcnow
 from ..verify import fingerprint
 from ..workers import complete_in_thread
+from . import telegram
 
 VERSION = "1.75.2"
 HASHES = {
@@ -46,6 +47,8 @@ CONFLICT_MEANING = ("The local file under this attachment's name had different b
                     "unchanged, and the copy matching the signed journal hash was restored from storage.")
 MAX_MEDIA_BYTES = 32 * 1024**3
 MIB = 1024**2
+# A preview brings back a moved file by itself up to this size; a larger one returns when it is downloaded.
+AUTOMATIC_BYTES = 20 * MIB
 SPACE_MESSAGE = "Not enough free space to prepare this file. Free disk space or offload smaller files first. Local files are kept."
 
 
@@ -65,10 +68,15 @@ def staging_bytes(size, compressed):
     return encrypted + (packed if compressed else 0)
 
 
+def packed_object_bytes(size):
+    """The most an encrypted copy of this many bytes can take."""
+    return staging_bytes(packed_bound(size), False)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
-    backend: Literal["s3", "rclone"] = "rclone"
+    backend: Literal["s3", "rclone", "telegram"] = "rclone"
     purpose: Literal["copy", "offload"] = "copy"
     compress: bool = False
     older_than_days: int = Field(default=7, ge=0, le=36500)
@@ -116,6 +124,10 @@ def validate_recovery(value, trusted_fingerprint):
             raise ValueError("Invalid storage recovery key.")
         Settings.model_validate(value["settings"])
         replica.ReplicaSettings.model_validate(value.get("s3", {}))
+        channel = value.get("telegram") or {}
+        if value["settings"]["backend"] == "telegram" and not all(
+                type(channel.get(name)) is int for name in ("chat_id", "account_id")):
+            raise ValueError("The recovery file does not name its Telegram channel.")
         objects = value["objects"]
         if not isinstance(objects, list) or len(objects) > MAX_RECOVERY_OBJECTS:
             raise ValueError("The recovery manifest has too many objects.")
@@ -385,10 +397,10 @@ class S3Backend:
 
 
 class Storage:
-    def __init__(self, store, vault, network):
-        self.store, self.vault, self.network = store, vault, network
+    def __init__(self, store, vault, network, collector=None):
+        self.store, self.vault, self.network, self.collector = store, vault, network, collector
         self.busy, self.task = False, None
-        self.lock = asyncio.Lock()
+        self.lock, self.receiving = asyncio.Lock(), asyncio.Lock()
 
     def reserve_bytes(self):
         return max(64, tuning.value(self.store, "media_min_free_mb")) * MIB
@@ -418,7 +430,8 @@ class Storage:
             installed, helper_problem = safe_helper(self.store.root).is_file(), None
         except ValueError as exc:
             installed, helper_problem = False, str(exc)
-        return {"settings": settings(self.store), "busy": self.busy or bool(self.task and not self.task.done()),
+        return {"settings": settings(self.store), "configured": self.store.get_setting("storage", None) is not None,
+                "telegram": self.store.get_setting(telegram.CHANNEL, None), "busy": self.busy or bool(self.task and not self.task.done()),
                 "copied_files": total, "remote_files": evicted,
                 "has_config": bool(secret.get("config")), "has_key": bool(secret.get("key")),
                 "rclone_installed": installed, "rclone_version": VERSION, "helper_problem": helper_problem,
@@ -443,13 +456,19 @@ class Storage:
         saved = config or settings(self.store)
         if saved["backend"] == "s3":
             return S3Backend(self.store, self.vault, self.network())
+        if saved["backend"] == "telegram":
+            return telegram.TelegramBackend(self.collector)
         return Rclone(self.store.root, self.vault.read("storage").get("config", ""), saved["remote_path"], self.network())
 
-    def destination(self, saved=None, remote_config=None, replica_config=None):
+    def destination(self, saved=None, remote_config=None, replica_config=None, channel=None):
         saved = saved or settings(self.store)
         if saved["backend"] == "s3":
             values = replica_config if replica_config is not None else replica.replica_settings(self.store)
             identity = {k: values[k] for k in ("endpoint", "region", "bucket", "prefix", "path_style")}
+        elif saved["backend"] == "telegram":
+            # The folder of a cloud remote does not apply to a channel.
+            identity = {"channel": (channel or self.store.get_setting(telegram.CHANNEL, None) or {}).get("chat_id")}
+            return hashlib.sha256(canonical({"backend": "telegram", "identity": identity})).hexdigest()
         else:
             config = configparser.ConfigParser(interpolation=None)
             config.read_string(remote_config if remote_config is not None else self.vault.read("storage").get("config", ""))
@@ -614,7 +633,7 @@ class Storage:
             receipts = Receipts(self.store.root)
             backend = None
             result = {"at": utcnow(), "reason": reason, "files": 0, "freed_bytes": 0,
-                      "skipped_space": 0, "required_free_bytes": None, "error": None}
+                      "skipped_space": 0, "skipped_large": 0, "required_free_bytes": None, "error": None}
             try:
                 saved, backend = settings(self.store), self.backend()
                 destination, visited = self.destination(), set()
@@ -629,6 +648,9 @@ class Storage:
                         continue
                     old = receipts.get(digest)
                     if saved["purpose"] == "copy" and old and old["destination"] == destination:
+                        continue
+                    if packed_object_bytes(path.stat().st_size) > getattr(backend, "limit", MAX_MEDIA_BYTES * 2):
+                        result["skipped_large"] += 1
                         continue
                     if await asyncio.to_thread(file_hash, path) != digest:
                         raise ValueError("A saved file differs from its journal hash. It was not copied or removed.")
@@ -681,7 +703,28 @@ class Storage:
         self.store.append("storage.local_conflict", {**kept, "meaning": CONFLICT_MEANING})
         return kept
 
+    async def fetch(self, digest, largest=None):
+        """Brings one moved file back because someone opens it, also while a pass runs; None if it was not moved. The
+        file keeps the age at which files are moved, so the next pass frees its space again."""
+        receipts = Receipts(self.store.root)
+        try:
+            receipt = receipts.get(digest)
+        finally:
+            receipts.close()
+        if not receipt or not receipt["evicted"]:
+            return None
+        if largest is not None and receipt["bytes"] > largest:
+            raise ValueError("This file is in storage. Download it to open it.")
+        path = await self.restore_locked(digest)
+        moved = time.time() - settings(self.store)["older_than_days"] * 86400 - 1
+        os.utime(path, (moved, moved))
+        return path
+
     async def restore_locked(self, digest, conflicts=None):
+        async with self.receiving:
+            return await self.receive(digest, conflicts)
+
+    async def receive(self, digest, conflicts=None):
         receipts = Receipts(self.store.root)
         backend = None
         try:
@@ -791,6 +834,8 @@ class Storage:
                     "public_key": self.vault.public_key,
                     "settings": settings(self.store), "key": base64.b64encode(self.key()).decode(),
                     "s3": replica.replica_settings(self.store) if settings(self.store)["backend"] == "s3" else {},
+                    **({"telegram": self.store.get_setting(telegram.CHANNEL, None)}
+                       if settings(self.store)["backend"] == "telegram" else {}),
                     "objects": receipts.rows(), "instructions": "Keep this file apart. Restore the destination credentials "
                     "and import this recovery file in Storage, then restore all files before a full export. "
                     "For a lost workspace use python -m tgwitness.storage recover --help. "
@@ -809,7 +854,8 @@ class Storage:
         if len(destinations) > 1:
             raise ValueError("This recovery file contains several storage destinations. Use the original recovery file for each destination.")
         destination = next(iter(destinations), None) or self.destination(value["settings"],
-            replica_config=replica.ReplicaSettings.model_validate(value.get("s3", {})).model_dump())
+            replica_config=replica.ReplicaSettings.model_validate(value.get("s3", {})).model_dump(),
+            channel=value.get("telegram"))
         obsolete = self.obsolete_copies(destination)
         current = Receipts(self.store.root)
         try:
@@ -823,6 +869,8 @@ class Storage:
             self.store.set_setting("storage", {**value["settings"], "enabled": False})
             if value["settings"]["backend"] == "s3":
                 self.store.set_setting("replica", {**value["s3"], "enabled": False})
+            if value["settings"]["backend"] == "telegram":
+                self.store.set_setting(telegram.CHANNEL, value["telegram"])
             current.import_all([{**row, "evicted": not held_locally(self.store.root, row)}
                                 for row in value["objects"]])
             self.store.append("storage.recovery_imported", {"files": len(value["objects"])})
@@ -867,6 +915,9 @@ async def recover_directory(value, trusted_fingerprint, credentials, output, ins
     from ..network import NetworkConfig
     from ..security import owner_only
     validate_recovery(value, trusted_fingerprint)
+    if value["settings"]["backend"] == "telegram":
+        raise ValueError("These files are in a private Telegram channel. Connect the same account in the panel, import this "
+                         "recovery file under Extras, Storage, and choose Restore all files.")
     retained = output / "storage-recovery.json"
     if output.exists() or replica.filesystem_link(output):
         if (replica.filesystem_link(output) or not output.is_dir() or replica.filesystem_link(retained)

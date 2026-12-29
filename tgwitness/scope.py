@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -66,6 +67,7 @@ def unexclude(store, chat_id):
 
 
 OPERATOR_PAUSED = "scope_operator_paused"
+STORAGE_CHANNEL = "storage_channel"
 
 
 def operator_paused(store):
@@ -82,6 +84,26 @@ def hold_operator_pause(store, paused=(), resumed=()):
 
 def recheck_settings(store):
     return {key: store.get_setting(key, default) for key, default in RECHECK_DEFAULTS.items()}
+
+
+def channel_id(store):
+    """The private channel in which this workspace keeps its encrypted files; it is never a source. Saved Messages
+    stay a source: only the files that this workspace put there are left out."""
+    chosen = store.get_setting(STORAGE_CHANNEL, None) or {}
+    return None if chosen.get("saved") else chosen.get("chat_id")
+
+
+STORED_FILE = re.compile(r"[a-f0-9]{40}\.tgwr")
+
+
+def own_stored_file(store, chat_id, media):
+    """Whether an attachment is an encrypted file that this workspace keeps in Saved Messages of its own account.
+    The name alone decides nothing: in any other chat such a file is saved like every other attachment."""
+    attributes = getattr(getattr(media, "document", None), "attributes", None) or ()
+    if not any(STORED_FILE.fullmatch(getattr(item, "file_name", None) or "") for item in attributes):
+        return False
+    chosen = store.get_setting(STORAGE_CHANNEL, None) or {}
+    return bool(chosen.get("saved")) and chat_id == chosen.get("chat_id")
 
 
 def kind_of(entity):

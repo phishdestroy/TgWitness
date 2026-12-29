@@ -31,7 +31,7 @@ export function createPulse({anchor, chartsAnchor, node, tr, icon, json, session
     el.frame = requestAnimationFrame(step);
   }
 
-  function tile(id, label, glyph, tone, value, action) {
+  function tile(id, label, glyph, tone, value, action, note = "") {
     let item = tiles.get(id);
     if (!item) {
       const box = node(action ? "button" : "div", "pulse-kpi card");
@@ -39,24 +39,28 @@ export function createPulse({anchor, chartsAnchor, node, tr, icon, json, session
       const mark = node("span", "tile"); mark.dataset.tone = tone; mark.append(icon(glyph));
       const number = node("strong", "pulse-num", "0"), text = node("span", "pulse-label", tr(label));
       box.append(mark, text, number);
+      const extra = node("small", "pulse-note"); extra.hidden = true; box.append(extra);
       kpis.append(box);
-      item = {box, number, mark};
+      item = {box, number, mark, extra};
       tiles.set(id, item);
     }
     item.mark.dataset.tone = tone;
     item.action = action;
     item.box.dataset.empty = String(!value);
+    item.extra.textContent = note; item.extra.hidden = !note;
     count(item.number, value);
   }
 
-  function totals(counts) {
+  // Edits without reactions and deletions without auto-delete timers: the server tells them apart.
+  function totals({counts, changes}) {
     const sums = Object.fromEntries(SERIES.map(([id]) => [id, 0]));
     let other = 0;
     for (const [kind, value] of Object.entries(counts || {})) {
       const id = KNOWN.get(kind);
       if (id) sums[id] += value; else other += value;
     }
-    return {...sums, other};
+    const timed = changes?.timer_deletions || 0;
+    return {...sums, ...(changes ? {edits: changes.edits, reactions: changes.reactions, deletions: changes.deletions} : {}), other: other + timed, timed};
   }
 
   function legend(values) {
@@ -156,7 +160,7 @@ export function createPulse({anchor, chartsAnchor, node, tr, icon, json, session
   }
 
   function load(status) {
-    const key = session() + ":" + JSON.stringify(totals(status.stats.counts));
+    const key = session() + ":" + JSON.stringify(totals(status.stats));
     if (key === requestKey) return;
     requestKey = key;
     if (!can("chats")) return;
@@ -169,13 +173,14 @@ export function createPulse({anchor, chartsAnchor, node, tr, icon, json, session
   }
 
   function update(status) {
-    const counts = status.stats.counts || {}, sums = totals(counts), journal = can("observations");
+    const counts = status.stats.counts || {}, sums = totals(status.stats), journal = can("observations");
     const go = kind => journal ? () => openJournal(kind) : null;
     if (session() !== root.dataset.session) { root.dataset.session = session(); chats = null; shownMix = ""; for (const item of tiles.values()) delete item.number.dataset.ready; }
     tile("records", "Records", "journal", "blue", status.stats.total, go(""));
     tile("messages", "Messages", "message", "indigo", sums.messages, go("messages"));
-    tile("edits", "Edits", "edit", "orange", sums.edits, go("message.edited"));
-    tile("deletions", "Deletions", "trash", "red", sums.deletions, go("message.deleted,message.missing_on_recheck"));
+    tile("edits", "Edits", "edit", "orange", sums.edits, go("edits"));
+    tile("deletions", "Deletions", "trash", "red", sums.deletions, go("deletions"),
+      sums.timed ? tr("+{n} by timer", {n: sums.timed.toLocaleString(document.documentElement.lang||undefined)}) : "");
     tile("gaps", "Gaps", "alert", counts["coverage.gap"] ? "pink" : "green", counts["coverage.gap"] || 0, go("coverage.gap"));
     tile("chats", "Chats", "sources", "teal", status.targets.filter(target => target.enabled).length + Object.values(status.public_channels || {}).filter(one => one !== "paused").length, can("chats") ? () => openChat(null) : null);
     renderCharts(status);

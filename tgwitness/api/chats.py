@@ -1103,8 +1103,19 @@ async def media(
     ):
         raise HTTPException(404)
     path = ctx.root / "media" / digest
-    if path.is_symlink() or not path.is_file():
+    if path.is_symlink():
         raise HTTPException(404)
+    if not path.is_file():
+        from ..storage import AUTOMATIC_BYTES
+
+        try:
+            found = await ctx.app.state.storage.fetch(digest, AUTOMATIC_BYTES if inline else None)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, TimeoutError):
+            raise HTTPException(502, "The storage with this file cannot be reached now. Try again later.") from None
+        if found is None:
+            raise HTTPException(404)
     if inline:
         from ..media_preview import content_type
 

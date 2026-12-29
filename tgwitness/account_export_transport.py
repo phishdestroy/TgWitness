@@ -8,7 +8,7 @@ from telethon import errors, utils
 from telethon.extensions import BinaryReader
 from telethon.tl import functions as f, types as t
 
-from .scope import kind_of
+from .scope import channel_id, kind_of
 from . import file_hashes
 from .export_budget import AVATAR_LIMIT
 
@@ -209,12 +209,15 @@ class Transport:
         selected_ids = set(self.options["chat_ids"])
         chats = (await self.selected_chats() if self.options["transport"] == "regular" and ranges
                  and 0 < len(selected_ids) <= DIRECT_PEER_LIMIT else {})
+        storage = channel_id(self.collector.store)
         inventory_ranges = [] if selected_ids and selected_ids <= chats.keys() else ranges
         for index, split in enumerate(inventory_ranges):
             client = WrappedClient(self.collector.client, self.secret.get("takeout_id"), split)
             async for dialog in client.iter_dialogs(limit=None, folder=None, ignore_migrated=False):
                 entity = dialog.entity
                 cid = utils.get_peer_id(entity)
+                if cid == storage:
+                    continue
                 self.peers[cid] = utils.get_input_peer(entity)
                 row = chats.setdefault(cid, {"id": cid, "title": dialog.name, "kind": kind_of(entity) or "private",
                     "username": getattr(entity, "username", None),

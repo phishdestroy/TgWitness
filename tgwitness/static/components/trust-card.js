@@ -34,6 +34,7 @@ export function createTrustCard({tr, node, json, busy, toast, formatTime, openJo
     for (const element of document.querySelectorAll('[data-trust-progress]')) element.textContent = progressText(running);
     for (const button of document.querySelectorAll('[data-trust-check]')) {button.disabled = !!running; button.setAttribute('aria-busy', String(!!running));}
   };
+  let open = false;
   return function trustCard(live, refresh) {
     const c = live?.court_readiness, trust = live?.trust;
     if (!c || !trust) return null;
@@ -60,13 +61,16 @@ export function createTrustCard({tr, node, json, busy, toast, formatTime, openJo
     });
     box.setAttribute('aria-labelledby', title.id);
     head.append(title, check);
-    const rows = node('dl', 'home-trust-rows');
+    const rows = node('dl', 'home-trust-rows'), brief = node('summary', 'home-trust-brief'), more = node('details');
+    more.open = open; more.addEventListener('toggle', () => {open = more.open;});
     const marks = {ok: '✓', warn: '!', fail: '✕', none: '—'};
     const row = (state, label, ...content) => {
       const term = node('dt'), mark = node('span', 'home-trust-mark', marks[state]);
       mark.setAttribute('aria-hidden', 'true');
       term.dataset.state = state;
       term.append(mark, node('span', '', label));
+      const short = node('span', 'home-trust-chip');
+      short.dataset.state = state; short.append(mark.cloneNode(true), node('span', '', label)); brief.append(short);
       const detail = node('dd');
       detail.append(...content.filter(Boolean));
       rows.append(term, detail);
@@ -79,7 +83,7 @@ export function createTrustCard({tr, node, json, busy, toast, formatTime, openJo
     const copy = node('button', 'text-link', tr('Copy'));
     copy.type = 'button';
     copy.addEventListener('click', () => window.TgWitnessDialogs.copyText(trust.fingerprint, tr('Signing key fingerprint')));
-    row('warn', tr('Signing key'), node('span', '', tr('Fingerprint {fingerprint}. The recipient compares it through a separate channel; without that the signature shows only which key signed.',
+    row('none', tr('Signing key'), node('span', '', tr('Fingerprint {fingerprint}. The recipient compares it through a separate channel; without that the signature shows only which key signed.',
       {fingerprint: (trust.fingerprint || '').match(/.{1,4}/g)?.join(' ') || '—'})), copy);
     const items = (c.missing || []).map(key => (COURT_MISSING[key] || (() => key))(c)).join('; ');
     const stamps = live.timestamps, next = stamps?.next_at ? Math.ceil((Date.parse(stamps.next_at) - Date.now()) / 60000) : NaN;
@@ -106,7 +110,9 @@ export function createTrustCard({tr, node, json, busy, toast, formatTime, openJo
       row('warn', tr('Completeness'), node('span', '', tr('Observation gaps in the last 24 hours: {n}. Last one {time}.',
         {n: number(trust.gaps_24h), time: trust.last_gap ? formatTime(trust.last_gap.at) : '—'})), show);
     }
-    box.append(head, rows, node('small', 'home-note', tr('The recipient must also confirm the signing key fingerprint received separately and run verify.py with --tsa-ca and the timestamp authority’s root certificate.')));
+    brief.append(node('span', 'home-trust-more', tr('Details')));
+    more.append(brief, rows, node('small', 'home-note', tr('The recipient must also confirm the signing key fingerprint received separately and run verify.py with --tsa-ca and the timestamp authority’s root certificate.')));
+    box.append(head, more);
     return box;
   };
 }

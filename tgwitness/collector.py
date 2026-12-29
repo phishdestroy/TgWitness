@@ -71,7 +71,7 @@ from .media.workers import AdaptiveSlots
 from .export.batch_requests import MessageBatcher
 from .export.live_export import NOT_READY as LIVE_NOT_READY, LiveExport
 from . import secret_chats
-from .scope import (OPERATOR_PAUSED, allowed, folder_rule, in_folder, kind_of, operator_paused, public_username,
+from .scope import (OPERATOR_PAUSED, allowed, channel_id as storage_channel_id, folder_rule, in_folder, kind_of, operator_paused, own_stored_file, public_username,
                     recheck_settings, restriction, scope_settings, strict_selected, visibility)
 from .verify import fingerprint
 
@@ -608,6 +608,10 @@ def sender_observation(sender):
     return observed
 
 
+def edit_time(message):
+    return None if getattr(message, "edit_hide", None) is True else date_string(getattr(message, "edit_date", None))
+
+
 def describe_message(message, sender=None):
     action = getattr(message, "action", None)
     sender = sender or getattr(message, "sender", None)
@@ -619,7 +623,7 @@ def describe_message(message, sender=None):
         "reply_to_message_id": getattr(message, "reply_to_msg_id", None),
         "grouped_id": getattr(message, "grouped_id", None),
         "sent_at": date_string(message.date),
-        "edited_at": date_string(getattr(message, "edit_date", None)),
+        "edited_at": edit_time(message),
         "has_media": bool(getattr(message, "media", None)),
         "reaction_visibility": "partial snapshot; identities may be omitted",
         "service_action": type(action).__name__ if action else None,
@@ -667,7 +671,7 @@ def message_record(message):
         "type": "service" if action else "message",
         "date": date_string(message.date),
         "date_unixtime": int(message.date.timestamp()) if message.date else None,
-        "edited": date_string(getattr(message, "edit_date", None)),
+        "edited": edit_time(message),
         "from": utils.get_display_name(sender) if sender else None,
         "from_id": message.sender_id,
         "from_username": getattr(sender, "username", None),
@@ -1018,7 +1022,9 @@ class Collector:
 
     def refresh_targets(self):
         if self.target_revision != self.store.targets_revision:
-            targets = self.store.targets()
+            # The workspace's own channel for encrypted files is never recorded: its files would be saved again.
+            storage = storage_channel_id(self.store)
+            targets = [t for t in self.store.targets() if t["chat_id"] != storage]
             self.target_ids = {t["chat_id"] for t in targets if t["enabled"]}
             self.scope_ids = {t["chat_id"] for t in targets if t["enabled"] and t["origin"] == "scope"}
             self.scope_kinds = {t["chat_id"]: t["kind"] for t in targets if t["chat_id"] in self.scope_ids}
@@ -1046,7 +1052,7 @@ class Collector:
         return kind is None or allowed(scope, kind)
 
     async def covers(self, chat_id, entity=None, *, message_ids=()):
-        if chat_id is None:
+        if chat_id is None or chat_id == storage_channel_id(self.store):
             return False
         scope = scope_settings(self.store)
         if chat_id in scope["exclude"]:
@@ -1271,7 +1277,9 @@ class Collector:
 
     def defer_intake(self, chat_id, baseline, exc, stages=()):
         attempts = self.intake_progress.get(chat_id, baseline).get("attempts", 0) + 1
-        delay = min(300, 5 * 2 ** min(attempts - 1, 6))
+        # Telegram also passes messages of channels the account is not in. Their history cannot be read, so it is tried less and less often.
+        longest = 300 if chat_id in self.dialog_cache or type(exc) is not ValueError else 6 * 3600
+        delay = min(longest, 5 * 2 ** min(attempts - 1, 13))
         retry_at = max(time.time() + delay, self.store.get_setting("rpc_backoff_until", 0))
         with self.store.transaction():
             event = self.store.append("collector.error", {
@@ -2984,11 +2992,13 @@ class Collector:
 
     async def dialogs(self):
         await self.restore()
-        dialogs = {}
+        dialogs, storage = {}, storage_channel_id(self.store)
         count, limit = 0, None if scope_settings(self.store)["mode"] != "selected" else self.param("dialog_limit")
 
         async for dialog in self.client.iter_dialogs(limit=limit):
             count += 1
+            if dialog.id == storage:
+                continue
             entity = getattr(dialog, "entity", None)
             kind = kind_of(entity) or (
                 "supergroup" if getattr(entity, "megagroup", False) else "channel" if dialog.is_channel
@@ -4475,6 +4485,8 @@ class Collector:
                 media_skip = "attachment type not collected by policy: " + media_type
             elif not account.get("id"):
                 media_skip = "authorized account identity unavailable"
+            elif own_stored_file(self.store, chat_id, message.media):
+                media_skip = "encrypted file of this workspace; its original is already in the journal"
             else:
                 descriptor = bytes(message)
                 size = file_hashes.expected_bytes(message)
@@ -4500,7 +4512,7 @@ class Collector:
         with self.store.transaction():
             event = self.store.append(kind, payload, chat_id, message.id,
                                       message.sender_id if kind in ("message.new", "message.recovered") else None,
-                                      date_string(getattr(message, "edit_date", None) or message.date),
+                                      edit_time(message) or date_string(message.date),
                                       media_job=job)
             if profile:
                 self.store.append("actor.profile_changed", {"user_id": sender.id, **profile,
@@ -4585,10 +4597,24 @@ class Collector:
                 return
             update = getattr(event, "original_update", None)
             source = recovered_source(update)
+            if found == "reactions":
+                self.record_reactions(event.message, event.chat_id, source or "live_update")
+                return
             await self.capture_message(event.message, *(("message.edited", event.chat_id, update, source) if found == "changed"
                                                         else ("message.snapshot", event.chat_id, update, source or "recheck")))
         except Exception as exc:
             await self.live_failure(exc, "message.edited", client, [getattr(event, "chat_id", None)], event)
+
+    def record_reactions(self, message, chat_id, source):
+        if not monitoring_settings(self.store)["reactions"]:
+            return
+        raw = plain(message)
+        self.store.append("reaction.snapshot", {
+            "raw": {key: raw.get(key) for key in ("_", "id", "reactions", "edit_date", "edit_hide")}, "source": source,
+            "edited_at": edit_time(message),
+            "visibility": "aggregate and recent reactions if supplied", "complete_actor_list": False, "change_actor": None,
+            "meaning": "Telegram sent the message again as an edit in which only the reactions differ from the saved copy. "
+                       "Its text and attachment are unchanged."}, chat_id, message.id)
 
     def record_deletion(self, chat_id, message_id, raw, resolution=None, batch=None, source=None):
         state = self.store.message_state(chat_id, message_id)
@@ -5249,6 +5275,8 @@ class Collector:
                 elif state["missing"]:
                     await self.capture_message(message, "message.recovered", chat_id, source="recheck")
                     result["recovered"] += 1
+                elif found == "reactions":
+                    self.record_reactions(message, chat_id, "recheck")
         result.update(checked=len(ids), checked_from=min(ids), checked_to=max(ids))
         if missing and settings["deletions"]:
             if len(missing) == len(ids):
@@ -5878,6 +5906,8 @@ class Collector:
         kind = media_kind(message)
         if files == "skip":
             return {"file_status": "skipped_by_export_option", "file_kind": kind}
+        if own_stored_file(self.store, getattr(message, "chat_id", None), message.media):
+            return {"file_status": "excluded_by_policy", "file_kind": kind}
         if not settings["download_media"] and files is None:
             return {}
         rule, size = settings["types"].get(kind) or {"enabled": False, "max_mb": 0}, file_hashes.expected_bytes(message)

@@ -60,7 +60,7 @@ def stamp_counts(last):
     return counts
 
 
-def timestamps(settings, last, success, failure, runtime, route_problem, now):
+def timestamps(settings, last, success, failure, runtime, route_problem, now, connected=True):
     runtime = runtime or {}
     interval = settings["interval_minutes"] * 60
     counts = stamp_counts(last)
@@ -72,6 +72,9 @@ def timestamps(settings, last, success, failure, runtime, route_problem, now):
               "checkpoint": (last or {}).get("checkpoint"), "deferred": runtime.get("deferred") or []}
     if not settings["enabled"]:
         return part("off", "disabled", **detail)
+    if route_problem and not connected and not last and not success:
+        # A new workspace has no route until its account is connected: nothing has failed yet.
+        return part("configured", "no_account", **detail)
     if route_problem:
         return part("failed", "route", route_problem=route_problem, **detail)
     if runtime.get("busy"):

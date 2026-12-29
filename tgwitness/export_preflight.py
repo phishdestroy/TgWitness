@@ -6,7 +6,7 @@ from telethon import errors, utils
 
 from . import file_hashes
 from .export_budget import history_sample
-from .scope import kind_of
+from .scope import channel_id, kind_of
 
 MAX_DIALOGS, MAX_CHATS, MESSAGES_PER_CHAT, TIMEOUT = 1000, 12, 25, 20
 RESERVE = 256 * 1024**2
@@ -76,6 +76,8 @@ async def preview(exports, options, *, sample=True):
             if number > MAX_DIALOGS:
                 break
             cid, kind = utils.get_peer_id(dialog.entity), kind_of(dialog.entity) or "private"
+            if cid == channel_id(collector.store):
+                continue
             if (chat_in_scope(options, kind, getattr(dialog.entity, "username", None))
                     and (not options["chat_ids"] or cid in options["chat_ids"])
                     and (options["include_archived"] or getattr(dialog, "folder_id", None) != 1)):

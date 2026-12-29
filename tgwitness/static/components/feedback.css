@@ -7,6 +7,8 @@
 @media(prefers-reduced-motion:reduce){.chat-list-skeleton span{animation:none}}
 body:has(.view:not([hidden]) .form-draft-bar:not([hidden]),.view:not([hidden]) .parameters-actions,.view:not([hidden]) .recording-savebar) .toast{bottom:100px}
 .view[data-loading=true]{position:relative}
+/* The chat list and the feed show their own loading state; a second card above them only pushes the page down. */
+#view-chats>.view-load-state:not(.failed){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);border:0}
 .view[data-loading=true]::before{content:"";display:block;position:absolute;inset:0 auto auto 0;height:3px;width:40%;border-radius:var(--radius-small);background:var(--status-info);animation:view-loading 1.3s ease-in-out infinite;pointer-events:none;z-index:2}
 @keyframes view-loading{0%,100%{opacity:.35;transform:translateX(0)}50%{opacity:1;transform:translateX(140%)}}
 @media(prefers-reduced-motion:reduce){.view[data-loading=true]::before{animation:none;width:100%;opacity:.7}}

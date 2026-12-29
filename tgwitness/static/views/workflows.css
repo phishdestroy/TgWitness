@@ -167,6 +167,14 @@
 }
 @keyframes home-pulse { 70% { box-shadow: 0 0 0 10px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .home-hero-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; color: var(--text-2); font-size: 13px; }
+.home-doing { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 16px; }
+.home-doing-item { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; min-width: 0; min-height: 60px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; text-align: start; white-space: normal; }
+.home-doing-item span { color: var(--muted); font-size: 12px; }
+.home-doing-item strong { max-width: 100%; font: 600 15px/21px var(--font); overflow-wrap: anywhere; }
+.home-doing-item[data-on=false] strong { color: var(--muted); }
+button.home-doing-item { cursor: pointer; }
+button.home-doing-item:hover { border-color: var(--border-hover); background: var(--row-hover); }
+button.home-doing-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .home-rates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .home-rate { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
 .home-rate strong { font: 650 22px/28px var(--font); font-variant-numeric: tabular-nums; }
@@ -203,9 +211,12 @@
 .workflow-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
 .workflow-buttons button { margin-top: 0; }
 #home-dashboard .home-more { display: none; }
-html[data-ui-level=simple] #home-dashboard:not(.home-expanded) :is(.home-system, .home-chart) { display: none; }
+html[data-ui-level=simple] #home-dashboard:not(.home-expanded) :is(.home-system, .home-chart, .home-sources) { display: none; }
+html[data-ui-level=simple] #home-dashboard.home-single:not(.home-expanded) :is(.home-accounts, .home-side) { display: none; }
+html[data-ui-level=simple] #home-dashboard.home-fresh.home-single:not(.home-expanded) :is(.home-layout, .home-more) { display: none; }
+html[data-ui-level=simple] #home-dashboard.home-single:not(.home-expanded) .home-layout { grid-template-columns: minmax(0, 1fr); }
 html[data-ui-level=simple] #home-dashboard:not(.home-expanded) .home-more { display: inline-flex; margin: 16px 0 0; }
-html[data-ui-level=simple] #view-start:not(:has(#home-dashboard.home-expanded)) .pulse-mix { display: none; }
+html[data-ui-level=simple] #view-start:not(:has(#home-dashboard.home-expanded)) :is(.pulse-mix, .pulse-chats) { display: none; }
 .home-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .home-summary-item { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; text-align: start; }
 button.home-summary-item { cursor: pointer; }
@@ -220,16 +231,22 @@ button.home-summary-item:focus-visible { outline: 2px solid var(--focus); outlin
 .home-trust { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .home-trust-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .home-trust-head h2 { margin: 0; font-size: 15px; }
+.home-trust-brief { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; min-height: 44px; list-style: none; cursor: pointer; }
+.home-trust-brief::-webkit-details-marker { display: none; }
+.home-trust-chip { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.home-trust-more { margin-inline-start: auto; color: var(--accent-text); font-size: 13px; }
+.home-trust details[open] .home-trust-rows { margin-top: 10px; }
+.home-trust details[open] .home-trust-chip { display: none; }
 .home-trust-head button { min-height: 44px; }
 .home-trust-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 0 0 8px; }
 .home-trust-rows dt { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .home-trust-rows dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; overflow-wrap: anywhere; }
 .home-trust-rows dd .text-link { min-height: 44px; min-width: 44px; justify-content: center; }
 .home-trust-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 13px; }
-.home-trust-rows dt[data-state=ok] .home-trust-mark { background: var(--success-soft); color: var(--success); }
-.home-trust-rows dt[data-state=warn] .home-trust-mark { background: var(--warning-soft); color: var(--warning, #b45309); }
-.home-trust-rows dt[data-state=fail] .home-trust-mark { background: var(--danger-soft, #fde8e8); color: var(--danger, #b91c1c); }
-.home-trust-rows dt[data-state=none] .home-trust-mark { background: var(--surface-2, #eef0f3); color: var(--text-2); }
+.home-trust :is(dt, .home-trust-chip)[data-state=ok] .home-trust-mark { background: var(--success-soft); color: var(--success); }
+.home-trust :is(dt, .home-trust-chip)[data-state=warn] .home-trust-mark { background: var(--warning-soft); color: var(--warning, #b45309); }
+.home-trust :is(dt, .home-trust-chip)[data-state=fail] .home-trust-mark { background: var(--danger-soft, #fde8e8); color: var(--danger, #b91c1c); }
+.home-trust :is(dt, .home-trust-chip)[data-state=none] .home-trust-mark { background: var(--surface-2, #eef0f3); color: var(--text-2); }
 @media (max-width: 560px) { .home-trust-rows { grid-template-columns: minmax(0, 1fr); gap: 2px; } .home-trust-rows dd { margin-bottom: 8px; } }
 .home-court { display: none; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-inline-start-width: 4px; border-radius: 10px; background: var(--surface); }
 html[data-ui-level=simple] .home-court { display: grid; gap: 4px; }

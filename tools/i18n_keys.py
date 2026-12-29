@@ -15,11 +15,11 @@ PANEL_MODULES = ("app.py", "collector.py", "account_import.py", "session_import.
                  "archive.py", "archive_api.py", "ai.py", "analysis.py", "analysis_api.py",
                  "media_analysis.py", "media_analysis_api.py", "webhooks.py", "webhook_api.py", "proxy_catalog.py",
                  "proxy_sources.py", "account_export.py", "account_export_transport.py", "account_report.py", "disclosure.py",
-                 "cloud_wizard.py", "levels.py", "capture_api.py", "capture_connections.py", "fulltext.py", "search_api.py", "gap_analysis.py",
+                 "cloud_wizard.py", "capture_api.py", "capture_connections.py", "fulltext.py", "search_api.py", "gap_analysis.py",
                  "chat_export.py", "board.py", "board_api.py", "handover.py", "documentation.py", "conversation.py", "watchlists.py", "public_channels.py",
                  "settings_hub.py", "profiling.py", "persona.py", "storage_api.py", "showcase.py", "visibility.py", "translation.py",
                  "export_history.py", "group_settings.py", "guided_connection.py", "webapp.py", "presence_watch.py", "external_signature.py",
-                 "board_models.py", "export_plan.py", "continuity.py", "conversation_api.py", "archive_views.py", "report_profiles.py", "case_package.py", "people.py", "group_export.py", "channel_graph.py", "search_record.py", "request_security.py", "security.py", "recording.py", "translation_api.py", "qr_codes.py", "operator_bot.py", "dossier.py", "account_loss.py", "jurisdiction_guidance.py", "provenance.py")
+                 "board_models.py", "export_plan.py", "continuity.py", "conversation_api.py", "archive_views.py", "report_profiles.py", "case_package.py", "people.py", "group_export.py", "channel_graph.py", "search_record.py", "request_security.py", "security.py", "recording.py", "translation_api.py", "qr_codes.py", "operator_bot.py", "dossier.py", "account_loss.py", "jurisdiction_guidance.py", "provenance.py", "link_copies.py", "storage/telegram.py")
 
 DYNAMIC_SCRIPT_KEYS = (
     "Telegram signed this account out", "Updates are going to another session", "Telegram paused this account's requests",
@@ -211,8 +211,8 @@ def server_keys():
         sys.path.insert(0, str(PACKAGE.parent))
     from tgwitness.tuning import texts
     from tgwitness.account_report import text_keys as account_report_keys
-    from tgwitness.modes import texts as mode_texts
-    return list(dict.fromkeys(keys + texts() + account_report_keys() + mode_texts()))
+    from tgwitness.protection import texts as protection_texts
+    return list(dict.fromkeys(keys + texts() + account_report_keys() + protection_texts()))
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ from . import storage_schema
 from .fulltext import FullText
 from .journal_index import CHAT_KINDS, MEDIA_KINDS, STORED_MEDIA_KINDS, TEXT_KINDS, JournalIndex, nul_text, search_text
 from .journal_index import GONE_KINDS as GONE_KINDS
-from .journal_index import NUL_PAYLOAD
+from .journal_index import NUL_PAYLOAD, REACTION_EDIT, TIMER_REMOVAL
 from .journal_index import media_transfer_key
 from .people import observed_names
 
@@ -34,6 +34,13 @@ JOURNAL_KIND_GROUPS = {"membership": ("membership.",), "media": ("media.",), "ac
     "coverage": ("coverage.", "connection.", "collector.", "process.", "observation.", "snapshot.", "target.",
                  "capture.", "monitoring.", "source.", "scope.", "telegram.", "clock.", "media.failed",
                  "media.retry", "media.recovered", "media.missing_after_restart", "deletion.unscoped", "session.",)}
+# What a person looks for under these words. The kinds alone would add reactions to the edits and timers to the deletions.
+JOURNAL_KIND_GROUPS.update(edits=("message.edited",), deletions=GONE_KINDS, timer_deletions=GONE_KINDS,
+                           reactions=("reaction.snapshot",))
+NARROWED = {"edits": "(kind='message.edited' AND NOT (" + REACTION_EDIT + "))",
+            "reactions": "(kind='reaction.snapshot' OR " + REACTION_EDIT + ")",
+            "deletions": "(kind IN ('message.deleted','message.missing_on_recheck') AND NOT (" + TIMER_REMOVAL + "))",
+            "timer_deletions": "(" + TIMER_REMOVAL + ")"}
 RECEPTION = ContextVar("journal_reception", default=None)
 CHAT_SETTINGS = ("recheck_last", "recheck_floor", "recheck_walked", "recheck_cursor")
 
@@ -320,9 +327,12 @@ class Store:
             missing = {r[0] for r in db.execute(
                 "SELECT message_id FROM message_state_index WHERE chat_id=? AND missing=1",
                 (chat_id,))} - deleted
+            reacted = {r[0] for r in db.execute("SELECT m.message_id FROM message_state_index m WHERE m.chat_id=? AND m.edited=0 "
+                                                "AND m.message_id IN (SELECT message_id FROM events WHERE chat_id=? AND "
+                                                + REACTION_EDIT + ")", (chat_id, chat_id))}
         people, edited, owner = {}, set(), {}
         for row in rows:
-            if row["kind"] == "message.edited":
+            if row["kind"] == "message.edited" and row["message_id"] not in reacted:
                 edited.add(row["message_id"])
             person = people.setdefault(row["sender_id"], {
                 "id": row["sender_id"], "name": None, "username": None, "message_ids": set(),
@@ -386,7 +396,12 @@ class Store:
         content = {key: row[key] for key in ("seq", "hash", "text", "edited_at", "outgoing", "sent_at", "ttl_period",
                                              "source", "grouped_id", "withheld", "payload")} if row and row["seq"] is not None else None
         if content:
-            content["observable"] = message_content.of_payload(json.loads(content.pop("payload")))
+            payload = json.loads(content.pop("payload"))
+            content.update(observable=message_content.of_payload(payload), edited_at=message_content.edited_at(payload),
+                           reactions=message_content.reaction_counts(payload.get("raw")))
+            if later := self.last_reactions(chat_id, message_id, content["seq"]):
+                content["reactions"] = message_content.reaction_counts(later.get("raw"))
+                content["edited_at"] = later.get("edited_at", content["edited_at"])
             content["buttons"] = content["observable"]["buttons"]
         return {"content": content,
                 "deleted": bool(row and row["deleted"]), "missing": bool(row and row["missing"])}
@@ -416,7 +431,8 @@ class Store:
             where += " AND m.missing=1 AND m.deleted=0"
         elif mode == "edited":
             where += (" AND (m.edited=1 OR EXISTS(SELECT 1 FROM events e WHERE " + related
-                      + " AND e.kind IN (" + text_marks + ") AND json_extract(e.payload,'$.edited_at') IS NOT NULL))")
+                      + " AND e.kind IN (" + text_marks + ") AND json_extract(e.payload,'$.edited_at') IS NOT NULL "
+                      "AND coalesce(json_extract(e.payload,'$.raw.edit_hide'),0)=0))")
             params.extend(TEXT_KINDS)
         elif mode == "media":
             where += (" AND EXISTS(SELECT 1 FROM events e WHERE " + related
@@ -512,6 +528,15 @@ class Store:
             outcomes = {r["message_id"]: (r["kind"], json.loads(r["payload"])) for r in db.execute(
                 "SELECT message_id, kind, payload FROM events WHERE chat_id=? AND message_id IN (" + slots + ")"
                 " AND kind IN ('media.skipped','media.failed','media.retry') ORDER BY +seq", (chat_id, *ids))}
+            reacted = {r["message_id"]: (r["seq"], json.loads(r["payload"])) for r in db.execute(
+                "SELECT message_id, seq, payload FROM events WHERE chat_id=? AND message_id IN (" + slots + ")"
+                " AND kind='reaction.snapshot' ORDER BY +seq", (chat_id, *ids))}
+            copies = {}
+            for row in db.execute("SELECT message_id, payload FROM events WHERE chat_id=? AND message_id IN (" + slots + ")"
+                                  " AND kind='link.copied' ORDER BY +seq", (chat_id, *ids)):
+                payload = json.loads(row["payload"])
+                copies.setdefault(row["message_id"], []).append(
+                    {"url": payload["url"], "service": payload["service"], "copy_url": payload["copy_url"]})
             queued = {r[0] for r in db.execute(
                 "SELECT message_id FROM media_jobs WHERE chat_id=? AND message_id IN (" + slots + ")"
                 " AND state IN ('queued','retry')", (chat_id, *ids))}
@@ -545,7 +570,7 @@ class Store:
                 if isinstance(action, dict) and isinstance(action.get("title"), str) and action["title"]:
                     item["service_title"] = item["service_title"] or action["title"][:200]
                 item["grouped_id"] = item["grouped_id"] or payload.get("grouped_id")
-                item["telegram_edited_at"] = payload.get("edited_at") or item["telegram_edited_at"]
+                item["telegram_edited_at"] = message_content.edited_at(payload) or item["telegram_edited_at"]
                 item["from_scheduled"] = item["from_scheduled"] or bool((payload.get("raw") or {}).get("from_scheduled"))
                 shown = message_details.details(payload.get("raw"))
                 picked = {key: shown[key] for key in ("forwarded_from", "reactions", "views", "forwards", "via_bot_id", "author") if key in shown}
@@ -566,12 +591,12 @@ class Store:
                 content_hash = hashlib.sha256(canonical(observable)).hexdigest()
                 version = {"text": text, "buttons": buttons, "observed_at": row["observed_at"], "event_hash": row["hash"],
                            "entities": observable["entities"], "content_hash": content_hash,
-                           "edited_at": payload.get("edited_at"), "kind": kind, "seq": row["seq"],
+                           "edited_at": message_content.edited_at(payload), "kind": kind, "seq": row["seq"],
                            "matches_search": bool(search and search_text(search) in search_text(text))}
                 if current:
                     item["current_version"] = version
                 if not item["versions"] or item["versions"][-1]["content_hash"] != content_hash \
-                        or item["versions"][-1]["edited_at"] != payload.get("edited_at"):
+                        or item["versions"][-1]["edited_at"] != version["edited_at"]:
                     item["versions"].append(version)
                 elif current:
                     item["versions"][-1] = version
@@ -602,6 +627,12 @@ class Store:
             item["buttons"] = current["buttons"] if current else None
             item["missing"] = bool(states[item["message_id"]]["missing"])
             item["edited"] = bool(states[item["message_id"]]["edited"] or item["telegram_edited_at"])
+            newer_reactions = reacted.get(item["message_id"])
+            if newer_reactions and current and newer_reactions[0] > current["seq"]:
+                shown = message_details.details(newer_reactions[1].get("raw")).get("reactions")
+                item["details"] = {**{k: v for k, v in item["details"].items() if k != "reactions"},
+                                   **({"reactions": shown} if shown else {})}
+            item["link_copies"] = copies.get(item["message_id"], [])
             outcome = outcomes.get(item["message_id"])
             item["file"] = ({"state": "saved"} if item["media"] else {"state": "queued"} if item["message_id"] in queued
                             else {"state": outcome[0].removeprefix("media."), "kind": outcome[0],
@@ -707,11 +738,36 @@ class Store:
                   and not (hide_system and kind in ("collector.heartbeat", "host.state"))}
         uncertain = hide_system and counts.get("media.skipped", 0) > 0
         result = {"*": None if uncertain else sum(counts.values())}
+        narrowed = self.change_counts(chat_ids, counts) if any(group in NARROWED for group in groups) else {}
         for group in groups:
+            if group in NARROWED:
+                result[group] = narrowed[group]
+                continue
             matches = JOURNAL_KIND_GROUPS.get(group, (group,))
             kinds = [kind for kind in counts if any(kind.startswith(m) if m.endswith(".") else kind == m for m in matches)]
             result[group] = None if uncertain and "media.skipped" in kinds else sum(counts[kind] for kind in kinds)
         return result
+
+    def change_counts(self, chat_ids=None, counts=None):
+        """Edits without the updates that only carried reactions, and deletions without those of auto-delete timers."""
+        counts = self.stats(chat_ids)["counts"] if counts is None else counts
+        chats = "" if chat_ids is None else " AND chat_id IN (" + ",".join("?" * len(chat_ids)) + ")"
+        params = [] if chat_ids is None else sorted(chat_ids)
+        with self.reading() as db:
+            reacted, timed = (db.execute("SELECT count(*) FROM events INDEXED BY " + index + " WHERE " + rule + chats,
+                                         params).fetchone()[0]
+                              for index, rule in (("event_reaction_edit", REACTION_EDIT),
+                                                  ("event_timer_removal", TIMER_REMOVAL)))
+        return {"edits": counts.get("message.edited", 0) - reacted,
+                "reactions": counts.get("reaction.snapshot", 0) + reacted,
+                "deletions": sum(counts.get(kind, 0) for kind in GONE_KINDS) - timed, "timer_deletions": timed}
+
+    def last_reactions(self, chat_id, message_id, after):
+        """The newest reactions recorded for a message since the given copy of it was saved."""
+        with self.reading() as db:
+            row = db.execute("SELECT payload FROM events WHERE chat_id=? AND message_id=? AND kind='reaction.snapshot' "
+                             "AND seq>? ORDER BY seq DESC LIMIT 1", (chat_id, message_id, after)).fetchone()
+        return json.loads(row["payload"]) if row else None
 
     def count_events(self, *, timeout_s=2, **filters):
         source, _, where, params = self._event_selection(**filters)
@@ -736,6 +792,9 @@ class Store:
             kinds = list(dict.fromkeys(value.strip() for value in kind.split(",") if value.strip()))
             choices = []
             for value in kinds:
+                if value in NARROWED:
+                    choices.append(NARROWED[value])
+                    continue
                 for match in groups.get(value, (value,)):
                     choices.append("kind LIKE ?" if match.endswith(".") else "kind=?")
                     params.append(match + "%" if match.endswith(".") else match)

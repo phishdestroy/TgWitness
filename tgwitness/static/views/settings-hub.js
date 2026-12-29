@@ -9,7 +9,7 @@ export function createSettingsHub(ctx) {
   const goalLevels = {copy:'simple',watch:'standard',evidence:'standard'};
   const routes = [['auto','sparkle:violet','Automatic','Try WARP, then public proxies.'],['warp','shield:teal','Cloudflare WARP','Connect through a local tunnel.'],['proxy','link:orange','My proxy','Paste one proxy address.'],['direct','external:slate','Direct','Telegram will see this server’s address.']];
   const levels = [['simple','star:green','Simple','Only the essentials.'],['standard','settings:blue','Standard','Common settings and explanations.'],['expert','braces:slate','Expert','All fields, limits and technical details.']];
-  const navLevels = {'system-map':'expert',topology:'expert',start:'simple',chats:'simple','secret-chats':'standard',observations:'standard',evidence:'simple',settings:'simple',
+  const navLevels = {'system-map':'expert',topology:'expert',start:'simple',chats:'simple','secret-chats':'standard',observations:'simple',evidence:'simple',settings:'simple',
     board:'standard',accounts:'standard',access:'standard',sources:'standard',connection:'expert',witness:'expert',analysis:'expert',
     parameters:'expert','system-log':'expert',integrations:'expert',sealed:'expert'};
   let data=null, prefs=null, draft=null, section=null, generation=0, connectionBusy=false, checkTimer=null, statusTimer=null, rerollTimer=null;
@@ -216,12 +216,8 @@ export function createSettingsHub(ctx) {
     document.documentElement.dataset.uiLevel=prefs.level;
     try{localStorage.setItem('tgwitness-ui-level',prefs.level);}catch{}
     for(const b of document.querySelectorAll('.sidebar .nav[data-view]'))b.dataset.level=navLevels[b.dataset.view]||'expert';
-    for(const [view,simple,full] of [['start','Home','Home'],['observations','Records','Journal'],['evidence','Exports','Exports'],['sources','What to record','Sources']]){
-      const b=document.querySelector('.sidebar [data-view="'+view+'"]');
-      const text=[...b.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)text.textContent=' '+tr(prefs.level==='simple'?simple:full)+' ';
-    }
-    for(const [id,simple,full] of [['journal-title','Records','Journal'],['sources-title','What to record','Sources']]){
-      const el=document.getElementById(id);if(el&&!el.children.length)el.textContent=tr(prefs.level==='simple'?simple:full);
+    for(const el of [document.querySelector('.sidebar [data-view="sources"]'),document.getElementById('sources-title')]){
+      const text=el&&[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)text.textContent=' '+tr(prefs.level==='simple'?'What to record':'Sources')+' ';
     }
     for(const id of ['sources-tab-chats','target-list-title']){
       const el=document.getElementById(id),text=el&&[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
@@ -585,7 +581,7 @@ export function createSettingsHub(ctx) {
   function autoCard(box){
     const modified=data.fields.filter(f=>f.modified);
     const card=node('section','hub-auto'+(modified.length?' changed':'')),head=node('div','hub-auto-head');
-    head.append(glyph(modified.length?'edit:orange':'sparkle:violet','hub-auto-icon'),node('strong','',tr(modified.length?'Some settings differ from the recommended ones':'Recommended settings are on')));
+    head.append(glyph(modified.length?'edit:orange':'sparkle:violet','hub-auto-icon'),node('strong','',tr(!data.goal?'No goal chosen':modified.length?'Some settings differ from the recommended ones':'Recommended settings are on')));
     const chips=node('dl','hub-chips');
     for(const [key,value] of [['files',label(data.values.files)],['timestamps',tr(data.values.timestamps?'On':'Off')],
       ['notifications',tr(data.values.notifications?'On':'Off')],['outside',tr(data.values.outside?'On':'Off')]]){
@@ -593,9 +589,9 @@ export function createSettingsHub(ctx) {
     }
     const actions=node('div','hub-actions');
     if(modified.length&&data.goal)actions.append(button('Return to recommended',()=>applyGoal(data.goal,{quiet:true,ask:true}).then(()=>render()),'secondary'));
+    if(!data.goal)actions.append(button('Choose a goal',()=>openSection('goal'),'secondary'));
     actions.append(button('Undo last change',restoreLatest,'quiet hub-undo-last'));
-    card.append(head,message(data.goal?tr('Chosen for “{goal}”. Change only what you need: every change can be undone.',{goal:label(data.goal)})
-      :tr('Safe defaults are in use. Change only what you need: every change can be undone.')),chips,actions);box.append(card);
+    card.append(head);if(data.goal)card.append(message(tr('Chosen for “{goal}”. Change only what you need: every change can be undone.',{goal:label(data.goal)})));card.append(chips,actions);box.append(card);
     loadHistory().then(rows=>{const last=card.querySelector('.hub-undo-last');if(last)last.hidden=!rows?.length;}).catch(()=>{});
     card.querySelector('.hub-undo-last').hidden=!history?.length;
   }
@@ -1290,6 +1286,7 @@ export function createSettingsHub(ctx) {
   }
   for(const select of document.querySelectorAll('[data-ui-level]'))select.onchange=()=>run(async()=>{await savePreferences({level:select.value});if(state.view==='settings')render();});
   return {bootstrap,load,render,savePreferences,
+    async openGoal(){if(!data)data=await request(owner(),'settings');openSection('goal');},
     async openGroup(id){if(!data)data=await request(owner(),'settings');await openGroup(id);},
     get step(){return draft&&!live?draft.step:null;},
     get section(){return state.view==='settings'&&!groupScope?section:null;},
