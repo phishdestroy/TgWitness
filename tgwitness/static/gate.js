@@ -5,7 +5,7 @@
   const say = (text, vars) => typeof window.tr === "function" ? window.tr(text, vars) : text;
   const TOKEN = "tgwitness-token";
   const map = (() => {
-    try {return JSON.parse(document.querySelector('script[type="importmap"]')?.textContent || "{}").integrity || {};}
+    try {return JSON.parse(document.querySelector('script[type="importmap"]')?.textContent || "{}");}
     catch {return {};}
   })();
   const loaded = new Map();
@@ -14,8 +14,9 @@
     return Promise.all(names.map(name => {
       const url = new URL(name, from);
       if (!loaded.has(url.href)) loaded.set(url.href, new Promise((resolve, reject) => {
-        const script = document.createElement("script"), hash = map[url.pathname + url.search];
-        script.src = url.href; script.async = false;
+        const address = url.pathname + url.search, kept = map.imports?.[address] || address;
+        const script = document.createElement("script"), hash = map.integrity?.[kept];
+        script.src = new URL(kept, url).href; script.async = false;
         if (hash) {script.integrity = hash; script.crossOrigin = "anonymous";}
         script.onload = resolve;
         script.onerror = () => {loaded.delete(url.href); reject(new Error(say("Could not load data")));};
@@ -49,7 +50,7 @@
       listening.abort();
       await enableStyles();
       insertWorkspace();
-      await loadScripts(["privacy.js?v=4", "chat-safety.js?v=2", "app.js?v=0.9.3-alike18"]);
+      await loadScripts(["privacy.js?v=4", "chat-safety.js?v=2", "app.js?v=0.9.3-alike19"]);
     })().catch(error => {
       started = null; document.documentElement.dataset.session = "none";
       $("login-error").textContent = error.message;

@@ -1,3 +1,5 @@
+from . import message_content
+
 VERSION_KINDS = frozenset(("message.new", "message.snapshot", "message.recovered", "message.edited"))
 GONE_KINDS = frozenset(("message.deleted", "message.missing_on_recheck"))
 GONE_BASIS = {"message.deleted": ("observed", "Telegram delivered a deletion notice for this message."),
@@ -65,6 +67,8 @@ def collect(events, changed, limit=1000, *, predicate=None):
                        "sender_id": payload.get("sender_id"), "details": shown_details(payload),
                        "withheld": bool(payload.get("text_withheld")), **flags}
             last = item["versions"][-1] if item["versions"] else None
+            if last and message_content.reaction_edit(kind, payload) and last["in_selection"] == version["in_selection"]:
+                continue
             if kind != "message.edited" and last and last["text"] == version["text"] \
                     and pointing(last) == pointing(version) and last["withheld"] == version["withheld"] \
                     and message_times(last) == times \

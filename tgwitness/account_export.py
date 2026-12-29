@@ -26,6 +26,7 @@ from . import account_export_transport as transport, account_report, activity_ma
 from .evidence import producer
 from . import verification_kit
 from .monitoring import MediaRule
+from .scope import own_stored_file
 from .security import private_write
 from .store import ZERO, canonical, utcnow
 from .verify import MessageGaps, fingerprint, gap_scope, validate_server_hashes
@@ -847,6 +848,8 @@ class AccountExport:
         representation = info.get("representation")
         if action == "exclude":
             return info
+        if own_stored_file(self.store, task.get("chat_id"), media):
+            return {**info, "outcome": "excluded", "reason": "media_policy"}
         cached = self.attachment_cache.get((canonical(representation), "hashed" if action == "hashes_only" else "saved")) if representation else None
         if cached is None:
             cached = account_attachment_cache.read(self, representation, "hashed" if action == "hashes_only" else "saved")

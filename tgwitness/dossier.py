@@ -7,7 +7,7 @@ import secrets
 import stat
 from datetime import datetime, timezone
 
-from . import device_attribution, message_details, report_forwards, tuning
+from . import device_attribution, message_content, message_details, report_forwards, tuning
 from .avatar_history import history_events, history_index
 from .security import private_write
 from .store import GONE_KINDS, TEXT_KINDS, canonical, utcnow
@@ -420,7 +420,7 @@ def build(store, chat_id, title=None, *, allowed_chats=None):
         message_id = event["message_id"]
         owner.setdefault(message_id, sender)
         message_seq.setdefault(message_id, event["seq"])
-        if event["kind"] == "message.edited":
+        if event["kind"] == "message.edited" and not message_content.reaction_edit(event["kind"], payload):
             person["edited"].add(message_id)
         if message_id not in person["messages"]:
             person["messages"].add(message_id)

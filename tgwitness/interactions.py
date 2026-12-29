@@ -147,6 +147,7 @@ def restriction(store):
 
 
 def check_restriction(store, conversation=False):
+    """`conversation` is a chat that a limit on writing to strangers does not touch."""
     current = restriction(store)
     if current and not (conversation and current["kind"] in CONTACT_LIMITS):
         until = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(current["until"])) if current.get("until") else None

@@ -40,6 +40,7 @@ from ..request_security import RequestSecurity
 from ..search_api import register as register_search
 from ..settings_hub import register as register_settings
 from ..storage_api import register as register_storage
+from ..link_copies import register as register_link_copies
 from ..webhook_api import register as register_webhooks
 from fastapi import APIRouter
 from fastapi import Depends
@@ -423,11 +424,8 @@ def register(app, ctx):
     router.get("/api/source-check", dependencies=[Depends(authenticate)])(
         routes_evidence.get_source_check
     )
-    router.get("/api/mode", dependencies=[Depends(authenticate)])(
-        routes_evidence.get_mode
-    )
-    router.patch("/api/mode", dependencies=[Depends(authenticate)])(
-        routes_evidence.change_mode
+    router.get("/api/protection", dependencies=[Depends(authenticate)])(
+        routes_evidence.get_protection
     )
     router.post("/api/journal/rollback/acknowledge", dependencies=[Depends(authenticate)])(
         routes_evidence.acknowledge_journal_rollback
@@ -440,15 +438,6 @@ def register(app, ctx):
     )
     router.get("/api/health", dependencies=[Depends(authenticate)])(
         routes_evidence.get_health
-    )
-    router.get("/api/setup", dependencies=[Depends(authenticate)])(
-        routes_evidence.get_setup
-    )
-    router.post("/api/setup", dependencies=[Depends(authenticate)])(
-        routes_evidence.apply_setup
-    )
-    router.post("/api/setup/skip", dependencies=[Depends(authenticate)])(
-        routes_evidence.skip_setup
     )
     router.post("/api/replica", dependencies=[Depends(authenticate)])(
         routes_evidence.set_replica
@@ -888,6 +877,7 @@ def register(app, ctx):
     register_webhooks(app, authenticate, ctx.profile_id)
     register_search(app, authenticate, ctx.profile_id)
     register_storage(app, authenticate, ctx.require_live)
+    register_link_copies(app, authenticate, ctx.require_live)
     register_capture(app, authenticate, ctx.require_live)
     register_conversation(app, authenticate, ctx.require_live, ctx.visible_chats)
     register_translation(app, authenticate, ctx.require_live, ctx.visible_chats)

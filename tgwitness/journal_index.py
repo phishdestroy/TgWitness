@@ -2,6 +2,7 @@ import json
 import sqlite3
 import unicodedata
 
+from . import message_content
 from .people import PeopleIndex, TABLES as PEOPLE_TABLES
 
 TEXT_KINDS = ("message.new", "message.snapshot", "message.edited", "message.recovered")
@@ -10,6 +11,12 @@ CHAT_KINDS = TEXT_KINDS + GONE_KINDS + ("media.saved",)
 MEDIA_KINDS = ("media.saved", "actor.avatar_saved")
 STORED_MEDIA_KINDS = MEDIA_KINDS + ("secret_chat.file", "webapp.file")
 NUL_PAYLOAD = "instr(payload,'\\u0000')>0"
+# Written by versions before 1.3 when somebody reacted: Telegram's update says not to show the message as edited.
+REACTION_EDIT = ("kind='message.edited' AND coalesce(json_extract(payload,'$.raw.edit_hide'),0)=1 "
+                 "AND coalesce(json_extract(payload,'$.previous_version.changed'),'')='[\"edited_at\"]'")
+# The message's own auto-delete timer had run out: nobody deleted it.
+TIMER_REMOVAL = ("kind IN ('message.deleted','message.missing_on_recheck') "
+                 "AND coalesce(json_extract(payload,'$.auto_delete.expected'),0)=1")
 READ_GROUPS = {
     "state": ("message_state_index", "chat_state_index", "known_chat_index"),
     "counts": ("event_kind_counts", "chat_event_kind_counts"),
@@ -138,6 +145,8 @@ class JournalIndex:
             "CREATE INDEX IF NOT EXISTS event_media ON events("
             "json_extract(payload,'$.media_sha256'),chat_id,kind)",
             "CREATE INDEX IF NOT EXISTS event_text_nul ON events(seq) WHERE " + NUL_PAYLOAD,
+            "CREATE INDEX IF NOT EXISTS event_reaction_edit ON events(chat_id,message_id) WHERE " + REACTION_EDIT,
+            "CREATE INDEX IF NOT EXISTS event_timer_removal ON events(chat_id,message_id) WHERE " + TIMER_REMOVAL,
             # The feed of public channels, newest first: reading it does not sort the whole journal.
             "CREATE INDEX IF NOT EXISTS event_shown ON events(" + SHOWN_AT + ",seq,kind,chat_id)",
             "CREATE TABLE IF NOT EXISTS media_identity_index (identity TEXT PRIMARY KEY, sha256 TEXT NOT NULL,"
@@ -193,6 +202,16 @@ class JournalIndex:
             db.execute("UPDATE chat_state_index SET missing=(SELECT coalesce(sum(missing),0) "
                        "FROM message_state_index WHERE message_state_index.chat_id=chat_state_index.chat_id)")
             self.advance("missing_recovery", 1)
+        if not self.position("reaction_edits"):
+            db.execute("UPDATE message_state_index SET edited=0 WHERE edited=1 AND (chat_id,message_id) IN "
+                       "(SELECT chat_id,message_id FROM events WHERE " + REACTION_EDIT + ") AND NOT EXISTS "
+                       "(SELECT 1 FROM events WHERE events.chat_id=message_state_index.chat_id "
+                       "AND events.message_id=message_state_index.message_id AND kind='message.edited' "
+                       "AND NOT (" + REACTION_EDIT + "))")
+            db.execute("UPDATE chat_state_index SET edited=(SELECT coalesce(sum(edited),0) "
+                       "FROM message_state_index WHERE message_state_index.chat_id=chat_state_index.chat_id) "
+                       "WHERE chat_id IN (SELECT chat_id FROM events WHERE " + REACTION_EDIT + ")")
+            self.advance("reaction_edits", 1)
 
     def repair_missing_tables(self):
         existing = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -288,7 +307,8 @@ class JournalIndex:
                 if (kind == "message.snapshot" and type(started) is int and started >= 0
                         and old and old["text_seq"] is not None and old["text_seq"] > started):
                     promotes_text = False
-                values = (int(kind != "media.saved"), int(kind == "message.edited"),
+                values = (int(kind != "media.saved"),
+                          int(kind == "message.edited" and not message_content.reaction_edit(kind, event["payload"])),
                           int(kind == "message.deleted"), int(kind == "message.missing_on_recheck"))
                 previous = tuple(old[k] for k in ("has_message", "edited", "deleted", "missing")) if old else (0,)*4
                 updated = tuple(max(a, b) for a, b in zip(previous, values))

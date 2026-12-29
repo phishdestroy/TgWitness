@@ -6,7 +6,7 @@ const legacy={start:"start",account:"connection",connection:"connection",journal
   exports:"evidence",evidence:"evidence",extras:"witness",witness:"witness",sealed:"sealed",chats:"chats",
   sources:"sources",parameters:"parameters",accounts:"accounts",access:"access","system-log":"system-log",integrations:"integrations",analysis:"analysis"};
 const aliases={"network-topology":"topology",fleet:"swarm","swarm-dashboard":"swarm","case-board":"board",home:"start",dashboard:"start",overview:"start",map:"system-map",logs:"system-log",log:"system-log"};
-const cards=new Set(["setup","alerts","evidence","cloud","bot","github","storage","capture"]);
+const cards=new Set(["alerts","evidence","cloud","bot","github","storage","links","capture"]);
 const hubSections=new Set(["appearance","level","goal","connection","telegram","chats","collection","protection","activity","notifications","group"]);
 const firstRunStep=value=>/^[1-5]$/.test(value||"")?(value==="1"?1:Number(value)+2):null;
 const workspacePattern=/^(?:default|[a-f0-9]{32})$/;
@@ -42,6 +42,8 @@ export function parseRoute(value,{workspace="default",staticDemo=false}={}){
     route.seq=parts[1]==="event"&&parts.length===3?integer(parts[2]):null;
     if(route.seq===null||route.seq<=0)route.error="Record is unavailable to this access.";
   }
+  // The earlier goal form is now the goal in Settings; old links lead there.
+  if(parts[0]==="extras"&&parts[1]==="setup"){parts.splice(0,2,"settings","goal");route.view="settings";}
   if(parts[0]==="extras"&&parts.length>1){route.extra=parts[1];if(!cards.has(route.extra)||parts.length>2)route.error="Record is unavailable to this access.";}
   if(parts[0]==="first-run"&&parts.length>1){route.step=firstRunStep(parts[1]);if(route.step===null||parts.length>2)route.error="Record is unavailable to this access.";}
   if(parts[0]==="settings"&&parts.length>1){route.hub=hubSections.has(parts[1])&&parts.length===2?parts[1]:null;if(!route.hub)route.error="Record is unavailable to this access.";}

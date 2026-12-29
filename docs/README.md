@@ -58,7 +58,7 @@ First time? Do it in this order:
 | Pick a goal and tweak settings | [First setup and settings](SETTINGS.md) |
 | Understand every screen | [Panel guide](PANEL.md) |
 | Add browser or AyuGram capture | [Optional capture](OPTIONAL-CAPTURE.md) (preview) |
-| See how protected a workspace is | [Protection modes](PANEL.md#protection-modes) |
+| See how protected a workspace is | [Protection level](PANEL.md#protection-level) |
 | Check the program matches GitHub | [Code check](PANEL.md#code-check) |
 | Run several accounts | [Account groups](ACCOUNTS.md#bulk-import-and-account-groups) |
 

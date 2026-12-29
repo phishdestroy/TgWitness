@@ -1,4 +1,4 @@
-import {createTrustCard} from '../components/trust-card.js?v=2';
+import {createTrustCard} from '../components/trust-card.js?v=3';
 const TASKS = {
   observation: ['Observing live updates', 'Connection changes and signing out', 'Background history, account archives, reading saved messages, search and reports', 'Pause observation', 'collector/stop'],
   starting_observation: ['Starting observation', 'Other Telegram tasks until observation has started', 'Reading saved messages and reports', null, null],
@@ -23,7 +23,8 @@ export function taskInfo(activity) {
 
 const STOP_REASONS = {operator: 'Stopped from the panel', shutdown: 'TgWitness was shut down'};
 
-export function createHome({root, tr, node, getState, accountState, switchProfile, navigate, json, refresh, formatTime, busy, toast, humanSize, openChatIn, signInText, openJournal, openArchives}) {
+export function createHome({root, tr, node, getState, accountState, switchProfile, navigate, json, refresh, formatTime, busy, toast, humanSize, openChatIn, signInText, openJournal, openArchives,
+  go, openRecording, allowed, scopeName, filesText}) {
   let session = null;
   const resources = {activity: {interval: 60000}, live: {interval: 10000}, sources: {interval: 60000}};
   const sessionKey = () => getState().workspaceRevision + ':' + getState().profile;
@@ -140,12 +141,10 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
   }
 
   function summary(state) {
-    const s = state.status || {}, c = s.collector || {}, info = accountState(s), counts = s.stats?.counts || {};
-    const number = value => Number(value || 0).toLocaleString(document.documentElement.lang || undefined);
-    const items = [['ok', tr('Saved records: {n}', {n: number(s.stats?.total)}), () => navigate('observations')]];
-    if (counts['coverage.gap']) items.push(['warn', tr('Coverage gaps: {n}', {n: number(counts['coverage.gap'])}), openJournal ? () => openJournal('coverage.gap') : null]);
+    const s = state.status || {}, c = s.collector || {}, info = accountState(s), items = [];
     if (!s.demo && info.needsSignIn) items.push(['bad', tr('Sign-in required'), () => navigate('connection')]);
     if (!s.demo && c.storage_low) items.push(['warn', tr('Files paused: low disk space'), null]);
+    if (!items.length) return null;
     const box = node('section', 'home-summary');
     box.setAttribute('aria-label', tr('Overview'));
     for (const [tone, text, action] of items) {
@@ -167,6 +166,32 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
 
   function publicChannels() {
     return Object.values(getState().status?.public_channels || {}).filter(one => one !== 'paused').length;
+  }
+
+  // What the software does right now. Each answer opens the place where it is changed.
+  function doing(state) {
+    const s = state.status || {}, live = resources.live.value;
+    if (s.chats_limited || (!s.demo && !s.collector?.has_session)) return null;
+    const mode = s.scope?.mode || 'selected', chosen = (s.targets || []).filter(target => target.enabled).length;
+    const box = node('div', 'home-doing');
+    const tile = (label, value, on, open) => {
+      const item = node(open ? 'button' : 'div', 'home-doing-item');
+      item.dataset.on = String(!!on);
+      item.append(node('span', '', label), node('strong', '', value));
+      if (open) {item.type = 'button'; item.addEventListener('click', () => busy(item, async () => {await open();}));}
+      box.append(item);
+    };
+    tile(tr('Chats'), mode === 'selected' ? tr('Chosen: {n}', {n: number(chosen)}) : scopeName(mode), mode !== 'selected' || chosen,
+         allowed('sources') ? () => navigate('sources') : null);
+    tile(tr('Files'), filesText(), s.capture?.download_media, allowed('sources') ? openRecording : null);
+    if (live) {
+      const lists = window.TgWitnessDocumentation?.openLists;
+      tile(tr('Tracked words'), number(live.words), live.words, lists ? () => lists() : null);
+      if (live.bot) tile(tr('Messages in Telegram'), tr({on: 'On', pairing: 'In progress'}[live.bot] || 'Off'), live.bot === 'on', () => go('extras:alerts'));
+      tile(tr('Independent timestamps'), tr(live.evidence_enabled ? 'On' : 'Off'), live.evidence_enabled,
+           allowed('witness') ? () => go('extras:evidence') : null);
+    }
+    return box;
   }
 
   function hero(state) {
@@ -230,7 +255,9 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       facts.append(last);
     }
     if (facts.childNodes.length) box.append(facts);
-    if (live) {
+    const now = doing(state);
+    if (now) box.append(now);
+    if (live && s.collector?.has_session) {
       const strip = node('div', 'home-rates');
       const stat = (value, label, warn) => {
         const tile = node('div', 'home-rate' + (warn ? ' warn' : ''));
@@ -627,7 +654,10 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       more.type = 'button'; more.setAttribute('aria-expanded', String(expanded));
       more.addEventListener('click', () => {expanded = true; root.classList.add('home-expanded'); more.setAttribute('aria-expanded', 'true');});
       root.classList.toggle('home-expanded', expanded);
-      root.replaceChildren(...[summary(state), courtLine(), hero(state), layout, more].filter(Boolean));
+      // One healthy account: its card only repeats the hero above, so the short view leaves it out.
+      root.classList.toggle('home-single', profiles.length === 1 && !accounts.querySelector('.home-warning, .home-progress'));
+      root.classList.toggle('home-fresh', profiles.length === 1 && !state.status.collector?.has_session && !Object.keys(state.status.stats?.counts || {}).some(kind => kind.startsWith('message.')));
+      root.replaceChildren(...[hero(state), summary(state), courtLine(), layout, more].filter(Boolean));
       if (focused) {
         const button = root.querySelector('[data-overview-retry="' + focused + '"]');
         const target = button && !button.disabled ? button : root.querySelector(focused === 'activity' ? '.home-chart h2' : focused === 'sources' ? '.home-sources h2' : '.home-hero h2');

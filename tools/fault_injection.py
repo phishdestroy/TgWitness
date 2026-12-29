@@ -9802,6 +9802,549 @@ def nothing_to_resume(root):
               status["collector"]["last_error"] is None and not gaps and status["public_channels"] == {}, gaps)
 
 
+def panel_files_kept(root):
+    """The browser keeps a panel file only at the address that names its content; the dictionary is sent once."""
+    from tgwitness.app import create_app
+    root.mkdir()
+    with Panel(create_app(data_dir=root)) as http:
+        page = http.get("/").text
+        listed = json.loads(re.search('<script type="importmap">(.*?)</script>', page, re.S)[1])
+        named = sorted({*listed["imports"].values(), *re.findall('(?:src|href)="(/[^"]+[?]h=[0-9a-f]+)"', page)})
+        kept = {path: http.get(path).headers["cache-control"] for path in named}
+        check("every script and stylesheet of the page has an address that names its content and is kept by the browser",
+              len(named) > 100 and set(kept.values()) == {"public, max-age=31536000, immutable"}
+              and set(listed["integrity"]) == set(listed["imports"].values()), [p for p, v in kept.items() if "immutable" not in v][:5])
+        old = named[0].split("?")[0]
+        check("an address without the current hash is asked about on every load",
+              [http.get(path).headers["cache-control"] for path in (old, old + "?h=0000000000000000")] == ["no-cache"] * 2)
+        first = http.get("/locale.js", headers={"Accept-Language": "ru"})
+        tag = first.headers["etag"]
+        codes = [http.get("/locale.js", headers={"Accept-Language": lang, "If-None-Match": tag}).status_code for lang in ("ru", "de")]
+        check("the dictionary is sent again only for another language", codes == [304, 200], codes)
+
+
+def one_goal_decides_protection(root):
+    """The protection list follows the workspace's one goal and never counts a layer that cannot work."""
+    from tgwitness import protection
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        headers = {"Authorization": "Bearer " + app.state.access.vault.token}
+        store = app.state.store
+
+        def read():
+            found = http.get("/api/protection", headers=headers).json()
+            return found, {layer["id"]: layer for layer in found["layers"]}
+
+        fresh, layers = read()
+        health = http.get("/api/evidence", headers=headers).json()["health"]
+        check("a new workspace has no goal and no timestamp error, and timestamps that cannot leave the machine are off",
+              fresh["goal"] is None and layers["tsa"]["state"] == layers["ots"]["state"] == "off"
+              and layers["journal"]["state"] == "on" and health["state"] == "configured" and health["reason"] == "no_account",
+              {"goal": fresh["goal"], "tsa": layers["tsa"], "health": health})
+        needs = {}
+        for goal in protection.GOALS:
+            plan = http.post("/api/settings/goal/preview", headers=headers, json={"goal": goal}).json()
+            http.post("/api/settings/goal", headers=headers, json={"goal": goal, "revision": plan["revision"]})
+            found, layers = read()
+            needs[goal] = {name for name, layer in layers.items() if layer["needed"]}
+            check("the goal %s decides which layers are counted" % goal,
+                  found["goal"] == goal and found["total"] == len(needs[goal])
+                  and found["active"] == sum(layers[name]["state"] == "on" for name in needs[goal]),
+                  {"found": {k: v for k, v in found.items() if k != "layers"}, "needs": sorted(needs[goal])})
+        check("each goal needs everything the simpler one does", needs["copy"] < needs["watch"] < needs["evidence"],
+              {k: sorted(v) for k, v in needs.items()})
+        store.set_setting("goal_preset", None)
+        store.set_setting("setup", {"goal": "investigation"})
+        old = read()[0]["goal"]
+        check("an answer from the earlier setup form still sets the goal, and the replaced routes are gone",
+              old == "watch" and http.get("/api/mode", headers=headers).status_code == 404
+              and http.get("/api/setup", headers=headers).status_code == 404, {"old": old})
+
+
+async def copies_of_links(root):
+    """A link that arrives is copied by the chosen service once, and every outcome is in the journal next to the message."""
+    from tgwitness import link_copies, netclient
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other = CHAT - 1
+    store.set_target(CHAT, "Starred", "supergroup", True, priority=1)
+    store.set_target(other, "Plain", "supergroup", True, priority=0)
+    copies = link_copies.LinkCopies(store, vault, lambda: NetworkConfig(kind="direct"))
+    asked, answers, real = [], {}, netclient.request
+
+    async def request(method, url, network, headers=None, body=b"", **kwargs):
+        asked.append((method, url, body.decode()))
+        answer = answers.get(url.split("/")[2] + " " + method)
+        answer = answer(url, body) if callable(answer) else answer
+        if isinstance(answer, Exception):
+            raise answer
+        return 200, {}, json.dumps(answer).encode()
+
+    def post(number, text, chat=CHAT):
+        return store.append("message.new", {"text": text}, chat, number)
+
+    async def settle(turns=12):
+        for _ in range(turns):
+            with store.transaction():
+                store.db.execute("UPDATE link_copy_jobs SET next_attempt=0")
+            copies.last_sent.clear()
+            await copies.turn()
+
+    def outcomes():
+        return [(e["kind"], e["message_id"], e["payload"]["url"]) for e in reversed(store.events(limit=500))
+                if e["kind"].startswith("link.")]
+
+    key = "0123456789abcdef-0123"
+    netclient.request = request
+    try:
+        post(1, "https://before.example-site.com/")
+        try:
+            copies.save(link_copies.Settings(enabled=True))
+            refused = False
+        except ValueError:
+            refused = True
+        check("copies of links cannot be turned on without a key", refused and not link_copies.settings(store).enabled)
+        copies.save(link_copies.Settings(enabled=True), urlscan_key=key)
+        uuid = "11111111-2222-3333-4444-555555555555"
+        ready = {"now": False}
+        answers["urlscan.io POST"] = {"uuid": uuid}
+        answers["urlscan.io GET"] = lambda url, body: {
+            "page": {"url": "https://bad-shop.com/pay", "title": "Pay", "ip": "192.0.2.1"},
+            "task": {"time": "2026-12-01T00:00:00Z"}} if ready["now"] else netclient.HTTPError(404)
+        post(2, "pay here https://bad-shop.com/pay?id=7 or t.me/some_channel, mail me@corp-mail.com")
+        post(3, "https://plain-chat.com/", other)
+        post(4, "https://youtube.com/watch?v=1 http://192.168.1.4/ http://user:secret@site-a.com/ https://hidden.onion/")
+        post(5, "look at bare-site.com/login")
+        await settle(2)
+        waiting = copies.public()["counts"]
+        ready["now"] = True
+        await settle()
+        sent = sorted(json.loads(body)["url"] for method, _, body in asked if method == "POST")
+        check("only public links of starred chats that arrived after turning on are sent, and only once",
+              sent == ["http://bare-site.com/login", "https://bad-shop.com/pay?id=7"], sent)
+        check("a copy that is not finished yet waits, then its address is saved next to the message",
+              waiting["saved"] == 0 and waiting["waiting"] == 2 and sorted(outcomes()) == [
+                  ("link.copied", 2, "https://bad-shop.com/pay?id=7"), ("link.copied", 5, "http://bare-site.com/login")],
+              {"waiting": waiting, "found": outcomes()})
+        shown = {m["message_id"]: m["link_copies"] for m in store.chat_messages(CHAT)["messages"]}
+        check("the chat shows the copy under its message", len(shown[2]) == 1 and not shown[4]
+              and shown[2][0]["copy_url"] == "https://urlscan.io/result/" + uuid + "/", shown)
+        record = next(e for e in store.events(limit=500) if e["kind"] == "link.copied" and e["message_id"] == 2)
+        source = next(e for e in store.events(limit=500) if e["kind"] == "message.new" and e["message_id"] == 2)
+        check("the record names the exact message record and never the key",
+              record["payload"]["message_event_hash"] == source["hash"] and record["payload"]["visibility"] == "unlisted"
+              and key not in json.dumps([e["payload"] for e in store.events(limit=500)]) and key not in json.dumps(copies.public()))
+        asked.clear()
+        post(6, "again https://bad-shop.com/pay?id=7")
+        await settle(3)
+        check("the same link is not copied again within a day", not asked, asked)
+
+        answers["urlscan.io POST"] = netclient.HTTPError(400, json.dumps({"description": "DNS Error"}).encode())
+        post(7, "https://gone-site.com/")
+        await settle(3)
+        answers["urlscan.io POST"] = netclient.HTTPError(429, b"", {"x-rate-limit-reset-after": "90"})
+        post(8, "https://busy-site.com/")
+        copies.last_sent.clear()
+        await copies.turn()
+        after = copies.public()
+        held = store.db.execute("SELECT next_attempt-?,attempts FROM link_copy_jobs WHERE url LIKE '%busy%'",
+                                (time.time(),)).fetchone()
+        check("a link the service refuses ends with its reason, and a request limit only delays the next one",
+              outcomes()[-1] == ("link.copy_failed", 7, "https://gone-site.com/") and after["counts"]["failed"] == 1
+              and any(item["error"] == "DNS Error" for item in after["links"]) and 60 < held[0] < 100 and held[1] == 0,
+              {"found": outcomes()[-1], "held": tuple(held)})
+        answers["urlscan.io POST"] = ConnectionResetError()
+        await settle(link_copies.MAX_ATTEMPTS + 2)
+        tries = sum(method == "POST" and "busy" in body for method, _, body in asked)
+        check("a service that cannot be reached is asked a limited number of times",
+              outcomes()[-1][:2] == ("link.copy_failed", 8) and tries == link_copies.MAX_ATTEMPTS + 1,
+              {"tries": tries, "last": outcomes()[-1]})
+
+        copies.save(link_copies.Settings(enabled=True, daily_limit=1, chats="all"), wayback_key="access01:secret01", forget=("urlscan",))
+        states = iter([{"status": "pending"}, {"status": "success", "timestamp": "20261201020304", "original_url": "https://one-site.com/a"}])
+        answers["web.archive.org POST"] = {"job_id": "spn2-abcdef0123"}
+        answers["web.archive.org GET"] = lambda url, body: next(states)
+        asked.clear()
+        post(9, "https://one-site.com/a and https://two-site.com/b", other)
+        await settle(6)
+        last = store.events(limit=1)[0]
+        check("the Internet Archive makes the copy after the key is changed, and the daily limit holds the rest back",
+              last["kind"] == "link.copied" and last["chat_id"] == other
+              and last["payload"]["copy_url"] == "https://web.archive.org/web/20261201020304/https://one-site.com/a"
+              and sum(method == "POST" for method, _, _ in asked) == 1 and copies.public()["counts"]["waiting"] == 1, last["payload"])
+        copies.save(link_copies.Settings(enabled=False))
+        asked.clear()
+        post(10, "https://after-off.com/")
+        await settle(3)
+        check("after turning off nothing is sent", not asked and store.verify(vault.public_key)["events"] == head(store), asked)
+    finally:
+        netclient.request = real
+        store.close()
+
+
+async def files_in_own_channel(root):
+    """Saved files move to a private channel of the account, are checked by reading them back and return unchanged."""
+    from datetime import datetime, timezone
+    from telethon import errors, types
+    from telethon.tl import functions
+    from tgwitness import interactions, scope, storage
+    from tgwitness.storage import telegram
+    root.mkdir()
+    vault, store = open_workspace(root)
+    marked, telegram_id = -1002000000077, 2000000077
+
+    def channel(**changes):
+        return types.Channel(id=telegram_id, title=telegram.TITLE, photo=types.ChatPhotoEmpty(), date=None, creator=True,
+                             broadcast=True, access_hash=5, **changes)
+
+    class Client:
+        def __init__(self):
+            self.messages, self.entity, self.created, self.fail, self.damage = {}, channel(), 0, None, False
+
+        async def __call__(self, request):
+            assert isinstance(request, functions.channels.CreateChannelRequest) and request.broadcast
+            if self.fail:
+                raise self.fail
+            self.created += 1
+            return types_module.SimpleNamespace(chats=[self.entity])
+
+        async def upload_file(self, path, part_size_kb=None, file_name=None):
+            return Path(path).read_bytes()
+
+        async def send_file(self, entity, data, attributes=(), **kwargs):
+            if self.fail:
+                raise self.fail
+            self.sent_to, number = entity, len(self.messages) + 1
+            # Telegram cuts long file names.
+            attributes = [types.DocumentAttributeFilename(item.file_name[:60]) for item in attributes]
+            document = types_module.SimpleNamespace(attributes=attributes, data=data, size=len(data))
+            self.messages[number] = types_module.SimpleNamespace(id=number, media=types_module.SimpleNamespace(document=document))
+            return self.messages[number]
+
+        async def get_messages(self, entity, ids=None):
+            return self.messages.get(ids)
+
+        async def iter_messages(self, entity, filter=None):
+            for number in sorted(self.messages, reverse=True):
+                yield self.messages[number]
+
+        async def iter_dialogs(self, limit=None):
+            yield types_module.SimpleNamespace(id=marked, name=telegram.TITLE, entity=self.entity, is_channel=True, is_group=False)
+
+        async def download_media(self, document, file=None):
+            data = document.data[:-1] + b"!" if self.damage else document.data
+            for start in range(0, len(data), 7000):
+                await file.write(data[start:start + 7000])
+
+    collector, client = Collector(store, vault), Client()
+
+    async def ready():
+        return None
+
+    async def lookup(chat_id, failures=None):
+        return client.entity if chat_id == marked else None
+
+    collector.client, collector.restore, collector.lookup_entity = client, ready, lookup
+    manager = storage.Storage(store, vault, lambda: None, collector)
+    contents = [secrets.token_bytes(20000), b"second file" * 100]
+    (root / "media").mkdir(exist_ok=True)
+    digests = []
+    store.set_target(CHAT, "Group", "supergroup", True)
+    for number, data in enumerate(contents, 1):
+        digest = hashlib.sha256(data).hexdigest()
+        digests.append(digest)
+        (root / "media" / digest).write_bytes(data)
+        store.append("media.saved", {"media_sha256": digest, "size": len(data)}, CHAT, number)
+    paths = [root / "media" / digest for digest in digests]
+    gap, telegram.SEND_GAP = telegram.SEND_GAP, 0
+
+    async def refused(work):
+        try:
+            await work()
+        except ValueError as exc:
+            return str(exc)
+
+    try:
+        no_account = await refused(lambda: telegram.create_channel(collector))
+        store.set_setting("account", {"id": 42})
+        interactions.set_read_only(store, True)
+        read_only = await refused(lambda: telegram.create_channel(collector))
+        interactions.set_read_only(store, False)
+        check("no channel is made without an account or for a read-only account",
+              no_account == telegram.NO_ACCOUNT and "read-only" in read_only and client.created == 0, [no_account, read_only])
+        client.fail = errors.UserRestrictedError(None)
+        limited = await refused(lambda: telegram.create_channel(collector))
+        client.fail = AssertionError("Telegram must not be asked again")
+        again = await refused(lambda: telegram.create_channel(collector))
+        remembered = store.get_setting("account_restriction", None)["kind"]
+        store.set_setting("account_restriction", None)
+        client.fail = errors.ChannelsTooMuchError(None)
+        crowded = await refused(lambda: telegram.create_channel(collector))
+        client.fail = None
+        check("an account that may not create channels gets a plain answer and Telegram is asked once",
+              limited == again == telegram.CANNOT_CREATE and remembered == "spam_block" and crowded == telegram.TOO_MANY
+              and client.created == 0, [limited, again, remembered, crowded])
+        store.set_target(marked, telegram.TITLE, "channel", True, origin="scope")
+        await telegram.create_channel(collector)
+        await telegram.create_channel(collector)
+        listed = await collector.dialogs()
+        check("the channel is made once and is never recorded or offered as a source",
+              client.created == 1 and not collector.selected(marked) and not await collector.covers(marked)
+              and all(item["chat_id"] != marked for item in listed["dialogs"]), listed["dialogs"])
+        store.set_setting("storage", storage.Settings(enabled=True, backend="telegram", purpose="offload",
+                                                      older_than_days=0).model_dump())
+        client.damage = True
+        damaged = await manager.sync()
+        check("a file that reads back differently is not removed", damaged["error"] and damaged["files"] == 0
+              and all(path.is_file() for path in paths), damaged)
+        client.damage = False
+        client.fail = errors.FloodWaitError(None, capture=900)
+        flooded = await manager.sync()
+        check("when Telegram asks to wait, files stay and the wait is named", "900 seconds" in str(flooded["error"])
+              and all(path.is_file() for path in paths), flooded)
+        client.fail = None
+        done = await manager.sync()
+        check("files leave the disk only after the channel returned the same bytes",
+              done["error"] is None and done["files"] == 2 and not any(path.exists() for path in paths), done)
+        stored = b"".join(m.media.document.data for m in client.messages.values())
+        check("Telegram receives neither the content nor the hash of a file",
+              all(data[:64] not in stored for data in contents)
+              and not any(digest in str([a.file_name for a in m.media.document.attributes])
+                          for m in client.messages.values() for digest in digests))
+        recovery = manager.recovery()
+        check("the recovery file names the channel", recovery["telegram"]["chat_id"] == marked
+              and storage.validate_recovery(recovery, storage.fingerprint(vault.public_key)))
+        store.set_setting("account", {"id": 43})
+        foreign = await refused(lambda: manager.restore(digests[0]))
+        store.set_setting("account", {"id": 42})
+        client.entity = channel(left=True)
+        left = await refused(lambda: manager.restore(digests[0]))
+        client.entity = channel()
+        check("another account or a lost channel is named, not hidden", foreign == telegram.OTHER_ACCOUNT
+              and left == telegram.NO_ACCESS, [foreign, left])
+        db = storage.sqlite3.connect(root / "storage.sqlite3")
+        db.execute("DELETE FROM telegram_objects")
+        db.commit()
+        db.close()
+        async with manager.lock:
+            opened = await asyncio.wait_for(manager.fetch(digests[0]), 5)
+        unknown, refusal = await manager.fetch("0" * 64), await refused(lambda: manager.fetch(digests[1], 100))
+        check("an opened file returns by itself, also while a pass runs, and moves away again at the next pass",
+              opened.read_bytes() == contents[0] and unknown is None and "in storage" in refusal
+              and (await manager.sync())["files"] == 1 and not opened.exists(), [refusal])
+        restored = await manager.restore_all()
+        check("files return unchanged even when the local list of messages is lost", restored["restored"] == 2
+              and [path.read_bytes() for path in paths] == contents, restored)
+        limit, telegram.TelegramBackend.limit = telegram.TelegramBackend.limit, 5000
+        big = b"third" * 2000
+        digest = hashlib.sha256(big).hexdigest()
+        (root / "media" / digest).write_bytes(big)
+        store.append("media.saved", {"media_sha256": digest, "size": len(big)}, CHAT, 3)
+        large = await manager.sync()
+        telegram.TelegramBackend.limit = limit
+        check("a file larger than Telegram accepts stays on the disk and does not stop the others",
+              large["error"] is None and large["files"] == 1 and large["skipped_large"] == 2
+              and (root / "media" / digest).is_file(), large)
+
+        store.close()
+        root = root / "limited"
+        root.mkdir()
+        vault, store = open_workspace(root)
+        collector = Collector(store, vault)
+        collector.client, collector.restore = client, ready
+        manager = storage.Storage(store, vault, lambda: None, collector)
+        store.set_setting("account", {"id": 42})
+        interactions.set_read_only(store, False)
+        client.messages.clear()
+        client.fail = errors.UserRestrictedError(None)
+        try:
+            await telegram.create_channel(collector)
+            offered = False
+        except telegram.NoChannel:
+            offered = True
+        client.fail = None
+        place = await telegram.use_saved_messages(collector)
+        check("an account that may not create channels is offered its Saved Messages, which stay a source",
+              offered and place["saved"] and place["chat_id"] == 42 and scope.channel_id(store) is None, place)
+        store.set_target(CHAT, "Group", "supergroup", True)
+        (root / "media").mkdir(exist_ok=True)
+        path = root / "media" / digests[0]
+        path.write_bytes(contents[0])
+        store.append("media.saved", {"media_sha256": digests[0], "size": len(contents[0])}, CHAT, 1)
+        store.set_setting("storage", storage.Settings(enabled=True, backend="telegram", purpose="offload",
+                                                      older_than_days=0).model_dump())
+        moved = await manager.sync()
+        gone = not path.exists()
+        back = await manager.fetch(digests[0])
+        check("files move to Saved Messages of a limited account and return unchanged",
+              interactions.restriction(store) and moved["error"] is None and moved["files"] == 1 and gone
+              and back.read_bytes() == contents[0] and isinstance(client.sent_to, types.InputPeerSelf), moved)
+        name = telegram.TelegramBackend.file_name(client.messages[1])
+
+        def document(peer):
+            return types.Message(id=9, peer_id=peer, date=datetime.now(timezone.utc), message="", out=True,
+                                 media=types.MessageMediaDocument(document=types.Document(
+                                     id=5, access_hash=6, file_reference=b"r", date=datetime.now(timezone.utc),
+                                     mime_type="application/octet-stream", size=900, dc_id=2,
+                                     attributes=[types.DocumentAttributeFilename(name)])))
+        own = await collector.capture_message(document(types.PeerUser(42)), "message.new", 42)
+        reason = store.events(chat_id=42, kind="media.skipped", limit=1)[0]["payload"]["reason"]
+        other = await collector.capture_message(document(types.PeerChannel(-CHAT - 1000000000000)), "message.new", CHAT)
+        exported = await collector.export_attachment(types_module.SimpleNamespace(
+            media=document(types.PeerUser(42)).media, file=True, id=9, chat_id=42, document=None), root / "export")
+        check("the workspace does not save its own encrypted files again; the same name in another chat is an attachment",
+              "media_capture" not in own["payload"] and "encrypted file" in reason and "media_capture" in other["payload"]
+              and exported.get("file_status") == "excluded_by_policy", [reason, exported])
+        store.set_setting("account_restriction", {"kind": "frozen", "since": 0, "until": None, "telegram_error": ""})
+        path = root / "media" / digests[1]
+        path.write_bytes(contents[1])
+        store.append("media.saved", {"media_sha256": digests[1], "size": len(contents[1])}, CHAT, 2)
+        frozen = await manager.sync()
+        check("a frozen account sends nothing and the file stays", "frozen" in str(frozen["error"]) and path.is_file()
+              and len(client.messages) == 1, frozen)
+    finally:
+        telegram.SEND_GAP = gap
+        store.close()
+
+
+async def reactions_are_not_edits(root):
+    """Telegram delivers a reaction as an edit that must not be shown as one; a timer's deletion is nobody's deletion."""
+    from datetime import datetime, timedelta, timezone
+    from telethon import types
+    from tgwitness import chat_export
+    root.mkdir()
+    vault, store = open_workspace(root)
+    collector = Collector(store, vault)
+    collector.running, start = True, datetime(2026, 12, 1, tzinfo=timezone.utc)
+    store.set_target(CHAT, "Group", "supergroup", True)
+
+    def post(text="price 100", likes=0, edited=None, hidden=False):
+        counts = [types.ReactionCount(types.ReactionEmoji("\U0001f44d"), likes)] if likes else []
+        return types.Message(id=7, peer_id=types.PeerChannel(-CHAT - 1000000000000), date=start, message=text, out=False,
+                             from_id=types.PeerUser(5), edit_date=start + timedelta(minutes=edited) if edited else None,
+                             edit_hide=hidden, reactions=types.MessageReactions(results=counts))
+
+    async def edit(message):
+        await collector.on_edit(types_module.SimpleNamespace(message=message, chat_id=CHAT, chat=None, original_update=None))
+        event = store.events(chat_id=CHAT, limit=1)[0]
+        return event["seq"], event["kind"]
+
+    def shown():
+        item = store.chat_messages(CHAT)["messages"][0]
+        return item["edited"], len(item["versions"]), [r["count"] for r in item["details"].get("reactions", [])]
+
+    try:
+        await collector.capture_message(post(), "message.new", CHAT)
+        seen = [await edit(post(likes=1, edited=1, hidden=True))]
+        seen.append(await edit(post(likes=1, edited=1, hidden=True)))
+        check("a reaction delivered as an edit is recorded once, as a reaction",
+              seen[0][1] == "reaction.snapshot" and seen[0] == seen[1], seen)
+        check("a message with a new reaction is not shown as edited and shows the new count", shown() == (False, 1, [1]), shown())
+        kinds = [(await edit(message))[1] for message in (
+            post("price 900", 1, 2), post("price 900", 5, 3), post("price 900", 5, 4))]
+        check("an edited text, and a new edit date without new reactions, are edits; a date moved by a reaction is not",
+              kinds == ["message.edited", "reaction.snapshot", "message.edited"], kinds)
+        old = store.events(chat_id=CHAT, kind="message.new", limit=1)[0]
+        for number, count in ((8, 1), (9, 2)):
+            for likes in range(count):
+                store.append("message.edited", {**old["payload"], "edited_at": "2026-12-01T00:09:00+00:00", "raw": {
+                    **old["payload"]["raw"], "id": number, "edit_hide": True}, "previous_version": {
+                    "seq": old["seq"], "hash": old["hash"], "changed": ["edited_at"]}}, CHAT, number)
+        for number, timed in ((8, True), (9, False)):
+            store.append("message.deleted", {"auto_delete": {"expected": timed}}, CHAT, number)
+        with store.transaction():
+            store.db.execute("UPDATE message_state_index SET edited=1")
+            store.db.execute("UPDATE chat_state_index SET edited=3")
+            store.db.execute("DELETE FROM journal_read_index WHERE name='reaction_edits'")
+        store.close()
+        store = Store(root)
+        store.bind(vault)
+        chat = dict(store.db.execute("SELECT * FROM chat_state_index WHERE chat_id=?", (CHAT,)).fetchone())
+        changes = store.change_counts()
+        listed = {group: store.count_events(kind=group) for group in changes}
+        check("a journal of an older version counts edits without its reactions and deletions without the timers",
+              changes == listed == {k: v for k, v in store.group_counts(list(changes)).items() if k != "*"} and changes == {
+                  "edits": 2, "reactions": 5, "deletions": 1, "timer_deletions": 1} and chat["edited"] == 1,
+              (changes, listed, chat["edited"]))
+        kept = chat_export.journal_changes(store, CHAT)
+        check("an export of the chat counts the same edits", kept["edited"] == 2, kept)
+    finally:
+        store.close()
+
+
+def operator_bot_pairs(root):
+    """The bot belongs to whoever sends the code from the panel, and tells about deletions without the text."""
+    from tgwitness import netclient, watchlists
+    from tgwitness.app import create_app
+    root.mkdir()
+    updates, sent, real, token = [], [], netclient.request, "123456:" + "A" * 35
+
+    async def pretend(method, url, network, headers=None, body=b"", **options):
+        name, asked = url.rsplit("/", 1)[1], json.loads(body or b"{}")
+        if name == "getUpdates":
+            await asyncio.sleep(.05)
+            result = [item for item in updates if item["update_id"] >= asked["offset"]]
+        elif name in ("getMe", "getWebhookInfo"):
+            result = {"username": "witness_bot", "url": ""}
+        else:
+            sent.append((name, asked))
+            result = {"message_id": 1000 + len(sent)}
+        return 200, {}, json.dumps({"ok": True, "result": result}).encode()
+
+    def message(who, text, **more):
+        updates.append({"update_id": len(updates) + 1, "message": {
+            "message_id": len(updates) + 1, "from": {"id": who}, "chat": {"id": who, "type": "private"},
+            "date": int(time.time()), "text": text, **more}})
+
+    def until(ready):
+        for _ in range(200):
+            if ready():
+                return True
+            time.sleep(.05)
+        return False
+
+    app = create_app(data_dir=root)
+    netclient.request = pretend
+    try:
+        with Panel(app) as http:
+            bot, admin = app.state.operator_bot, {"Authorization": "Bearer " + app.state.access.vault.token}
+            opened = http.post("/api/operator-bot/connect", headers=admin, json={"token": token, "language": "en"}).json()
+            link = (opened.get("connection") or {}).get("link") or ""
+            message(666, "/start guessed")
+            message(777, "/start " + link.partition("start=")[2])
+            on = until(lambda: bot.settings["enabled"])
+            check("only the person who sends the code from the panel is answered by the bot",
+                  on and bot.settings["user_ids"] == [777] and bot.settings["chat_id"] == "777" and token not in json.dumps(opened), opened)
+            until(lambda: sent)
+            sent.clear()
+            message(666, "/status")
+            message(777, "/status")
+            until(lambda: sent)
+            time.sleep(.3)
+            check("a stranger who writes to the bot gets no answer", [asked["chat_id"] for _, asked in sent] == ["777"], sent)
+            store = app.state.store
+            store.set_target(CHAT, "Case chat", "supergroup", False, priority=True)
+            bot.change("deletions", True)
+            store.append("message.new", {"text": "a private sentence"}, CHAT, 1)
+            store.append("message.deleted", {}, CHAT, 1)
+            quiet = bot.news()[0]
+            bot.change("include_text", True)
+            full = bot.news()[0]
+            check("the bot tells about a deletion with the name of the chat, and with the text only if that is allowed",
+                  any("Case chat" in line for line in quiet) and "a private sentence" not in "".join(quiet)
+                  and "a private sentence" in "".join(full), (quiet, full))
+            bot.track("needle")
+            entries = [entry["value"] for item in watchlists.lists(store) for entry in item["entries"]]
+            check("a word sent to the bot is one watchlist of the panel", entries == ["needle"], entries)
+            closed = http.post("/api/operator-bot/disconnect", headers=admin, json={"forget": True}).json()
+            check("a bot that is turned off leaves no token", not closed["has_token"] and closed["connection"]["state"] == "off", closed)
+    finally:
+        netclient.request = real
+
+
 def witnesses_of_a_channel(root):
     """A page and an account in separate workspaces watch one channel: the feed names each fact once with everyone who
     recorded it, lists what only one of them has, and shows an access only the workspaces it opens."""
@@ -10583,6 +11126,24 @@ def main():
             asyncio.run(account_reads_without_joining(Path(folder) / "account_reads_without_joining"))
             shared_files_open_again(Path(folder) / "shared_files_open_again")
             fast_cipher()
+
+        if mine(50):
+            print("-- 62. operator bot and kept panel files", flush=True)
+            operator_bot_pairs(Path(folder) / "operator_bot_pairs")
+            panel_files_kept(Path(folder) / "panel_files_kept")
+
+        if mine(51):
+            print("-- 63. reactions and auto-delete timers", flush=True)
+            asyncio.run(reactions_are_not_edits(Path(folder) / "reactions_are_not_edits"))
+
+        if mine(52):
+            print("-- 64. one goal and its protection list", flush=True)
+            one_goal_decides_protection(Path(folder) / "one_goal_decides_protection")
+
+        if mine(53):
+            print("-- 65. copies of links and files in an own channel", flush=True)
+            asyncio.run(copies_of_links(Path(folder) / "copies_of_links"))
+            asyncio.run(files_in_own_channel(Path(folder) / "files_in_own_channel"))
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0
 

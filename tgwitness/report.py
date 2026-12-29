@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
-from . import __version__, case_assessment, i18n, message_details, metrics, report_analytics, report_charts, snapshot_analytics
+from . import __version__, case_assessment, i18n, message_content, message_details, metrics, report_analytics, report_charts, snapshot_analytics
 from . import report_bulk_deletions, report_chat_timeline, report_contacts, report_design, report_forwards, report_history, report_layouts, report_media, report_repeats, report_secret, report_selection, report_selection_view, report_swaps
 from . import indicators as ioc
 from .avatar_initials import initials
@@ -379,7 +379,8 @@ class Digest:
         if kind == "network.route_fallback":
             self.direct.update(count=self.direct["count"] + 1, last=event["observed_at"],
                                first=self.direct["first"] or event["observed_at"])
-        if kind in CHANGE_KINDS and chat is not None and event["message_id"] is not None:
+        if kind in CHANGE_KINDS and chat is not None and event["message_id"] is not None \
+                and not message_content.reaction_edit(kind, payload):
             self.changed.add((chat, event["message_id"]))
         if chat is not None:
             self.chats[chat] = self.chats.get(chat, 0) + 1
@@ -574,6 +575,7 @@ def file_purpose(say, name):
         "report.pdf": say("The report as a signed PDF, for printing and filing"),
         "indicators.csv": say("Indicators for spreadsheets: links, domains, wallets, accounts (formula-safe)"),
         "indicators.stix.json": say("The same indicators as a STIX 2.1 bundle"),
+        "people.csv": say("Everyone who wrote here or was listed as a member, for spreadsheets (formula-safe)"),
         "indicators.misp.json": say("The same indicators as a MISP event"),
         "media-repeats.json": say("Media occurrences with match types and source records"),
         "forward-sources.json": say("Observed forwarding sources and recommendation references"),
@@ -1672,7 +1674,7 @@ REPLY_DETAILS_KEYS = ("reply_to_message_id", "reply_to_top_id", "reply_to_peer_i
 
 def message_times(payload):
     sent = payload.get("sent_at") if "sent_at" in payload else payload.get("date")
-    edited = payload.get("edited_at")
+    edited = message_content.edited_at(payload)
     return {"sent_at": sent if isinstance(sent, str) and sent else None,
             "edited_at": edited if isinstance(edited, str) and edited else None}
 
@@ -2170,7 +2172,7 @@ def message_histories(events, changed, limit=HISTORY_LIMIT):
                        "withheld": bool(payload.get("text_withheld"))}
             last = item["versions"][-1] if item["versions"] else None
             if kind != "message.edited" and last and last["text"] == version["text"] and pointing(last) == pointing(version) \
-                    and message_times(last) == times:
+                    and message_times(last) == times or last and message_content.reaction_edit(kind, payload):
                 continue
             item["versions"].append(version)
         elif kind in ("message.deleted", "message.missing_on_recheck"):

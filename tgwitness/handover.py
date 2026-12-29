@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 import json
 import re
 import tempfile
@@ -13,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from . import continuity, message_details, pdf_report, report, tuning, verification_kit
 from .dossier import PHONE
 from . import viewer
-from .evidence import english_original, producer, report_entry, write_indicators, write_pdf, write_viewer
+from .evidence import english_original, producer, report_entry, safe_cell, write_indicators, write_pdf, write_viewer
 from .store import canonical, utcnow
 from .verify import Coverage, fingerprint, verify_events
 
@@ -296,6 +298,8 @@ class Minimiser:
         if kind in ("interaction.requested", "interaction.result"):
             return self.interaction(event) if (event["seq"] in self.requests
                                                or event["payload"].get("request_event") in self.requests) else self.leave()
+        if kind == "actor.profile" and event["payload"].get("source") == "participant_collection":
+            return self.keep(event) if self.o.others == "show" and self.within(event["observed_at"]) else self.leave()
         if kind in CHAT_KEEP:
             return self.keep(event)
         if kind.startswith(CHAT_PEOPLE) and self.o.others == "show" and (
@@ -545,6 +549,43 @@ def selection_text(options, titles, people, minimiser):
             "pseudonyms": len(minimiser.labels)}
 
 
+def people_csv(records):
+    """Everyone who wrote or was listed by Telegram as a member, one line each, named by the latest record of them."""
+    people, seen = {}, set()
+    for event in records:
+        payload, kind = event["payload"], event["kind"]
+        listed = kind == "actor.profile"
+        user_id, profile = (payload["user_id"], payload["profile"]) if listed else (
+            payload.get("sender_id"), payload.get("sender_observation")) if kind in MESSAGE_KINDS else (None, None)
+        if user_id is None:
+            continue
+        person = people.setdefault((event["chat_id"], user_id), {"profile": {}, "messages": 0, "times": [], "listed": "", "seq": 0})
+        if profile:
+            person["profile"], person["seq"] = profile, event["seq"]
+        if listed:
+            person["listed"] = event["observed_at"]
+        elif kind != "message.edited" and (event["chat_id"], event["message_id"]) not in seen:
+            seen.add((event["chat_id"], event["message_id"]))
+            person["messages"] += 1
+            sent = payload.get("sent_at")
+            if sent:
+                person["times"] = [min([sent, *person["times"]]), max([sent, *person["times"]])]
+    if not people:
+        return None
+    out = io.StringIO(newline="")
+    writer = csv.writer(out)
+    writer.writerow(("chat_id", "user_id", "username", "name", "messages", "first_message_at", "last_message_at", "listed_as_member_at",
+                     "bot", "premium", "marked_scam", "marked_fake", "deleted_account", "record"))
+    for (chat, user_id), person in sorted(people.items(), key=lambda item: (item[0][0], -item[1]["messages"], item[0][1])):
+        profile = person["profile"]
+        flags = profile.get("flags") or {}
+        writer.writerow([safe_cell(value) for value in (
+            chat, user_id, profile.get("username"), profile.get("display_name"), person["messages"],
+            *(person["times"] or ("", "")), person["listed"],
+            *("yes" if flags.get(name) else "" for name in ("bot", "premium", "scam", "fake", "deleted")), person["seq"] or "")])
+    return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")
+
+
 def export(store, vault, options, report_options=None, people=None):
     report_options = report_options or report.resolved()
     directory = store.root / "temporary-exports"
@@ -642,6 +683,8 @@ def export(store, vault, options, report_options=None, people=None):
             write_member("verify.py", [Path(__file__).with_name("verify.py").read_bytes()])
             verification_kit.write(write_member, report_options.get("language", "en"))
             write_indicators(write_member, summary.get("indicators"), context)
+            if options.others == "show" and (listed := people_csv(records())):
+                write_member("people.csv", [listed])
             for name in sorted(x for x in minimiser.files if isinstance(x, str) and re.fullmatch("[0-9a-f]{64}", x)):
                 source = store.root / "media" / name
                 if not source.is_file():

@@ -4,7 +4,7 @@ import html
 import json
 from pathlib import Path
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from starlette.responses import HTMLResponse
 from starlette.staticfiles import StaticFiles
@@ -17,6 +17,7 @@ REFERENCE = re.compile(r'''["']([^"'\s<>]+\.js(?:\?[^"'\s<>]*)?)["']''')
 TAG = re.compile(r'<(?:script|link)\b[^>]*>', re.I)
 URL = re.compile(r'''\b(?:src|href)=["']([^"']+)["']''', re.I)
 REVALIDATED = ('.js', '.css', '.svg')
+KEPT = 'public, max-age=31536000, immutable'
 
 
 def integrity(data):
@@ -30,15 +31,19 @@ class PanelFiles(StaticFiles):
         files = {"/" + file.relative_to(root).as_posix(): file.read_bytes()
                  for file in root.rglob('*') if file.is_file() and file.suffix in ('.js', '.css')}
         hashes = {path: integrity(data) for path, data in files.items()}
+        # An address that names the content can be kept by the browser for good; a changed file gets a new address.
+        self.versions = {path: hashlib.sha256(data).hexdigest()[:16] for path, data in files.items()}
+        kept = {path: path + '?h=' + version for path, version in self.versions.items()}
         document = (root / 'index.html').read_text(encoding='utf-8')
-        modules = {path: value for path, value in hashes.items() if path.endswith('.js')}
+        modules = {path: path for path in hashes if path.endswith('.js')}
         for path, source in [('/index.html', document), *((p, d.decode('utf-8')) for p, d in files.items() if p.endswith('.js'))]:
             for reference in REFERENCE.findall(source):
                 resolved = urljoin(path, reference)
                 parts = urlsplit(resolved)
                 if not parts.netloc and not parts.scheme and parts.path in hashes:
-                    modules[resolved] = hashes[parts.path]
-        metadata = json.dumps({'integrity': modules}, separators=(',', ':'), sort_keys=True).replace('<', '\\u003c')
+                    modules[resolved] = parts.path
+        metadata = json.dumps({'imports': {address: kept[path] for address, path in modules.items()},
+                               'integrity': {kept[path]: hashes[path] for path in modules.values()}}, separators=(',', ':'), sort_keys=True).replace('<', '\\u003c')
         metadata_hash = integrity(metadata.encode())
 
         def decorate(match):
@@ -49,7 +54,8 @@ class PanelFiles(StaticFiles):
             path = urlsplit(html.unescape(reference[1])).path
             if path not in hashes:
                 return tag
-            return tag[:-1] + ' integrity="' + hashes[path] + '" crossorigin="anonymous">'
+            start, end = reference.span(1)
+            return tag[:start] + kept[path] + tag[end:-1] + ' integrity="' + hashes[path] + '" crossorigin="anonymous">'
 
         self.document = TAG.sub(decorate, document).replace('<script', '<script type="importmap">' + metadata + '</script><script', 1)
         self.policy = POLICY.format(script_hash=" '" + metadata_hash + "'")
@@ -70,5 +76,7 @@ class PanelFiles(StaticFiles):
             return response
         response = await super().get_response(path, scope)
         if response.status_code in (200, 304) and Path(path).suffix in REVALIDATED:
-            response.headers['Cache-Control'] = 'no-cache'
+            version = self.versions.get('/' + Path(path).as_posix())
+            asked = parse_qs(scope.get('query_string', b'').decode('latin-1')).get('h')
+            response.headers['Cache-Control'] = KEPT if version and asked == [version] else 'no-cache'
         return response

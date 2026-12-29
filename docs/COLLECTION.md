@@ -121,7 +121,7 @@ a permission that covers the chosen chats only. While it is on:
 - Telegram's service notifications (777000) are not read: not when observation starts or stops and not every
   minute while observing. No `session.security_baseline` or `account.security_event` records are written.
 - The account's session list is not read: not when observation starts or stops (the panel's question about
-  other sessions for **Evidence for a case** and the evidence protection modes is skipped too), not every two
+  other sessions is skipped too), not every two
   minutes while observing, not when a connection opens, and not by the connection check, whose *Current
   authorization* entry is shown as skipped. The two-step verification status used by the takeover check is not
   read either. So `account.sessions`, `session.concurrent_at_start` and `session.takeover_risk` are not written,

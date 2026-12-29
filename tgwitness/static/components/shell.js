@@ -1,4 +1,4 @@
-const RAIL = [["chats", "message"], ["public", "channels"], ["secret-chats", "lock"], ["investigation", "eye"], ["evidence", "export"], ["accounts", "users"],
+const RAIL = [["start", "home"], ["chats", "message"], ["public", "channels"], ["observations", "journal"], ["investigation", "eye"], ["evidence", "export"], ["accounts", "users"],
   ["settings", "settings"]];
 
 export function createResponsiveShell({node, icon, tr}) {
@@ -110,7 +110,7 @@ export function createResponsiveShell({node, icon, tr}) {
   railMenu.addEventListener("click", () => setOpen(!opened));
   close.addEventListener("click", () => setOpen(false)); scrim.addEventListener("click", () => setOpen(false));
   sidebar.addEventListener("click", event => {
-    if (event.target.closest("[data-view], #lock-panel, #mode-switch, .doc-toggle")) setOpen(false, false);
+    if (event.target.closest("[data-view], #lock-panel, .doc-toggle")) setOpen(false, false);
   });
   let routedView = null;
   window.addEventListener("tgwitness:route", event => {

@@ -22,14 +22,14 @@ The Exports page includes the same comparison above its download controls.
 <summary>On this page</summary>
 
 - [Find your way](#find-your-way)
-- [Start here](#start-here)
+- [Home](#home)
 - [Chats](#chats)
 - [Journal](#journal)
 - [Sources](#sources)
 - [Exports](#exports)
 - [Settings, accounts and connection](#settings-accounts-and-connection)
 - [Extras](#extras)
-- [Protection modes](#protection-modes)
+- [Protection level](#protection-level)
 - [More tools](#more-tools)
 
 </details>
@@ -76,7 +76,7 @@ The top bar has:
   list, with each control as a call to the subsystem's own route.
 - **Lock**: closes the panel in this browser. Collection keeps running on the server.
 
-The version and protection mode are under **Appearance**; see [protection modes](#protection-modes).
+The version is under **Appearance**.
 An installation opens **Home** after sign-in; an explicit link opens its requested
 screen. A chat-scoped reviewer opens **Chats**. The addresses `/home`, `/case-board`,
 `/pseudo-secret` and `/network-topology` also open their corresponding screens.
@@ -101,7 +101,7 @@ Actions that would change a real workspace are refused there.
 socket endpoints, encrypted vaults, evidence services and observed network requests.
 Select an account to inspect its path. Available but disabled services stay visible.
 
-## Start here
+## Home
 
 The overview clears its account-specific chart and summary when you switch accounts
 or sign in again. Loading, failed reads and a period with no saved records have
@@ -128,14 +128,14 @@ Choose a task. **Export my account** downloads what the account can read now.
 **Follow an investigation** records new messages, observed edits and deletion notices
 from the chats you choose. While observation is paused, Chats, Journal and Sources
 show the setup card: connect the account, choose sources, start observation.
-With the goal **Evidence for a case**, or in the Witnessed, Case preparation,
-GitHub-verified or Maximum [protection mode](#protection-modes), starting observation
+With the goal **Evidence for a case**, or when no goal was chosen, starting observation
 first reads Telegram's session list (not while **Strict: read only the chosen chats** is on).
 If other sessions are signed in, the panel names
 their number and offers **Start anyway** or **Open Sessions of this account**. Other
-goals and modes start without that question.
-The goal question stays on this page until you
-answer or skip it. A new workspace opens the [first setup](SETTINGS.md) instead.
+goals start without that question.
+With one account that needs no attention, the simple view shows only what is recorded,
+the chats and the tasks; **Show more** adds the account, sources, time witnesses and
+charts. A new workspace opens the [first setup](SETTINGS.md) instead.
 
 ## Chats
 
@@ -591,48 +591,41 @@ Commands are not automatically repeated.
 
 Optional: an account and sources are enough to start collecting. Only the option you
 choose opens its settings, and nothing is connected automatically. The
-**Protection level** card at the top shows the [protection mode](#protection-modes).
+**Protection level** card at the top shows [what your goal still needs](#protection-level).
 
 | Card | What it adds | Guide |
 | --- | --- | --- |
-| Storage & disk space | Backups, moving older files to your cloud, an evidence copy that cannot be deleted | [Storage](STORAGE.md) |
-| Goal & protection level | Suggested settings for your goal and two scales | [below](#goal-and-protection-level) |
+| Storage & disk space | Backups, moving older files to your cloud or your own Telegram channel, an evidence copy that cannot be deleted | [Storage](STORAGE.md) |
+| Copies of linked pages | A copy of each linked page, made when the link arrives | [below](#copies-of-linked-pages) |
 | Notifications | Problems, changed messages and a daily summary; your own control bot | [below](#notifications) |
 | Evidence & backups | Timestamps, more witnesses and an encrypted off-site copy | [below](#evidence-and-backups) |
 | Server 24/7 | A cloud server without SSH, created and deleted from the panel | [High assurance](HIGH-ASSURANCE.md#from-the-panel) |
 | Independent witness | Signed checks posted to your Telegram channel or Discord | [Witness](WITNESS.md) |
 | Code check | Compares the running program with a public GitHub commit | [below](#code-check) |
 
-### Goal and protection level
+### Copies of linked pages
 
-Four questions:
+Scam sites disappear within hours. With this on, urlscan.io or the Internet Archive opens
+each new link as soon as it arrives and keeps a copy of the page. The journal gets a
+`link.copied` record with the address of the copy, tied to the message, and the chat shows
+**Copy of the page** under it. TgWitness itself never opens the page.
 
-1. **What is it for?** A personal record, an investigation, or evidence for a case.
-2. **How much will you observe?** A few chats (up to about 50), many chats (up to about
-   500) or whole accounts. This sets the chat list limit to 1,000, 3,000 or 20,000.
-3. **Photos and files?** Text only, photos and short media (photos 20 MB, videos
-   100 MB), or everything (videos and documents up to 1 GB each). Everything with whole
-   accounts also keeps 4 GiB of disk free.
-4. **Where will it run?** This computer, or a server that is always on.
+Off by default. To turn it on, add a free key of [urlscan.io](https://urlscan.io/user/signup),
+the [Internet Archive](https://archive.org/account/s3.php) or both, choose starred chats or all
+chats, and save. The key is checked when you save it and is kept in the encrypted vault.
+Saving also turns on requests outside Telegram if they were off.
 
-The suggestion lists independent timestamps, drand and Telegram's device list, each
-with a line on what it adds. Timestamps start every 60, 30 or 10 minutes for a personal
-record, an investigation or evidence; drand and the device list need timestamps.
-**Apply** changes only these, the attachment policy and the two parameters above. Each
-change is a journal record, plus `setup.applied`. Notifications, an off-site copy, a
-server, Gateway DNS, the code check and a witness are offered as next steps with their
-own forms.
+- **Links leave this machine.** The service sees every link it is given, and a link can
+  contain a personal code. Copies on urlscan.io open for anyone who has the address unless
+  you choose otherwise; copies in the Internet Archive are visible to everyone.
+- Not sent: Telegram links, addresses of a local network, `.onion` sites, links with a
+  password in them and the well-known sites listed under **Limits**.
+- The same link is copied once a day at most, and up to 100 links a day go to each service
+  unless you change it.
+- A failure is recorded too, as `link.copy_failed`, with the reason.
 
-Two scales are computed from what is set, not from the goal:
-
-| Scale | Points |
-| --- | --- |
-| Credibility | Signed journal 1, timestamps 3, drand 1, device list 1, code check that matches 1, witness polling 1, attested server 2, Gateway DNS log 1 |
-| Reliability | Always-on server 3, off-site copy 3, Object Lock 1, problem notifications 1 |
-
-80% or more reads **maximum**, 50% **high**, 25% **moderate**, below that **basic**.
-Reliability currently counts an always-on server from the answer to question 4,
-before any server is checked.
+The record proves that this workspace received that address of a copy at that time. What the
+copy shows is the word of the service that made it.
 
 ### Notifications
 
@@ -654,10 +647,12 @@ paste Apprise addresses directly.
 Notifications carry chat names and counts. Message excerpts are off by default; with
 them on, message text leaves this machine.
 
-**Your operator bot** is a bot of your own from @BotFather that answers `/status` and
-`/stats`, and optionally `/pause`, `/resume` and `/copy`. Only the listed chat and
-Telegram user IDs can use it; conversation text stays in the workspace. Use a separate
-bot if another application already receives its commands. See
+**Your operator bot** is a bot of your own from @BotFather. Paste its token, press
+**Connect**, then **Start** in the bot. It answers only you: buttons show the state and the
+last 24 hours, pause recording, follow a channel, add a tracked word and prepare evidence.
+It can also write about problems, tracked words and deletions in starred chats; message
+text is left out unless you allow it. For a group or several people, set the chat and user
+IDs under **More options**. See
 [notifications](wiki/Notifications.md) and [operator bot](STORAGE.md#operator-bot-and-completion-notices).
 
 ### Evidence and backups
@@ -691,30 +686,26 @@ check again after an update. No token is needed and only public repositories wor
 chats and credentials are not uploaded. A match identifies the code on disk. It is not
 hardware attestation; for that, see [Phala Cloud](PHALA.md#confidential-vm-on-phala-cloud-intel-tdx).
 
-## Protection modes
+## Protection level
 
-The switcher next to the version number shows the chosen mode and how many of the 18
-protection layers are active, for example `🟠 Witnessed 9/18`. **Change mode** in
-**Extras → Protection level** opens the choice. A mode describes a target and lists what
-is still missing; recording, signing and saved settings are the same in every mode.
+A workspace has one goal, chosen in the first setup or under **Settings → Goal**: **Just
+download**, **Follow chats** or **Evidence for a case**. **Extras → Protection level** compares
+the workspace with that goal. It counts only the layers the goal needs and lists the missing
+ones first, each with **Set up**.
 
-| Mode | For | Adds |
-| --- | --- | --- |
-| 🟢 Easy | Watching a chat and keeping a copy | Chats, the journal and chat exports; signing runs in the background |
-| 🟡 Signed | Reports to a platform, a host or an abuse desk | Signed archive, journal check, checkpoints, handover extract |
-| 🟠 Witnessed | Cases where someone may claim the record was changed | An independent witness posting signed journal heads |
-| 🔴 Court-ready | Evidence for a lawyer, the police or a court | Timestamps, an encrypted off-site copy, case details in reports |
-| 🟣 GitHub-verified | Records whose software anyone must be able to check | Code check and GitHub Actions capture |
-| ⚫ Maximum | High-stakes cases against a well-funded adversary | A sealed 24/7 server, a hidden IP address, all 18 layers |
+| Goal | Layers it needs |
+| --- | --- |
+| Just download | Every record signed and chained; a signed run receipt; signed checkpoints; attachments saved with SHA-256; RFC 3161 timestamps; OpenTimestamps proofs; a verified latest timestamp |
+| Follow chats | The same, plus rechecks for missed edits and deletions, and problem alerts |
+| Evidence for a case | The same, plus case details in reports, and Telegram never seeing this machine's IP address |
 
-The layers: every record signed and chained; a signed run receipt; attachments saved
-with SHA-256; signed checkpoints; rechecks; problem alerts; read-only witness access; a
-witness checking on schedule; RFC 3161 timestamps; OpenTimestamps proofs; a verified
-latest timestamp; an encrypted off-site copy; case details in reports; a matching code
-check; Telegram never seeing this machine's IP; outside requests through a proxy; Object
-Lock on the copy; a sealed server with provider records. A layer that is off has
-**Set up**, which opens its form. Choosing a lower mode asks for confirmation and
-deletes nothing.
+Seven more layers make any goal stronger and are optional: an encrypted off-site copy, Object
+Lock on it, read-only witness access, a witness checking on schedule, a matching code check,
+outside requests through a proxy, and a sealed server with provider records.
+
+A layer that is turned on but cannot work is not counted. For example, timestamps, alerts and
+the off-site copy count only when requests outside Telegram have a route. Every record is signed
+with any goal, and files, timestamps and notifications can still be changed one by one.
 
 ## More tools
 

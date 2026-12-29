@@ -6,9 +6,10 @@ from typing import Literal
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from . import netclient, operator_bot, services, storage
+from .settings_hub import values as settings_values
 from .workers import complete_in_thread
 
 
@@ -19,6 +20,24 @@ class Update(storage.Settings):
 
 class BotUpdate(operator_bot.Settings):
     token: str = Field(default="", max_length=250)
+
+
+class BotToken(BaseModel):
+    token: str = Field(max_length=250)
+    language: Literal["en", "ru"] = "en"
+
+
+class BotLeave(BaseModel):
+    forget: StrictBool
+
+
+class BotNews(BaseModel):
+    about: Literal["alerts", "deletions", "include_text"]
+    on: StrictBool
+
+
+class TelegramPlace(BaseModel):
+    saved_messages: StrictBool = False
 
 
 class RecoveryImport(BaseModel):
@@ -86,6 +105,8 @@ def register(app, authenticate, require_live):
     async def action(fn):
         try:
             return await fn()
+        except storage.telegram.NoChannel:
+            raise
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         except netclient.RouteError:
@@ -152,6 +173,8 @@ def register(app, authenticate, require_live):
                 storage.Rclone(store.root, secret.get("config", ""), saved["remote_path"], app.state.collector.outside_route())
             if saved["enabled"] and saved["backend"] == "s3":
                 storage.S3Backend(store, vault, app.state.collector.outside_route())
+            if saved["backend"] == "telegram":
+                storage.telegram.TelegramBackend(app.state.collector)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         try:
@@ -175,6 +198,17 @@ def register(app, authenticate, require_live):
         if app.state.collector.outside_route().kind != "direct":
             raise HTTPException(422, "Select Direct for external requests before downloading the rclone helper.")
         await action(lambda: asyncio.to_thread(storage.install, app.state.store.root))
+        return app.state.storage.public()
+
+    @app.post("/api/storage/telegram", dependencies=[Depends(admin)])
+    async def create_telegram_channel(body: TelegramPlace = TelegramPlace()):
+        idle()
+        async with app.state.storage.lock:
+            try:
+                await action(lambda: (storage.telegram.use_saved_messages if body.saved_messages
+                                      else storage.telegram.create_channel)(app.state.collector))
+            except storage.telegram.NoChannel as exc:
+                raise HTTPException(422, {"message": str(exc), "parameter": "saved_messages"}) from None
         return app.state.storage.public()
 
     @app.post("/api/storage/test", dependencies=[Depends(admin)])
@@ -235,8 +269,32 @@ def register(app, authenticate, require_live):
         if body.token and body.token != vault.read("operator_bot").get("token"):
             store.set_setting("operator_bot_offset", 0)
         vault.save("operator_bot", secret)
-        store.set_setting("operator_bot", body.model_dump(exclude={"token"}))
+        # The form with the numbers does not know what the bot tells about, so that is kept
+        store.set_setting("operator_bot", {**app.state.operator_bot.settings, **body.model_dump(
+            include=body.model_fields_set - {"token"} | {"enabled", "chat_id", "user_ids", "commands"})})
         store.append("operator_bot.settings", {"enabled": body.enabled, "commands": body.commands, "allowed_users": len(body.user_ids)})
+        return app.state.operator_bot.public()
+
+    @app.post("/api/operator-bot/connect", dependencies=[Depends(admin)])
+    async def connect_bot(body: BotToken):
+        require_live()
+        state = app.state
+        if not state.collector.route_policy()["outside_enabled"]:
+            async with state.operation_lock:
+                await state.settings_apply({**settings_values(app), "outside": True}, keep_conflicts=True)
+        await action(lambda: state.operator_bot.connect(body.token.strip(), body.language))
+        return state.operator_bot.public()
+
+    @app.post("/api/operator-bot/disconnect", dependencies=[Depends(admin)])
+    async def disconnect_bot(body: BotLeave):
+        require_live()
+        await complete_in_thread(app.state.operator_bot.disconnect, body.forget)
+        return app.state.operator_bot.public()
+
+    @app.post("/api/operator-bot/tell", dependencies=[Depends(admin)])
+    async def bot_tells(body: BotNews):
+        require_live()
+        await complete_in_thread(app.state.operator_bot.change, body.about, body.on)
         return app.state.operator_bot.public()
 
     @app.post("/api/operator-bot/test", dependencies=[Depends(admin)])

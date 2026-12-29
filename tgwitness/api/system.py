@@ -11,7 +11,7 @@ from ..collector import ProtectedSession
 from ..collector import loss_text
 from ..evidence import LIMITS
 from ..failures import describe, unexpected
-from ..journal_index import search_hit
+from ..journal_index import REACTION_EDIT, TIMER_REMOVAL, search_hit
 from ..middleware import CONTENT_SECURITY_POLICY
 from ..middleware import SECURITY_HEADERS
 from ..middleware import refusal
@@ -21,6 +21,7 @@ from ..monitoring import capture_settings
 from ..monitoring import monitoring_settings
 from ..monitoring import normalize_capture
 from ..obs.trace import traced
+from ..panel_assets import KEPT
 from ..scope import RECHECK_DEFAULTS
 from ..scope import recheck_settings
 from ..security import KeyInUse
@@ -40,6 +41,7 @@ from fastapi.responses import Response
 from fastapi.security import HTTPAuthorizationCredentials
 from telethon.errors import RPCError
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -63,9 +65,13 @@ async def locale(request: Request, *, ctx=Depends(current_context)):
     requested = request.query_params.get("lang")
     choice = requested if requested in languages else request.cookies.get(i18n.COOKIE)
     lang = i18n.pick(choice, request.headers.get("accept-language"), languages)
-    return Response(
-        i18n.script(lang, guide=guide), media_type="text/javascript; charset=utf-8"
-    )
+    body = i18n.script(lang, guide=guide)
+    tag = hashlib.sha256(body).hexdigest()[:32]
+    # Asked again on every page, sent again only after an update or a change of language.
+    headers = {"ETag": '"' + tag + '"', "Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"}
+    if tag in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="text/javascript; charset=utf-8", headers=headers)
 
 
 async def demo_access(request: Request, *, ctx=Depends(current_context)):
@@ -87,7 +93,8 @@ async def overview_activity(days: int = 60, *, ctx=Depends(current_context)):
         with store.reading() as db:
             return db.execute(
                 "SELECT substr(observed_at,1,10),kind,count(*) FROM events WHERE observed_at>=? AND kind IN ("
-                + ",".join("?" * len(groups)) + ") GROUP BY 1,2", (since, *groups)).fetchall()
+                + ",".join("?" * len(groups)) + ") AND NOT (" + REACTION_EDIT + ") AND NOT (" + TIMER_REMOVAL + ") "
+                "GROUP BY 1,2", (since, *groups)).fetchall()
 
     rows = await complete_in_thread(read)
     series = {}
@@ -97,8 +104,7 @@ async def overview_activity(days: int = 60, *, ctx=Depends(current_context)):
     return {"since": since, "days": days, "series": [series[day] for day in sorted(series)]}
 
 
-SOURCE_KINDS = {"messages": ("message.new", "message.snapshot", "message.recovered", "secret_chat.message"),
-                "edits": ("message.edited",), "deletions": ("message.deleted", "message.missing_on_recheck")}
+MESSAGE_KINDS = ("message.new", "message.snapshot", "message.recovered", "secret_chat.message")
 
 
 def archive_summary(jobs):
@@ -114,8 +120,10 @@ def archive_summary(jobs):
 
 
 async def overview_sources(request: Request, *, ctx=Depends(current_context)):
-    counts = (await complete_in_thread(ctx.app.state.store.stats))["counts"]
-    journal = {name: sum(counts.get(kind, 0) for kind in kinds) for name, kinds in SOURCE_KINDS.items()}
+    store = ctx.app.state.store
+    counts, changes = await complete_in_thread(lambda: (store.stats()["counts"], store.change_counts()))
+    journal = {"messages": sum(counts.get(kind, 0) for kind in MESSAGE_KINDS), "edits": changes["edits"],
+               "deletions": changes["deletions"]}
     archives = None
     if request.state.principal.admin and getattr(ctx.app.state, "account_export", None) is not None:
         archives = archive_summary(await complete_in_thread(ctx.app.state.account_export.list_jobs))
@@ -129,9 +137,9 @@ OBSERVATION_KINDS = ("observation.started", "observation.stopped", "process.star
 GAP_KINDS = ("coverage.gap", "connection.stalled", "journal.rolled_back", "journal.verification_failed")
 
 
-async def overview_live(*, ctx=Depends(current_context)):
+async def overview_live(request: Request, *, ctx=Depends(current_context)):
     from datetime import timedelta
-    from .. import court_readiness
+    from .. import court_readiness, watchlists
     from ..anchoring import evidence_settings
 
     store, collector = ctx.app.state.store, ctx.app.state.collector
@@ -169,9 +177,11 @@ async def overview_live(*, ctx=Depends(current_context)):
                               (day, *GAP_KINDS)).fetchone()[0]
             last_gap = db.execute("SELECT seq,kind,observed_at,json_extract(payload,'$.reason') FROM events WHERE kind IN ("
                                   + gap_marks + ") ORDER BY seq DESC LIMIT 1", GAP_KINDS).fetchone()
-        return last_change, messages, media, waited, latest, active, quiet, anchor, gaps, last_gap
+        words = sum(len(item["entries"]) for item in watchlists.lists(store) if item["enabled"])
+        return last_change, messages, media, waited, latest, active, quiet, anchor, gaps, last_gap, words
 
-    last_change, messages, media, waited, latest, active, quiet, anchor, gaps, last_gap = await complete_in_thread(read)
+    last_change, messages, media, waited, latest, active, quiet, anchor, gaps, last_gap, words = await complete_in_thread(read)
+    bot = getattr(ctx.app.state, "operator_bot", None) if request.state.principal.admin else None
     status = collector.status()
     court = await complete_in_thread(lambda: court_readiness.assess(store, evidence_settings(store)))
     witnesses, anchoring_status = None, getattr(ctx.app.state, "anchor_status", None) or {}
@@ -189,6 +199,7 @@ async def overview_live(*, ctx=Depends(current_context)):
                   "media_per_minute": round(media / 5, 1)},
         "floodwait_today": {"seconds": int(waited[0] or 0), "events": waited[1]},
         "last_record_at": latest[0] if latest else None,
+        "words": words, "bot": bot.connection()["state"] if bot else None,
         "active_chats": [{"chat_id": row[0], "events": row[1], "title": row[2]} for row in active],
         "quiet_chats": [{"chat_id": row[0], "title": row[1], "last_at": row[2]} for row in quiet],
         "court_readiness": court,
@@ -250,7 +261,7 @@ async def status(request: Request, *, ctx=Depends(current_context)):
             ),
         },
         "collector": collector_status,
-        "stats": store.stats(allowed),
+        "stats": {**store.stats(allowed), "changes": store.change_counts(allowed)},
         "health": parts,
         "history": ctx.app.state.collector.history.status()
         if allowed is None
@@ -269,7 +280,6 @@ async def status(request: Request, *, ctx=Depends(current_context)):
         "dossiers": [
             c for c in dossier.enabled_chats(store) if allowed is None or c in allowed
         ],
-        "setup_answered": store.get_setting("setup", None) is not None,
         "setup_goal": (store.get_setting("goal_preset", None) or store.get_setting("setup", None) or {}).get("goal"),
         "actions": interactions.pace_status(store),
         "fingerprint": fingerprint(vault.public_key),
@@ -568,7 +578,7 @@ class SystemOperations:
                 )
         response.headers.update(SECURITY_HEADERS)
         response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
-        if response.headers.get("Cache-Control") != "no-cache":
+        if response.headers.get("Cache-Control") not in ("no-cache", KEPT):
             response.headers["Cache-Control"] = "no-store"
         return response
 

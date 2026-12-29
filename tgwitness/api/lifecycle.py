@@ -2,7 +2,6 @@ from .. import __version__
 from .. import alerts
 from .. import assurance
 from .. import interactions
-from .. import modes
 from .. import pdf_report
 from .. import replica
 from .. import secret_module
@@ -11,6 +10,7 @@ from ..access import AccessControl
 from ..account_bulk import AccountBulk
 from ..account_export import AccountExport
 from ..history_forward import HistoryForward
+from ..link_copies import KINDS as LINK_KINDS, LinkCopies
 from ..anchoring import anchor_loop
 from ..app import create_app
 from ..collector import Collector, storage_busy, storage_failed, unanswered
@@ -83,7 +83,7 @@ class LifecycleOperations:
         resume_task = None
         anchor_task = None
         replica_task = None
-        storage_task = operator_bot_task = None
+        storage_task = links_task = operator_bot_task = None
         alert_task = None
         public_tasks = ()
         integrity_task = None
@@ -132,7 +132,6 @@ class LifecycleOperations:
                     for rule in policy["types"].values():
                         rule["enabled"] = True
                 store.set_setting("capture", policy)
-            await complete_in_thread(modes.migrate, store)
             if not self.access:
                 await complete_in_thread(secret_module.restore, self.root)
             collector = Collector(
@@ -259,7 +258,8 @@ class LifecycleOperations:
             )
             app.state.host_status = {}
             app.state.alert_wakeup = asyncio.Event()
-            app.state.storage = Storage(store, vault, collector.outside_route)
+            app.state.storage = Storage(store, vault, collector.outside_route, collector)
+            app.state.link_copies = LinkCopies(store, vault, collector.outside_route)
             from ..capture_connections import CaptureConnections
 
             app.state.capture = CaptureConnections(store, vault, collector.outside_route)
@@ -270,6 +270,9 @@ class LifecycleOperations:
             integrity_task = asyncio.create_task(journal_check_loop(store, vault, integrity_wakeup))
             if not store.get_setting("demo", False):
                 storage_task = asyncio.create_task(app.state.storage.loop())
+                links_task = asyncio.create_task(app.state.link_copies.loop())
+                store.listeners.append(lambda event: event["kind"] in LINK_KINDS and not loop.is_closed()
+                                       and loop.call_soon_threadsafe(app.state.link_copies.wake.set))
                 public_tasks = (asyncio.create_task(app.state.public_channels.loop()),
                                 *(asyncio.create_task(app.state.public_channels.files_loop())
                                   for _ in range(FILE_WORKERS)),
@@ -455,6 +458,7 @@ class LifecycleOperations:
                     pool_task,
                     check_task,
                     storage_task,
+                    links_task,
                     operator_bot_task,
                     getattr(getattr(app.state, "storage", None), "task", None),
                     *self.action_tasks,

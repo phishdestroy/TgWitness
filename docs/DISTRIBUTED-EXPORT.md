@@ -33,7 +33,7 @@ and Telegram waits. Start the export explicitly.
 
 ## History acquisition
 
-The export dialog's **Download selected attachments using this account's capture limits** box starts
+The export dialog downloads the whole chat. Its **Photos & files** box shows the size limits and starts
 checked when the workspace downloads media and unchecked when it does not; change it for one export
 as needed. With it unchecked, distributed acquisition also skips downloading the
 chat's profile photo. Its available photo ID and other profile metadata remain
@@ -54,6 +54,8 @@ Takeout handles stay in the encrypted vault. Chunk receipts identify transport a
 One account runs one history run or export at a time, alongside live observation. Pause controls are independent. Reservations are acquired before Telegram requests and released on completion, failure or pause. History reads up to three chats at a time with a cursor per chat. History requests and file requests have separate limits of three in flight each; request spacing remains shared per account. Other RPCs take turns in separate lanes for live updates, the operator, background checks and exports. A slow response releases other lanes to proceed; pacing remains shared per account. Separate accounts work concurrently. Saved FloodWait deadlines are checked again before queued requests are sent, including after restart. Export retries pause that export; the saved deadline for an affected Telegram method still applies to other callers using it.
 
 ## Selection
+
+These choices are under **Only a part of the chat, and other options**. If one of them was changed for the previous export, the section opens by itself.
 
 - All available history, rolling 7/30 days, previous calendar month, or custom bounds. UI dates use the browser time zone and become fixed UTC bounds `[from, until)` at launch.
 - Messages exactly at **From**, including several messages in the same second, are included. Telegram can return the date-offset message itself, so acquisition reads slightly before the lower boundary and applies the precise period locally. **Until** remains exclusive.

@@ -26,7 +26,6 @@ from . import alerts
 from .network import NetworkConfig, RoutePolicy
 from . import report
 from . import handover
-from . import modes
 
 
 class Credentials(BaseModel):
@@ -141,13 +140,6 @@ class HandoverRequest(handover.Options):
     encryption: Literal["zip", "tgwpw"] = "zip"
     language: str | None = Field(default=None, max_length=16)
     english_copy: StrictBool | None = None
-
-
-class ModeChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    mode: modes.Mode
-    confirm_downgrade: StrictBool = False
-    reason: Literal["chosen", "later"] = "chosen"
 
 
 class Target(BaseModel):

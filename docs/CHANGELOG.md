@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.3.0 · Unreleased](#130--unreleased)
 - [1.2.2 · 27 December 2026](#122--27-december-2026)
 - [1.2.1 · 26 December 2026](#121--26-december-2026)
 - [1.2.0 · 25 December 2026](#120--25-december-2026)
@@ -33,6 +34,31 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## 1.3.0 · Unreleased
+
+- New option, off by default: **Extras → Copies of linked pages**. urlscan.io or the Internet Archive opens each new link when it arrives and keeps a copy, and the journal records its address next to the message. Needs a free key of either service.
+- New option, off by default: older files can move to a private Telegram channel of your own. They are encrypted first, read back and compared before the local copy is removed. One file can be up to 2 GB. If Telegram does not let the account create channels, Saved Messages are offered instead. See [storage](STORAGE.md#your-own-telegram-channel).
+- A file that was moved to storage opens in the panel again: files up to 20 MiB are brought back and checked on the spot. Before, it could not be opened until all files were restored.
+- The storage form opens on the saved settings and shows the main choices, and the rest moved to **Advanced settings**. Stray punctuation at the start of some translated descriptions is gone.
+- A reaction is no longer recorded as an edit. Telegram sends a new reaction as an edited message with the mark `edit_hide`, "do not show as edited"; such an update is now a `reaction.snapshot` record with the new counts, and the message is not shown as edited. In journals of earlier versions the signed records stay as they are, and the panel, the list of changed messages in reports and the chat export no longer show them as edits. Tables that count signed records by type still include them.
+- Deletions by a message's own auto-delete timer are counted apart from other deletions. **Home** and **Journal** show the same numbers, and the journal has a filter **Deleted by timer**.
+- **Home** and **Journal** are always in the side menu. **Pseudo-secret** is in the full menu.
+- One goal instead of three separate choices. **Just download**, **Follow chats** or **Evidence for a case** is now the only choice; the six protection modes and the second goal form under **Extras** are gone. **Extras → Protection level** counts only what the chosen goal needs and lists what is missing first. Settings, records and signatures do not change. `GET /api/protection` replaces `/api/mode`; `/api/setup` is removed.
+- **Protection level** no longer counts timestamps, alerts and the off-site copy as on when requests outside Telegram are off or have no route.
+- A new workspace no longer shows a timestamp error before an account is connected.
+- The menu uses one name for each section at every interface level: **Home** and **Journal**, also while the panel is loading.
+- **Home** is shorter: with one account in good order it shows what is recorded, the chats and the tasks, and **Show more** opens the rest.
+- **Settings** no longer says that the recommended settings are on when no goal was chosen.
+- The panel opens faster over a slow or distant connection. The browser keeps its scripts, styles and dictionary, and downloads them again only after an update.
+- **Overview** starts with what matters: whether recording is on, then which chats and files it covers, the tracked words, messages in Telegram and timestamps. Each one opens its setting.
+- **Export chat** asks one question, photos and files, and downloads everything the account can read. A period, text or language, and Takeout moved to **Only a part of the chat, and other options**.
+- The operator bot connects in two steps: paste the token from BotFather, then press Start in the bot. No chat or user numbers are needed. Its buttons show the state and the last 24 hours, pause and resume recording, follow a public channel, add a tracked word and prepare evidence.
+- The operator bot can write by itself about problems, tracked words and, if you turn it on, messages deleted in starred chats. Message text is left out unless you allow it.
+- Evidence packages have `people.csv`: everyone who wrote in the chat or was listed as a member, with the number of messages and the times of the first and last one.
+- The chat filters and the search share one row, and long values in **Settings** no longer squeeze the name of the setting.
+- A file that Telegram dates one second apart in an update and in the history is no longer recorded as an edit.
+- History of a channel the account is not in is retried less and less often instead of every five minutes.
 
 ## 1.2.2 · 27 December 2026
 
