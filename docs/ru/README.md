@@ -12,7 +12,7 @@
 <p align="center"><a href="#quick-start"><strong>Установить</strong></a> · <a href="https://phishdestroy.github.io/TgWitness/demo/?lang=ru"><strong>Открыть демо</strong></a> · <a href="https://github.com/phishdestroy/TgWitness/wiki"><strong>Руководство</strong></a></p>
 
 <p align="center">
-  <a href="../CHANGELOG.md"><img src="../assets/presentation/identity-meta-version.svg" width="72" height="30" alt="v1.2.2"></a>
+  <a href="../CHANGELOG.md"><img src="../assets/presentation/identity-meta-version.svg" width="72" height="30" alt="v1.3.0"></a>
   <a href="VERIFICATION.md"><img src="../assets/presentation/identity-meta-verification.svg" width="158" height="30" alt="Проверенные среды"></a>
   <img src="../assets/presentation/identity-meta-languages.svg" width="281" height="30" alt="25 языков интерфейса · 26 языков руководств">
   <a href="../../LICENSE"><img src="../assets/presentation/identity-meta-license.svg" width="60" height="30" alt="MIT"></a>
