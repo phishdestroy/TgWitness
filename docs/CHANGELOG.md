@@ -7,7 +7,7 @@
 <details>
 <summary>On this page</summary>
 
-- [1.3.0 · Unreleased](#130--unreleased)
+- [1.3.0 · 30 December 2026](#130--30-december-2026)
 - [1.2.2 · 27 December 2026](#122--27-december-2026)
 - [1.2.1 · 26 December 2026](#121--26-december-2026)
 - [1.2.0 · 25 December 2026](#120--25-december-2026)
@@ -35,7 +35,7 @@
 
 </details>
 
-## 1.3.0 · Unreleased
+## 1.3.0 · 30 December 2026
 
 - New option, off by default: **Extras → Copies of linked pages**. urlscan.io or the Internet Archive opens each new link when it arrives and keeps a copy, and the journal records its address next to the message. Needs a free key of either service.
 - New option, off by default: older files can move to a private Telegram channel of your own. They are encrypted first, read back and compared before the local copy is removed. One file can be up to 2 GB. If Telegram does not let the account create channels, Saved Messages are offered instead. See [storage](STORAGE.md#your-own-telegram-channel).
@@ -59,6 +59,8 @@
 - The chat filters and the search share one row, and long values in **Settings** no longer squeeze the name of the setting.
 - A file that Telegram dates one second apart in an update and in the history is no longer recorded as an edit.
 - History of a channel the account is not in is retried less and less often instead of every five minutes.
+- In Urdu, the labels of the signed archive and of exact figures no longer say "artificial", and 22 Traditional Chinese labels are no longer in Simplified Chinese.
+- The website guides are translated into 24 languages again, including public channels, witnesses and the new options.
 
 ## 1.2.2 · 27 December 2026
 
