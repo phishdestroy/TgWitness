@@ -40,6 +40,7 @@ from ..request_security import RequestSecurity
 from ..search_api import register as register_search
 from ..settings_hub import register as register_settings
 from ..storage_api import register as register_storage
+from ..domain_facts import register as register_domain_facts
 from ..link_copies import register as register_link_copies
 from ..webhook_api import register as register_webhooks
 from fastapi import APIRouter
@@ -878,6 +879,7 @@ def register(app, ctx):
     register_search(app, authenticate, ctx.profile_id)
     register_storage(app, authenticate, ctx.require_live)
     register_link_copies(app, authenticate, ctx.require_live)
+    register_domain_facts(app, authenticate, ctx.require_live)
     register_capture(app, authenticate, ctx.require_live)
     register_conversation(app, authenticate, ctx.require_live, ctx.visible_chats)
     register_translation(app, authenticate, ctx.require_live, ctx.visible_chats)

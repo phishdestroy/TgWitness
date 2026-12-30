@@ -537,6 +537,13 @@ class Store:
                 payload = json.loads(row["payload"])
                 copies.setdefault(row["message_id"], []).append(
                     {"url": payload["url"], "service": payload["service"], "copy_url": payload["copy_url"]})
+            domains = {}
+            for row in db.execute("SELECT message_id, payload FROM events WHERE chat_id=? AND message_id IN (" + slots + ")"
+                                  " AND kind='domain.facts' ORDER BY +seq", (chat_id, *ids)):
+                payload = json.loads(row["payload"])
+                domains.setdefault(row["message_id"], []).append({name: payload.get(name) for name in (
+                    "domain", "registered", "registered_at", "registrar", "abuse_email", "abuse_phone", "contact",
+                    "name_servers", "asked_at")})
             queued = {r[0] for r in db.execute(
                 "SELECT message_id FROM media_jobs WHERE chat_id=? AND message_id IN (" + slots + ")"
                 " AND state IN ('queued','retry')", (chat_id, *ids))}
@@ -633,6 +640,7 @@ class Store:
                 item["details"] = {**{k: v for k, v in item["details"].items() if k != "reactions"},
                                    **({"reactions": shown} if shown else {})}
             item["link_copies"] = copies.get(item["message_id"], [])
+            item["domain_facts"] = domains.get(item["message_id"], [])
             outcome = outcomes.get(item["message_id"])
             item["file"] = ({"state": "saved"} if item["media"] else {"state": "queued"} if item["message_id"] in queued
                             else {"state": outcome[0].removeprefix("media."), "kind": outcome[0],

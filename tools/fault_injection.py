@@ -9993,6 +9993,189 @@ async def link_rules_reach_the_queue(root):
         store.close()
 
 
+def registry_answers():
+    """Registries write the same facts in many ways, and none of them may leak the owner into the journal."""
+    from tgwitness import domain_facts as facts
+    check("the registered name is found under country codes and in other alphabets", [
+        facts.registered_domain(facts.ascii_host(host)) for host in
+        ("a.b.shop-one.com", "www.shop.co.uk", "co.uk", "shop.ru", "почта.пример.рф")]
+        == ["shop-one.com", "shop.co.uk", "co.uk", "shop.ru", "xn--e1afmkfd.xn--p1ai"]
+        and facts.ascii_host("-bad.com") is None and facts.ascii_host("a..com") is None)
+    check("dates are read only when they are certain", [facts.when(value) for value in (
+        "2026-12-01T02:03:04Z", "2026-12-01T02:03:04.5Z", "2026.12.01", "2007-12-28 09:47:49 (GMT+0:00)",
+        "2026-12-01T02:03:04+0300", "01-12-2026", "2026-13-01", None)] == [
+        "2026-12-01T02:03:04Z", "2026-12-01T02:03:04Z", "2026-12-01", "2007-12-28", "2026-12-01", None, None, None])
+    said = facts.from_whois("Domain Name: BAD-SHOP.IO\nRegistrar WHOIS Server: whois.reg.example\nCreation Date: 2026-12-20T10:00:00Z\n"
+                            "Registrar: Some Registrar\nRegistrar Abuse Contact Email: abuse@reg.example\nRegistrant Name: Ivan Petrov\n"
+                            "Registrant Email: ivan@mail.example\nName Server: NS1.HOST.EXAMPLE\nName Server: ns2.host.example\n"
+                            "Domain Status: clientHold https://icann.org/epp#clientHold\n>>> Last update: 2026-12-30 <<<\n")
+    check("a WHOIS answer keeps the registrar, the dates and the servers but nothing about the owner", said == {
+        "registered_at": "2026-12-20T10:00:00Z", "registrar": "Some Registrar", "abuse_email": "abuse@reg.example",
+        "status": ["clientHold"], "name_servers": ["ns1.host.example", "ns2.host.example"]}, said)
+    dotted = facts.from_whois("Name...................: Ivan Petrov\nName Server............: ns.one.example\n"
+                              "Domain created.........: 2007-12-28 09:47:49 (GMT+0:00)\nCurrent Registrar......: ICPS\n")
+    headed = facts.from_whois("Registrant:\n        Name: Ivan Petrov\n\nRegistrar:\n        Name: Some Registrar\n\n"
+                              "Name servers:\n        ns1.one.example\n        ns2.one.example\n\nPlease visit\n")
+    check("WHOIS answers with dots and with headings are read too",
+          dotted == {"registered_at": "2007-12-28", "registrar": "ICPS", "name_servers": ["ns.one.example"]}
+          and headed == {"registrar": "Some Registrar", "name_servers": ["ns1.one.example", "ns2.one.example"]}, [dotted, headed])
+    broken = [{}, {"events": None, "entities": [None, 5, {"roles": ["registrar"], "vcardArray": [1]}]},
+              {"events": [1], "nameservers": [None], "status": "x", "entities": {"roles": []}},
+              {"entities": [{"roles": ["registrar"], "vcardArray": ["vcard", [["fn"], ["fn", {}, "text", ["a"]]]],
+                             "publicIds": [None]}]}]
+    check("a registry answer of an unexpected shape gives no facts and no error",
+          [facts.from_rdap(answer) for answer in broken] == [{}] * 4, [facts.from_rdap(answer) for answer in broken])
+
+
+async def details_of_domains(root):
+    """A new domain is looked up once at its registry, and the answer is in the journal next to the message."""
+    from tgwitness import domain_facts, netclient
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other = CHAT - 1
+    store.set_target(CHAT, "Starred", "supergroup", True, priority=1)
+    store.set_target(other, "Plain", "supergroup", True, priority=0)
+    looked = domain_facts.DomainFacts(store, lambda: NetworkConfig(kind="direct"))
+    asked, answers, texts, real = [], {}, {}, netclient.request
+    endings = ["COM", "RU", "ZIP", "UK"] + ["X" + chr(65 + n // 26) + chr(65 + n % 26) for n in range(120)]
+    lists = {domain_facts.TLDS: ("# Version 1\n" + "\n".join(endings) + "\n").encode(),
+             domain_facts.REGISTRIES: json.dumps({"services": [[["com", "uk"], ["https://rdap.example/v1/"]],
+                                                               [["zip"], ["http://plain.example/"]]]}).encode()}
+
+    async def request(method, url, network, headers=None, body=b"", **kwargs):
+        if url in lists:
+            answer = lists[url]
+        else:
+            asked.append(url)
+            answer = answers.get(url.rsplit("/", 1)[-1], netclient.HTTPError(404))
+        if isinstance(answer, Exception):
+            raise answer
+        return 200, {}, answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+
+    async def ask_whois(server, query):
+        asked.append(server + " " + query)
+        answer = texts.get(server + " " + query, b"No entries found")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def post(number, text, chat=CHAT):
+        return store.append("message.new", {"text": text}, chat, number)
+
+    async def settle(turns=8):
+        for _ in range(turns):
+            with store.transaction():
+                store.db.execute("UPDATE domain_fact_jobs SET next_attempt=0")
+            looked.last_asked = looked.hold = 0
+            await looked.turn()
+
+    def outcomes():
+        return {e["payload"]["domain"]: e for e in store.events(limit=500) if e["kind"] in ("domain.facts", "domain.facts_failed")}
+
+    registry = {"events": [{"eventAction": "registration", "eventDate": "2026-12-20T10:00:00Z"}], "status": ["client hold"],
+                "nameservers": [{"ldhName": "NS1.HOST.EXAMPLE"}],
+                "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [["fn", {}, "text", "Ivan Petrov"]]]},
+                             {"roles": ["registrar"], "publicIds": [{"identifier": "292"}],
+                              "vcardArray": ["vcard", [["fn", {}, "text", "Some Registrar"]]],
+                              "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [
+                                  ["tel", {}, "uri", "tel:+1.5550100"], ["email", {}, "text", "abuse@reg.example"]]]}]}]}
+    netclient.request, looked.ask_whois = request, ask_whois
+    try:
+        post(1, "https://before-site.com/")
+        await looked.turn()
+        check("nothing is asked while domain details are off", not asked and not domain_facts.settings(store).enabled, asked)
+        looked.save(domain_facts.Settings(enabled=True))
+        answers["bad-shop.com"] = registry
+        texts["whois.iana.org ru"] = b"domain: RU\n\nwhois:        whois.registry.example\n"
+        texts["whois.registry.example shop.ru"] = b"domain: SHOP.RU\nregistrar: REG-RU\ncreated: 2026-11-01T00:00:00Z\nadmin-contact: https://reg.example/whois\n"
+        post(2, "pay at https://pay.bad-shop.com/x?id=secret7 or http://bad-shop.com, write to me@corp-mail.com")
+        post(3, "https://plain-chat.com/", other)
+        post(4, "https://youtube.com/watch?v=1 http://192.168.1.4/ https://hidden.onion/ t.me/some_channel see the.word")
+        post(5, "shop.ru and https://gone-shop.com/")
+        await settle()
+        found = outcomes()
+        check("only new domains of starred chats with an ending that exists are looked up, once each and without the address of the page",
+              sorted(found) == ["bad-shop.com", "gone-shop.com", "shop.ru"] and len(asked) == 4
+              and "secret7" not in json.dumps(asked) + json.dumps(found["bad-shop.com"]["payload"]), {"asked": asked, "found": sorted(found)})
+        payload = found["bad-shop.com"]["payload"]
+        source = next(e for e in store.events(limit=500) if e["kind"] == "message.new" and e["message_id"] == 2)
+        check("the record holds what the registry said, the exact message and a hash of the full answer, and not the owner",
+              payload["registered_at"] == "2026-12-20T10:00:00Z" and payload["abuse_email"] == "abuse@reg.example"
+              and payload["abuse_phone"] == "+1.5550100" and payload["registrar"] == "Some Registrar" and payload["registered"] is True
+              and payload["message_event_hash"] == source["hash"] and "Ivan" not in json.dumps(payload)
+              and payload["answer_sha256"] == hashlib.sha256(json.dumps(registry).encode()).hexdigest(), payload)
+        check("a country without a modern registry service is asked over WHOIS, and a domain that is gone is recorded as not registered",
+              found["shop.ru"]["payload"]["registrar"] == "REG-RU" and found["shop.ru"]["payload"]["source"] == "whois.registry.example"
+              and found["gone-shop.com"]["payload"]["registered"] is False, {k: v["payload"] for k, v in found.items()})
+        shown = {m["message_id"]: m["domain_facts"] for m in store.chat_messages(CHAT)["messages"]}
+        check("the chat shows the details under the message", [item["domain"] for item in shown[2]] == ["bad-shop.com"]
+              and not shown[4] and len(shown[5]) == 2, shown)
+        asked.clear()
+        post(6, "again https://bad-shop.com/other")
+        await settle(3)
+        check("the same domain is not asked about again within a week", not asked, asked)
+
+        answers["busy-shop.com"] = netclient.HTTPError(429, b"", {"retry-after": "90"})
+        texts["whois.iana.org com"] = b"whois: whois.com-registry.example\n"
+        texts["whois.com-registry.example busy-shop.com"] = b"Domain Name: BUSY-SHOP.COM\nRegistrar: Fallback Registrar\n"
+        answers["held-shop.com"] = netclient.HTTPError(429, b"", {"retry-after": "90"})
+        texts["whois.com-registry.example held-shop.com"] = ConnectionResetError()
+        post(7, "https://busy-shop.com/")
+        await settle(2)
+        check("where the registry service refuses, its WHOIS answers instead",
+              outcomes()["busy-shop.com"]["payload"].get("registrar") == "Fallback Registrar")
+        post(8, "https://held-shop.com/")
+        looked.last_asked = 0
+        await looked.turn()
+        held = store.db.execute("SELECT next_attempt-?,attempts,asked FROM domain_fact_jobs WHERE domain='held-shop.com'", (time.time(),)).fetchone()
+        waited = "held-shop.com" not in outcomes()
+        with store.transaction():
+            store.db.execute("UPDATE domain_fact_jobs SET created=created-? WHERE domain='held-shop.com'", (domain_facts.GIVE_UP + 60,))
+        await settle(1)
+        check("a request limit only delays the question, and after a day the journal says why there is no answer",
+              waited and 60 < held[0] < 100 and held[1] == 0 and held[2] is None
+              and outcomes()["held-shop.com"]["payload"].get("reason") == domain_facts.BUSY, tuple(held))
+        answers["dead-shop.com"] = texts["whois.com-registry.example dead-shop.com"] = ConnectionResetError()
+        post(9, "https://dead-shop.com/")
+        asked.clear()
+        await settle(domain_facts.MAX_ATTEMPTS + 2)
+        check("a registry that cannot be reached is asked a limited number of times",
+              outcomes()["dead-shop.com"]["kind"] == "domain.facts_failed"
+              and sum(item.startswith("https:") for item in asked) == domain_facts.MAX_ATTEMPTS, asked)
+        post(10, "https://deep.shop.co.uk/")
+        await settle(2)
+        check("silence about a name below a country code is not taken for an unregistered domain",
+              outcomes()["shop.co.uk"]["kind"] == "domain.facts_failed")
+
+        post(11, "https://skipped-shop.com/ https://waiting-shop.com/")
+        looked.collect()
+        looked.save(domain_facts.Settings(enabled=True, skip=["skipped-shop.com"]))
+        waiting = [item["domain"] for item in looked.public()["domains"] if item["status"] == "waiting"]
+        asked.clear()
+        looked.save(domain_facts.Settings(enabled=False))
+        post(12, "https://after-off.com/")
+        looked.save(domain_facts.Settings(enabled=True))
+        await settle(3)
+        check("domains that wait follow the settings of now, and turning off drops them",
+              waiting == ["waiting-shop[.]com"] and not asked and not looked.public()["counts"]["waiting"], {"waiting": waiting, "asked": asked})
+
+        fresh = domain_facts.DomainFacts(store, lambda: NetworkConfig(kind="direct"))
+        fresh.ask_whois, kept = ask_whois, dict(lists)
+        lists[domain_facts.TLDS] = ConnectionResetError()
+        post(13, "https://later-shop.com/")
+        await fresh.turn()
+        problem = fresh.public()["problem"]
+        lists.update(kept)
+        await fresh.turn()
+        check("while the list of endings cannot be read nothing is lost, and the reason is shown",
+              problem == domain_facts.UNREACHABLE and "later-shop.com" in outcomes() and fresh.public()["problem"] is None, problem)
+        check("the journal with domain records is intact", store.verify(vault.public_key)["events"] == head(store))
+    finally:
+        netclient.request = real
+        store.close()
+
+
 async def copies_of_links(root):
     """A link that arrives is copied by the chosen service once, and every outcome is in the journal next to the message."""
     from tgwitness import link_copies, netclient
@@ -11276,6 +11459,8 @@ def main():
             print("-- 65. copies of links and files in an own channel", flush=True)
             asyncio.run(copies_of_links(Path(folder) / "copies_of_links"))
             asyncio.run(link_rules_reach_the_queue(Path(folder) / "link_rules_reach_the_queue"))
+            asyncio.run(details_of_domains(Path(folder) / "details_of_domains"))
+            registry_answers()
             asyncio.run(files_in_own_channel(Path(folder) / "files_in_own_channel"))
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0

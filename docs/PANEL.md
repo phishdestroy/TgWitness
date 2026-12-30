@@ -597,6 +597,7 @@ choose opens its settings, and nothing is connected automatically. The
 | --- | --- | --- |
 | Storage & disk space | Backups, moving older files to your cloud or your own Telegram channel, an evidence copy that cannot be deleted | [Storage](STORAGE.md) |
 | Copies of linked pages | A copy of each linked page, made when the link arrives | [below](#copies-of-linked-pages) |
+| Details of linked domains | When a linked domain was registered, by whom, and where to complain | [below](#details-of-linked-domains) |
 | Notifications | Problems, changed messages and a daily summary; your own control bot | [below](#notifications) |
 | Evidence & backups | Timestamps, more witnesses and an encrypted off-site copy | [below](#evidence-and-backups) |
 | Server 24/7 | A cloud server without SSH, created and deleted from the panel | [High assurance](HIGH-ASSURANCE.md#from-the-panel) |
@@ -626,6 +627,34 @@ Saving also turns on requests outside Telegram if they were off.
 
 The record proves that this workspace received that address of a copy at that time. What the
 copy shows is the word of the service that made it.
+
+### Details of linked domains
+
+A complaint about a scam site goes to its registrar, and a domain registered last week says a
+lot about the shop behind it. Both facts are easy to get only while the domain exists. With
+this on, TgWitness asks the domain registry about each new domain in a message and writes the
+answer to the journal as a `domain.facts` record tied to that message: registration, change
+and expiry dates, the registrar, its address for complaints, the name servers and the status.
+The chat shows the main facts under the message and marks a domain registered less than 30
+days before it as **New domain**.
+
+Off by default and needs no key. Choose starred chats or all chats, turn on **Look up new
+domains** and save. Saving also turns on requests outside Telegram if they were off.
+
+- **The registry sees the domain and your address.** It gets only the name of the domain,
+  never the full link, and sees the address of this machine or its proxy. The linked site is
+  not contacted. The lists of domain endings and registries come from IANA once a day.
+- Registries are asked over RDAP. Where a country has no such service, and where it refuses,
+  WHOIS is used, which has no encryption. Some registries publish few details or none.
+- What the registry says about the owner is not kept.
+- Not looked up: Telegram links, local addresses, `.onion` sites and the well-known sites
+  listed under **Limits**.
+- The same domain is asked about once a week at most, and up to 100 domains a day.
+- A failure is recorded too, as `domain.facts_failed`, with the reason. A domain the registry
+  does not know is recorded as not registered.
+
+The record proves what this workspace was told at that time, with a hash of the full answer.
+The details themselves are the registry's word.
 
 ### Notifications
 

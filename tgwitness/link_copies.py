@@ -50,11 +50,11 @@ class Later(Exception):
         self.seconds = seconds
 
 
-class Settings(BaseModel):
+class Sites(BaseModel):
+    """Which links an outside lookup may take."""
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
     chats: Literal["starred", "all"] = "starred"
-    visibility: Literal["unlisted", "private", "public"] = "unlisted"
     daily_limit: int = Field(default=100, ge=1, le=5000)
     skip: list[str] = Field(default_factory=lambda: list(KNOWN_SITES), max_length=500)
 
@@ -70,6 +70,15 @@ class Settings(BaseModel):
                 raise ValueError("Write one site per line, for example youtube.com.")
             found.append(item)
         return list(dict.fromkeys(found))
+
+
+class Settings(Sites):
+    visibility: Literal["unlisted", "private", "public"] = "unlisted"
+
+
+def chats_of(store, saved):
+    return {target["chat_id"] for target in store.targets()
+            if target["enabled"] and (saved.chats == "all" or target["priority"])}
 
 
 def settings(store):
@@ -169,10 +178,6 @@ class LinkCopies:
         self.prune()
         self.wake.set()
 
-    def chosen(self, saved):
-        return {target["chat_id"] for target in self.store.targets()
-                if target["enabled"] and (saved.chats == "all" or target["priority"])}
-
     def prune(self):
         """Links that wait follow the settings of now, not those of the moment they arrived."""
         saved, services = settings(self.store), self.services()
@@ -180,7 +185,7 @@ class LinkCopies:
             rows = [dict(row) for row in db.execute("SELECT * FROM link_copy_jobs WHERE status IN (?,?)", OPEN)]
         if not rows:
             return
-        chats, waiting = self.chosen(saved), [row for row in rows if row["status"] == "waiting"]
+        chats, waiting = chats_of(self.store, saved), [row for row in rows if row["status"] == "waiting"]
         kept = [row for row in waiting if saved.enabled and row["service"] in services and row["chat_id"] in chats
                 and suitable(row["url"], saved.skip)]
         dropped = {row["id"] for row in waiting} - {row["id"] for row in kept}
@@ -236,7 +241,7 @@ class LinkCopies:
             head = db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0]
             rows = db.execute("SELECT seq,hash,chat_id,message_id,payload FROM events WHERE seq>? AND kind IN (?,?,?) "
                               "ORDER BY seq LIMIT ?", (cursor, *KINDS, BATCH)).fetchall()
-        chosen = self.chosen(saved)
+        chosen = chats_of(self.store, saved)
         now, found = time.time(), []
         for row in rows:
             if row["chat_id"] in chosen:

@@ -526,6 +526,9 @@ const labels = {
   "link.copied": [tr("Copy of a linked page saved"), "link", "system"],
   "link.copy_failed": [tr("Copy of a linked page not made"), "alert", "system"],
   "link_copies.settings": [tr("Settings changed"), "settings", "system"],
+  "domain.facts": [tr("Domain details recorded"), "search", "system"],
+  "domain.facts_failed": [tr("Domain details not recorded"), "alert", "system"],
+  "domain_facts.settings": [tr("Settings changed"), "settings", "system"],
   "storage.channel_created": [tr("Storage settings changed"), "archive", "system"],
   "storage.settings": [tr("Storage settings changed"), "settings", "system"],
   "storage.copied": [tr("Files copied to storage"), "archive", "system"],
@@ -2427,6 +2430,8 @@ function excerpt(e) {
   if (e.kind==="handover.exported") return p.purpose||"";
   if (e.kind==="link.copied") return p.service+" · "+p.url;
   if (e.kind==="link.copy_failed") return p.service+" · "+p.url+" · "+tr(p.reason||"");
+  if (e.kind==="domain.facts") return p.domain+" · "+domainSummary(p);
+  if (e.kind==="domain.facts_failed") return p.domain+" · "+tr(p.reason||"");
   if (e.kind==="storage.low") return tr("Photo & file downloads paused at {size} free; queued files are kept.",{size:humanSize(p.free_bytes)});
   if (e.kind==="storage.ok") return tr("Photo & file downloads resumed · {size} free",{size:humanSize(p.free_bytes)});
   if (e.kind==="recheck.completed") return tr("{chats} chat(s) · {recovered} recovered · {edited} edited · {missing} not found",{chats:p.chats.length,recovered:p.recovered,edited:p.edited,missing:p.missing});
@@ -4786,12 +4791,24 @@ const parametersReady=afterSignIn(()=>import("./views/parameters.js?v=3")).then(
 }).catch(error=>{toast(error.message,true);throw error;});
 async function loadParameters(){if(state.view==="parameters")return (await parametersReady).enter(viewContexts.get("parameters")||{});}
 
+const domainContact=facts=>facts.abuse_email||facts.contact||facts.abuse_phone;
+function domainSummary(facts){
+  if(facts.registered===false)return tr("Not registered");
+  const contact=domainContact(facts);
+  return [facts.registered_at&&tr("Registered {date}",{date:fmtDay(facts.registered_at)}),facts.registrar,contact&&tr("Complaints: {contact}",{contact})].filter(Boolean).join(" · ")||(facts.name_servers||[]).slice(0,2).join(", ");
+}
+// A domain younger than a month when the message came is the usual sign of a throwaway site.
+function newDomainBadge(facts,at){
+  const age=new Date(at)-new Date(facts.registered_at||NaN);if(!(age<30*864e5))return null;
+  const badge=node("span","new-domain",tr("New domain"));badge.title=tr("Registered less than 30 days before the message.");return badge;
+}
+
 function selectExtra(name,options={}){
   state.extra=name;
   window.TgWitnessServices?.select();
   window.TgWitnessIndependentCapture?.select();
   show("extras-overview",!name);
-  for(const key of ["alerts","evidence","cloud","bot","github","storage","links","capture"]){
+  for(const key of ["alerts","evidence","cloud","bot","github","storage","links","domains","capture"]){
     show("extras-"+key,key===name);
     $("extras-open-"+key).setAttribute("aria-expanded",String(key===name));
   }
@@ -7119,6 +7136,8 @@ function messageRow(m,grouped,byId,{continued=false,post=false}={}){
   m.media.forEach(media=>bubble.append(mediaNode(media)));
   for(const copy of m.link_copies||[]){const line=node("div","link-copy"),open=node("a","text-link",tr("Copy of the page")+" · "+copy.service+" ↗");
     open.href=copy.copy_url;open.target="_blank";open.rel="noopener noreferrer";open.title=copy.url;line.append(icon("archive"),open);bubble.append(line);}
+  for(const facts of m.domain_facts||[]){const line=node("div","link-copy"),fresh=newDomainBadge(facts,m.sent_at||facts.asked_at);
+    line.append(icon("search"),node("span","domain-facts",facts.domain+" · "+domainSummary(facts)));if(fresh)line.append(fresh);bubble.append(line);}
   const file=m.file?.state;
   if(m.has_media&&!m.media.length&&!file&&!shared){const missing=node('span','media-missing');missing.title=tr('Attachment file not saved');missing.setAttribute('role','img');missing.setAttribute('aria-label',missing.title);missing.append(icon('clip'));bubble.append(missing);}
   const counts=m.details?.reactions||[];
