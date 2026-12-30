@@ -8848,6 +8848,16 @@ def shared_contacts_listed(root):
     store.close()
 
 
+def opposite_labels_differ():
+    """A translation may not say the same for two opposite states, for example message excerpts on and off."""
+    pairs = (("alerts on", "alerts off"), ("excerpts on", "excerpts off"), ("Valid from", "Valid to"),
+             ("Saved before", "Saved after"))
+    same = [(path.stem, one) for path in sorted((ROOT / "tgwitness/locales").glob("*.json"))
+            for words in (json.loads(path.read_text(encoding="utf-8")),) for one, other in pairs
+            if one in words and words[one].strip(" :\uff1a") == words[other].strip(" :\uff1a")]
+    check("opposite states have different names in every language", not same, same)
+
+
 def table_headings_keep_words():
     """A narrow PDF column takes room from the widest one, so a column title is never split inside a word."""
     from fpdf.enums import MethodReturnValue
@@ -9861,6 +9871,126 @@ def one_goal_decides_protection(root):
         check("an answer from the earlier setup form still sets the goal, and the replaced routes are gone",
               old == "watch" and http.get("/api/mode", headers=headers).status_code == 404
               and http.get("/api/setup", headers=headers).status_code == 404, {"old": old})
+
+
+async def bot_notices_reach_the_person(root):
+    """Every deletion and every word is told once, and a notice Telegram did not take is sent again."""
+    from tgwitness import operator_bot
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Case chat", "supergroup", True, priority=1)
+    state = types_module.SimpleNamespace(store=store, vault=vault, collector=types_module.SimpleNamespace(
+        running=True, authorization_required=False, status=lambda: {}))
+    bot, said, answering = operator_bot.OperatorBot(state), [], {"now": True}
+    store.set_setting("operator_bot", {**bot.settings, "enabled": True, "chat_id": "777", "user_ids": [777],
+                                       "alerts": True, "deletions": True})
+    free = {"bytes": 50 * 1024 ** 3}
+
+    async def say(text, buttons=None, answer=None):
+        if not answering["now"]:
+            raise ConnectionResetError
+        said.append(text)
+
+    async def until(ready):
+        for _ in range(100):
+            if ready():
+                return True
+            await asyncio.sleep(.05)
+        return False
+
+    def lose(number):
+        store.append("message.new", {"text": "text %d" % number}, CHAT, number)
+        store.append("message.deleted", {}, CHAT, number)
+
+    pause, disk = operator_bot.NOTICE_SECONDS, operator_bot.shutil
+    operator_bot.NOTICE_SECONDS = .05
+    operator_bot.shutil = types_module.SimpleNamespace(disk_usage=lambda path: types_module.SimpleNamespace(free=free["bytes"]))
+    bot.say = say
+    bot.catch_up()
+    task = asyncio.create_task(bot.tell())
+    try:
+        lose(1)
+        await until(lambda: len(said) == 1)
+        lose(2)
+        second = await until(lambda: len(said) == 2)
+        check("a second deletion in the same chat within the hour is told as well", second, said)
+        said.clear()
+        answering["now"] = False
+        free["bytes"] = 1024 ** 3
+        await asyncio.sleep(.4)
+        answering["now"] = True
+        told = await until(lambda: any("Little space" in text for text in said))
+        check("a warning about disk space that Telegram did not take is sent again", told, said)
+        await asyncio.sleep(.4)
+        check("the same warning about disk space is not repeated", sum("Little space" in text for text in said) <= 1, said)
+        said.clear()
+        for _ in range(2):
+            store.append("collector.error", {"stage": "download", "error": "same trouble"})
+            await asyncio.sleep(.4)
+        check("the same problem is not repeated within the hour", len(said) <= 1, said)
+    finally:
+        task.cancel()
+        operator_bot.NOTICE_SECONDS, operator_bot.shutil = pause, disk
+        store.close()
+
+
+async def link_rules_reach_the_queue(root):
+    """Links that already wait follow the settings of now, not those of the moment they arrived."""
+    from tgwitness import link_copies, netclient
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other = CHAT - 1
+    store.set_target(CHAT, "Starred", "supergroup", True, priority=1)
+    store.set_target(other, "Plain", "supergroup", True, priority=0)
+    copies = link_copies.LinkCopies(store, vault, lambda: NetworkConfig(kind="direct"))
+    asked, real = [], netclient.request
+
+    async def request(method, url, network, headers=None, body=b"", **kwargs):
+        asked.append((method, url, body.decode()))
+        return 200, {}, json.dumps({"uuid": "11111111-2222-3333-4444-%012d" % len(asked)}).encode()
+
+    def post(number, text, chat=CHAT):
+        store.append("message.new", {"text": text}, chat, number)
+
+    async def settle(turns=6):
+        for _ in range(turns):
+            with store.transaction():
+                store.db.execute("UPDATE link_copy_jobs SET next_attempt=0 WHERE status='waiting'")
+            copies.last_sent.clear()
+            await copies.turn()
+
+    def sent():
+        return {json.loads(body)["url"]: json.loads(body)["visibility"] for method, _, body in asked if method == "POST"}
+
+    netclient.request = request
+    try:
+        public = {"enabled": True, "chats": "all", "visibility": "public"}
+        copies.save(link_copies.Settings(**public), urlscan_key="0123456789abcdef-0123")
+        post(1, "https://first-site.com/")
+        post(2, "https://plain-site.com/", other)
+        post(3, "https://shop.skipped-site.com/")
+        copies.collect()
+        copies.save(link_copies.Settings(enabled=True, visibility="private", skip=["skipped-site.com"]))
+        await settle()
+        check("a link that waits is sent with the visibility, chats and skipped sites chosen since",
+              sent() == {"https://first-site.com/": "private"}, sent())
+        asked.clear()
+        post(4, "https://second-site.com/")
+        copies.collect()
+        copies.save(link_copies.Settings(enabled=False))
+        copies.save(link_copies.Settings(enabled=True))
+        await settle()
+        check("links that waited when copies were turned off are not sent after turning them on again",
+              "https://second-site.com/" not in sent(), sent())
+        post(5, "https://third-site.com/")
+        copies.collect()
+        copies.save(link_copies.Settings(enabled=True), wayback_key="access01:secret01", forget=("urlscan",))
+        check("links for a service without a key do not wait forever", copies.public()["counts"]["waiting"] == 0
+              and not copies.unfinished(), copies.public()["counts"])
+    finally:
+        netclient.request = real
+        store.close()
 
 
 async def copies_of_links(root):
@@ -11106,6 +11236,7 @@ def main():
         if mine(48):
             print("-- 60. column titles of PDF tables", flush=True)
             table_headings_keep_words()
+            opposite_labels_differ()
 
         if mine(49):
             print("-- 61. public channels without an account", flush=True)
@@ -11130,6 +11261,7 @@ def main():
         if mine(50):
             print("-- 62. operator bot and kept panel files", flush=True)
             operator_bot_pairs(Path(folder) / "operator_bot_pairs")
+            asyncio.run(bot_notices_reach_the_person(Path(folder) / "bot_notices_reach_the_person"))
             panel_files_kept(Path(folder) / "panel_files_kept")
 
         if mine(51):
@@ -11143,6 +11275,7 @@ def main():
         if mine(53):
             print("-- 65. copies of links and files in an own channel", flush=True)
             asyncio.run(copies_of_links(Path(folder) / "copies_of_links"))
+            asyncio.run(link_rules_reach_the_queue(Path(folder) / "link_rules_reach_the_queue"))
             asyncio.run(files_in_own_channel(Path(folder) / "files_in_own_channel"))
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0

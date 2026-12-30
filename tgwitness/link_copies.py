@@ -166,7 +166,34 @@ class LinkCopies:
             self.store.set_setting(SETTINGS, body.model_dump())
             self.store.append("link_copies.settings", {**body.model_dump(), "services": [
                 SERVICES[name] for name in SERVICES if keys.get(name)]})
+        self.prune()
         self.wake.set()
+
+    def chosen(self, saved):
+        return {target["chat_id"] for target in self.store.targets()
+                if target["enabled"] and (saved.chats == "all" or target["priority"])}
+
+    def prune(self):
+        """Links that wait follow the settings of now, not those of the moment they arrived."""
+        saved, services = settings(self.store), self.services()
+        with self.store.reading() as db:
+            rows = [dict(row) for row in db.execute("SELECT * FROM link_copy_jobs WHERE status IN (?,?)", OPEN)]
+        if not rows:
+            return
+        chats, waiting = self.chosen(saved), [row for row in rows if row["status"] == "waiting"]
+        kept = [row for row in waiting if saved.enabled and row["service"] in services and row["chat_id"] in chats
+                and suitable(row["url"], saved.skip)]
+        dropped = {row["id"] for row in waiting} - {row["id"] for row in kept}
+        changed = [row["id"] for row in kept if row["service"] == "urlscan" and row["visibility"] != saved.visibility]
+        lost = [row for row in rows if row["status"] == "sent" and row["service"] not in services]
+        if dropped or changed or lost:
+            with self.store.transaction():
+                self.store.db.executemany("DELETE FROM link_copy_jobs WHERE id=? AND status='waiting'",
+                                          [(number,) for number in dropped])
+                self.store.db.executemany("UPDATE link_copy_jobs SET visibility=? WHERE id=?",
+                                          [(saved.visibility, number) for number in changed])
+                for job in lost:
+                    self.finish(job, None, "The key was removed before the copy was ready.")
 
     def public(self, limit=30):
         with self.store.reading() as db:
@@ -209,8 +236,7 @@ class LinkCopies:
             head = db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0]
             rows = db.execute("SELECT seq,hash,chat_id,message_id,payload FROM events WHERE seq>? AND kind IN (?,?,?) "
                               "ORDER BY seq LIMIT ?", (cursor, *KINDS, BATCH)).fetchall()
-        chosen = {target["chat_id"] for target in self.store.targets()
-                  if target["enabled"] and (saved.chats == "all" or target["priority"])}
+        chosen = self.chosen(saved)
         now, found = time.time(), []
         for row in rows:
             if row["chat_id"] in chosen:
@@ -402,6 +428,7 @@ class LinkCopies:
 
     async def turn(self):
         async with self.lock:
+            await complete_in_thread(self.prune)
             while await complete_in_thread(self.collect):
                 await asyncio.sleep(0)
             jobs, pause = await complete_in_thread(self.due)

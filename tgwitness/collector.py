@@ -6403,7 +6403,8 @@ class Collector:
                     continue
                 deferred = None
                 if not owner:
-                    state = self.history.status()
+                    # Asked every second by each worker: the full status would count every message of the run.
+                    state = self.history.current() or {"phase": "none"}
                     if state["phase"] == "running" or (state["phase"] == "paused" and lane != "ephemeral"
                                                        and capture_settings(self.store)["messages_first"]):
                         deferred = state["id"]
