@@ -60,7 +60,10 @@ Stop the demo first (same port), then run `Start.cmd`, `sh start.sh` or `TgWitne
 | Source or portable with a custom data directory | `panel-token.txt` inside that directory |
 | Docker | `docker compose exec tgwitness cat /data/panel-token.txt` |
 
-Open the panel, paste the token, then go to [Accounts](Accounts.md) and [Collection](Collection.md). Native and Docker installs don't share data.
+Open the panel, paste the token and choose one goal: **Just download**, **Follow chats** or
+**Evidence for a case**. You can change it later under **Settings → Goal**, and
+[Protection level](../PANEL.md#protection-level) lists what the goal still needs. Then go to
+[Accounts](Accounts.md) and [Collection](Collection.md). Native and Docker installs don't share data.
 
 ## 4. Check your installation
 
