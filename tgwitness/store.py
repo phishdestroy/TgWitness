@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 import weakref
+from bisect import bisect_right
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -769,6 +770,34 @@ class Store:
         return {"edits": counts.get("message.edited", 0) - reacted,
                 "reactions": counts.get("reaction.snapshot", 0) + reacted,
                 "deletions": sum(counts.get(kind, 0) for kind in GONE_KINDS) - timed, "timer_deletions": timed}
+
+    def daily_changes(self, since):
+        """Messages, edits and deletions of each day. Only a day whose records do not stand in one row, because the
+        clock was set back, needs the records themselves; otherwise the indexes are enough."""
+        groups = {"message.new": "messages", "message.snapshot": "messages", "message.recovered": "messages",
+                  "message.edited": "edits", "message.deleted": "deletions", "message.missing_on_recheck": "deletions"}
+        kinds, series = "kind IN (" + ",".join("?" * len(groups)) + ")", {}
+        with self.reading() as db:
+            days = db.execute("SELECT substr(observed_at,1,10),min(seq),max(seq),count(*) FROM events "
+                              "INDEXED BY event_observed WHERE observed_at>=? GROUP BY 1 ORDER BY 1", (since,)).fetchall()
+            if any(last - first + 1 != count for _, first, last, count in days):
+                rows = db.execute(
+                    "SELECT substr(observed_at,1,10),kind,count(*) FROM events WHERE observed_at>=? AND " + kinds
+                    + " AND NOT (" + REACTION_EDIT + ") AND NOT (" + TIMER_REMOVAL + ") GROUP BY 1,2",
+                    (since, *groups)).fetchall()
+            else:
+                rows = [(day, *row) for day, first, last, _ in days for row in db.execute(
+                    "SELECT kind,count(*) FROM events INDEXED BY event_kind WHERE " + kinds
+                    + " AND seq BETWEEN ? AND ? GROUP BY 1", (*groups, first, last))]
+                starts = [first for _, first, _, _ in days]
+                for index, rule, kind in (("event_reaction_edit", REACTION_EDIT, "message.edited"),
+                                          ("event_timer_removal", TIMER_REMOVAL, "message.deleted")):
+                    rows += [(days[bisect_right(starts, seq) - 1][0], kind, -1) for seq, in db.execute(
+                        "SELECT seq FROM events INDEXED BY " + index + " WHERE " + rule + " AND seq BETWEEN ? AND ?",
+                        (days[0][1], days[-1][2]))] if days else []
+        for day, kind, count in rows:
+            series.setdefault(day, {"day": day, "messages": 0, "edits": 0, "deletions": 0})[groups[kind]] += count
+        return [series[day] for day in sorted(series) if any(series[day][name] for name in ("messages", "edits", "deletions"))]
 
     def last_reactions(self, chat_id, message_id, after):
         """The newest reactions recorded for a message since the given copy of it was saved."""
