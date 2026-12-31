@@ -1,7 +1,7 @@
 "use strict";
 const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
-const WORKSPACE_SCRIPTS=["services.js?v=4","independent-capture.js?v=2","investigate.js?v=23","account-import.js?v=7","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
+const WORKSPACE_SCRIPTS=["services.js?v=4","independent-capture.js?v=2","investigate.js?v=24","account-import.js?v=7","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
 let workspaceScripts=null;
 let workspaceStyles=null;
 function loadWorkspaceStyles(){
@@ -20,8 +20,8 @@ function loadWorkspaceScripts(){
   return workspaceScripts;
 }
 function loadCapture(){
-  if(window.tgwLoadScripts)return captureScripts??=window.tgwLoadScripts(["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"],scriptBase).catch(error=>{captureScripts=null;throw error;});
-  captureScripts??=["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
+  if(window.tgwLoadScripts)return captureScripts??=window.tgwLoadScripts(["cloud-capture-locales.js?v=2","cloud-capture-story.js?v=4","cloud-capture.js?v=6"],scriptBase).catch(error=>{captureScripts=null;throw error;});
+  captureScripts??=["cloud-capture-locales.js?v=2","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.onload=resolve;
     script.onerror=()=>{captureScripts=null;reject(new Error(tr("Could not load data")));};document.head.append(script);
   })),Promise.resolve());
@@ -67,7 +67,7 @@ const workspaceSafetyReady=import('./core/workspace-safety.js?v=4').then(({creat
 });
 let accountState,accountActivity;
 let boardView;
-const boardReady=afterSignIn(()=>import('./views/board.js?v=11m')).then(({createCaseBoard})=>{
+const boardReady=afterSignIn(()=>import('./views/board.js?v=12m')).then(({createCaseBoard})=>{
   boardView=createCaseBoard({root:$('view-board'),state,json,tr,trn,node,toast,may,download,media:mediaNode,
     report:refs=>reportFor(null,null,null,refs),canReport:()=>viewAllowed('evidence'),
     openEvidence:async(event,range)=>{
@@ -2935,7 +2935,7 @@ async function openDetail(e,options={}) {
       if(may("board.read"))json("board?"+new URLSearchParams({chat:e.chat_id,limit:"200"})).then(board=>{
         if(state.drawerSeq!==e.seq)return;const seqs=new Set(result.events.map(x=>x.seq));
         const linked=(board.cards||[]).filter(card=>!card.removed&&(seqs.has(card.target?.seq)||card.snapshot&&card.snapshot.first_seq<=e.seq&&e.seq<=card.snapshot.last_seq));
-        if(!linked.length)return;const states={open:"Open",review:"Under review",confirmed:"Confirmed",dismissed:"Dismissed"};
+        if(!linked.length)return;const states={open:"Not reviewed",review:"Under review",confirmed:"Confirmed",dismissed:"Dismissed"};
         boardLinks.replaceChildren(node("h3","",tr("On the Case Board")));
         for(const card of linked)boardLinks.append(node("p","hint",[card.title||tr(card.snapshot?"Range slice":"Bookmark"),states[card.state]?tr(states[card.state]):"",(card.labels||[]).join(", ")].filter(Boolean).join(" · ")));
       }).catch(()=>{});

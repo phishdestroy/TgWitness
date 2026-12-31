@@ -442,6 +442,7 @@ button.tip-toggle { width: 20px !important; height: 20px !important; min-height:
   :is(#view-accounts, #view-sources, #view-access) a[href] { display: inline-flex; align-items: center; }
   :is(#view-accounts, #view-sources, #view-access) label.check-label { min-height: 44px; align-items: center; }
   :is(#view-accounts, #view-sources, #view-access) label.account-select { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; }
+  #view-accounts label.account-select { inset-inline-start: 2px; }
   :is(#view-accounts, #view-sources, #view-access) .tip-toggle { position: relative; margin-inline: 12px; }
   :is(#view-accounts, #view-sources, #view-access) .tip-toggle::after { content: ""; position: absolute; inset: -12px; }
 }

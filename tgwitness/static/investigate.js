@@ -97,7 +97,7 @@
     [1800, 'Every 30 minutes'], [3600, 'Every hour']];
   const openExceptions = new Set();
   const assist = {intent: '', goal: '', context: 60, variants: 3, preview: null, result: null};
-  const GOAL_STATES = {open: 'Open', obtained: 'Obtained', dropped: 'Dropped'};
+  const GOAL_STATES = {open: 'Pending', obtained: 'Obtained', dropped: 'Dropped'};
   const STEP_KINDS = [['question', 'Question'], ['answer', 'Answer'], ['emoji', 'Emoji or reaction'], ['follow_up', 'Follow-up'],
     ['other', 'Other']];
   const ZONES = [...Array.from({length: 27}, (_, i) => (i - 12) * 60), 210, 270, 330, 345, 390, 570].sort((a, b) => a - b);

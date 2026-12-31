@@ -1246,7 +1246,7 @@ def register(app, authenticate, require_live, visible_chats):
     async def route(request: Request, body: DirectRoute):
         require_live()
         if body.direct and not channels().can_allow():
-            raise HTTPException(409, "Hide IP mode is on for this workspace. Set a proxy for requests outside Telegram "
+            raise HTTPException(409, "“Hide the address” is on for this workspace. Set a proxy for requests outside Telegram "
                                      "under Connection settings.")
         channels().allow_direct(body.direct)
         return await listing(request)

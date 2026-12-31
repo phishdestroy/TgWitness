@@ -58,7 +58,7 @@ export function createCaseBoard(ctx){
   const refine=n('details','board-more-filters'),refineSummary=n('summary'),refineCount=n('b');
   refineSummary.append(n('span','',t('Filters')),refineCount);refine.append(refineSummary);filters.append(refine);
   const author=select(refine,'Investigator',[['','Everyone']]),chat=select(refine,'Chat',[['','All chats']]);
-  const label=field(refine,'Label'),status=select(refine,'Status',[['','All states'],['open','Open'],['review','Under review'],['confirmed','Confirmed'],['dismissed','Dismissed']]);
+  const label=field(refine,'Label'),status=select(refine,'Status',[['','All states'],['open','Not reviewed'],['review','Under review'],['confirmed','Confirmed'],['dismissed','Dismissed']]);
   const kind=select(refine,'Card type',[['','All types'],['bookmark','Bookmark'],['highlight','Highlight'],['slice','Range slice']]);
   const since=field(refine,'Card saved from','datetime-local'),until=field(refine,'Card saved until','datetime-local');
   const zoneNote=n('p','hint board-zone');zoneNote.id='board-time-zone';refine.append(zoneNote);
@@ -210,7 +210,7 @@ export function createCaseBoard(ctx){
     if(data?.thumbnails&&!presentation)for(const media of card.preview_media||[])article.append(ctx.media(media));
     if(card.note)article.append(n('p','board-note',card.note));
     const tags=n('div','board-tags');for(const label of card.labels||[])tags.append(n('span','board-tag',label));
-    tags.append(n('span','board-state board-state-'+card.state,t({open:'Open',review:'Under review',confirmed:'Confirmed',dismissed:'Dismissed'}[card.state])));article.append(tags);
+    tags.append(n('span','board-state board-state-'+card.state,t({open:'Not reviewed',review:'Under review',confirmed:'Confirmed',dismissed:'Dismissed'}[card.state])));article.append(tags);
     if(card.dangling)article.append(n('p','board-warning',t('Dangling reference: the source observation is missing.')));
     if(!presentation){const actions=n('div','board-card-actions');
       if(canReport?.()&&card.target?.chat_id!=null&&card.target.message_id!=null){const pick=n('label','board-pick'),box=n('input');box.type='checkbox';box.checked=picked.has(card.id);
@@ -310,7 +310,7 @@ export function createCaseBoard(ctx){
     body.append(btn('Save collection',async()=>{await post('collection',{...(item?{id:item.id,supersedes:item.annotation_hash}:{}),title:title.value,description:description.value,chat_ids:chats.value?chats.value.split(',').map(x=>x.trim()).filter(Boolean).map(Number):[],card_ids:[],order:Number(order.value)});closeDialog(body.closest('dialog'));},'primary'));}
   async function moveDialog(card){if(!data)data=await json('board');const body=modal('Move card'),choice=select(body,'Collection',[['','Inbox'],...data.collections.map(item=>[item.id,item.title])]);choice.value=card.collection_id||'';
     body.append(btn('Move',async()=>{await post('move',{card_id:card.id,collection_id:choice.value||null});closeDialog(body.closest('dialog'));},'primary'));}
-  async function statusDialog(card){const body=modal('Change status'),options=[['open','Open'],['review','Under review']];if(may('board.manage'))options.push(['confirmed','Confirmed'],['dismissed','Dismissed']);
+  async function statusDialog(card){const body=modal('Change status'),options=[['open','Not reviewed'],['review','Under review']];if(may('board.manage'))options.push(['confirmed','Confirmed'],['dismissed','Dismissed']);
     const value=select(body,'Status',options),reason=field(body,'Reason','textarea');value.value=card.state;body.append(n('p','hint',t('A team status is an opinion, not a verification result.')),
       btn('Save status',async()=>{await post('status',{card_id:card.id,state:value.value,reason:reason.value});closeDialog(body.closest('dialog'));},'primary'));}
   async function removeCard(card){const body=modal('Remove card');body.append(n('p','',t('The card will be hidden from the feed. Its signed history remains.')),btn('Remove',async()=>{await post('remove',{card_id:card.id});closeDialog(body.closest('dialog'));},'danger'));}

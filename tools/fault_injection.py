@@ -8933,11 +8933,58 @@ def shared_contacts_listed(root):
 def opposite_labels_differ():
     """A translation may not say the same for two opposite states, for example message excerpts on and off."""
     pairs = (("alerts on", "alerts off"), ("excerpts on", "excerpts off"), ("Valid from", "Valid to"),
-             ("Saved before", "Saved after"))
+             ("Saved before", "Saved after"), ("Observed", "Unobserved"))
     same = [(path.stem, one) for path in sorted((ROOT / "tgwitness/locales").glob("*.json"))
             for words in (json.loads(path.read_text(encoding="utf-8")),) for one, other in pairs
             if one in words and words[one].strip(" :\uff1a") == words[other].strip(" :\uff1a")]
     check("opposite states have different names in every language", not same, same)
+
+
+def dictionaries_have_clean_words():
+    """A translation may not carry letters of an unrelated script, raw character codes or stray spaces."""
+    import re
+    scripts = {"arabic": "\u0600-\u06ff", "hebrew": "\u0590-\u05ff", "devanagari": "\u0900-\u0963\u0966-\u097f",
+               "bengali": "\u0980-\u09ff", "southern": "\u0a00-\u0dff\u0e80-\u109f\u1780-\u17ff", "thai": "\u0e00-\u0e7f",
+               "hangul": "\uac00-\ud7a3", "kana": "\u3041-\u309f\u30a1-\u30fa", "han": "\u4e00-\u9fff",
+               "cyrillic": "\u0400-\u04ff"}
+    own = {"ar": ("arabic",), "fa": ("arabic",), "ur": ("arabic",), "he": ("hebrew",), "hi": ("devanagari",),
+           "bn": ("bengali",), "th": ("thai",), "ko": ("hangul", "han"), "ja": ("kana", "han"), "zh": ("han",),
+           "zh-Hant": ("han",), "ru": ("cyrillic",), "uk": ("cyrillic",)}
+    entity = re.compile(r"&(?:#x?[0-9a-fA-F]+|[a-z]+);")
+    counted = r"\{(?:n|m|k|a|b|c|d|e|f|limit|total|count|captured|time)\}"
+    marks = "[\u201e\u201c\u201d\"\u00ab\u00bb\u300c\u300d\u2018\u2019]"
+    foreign, coded, spaced, simplified, quoted = [], [], [], [], []
+    page = (ROOT / "tgwitness/static/sealed-locales.js").read_text(encoding="utf-8")
+    helper = json.JSONDecoder().raw_decode(page[page.index("{"):])[0]
+    needed = set().union(*helper.values())
+    names = re.compile(r"\{\w+\}")
+    check("the GitHub helper page is complete in every language",
+          len(helper) == 24 and all(set(words) == needed for words in helper.values()),
+          {code: len(needed - set(words)) for code, words in helper.items() if set(words) != needed})
+    changed = [(code, key[:60]) for code, words in helper.items() for key, text in words.items()
+               if sorted(names.findall(key)) != sorted(names.findall(text))]
+    check("the GitHub helper page keeps every inserted value", not changed, (len(changed), changed[:8]))
+    books = [(path.stem, json.loads(path.read_text(encoding="utf-8")))
+             for path in sorted((ROOT / "tgwitness/locales").glob("*.json"))] + list(helper.items())
+    for code, words in books:
+        for key, value in words.items():
+            for text in value.values() if isinstance(value, dict) else (value,):
+                foreign += [(code, name, key[:60]) for name, span in scripts.items()
+                            if name not in own.get(code, ()) and re.search("[%s]" % span, text)
+                            and not re.search("[%s]" % span, key)]
+                if "<" not in key and not entity.search(key) and entity.search(text):
+                    coded.append((code, key[:60]))
+                if ("  " in text and "  " not in key) or (text != text.strip() and key == key.strip()):
+                    spaced.append((code, key[:60]))
+                if re.search(marks + counted + marks, text) and not re.search(marks + counted, key):
+                    quoted.append((code, key[:60]))
+                if code == "zh-Hant" and any("\u4e00" <= one <= "\u9fff" and not one.encode("big5", "ignore") for one in text):
+                    simplified.append(key[:60])
+    check("no translation has letters of an unrelated script inside", not foreign, (len(foreign), foreign[:8]))
+    check("no plain translation shows a character code such as &#x27;", not coded, (len(coded), coded[:8]))
+    check("no translation has double or outer spaces", not spaced, (len(spaced), spaced[:8]))
+    check("no translation puts a number or a time in quotation marks", not quoted, (len(quoted), quoted[:8]))
+    check("the Traditional Chinese dictionary has no Simplified characters", not simplified, (len(simplified), simplified[:8]))
 
 
 def table_headings_keep_words():
@@ -11538,6 +11585,7 @@ def main():
             print("-- 60. column titles of PDF tables", flush=True)
             table_headings_keep_words()
             opposite_labels_differ()
+            dictionaries_have_clean_words()
 
         if mine(49):
             print("-- 61. public channels without an account", flush=True)

@@ -147,9 +147,10 @@ dialog[open]::backdrop { background: rgb(10 16 30 / .42); backdrop-filter: blur(
   #view-accounts #accounts-list > .account-card:last-child { border-radius: 0 0 15px 15px; }
   #view-accounts .account-card:last-child { border-bottom-width: 0; }
   #view-accounts .account-card:hover { background: var(--row-hover); }
-  #view-accounts .account-card.current { border-left: 0; box-shadow: inset 3px 0 0 var(--accent); }
+  #view-accounts .account-card.current { border-inline-start: 0; box-shadow: inset 3px 0 0 var(--accent); }
   #view-accounts .account-who .avatar { width: 36px; height: 36px; min-width: 36px; font-size: 13px; }
   #view-accounts .account-who h2 { font-size: 14px; }
+  [dir=rtl] #view-accounts .account-card.current { box-shadow: inset -3px 0 0 var(--accent); }
   #view-accounts .account-actions button { font-size: 12px; padding: 5px 11px; min-height: 32px; border-radius: 8px; }
 }
 

@@ -2050,7 +2050,7 @@ class Collector:
         if network.kind in ("socks5", "http"):
             return network
         if policy["exposure"] == "hide":
-            return NoRoute(RouteError("Hide IP mode sends requests outside Telegram only through a proxy. Set a "
+            return NoRoute(RouteError("“Hide the address” sends requests outside Telegram only through a proxy. Set a "
                                       "SOCKS5 or HTTP proxy for them under Account → Connection settings."))
         return NetworkConfig(kind="direct")
 

@@ -56,6 +56,16 @@
 - An account without a username is shown by its name instead of a number. **Settings** shows notifications and the off-site copy separately, and the public channels page says when Telegram sees the address of the proxy and not of this computer.
 - On a phone, long account names, the chat buttons, the session warning and the form for a Telegram link no longer run out of their place.
 - Panel translations: short labels such as **alerts on**, **excerpts off**, **Saved before** and **Free disk space** that were cut off or had the wrong meaning are corrected in 24 languages. In Russian, French, Italian, Polish and Portuguese, edits and changes in general no longer have the same name.
+- The words of the panel, the reports, the notifications and the server answers were read again in all 24 languages. Labels with the wrong meaning are corrected, one thing has one name throughout, and letters of other alphabets, character codes and stray spaces that had got into translations are gone.
+- Instructions name a button, page or setting as it is written on the screen in the same language. One form of address is used throughout: Italian, Polish, Spanish, Vietnamese, Hebrew and Chinese mixed two.
+- "Attested" and "verified" are told apart in all 24 languages. A TDX quote is an attestation; in many languages it read as a quotation or a quota. In Russian and Ukrainian the density of message numbers was called the share of gaps, the opposite of what it measures.
+- Messages about the protection of the server's address name the mode **Hide the address**, as the settings do, and no longer "Hide IP".
+- The verifier states its verdicts in correct words in 24 languages. **Record signatures**, for example, no longer reads as an order to record signatures, and **met**, **not checked**, **not verified** and **not supplied** are told apart.
+- The page for an export through GitHub Actions and its setup steps were read again as well. Twenty sentences that appeared only in English are now translated into the other 23 languages.
+- In Arabic, Hebrew, Persian and Urdu, margins, borders, marks and full stops stand on the correct side. In Chinese and Japanese, table headings no longer break in the middle of a word.
+- On a phone, the **Actions** menu of an account and the **More options** menu of the parameters stay on the screen in every language, and the box for selecting an account no longer covers its picture.
+- A card on the board that nobody has looked at yet is called **Not reviewed** instead of **Open**, in the panel and in the board report.
+- Page titles, picture descriptions and search on the website no longer show codes such as `&#x27;` in French, Turkish, Uzbek and three more languages, and words with letters of another alphabet are corrected.
 - New routes `GET /api/chats/changes` and `POST /api/chats/seen`; `GET /api/chats` adds `new`, `new_deleted` and `seen_message`, and `GET /api/status` adds `chats_with_news`. What you have seen is kept as a setting for each panel user, not in the signed journal. Existing journals do not change.
 
 ## 1.3.0 · 30 December 2026

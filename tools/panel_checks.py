@@ -1950,6 +1950,28 @@ def first_look_and_account_menu(root, port=18956):
                   menus.count() == 1 and page.evaluate("""() => { const b = document.querySelector('#view-accounts .account-more button[data-action=rename]'),
                     r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"""),
                   menus.evaluate_all("list => list.map(item => item.outerHTML)"))
+            page.set_viewport_size({"width": 390, "height": 844})
+            placed = {}
+            for language in ("en", "ar", "ja"):
+                page.goto(base + "/accounts?lang=" + language)
+                page.wait_for_selector("#view-accounts .account-more")
+                page.locator("#view-accounts .account-more > summary").click()
+                page.wait_for_selector("#view-accounts .account-more .action-menu-panel", state="visible")
+                page.wait_for_timeout(400)
+                placed[language] = page.evaluate("""() => {
+                  const box = name => document.querySelector('#view-accounts .account-card ' + name).getBoundingClientRect(),
+                    menu = box('.action-menu-panel'), tick = box('.account-select input'), face = box('.avatar');
+                  return {menu: menu.left >= 0 && menu.right <= innerWidth, tick: tick.right <= face.left || face.right <= tick.left};}""")
+            check("on a phone the Actions menu stays on the screen and the tick stays beside the picture, in both writing directions",
+                  all(one["menu"] and one["tick"] for one in placed.values()), placed)
+            reset = {}
+            for language in ("en", "fr", "ar"):
+                page.goto(base + "/parameters?lang=" + language)
+                page.locator("#parameters-menu > summary").click()
+                page.wait_for_selector("#parameters-reset", state="visible")
+                reset[language] = page.evaluate("""() => { const r = document.getElementById('parameters-reset').getBoundingClientRect();
+                  return r.left >= 0 && r.right <= innerWidth; }""")
+            check("on a phone the menu of the parameters stays on the screen", all(reset.values()), reset)
             check("the first look and the account list raise no page errors", not errors, errors)
             browser.close()
     finally:

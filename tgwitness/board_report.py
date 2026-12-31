@@ -7,7 +7,7 @@ from . import board
 MEANING = "Team notes and bookmarks"
 ANALYTIC = ("Card titles, team notes and comments are the team's assessments. Only the quoted journal text and the record "
             "it cites are observations.")
-STATES = {"open": "Open", "review": "In review", "confirmed": "Confirmed", "dismissed": "Dismissed"}
+STATES = {"open": "Not reviewed", "review": "In review", "confirmed": "Confirmed", "dismissed": "Dismissed"}
 
 
 def version(connection, target, through=None):
