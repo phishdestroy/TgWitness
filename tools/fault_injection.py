@@ -10922,6 +10922,63 @@ def activity_of_each_day(root):
         store.close()
 
 
+def rare_kinds_by_index(root):
+    """Journal filters find rare kinds through the index and give the records a scan of the journal gives."""
+    from datetime import datetime, timedelta, timezone
+    from tgwitness import people, store as journal
+    root.mkdir()
+    vault, store = open_workspace(root)
+    limit, other = journal.RARE_KINDS, CHAT - 1
+    hidden = {"raw": {"edit_hide": True}, "previous_version": {"changed": ["edited_at"]}}
+    try:
+        for number in range(1, 41):
+            chat = (CHAT, other)[number % 2]
+            store.append("message.new", {"text": "text %d" % number}, chat, number)
+            store.append("message.edited", hidden if number % 4 < 2 else {"text": "new"}, chat, number)
+            store.append("message.deleted", {"auto_delete": {"expected": number % 5 == 0}}, chat, number)
+            store.append(("reaction.snapshot", "media.saved", "membership.service", "mediator.note")[number % 4], {}, chat, number)
+            store.append(("collector.heartbeat", "coverage.gap", "source.profile")[number % 3], {"reason": "x"},
+                         None if number % 3 == 0 else chat)
+        middle, now = store.stats()["head"]["seq"] // 2, datetime.now(timezone.utc)
+        kinds = ("membership", "media", "actions", "messages", "coverage", "edits", "deletions", "timer_deletions", "reactions",
+                 "source.profile", "membership,edits", "media,reactions", "media.saved,no.such", "medi.", "no.such")
+        limits = ({}, {"chat_id": CHAT}, {"chat_ids": {other}}, {"before": middle}, {"after": middle}, {"message_id": 6},
+                  {"since": now - timedelta(hours=1), "until": now + timedelta(hours=1)}, {"message_min": 5, "message_max": 9},
+                  {"hide_system": True, "hide_admin": True}, {"search": "ne"}, {"message_only": True, "chat_id": other})
+        wrong, found = [], 0
+        for kind in kinds:
+            for more in limits:
+                answers = []
+                for journal.RARE_KINDS in (0, limit):
+                    answers.append(([event["seq"] for event in store.events(kind=kind, limit=7, **more)],
+                                    store.count_events(kind=kind, **more)))
+                found += answers[0][1]
+                if answers[0] != answers[1]:
+                    wrong.append((kind, more, answers))
+        check("a filter by kind gives the same records through the index and by a scan", not wrong and found > 500, (found, wrong[:2]))
+        exact = [event["kind"] for event in store.events(kind="media", limit=100)]
+        check("a group of kinds takes only its own names", exact == ["media.saved"] * 10, exact)
+
+        def plan(source, where, params):
+            with store.reading() as db:
+                return " | ".join(row[3] for row in db.execute("EXPLAIN QUERY PLAN SELECT events.* FROM " + source + where
+                                                                + " ORDER BY seq DESC LIMIT 100", params))
+        plans = [plan(*[part for index, part in enumerate(store._event_selection(kind=kind, chat_id=chat)) if index != 1])
+                 for kind in ("membership", "source.profile", "deletions") for chat in (None, CHAT)]
+        check("no filter by a rare kind reads the whole journal or the whole chat",
+              all("event_kind" in line and "SCAN" not in line and "event_chat" not in line for line in plans), plans)
+        store.set_target(CHAT, "Group", "supergroup", True)
+        stamp = now.timestamp()
+        with store.snapshot() as snapshot:
+            seen = people.coverage(snapshot.connection, CHAT, stamp - 60, stamp), people.coverage(
+                snapshot.connection, CHAT, stamp + 3600, stamp + 7200)
+        check("the observation of participants is interrupted by a recorded gap and unknown without records",
+              seen == ("interrupted", "unknown"), seen)
+    finally:
+        journal.RARE_KINDS = limit
+        store.close()
+
+
 def operator_bot_pairs(root):
     """The bot belongs to whoever sends the code from the panel, and tells about deletions without the text."""
     from tgwitness import netclient, watchlists
@@ -11802,6 +11859,7 @@ def main():
             print("-- 63. reactions and auto-delete timers", flush=True)
             asyncio.run(reactions_are_not_edits(Path(folder) / "reactions_are_not_edits"))
             activity_of_each_day(Path(folder) / "activity_of_each_day")
+            rare_kinds_by_index(Path(folder) / "rare_kinds_by_index")
 
         if mine(52):
             print("-- 64. one goal and its protection list", flush=True)

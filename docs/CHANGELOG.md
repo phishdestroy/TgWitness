@@ -40,6 +40,8 @@
 ## Unreleased
 
 - The activity chart on **Home** opens sooner in a large journal: it counts the days from the indexes instead of reading the records. In a journal of 2 GB with 214,000 records the first opening after a restart took 0.7 s instead of 12 s. The numbers do not change.
+- In a large journal the filter **Membership** under **Journal** and the recording gaps of a chat no longer fail with "timed out" or "busy". Records of a kind that is rare in the journal are found through the index; before, the whole journal was read to find them.
+- The participants of a chat, the card of a participant and the profile of a chat open sooner in a large journal for the same reason: in a journal of 2 GB in one second or less instead of 16 s after a restart.
 
 ## 1.3.1 · 31 December 2026
 

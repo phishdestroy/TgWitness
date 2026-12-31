@@ -383,10 +383,13 @@ def coverage(db, chat, since, now):
     target = db.execute("SELECT enabled FROM targets WHERE chat_id=?", (chat,)).fetchone()
     if not target or not target[0]:
         return "unknown"
-    rows = db.execute("SELECT kind,observed_at,payload FROM events WHERE observed_at>=? AND "
+    first = db.execute("SELECT min(seq) FROM events INDEXED BY event_observed WHERE observed_at>=?",
+                       (iso(since),)).fetchone()[0]
+    rows = db.execute("SELECT kind,observed_at,payload FROM events INDEXED BY event_kind WHERE seq>=? AND observed_at>=? AND "
         "(chat_id=? OR chat_id IS NULL) AND (kind IN ('collector.heartbeat','monitoring.changed','collector.stopped',"
         "'process.stopped','target.changed','target.added','target.removed','scope.changed','scope.applied',"
-        "'collector.error','observation.stopped','observation.started') OR kind='coverage.gap') ORDER BY seq LIMIT 20001", (iso(since), chat)).fetchall()
+        "'collector.error','observation.stopped','observation.started') OR kind='coverage.gap') ORDER BY seq LIMIT 20001",
+        (first or 0, iso(since), chat)).fetchall()
     if len(rows) > 20000:
         return "unknown"
     previous, seen = since, False
