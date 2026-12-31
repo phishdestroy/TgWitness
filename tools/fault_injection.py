@@ -2685,13 +2685,11 @@ def selected_export_reads_once(root):
 
 def journal_reads_leave_the_panel_free(root):
     """Notifications and secret chats, which every open page asks for, never read the journal on the thread that serves all."""
-    import threading
-    from fastapi.testclient import TestClient
     from tgwitness import store as journal
     from tgwitness.app import create_app
     root.mkdir()
     app, places = create_app(data_dir=root), {}
-    with TestClient(app, base_url="http://127.0.0.1") as client:
+    with Panel(app) as client:
         store, token = app.state.store, app.state.access.vault.token
         headers = {"Authorization": "Bearer " + token}
         store.set_target(CHAT, "Chat", "supergroup", True)
@@ -2704,11 +2702,14 @@ def journal_reads_leave_the_panel_free(root):
 
         def watched(name):
             def read(self, *args, **kwargs):
-                places.setdefault(name, set()).add(threading.current_thread() is loop[0])
+                places.setdefault(name, set()).add(threading.get_ident() == serving)
                 return kept[name](self, *args, **kwargs)
             return read
 
-        loop = [client.portal.call(lambda: threading.current_thread())]
+        async def own():
+            return threading.get_ident()
+
+        serving = asyncio.run_coroutine_threadsafe(own(), client.loop).result(60)
         for name in kept:
             setattr(journal.Store, name, watched(name))
         try:
