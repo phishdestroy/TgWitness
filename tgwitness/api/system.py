@@ -12,7 +12,7 @@ from ..collector import ProtectedSession
 from ..collector import loss_text
 from ..evidence import LIMITS
 from ..failures import describe, unexpected
-from ..journal_index import REACTION_EDIT, TIMER_REMOVAL, search_hit
+from ..journal_index import search_hit
 from ..middleware import CONTENT_SECURITY_POLICY
 from ..middleware import SECURITY_HEADERS
 from ..middleware import refusal
@@ -87,22 +87,7 @@ async def overview_activity(days: int = 60, *, ctx=Depends(current_context)):
     days = max(7, min(366, days))
     since = (datetime.now(timezone.utc) - timedelta(days=days - 1)).date().isoformat()
     store = ctx.app.state.store
-    groups = {"message.new": "messages", "message.snapshot": "messages", "message.recovered": "messages",
-              "message.edited": "edits", "message.deleted": "deletions", "message.missing_on_recheck": "deletions"}
-
-    def read():
-        with store.reading() as db:
-            return db.execute(
-                "SELECT substr(observed_at,1,10),kind,count(*) FROM events WHERE observed_at>=? AND kind IN ("
-                + ",".join("?" * len(groups)) + ") AND NOT (" + REACTION_EDIT + ") AND NOT (" + TIMER_REMOVAL + ") "
-                "GROUP BY 1,2", (since, *groups)).fetchall()
-
-    rows = await complete_in_thread(read)
-    series = {}
-    for day, kind, count in rows:
-        item = series.setdefault(day, {"day": day, "messages": 0, "edits": 0, "deletions": 0})
-        item[groups[kind]] += count
-    return {"since": since, "days": days, "series": [series[day] for day in sorted(series)]}
+    return {"since": since, "days": days, "series": await complete_in_thread(lambda: store.daily_changes(since))}
 
 
 MESSAGE_KINDS = ("message.new", "message.snapshot", "message.recovered", "secret_chat.message")

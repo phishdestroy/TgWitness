@@ -10877,6 +10877,51 @@ async def reactions_are_not_edits(root):
         store.close()
 
 
+def activity_of_each_day(root):
+    """The chart counts the same whether the days stand one after another in the journal or the clock was set back."""
+    from tgwitness import store as journal
+    root.mkdir()
+    vault, store = open_workspace(root)
+    real, now = journal.utcnow, []
+
+    def write(moment, kind, number=1, **payload):
+        now[:] = [moment + ".000+00:00"]
+        store.append(kind, payload, CHAT, number)
+
+    def shown(since):
+        return {item["day"][-2:]: (item["messages"], item["edits"], item["deletions"]) for item in store.daily_changes(since)}
+
+    reaction = {"raw": {"edit_hide": True}, "previous_version": {"changed": ["edited_at"]}}
+    journal.utcnow = lambda: now[0]
+    try:
+        check("an empty journal has an empty chart", store.daily_changes("2026-12-01") == [], store.daily_changes("2026-12-01"))
+        write("2026-12-01T10:00:00", "message.new", text="a")
+        write("2026-12-02T00:00:00", "message.snapshot", 2, text="b")
+        write("2026-12-02T10:00:00", "message.edited", text="c")
+        write("2026-12-02T23:59:59", "message.edited", 2, **reaction)
+        write("2026-12-03T00:00:00", "message.edited", 2, **reaction)
+        write("2026-12-04T00:00:00", "message.deleted", auto_delete={"expected": True})
+        write("2026-12-04T10:00:00", "message.missing_on_recheck", 2)
+        write("2026-12-04T11:00:00", "message.recovered", 2, text="b")
+        write("2026-12-05T10:00:00", "collector.heartbeat")
+        plain = {"01": (1, 0, 0), "02": (1, 1, 0), "04": (1, 0, 1)}
+        check("the chart counts each day without reactions, timers and days with nothing to show",
+              shown("2026-12-01") == plain, shown("2026-12-01"))
+        check("the chart starts with the asked day", shown("2026-12-02") == {k: v for k, v in plain.items() if k != "01"},
+              shown("2026-12-02"))
+        write("2026-12-02T12:00:00", "message.new", 3, text="d")
+        write("2026-12-02T13:00:00", "message.deleted", 3, auto_delete={"expected": True})
+        write("2026-12-05T11:00:00", "message.deleted", 3)
+        after = {**plain, "02": (2, 1, 0), "05": (0, 0, 1)}
+        check("after the clock was set back each record still counts for its own day", shown("2026-12-01") == after,
+              shown("2026-12-01"))
+        check("a record of an earlier day among later ones stays out", shown("2026-12-04") == {
+            "04": (1, 0, 1), "05": (0, 0, 1)}, shown("2026-12-04"))
+    finally:
+        journal.utcnow = real
+        store.close()
+
+
 def operator_bot_pairs(root):
     """The bot belongs to whoever sends the code from the panel, and tells about deletions without the text."""
     from tgwitness import netclient, watchlists
@@ -11756,6 +11801,7 @@ def main():
         if mine(51):
             print("-- 63. reactions and auto-delete timers", flush=True)
             asyncio.run(reactions_are_not_edits(Path(folder) / "reactions_are_not_edits"))
+            activity_of_each_day(Path(folder) / "activity_of_each_day")
 
         if mine(52):
             print("-- 64. one goal and its protection list", flush=True)
