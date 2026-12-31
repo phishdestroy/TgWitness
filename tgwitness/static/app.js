@@ -147,7 +147,7 @@ const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).t
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=27')),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=28')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,icon,openMessage,markSeen:()=>markChatsSeen(),getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
@@ -1252,7 +1252,7 @@ function openJournalFilter(kind){
   state.boardSlice=null;state.filter=kind;state.source='';state.search='';state.eventSince='';state.eventUntil='';
   state.eventBefore=state.eventAfter=state.cursor=null;navigate('observations');
 }
-afterSignIn(()=>import("./views/pulse.js?v=4")).then(({createPulse})=>{
+afterSignIn(()=>import("./views/pulse.js?v=5")).then(({createPulse})=>{
   pulseUI=createPulse({anchor:viewQuery('start','.workflow-intro'),chartsAnchor:viewQuery('start','.workflow-choices'),node,tr,icon,json,session:()=>state.workspaceRevision+':'+state.profile,
     can:viewAllowed,openJournal:openJournalFilter,openChat:id=>id===null?navigate('chats'):navigate('chats').then(()=>openChat(id))});
   if(state.status&&state.view==='start')renderWorkflowControls();
@@ -2154,7 +2154,7 @@ function renderAccounts(){
     if(p.lifecycle?.state==="awaiting_export"&&!p.error_type)card.append(node("p","access-warning",
       tr("Deletion is waiting for a saved copy. Observation is stopped; export the account, then retry Delete.")));
     const actions=node("div","account-actions");const more=[];
-    if(current)actions.append(node("span","account-current",tr("Current")));
+    if(current){const here=node("span","account-current",tr("Current"));here.dataset.action="current";actions.append(here);}
     else{
       const open=node("button","secondary",tr("Open"));open.type="button";open.dataset.action='open';open.disabled=down;
       open.addEventListener("click",()=>busy(open,()=>switchProfile(p.id)));
@@ -2222,7 +2222,7 @@ function renderAccounts(){
       more.push(node("hr","account-more-gap"),del);
     }
     if(more.length){const menu=node('details','action-menu account-more'),summary=node('summary','',tr('Actions')),panel=node('div','action-menu-panel');
-      panel.append(...more);menu.append(summary,panel);actions.append(menu);}
+      menu.dataset.action='more';panel.append(...more);menu.append(summary,panel);actions.append(menu);}
     card.append(actions);
     if(!existing){grid.append(card);continue;}
     existing.className=card.className;
@@ -2232,7 +2232,10 @@ function renderAccounts(){
       else if(old.outerHTML!==fresh.outerHTML)old.replaceWith(fresh);
     }
     const retained=existing.querySelector('.account-actions'),buttons=new Map([...retained.children].map(button=>[button.dataset.action,button]));
+    const offers=menu=>[...menu.querySelectorAll('button')].map(item=>[item.textContent,item.title,item.disabled].join('|')).join('\n');
     placeChildren(retained,[...actions.children].map(button=>{const old=buttons.get(button.dataset.action);if(!old)return button;
+      if(button.tagName==='DETAILS'){if(old.querySelector('[aria-busy]')||old.textContent===button.textContent&&offers(old)===offers(button))return old;
+        button.open=old.open;return button;}
       if(old.textContent!==button.textContent)old.textContent=button.textContent;
       if(button.title)old.title=button.title;else old.removeAttribute('title');
       if(!old.hasAttribute('aria-busy'))old.disabled=button.disabled;return old;}));
@@ -6904,7 +6907,7 @@ personCardHost.addEventListener('keydown',event=>{if(event.key==='Escape'){event
 window.addEventListener('tgwitness:lock',closePersonCard);
 const CHAT_PANELS=[['profile','Profile'],['activity','People'],['people','Authors'],['miniapps','Mini apps'],['media','Media']];
 let miniAppsView=null;
-const miniAppsReady=()=>miniAppsView?Promise.resolve(miniAppsView):import("./views/mini-apps.js?v=2").then(({createMiniApps})=>miniAppsView=createMiniApps({
+const miniAppsReady=()=>miniAppsView?Promise.resolve(miniAppsView):import("./views/mini-apps.js?v=3").then(({createMiniApps})=>miniAppsView=createMiniApps({
   node,icon,tr,json,busy,confirm:(message,options)=>askConfirm(message,options),toast,fmtFull,isAdmin:()=>!!state.me?.admin,
   may:permission=>may(permission)&&!state.status?.demo&&!!state.status?.collector?.has_session,
   preview:path=>api(path).then(r=>r.ok?r.blob():null).then(b=>b&&URL.createObjectURL(b)),mask:value=>window.TgWitnessPrivacy.preview(value),

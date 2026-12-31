@@ -43,6 +43,8 @@
 - A chat with new messages opens at the first of them, under the line **New messages**.
 - **Go to a section** (Ctrl+K) offers the six latest chats at once and searches all chats, not only the sources. On a wide screen it also has a button in the top bar.
 - New option, off by default: **Extras → Details of linked domains**. For each new domain in a message TgWitness asks the domain registry when it was registered, by which registrar and where to complain, and writes the answer to the journal as a `domain.facts` record. The chat marks a domain registered less than 30 days before the message. The linked site is not contacted and no key is needed. See [details of linked domains](PANEL.md#details-of-linked-domains).
+- The **Actions** menu of the current account under **Accounts** works again. After the list refreshed, the menu lost its buttons and showed the word "Details" instead, so the account could not be renamed from there. On a wide screen the open menu is no longer cut off by the edge of the list.
+- An empty workspace no longer shows a row of zeros on **Home**: it says how to connect an account. The page has the same name as its menu item, and on a phone the totals take two short rows, so the state of recording is visible at once.
 - Search in Telegram puts the exact @name first and understands a `t.me` link. When **Sources** finds nothing, it offers the same search.
 - An account that is read-only can follow a public channel from the search without joining it. For groups the button opens a preview instead of an attempt to join that would be refused.
 - Adding the first source from the chat search also starts observation. A request to join that has to wait or was refused is now shown as a message on screen.
@@ -53,7 +55,7 @@
 - Chats that Telegram no longer lists keep their name and type in the chat list, and an empty **Chats** page updates when an account connects.
 - An account without a username is shown by its name instead of a number. **Settings** shows notifications and the off-site copy separately, and the public channels page says when Telegram sees the address of the proxy and not of this computer.
 - On a phone, long account names, the chat buttons, the session warning and the form for a Telegram link no longer run out of their place.
-- Panel translations: short labels such as **alerts on**, **excerpts off**, **Saved before** and **Free disk space** that were cut off or had the wrong meaning are corrected in 24 languages.
+- Panel translations: short labels such as **alerts on**, **excerpts off**, **Saved before** and **Free disk space** that were cut off or had the wrong meaning are corrected in 24 languages. In Russian, French, Italian, Polish and Portuguese, edits and changes in general no longer have the same name.
 - New routes `GET /api/chats/changes` and `POST /api/chats/seen`; `GET /api/chats` adds `new`, `new_deleted` and `seen_message`, and `GET /api/status` adds `chats_with_news`. What you have seen is kept as a setting for each panel user, not in the signed journal. Existing journals do not change.
 
 ## 1.3.0 · 30 December 2026

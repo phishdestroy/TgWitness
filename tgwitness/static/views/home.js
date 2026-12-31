@@ -194,13 +194,15 @@ export function createHome({root, tr, node, icon, getState, accountState, switch
     return box;
   }
 
+  function recorded(state) {return Object.keys(state.status?.stats?.counts || {}).some(kind => kind.startsWith('message.'));}
+
   function hero(state) {
     const live = resources.live.value;
     const collector = state.status?.collector || {}, observation = live?.observation || {};
     const running = !!collector.running, starting = collector.activity?.task === 'starting_observation';
     const none = !running && !starting && !collector.has_session && !state.status?.demo;
     // Public channels are read without an account: then the page says what is running, not what is missing.
-    const channels = none ? publicChannels() : 0;
+    const channels = none ? publicChannels() : 0, blank = none && !channels && !recorded(state);
     // A running collector with chosen-chats scope and no enabled chat records no conversation: say so, not "Observing".
     const s = state.status || {}, unchosen = running && collector.connected && !s.demo && !s.chats_limited
       && (s.scope?.mode || 'selected') === 'selected' && !(s.targets || []).some(target => target.enabled);
@@ -249,7 +251,8 @@ export function createHome({root, tr, node, icon, getState, accountState, switch
     } else if (!running && !starting && observation.change === 'observation.stopped')
       facts.append(node('span', '', tr(STOP_REASONS[observation.reason] || 'Stopped by an error or a change of the account')));
     else if (!running && !starting && observation.change === 'process.stopped') facts.append(node('span', '', tr(STOP_REASONS.shutdown)));
-    if (live?.last_record_at) {
+    if (blank) facts.append(node('span', '', tr('TgWitness reads chats through an account you control. Connect it with a phone number, QR code or session file.')));
+    else if (live?.last_record_at) {
       const last = node('span', '', tr('Last record') + ' ');
       last.append(clock(live.last_record_at, 'ago'));
       facts.append(last);
@@ -727,7 +730,8 @@ export function createHome({root, tr, node, icon, getState, accountState, switch
       root.classList.toggle('home-expanded', expanded);
       // One healthy account: its card only repeats the hero above, so the short view leaves it out.
       root.classList.toggle('home-single', profiles.length === 1 && !accounts.querySelector('.home-warning, .home-progress'));
-      root.classList.toggle('home-fresh', profiles.length === 1 && !state.status.collector?.has_session && !Object.keys(state.status.stats?.counts || {}).some(kind => kind.startsWith('message.')));
+      root.classList.toggle('home-fresh', profiles.length === 1 && !state.status.collector?.has_session && !recorded(state));
+      root.classList.toggle('home-blank', root.classList.contains('home-fresh') && !publicChannels());
       root.replaceChildren(...[hero(state), summary(state), changesCard(state), courtLine(), layout, more].filter(Boolean));
       if (focused) {
         const button = root.querySelector('[data-overview-retry="' + focused + '"]');

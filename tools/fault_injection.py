@@ -10255,7 +10255,7 @@ async def details_of_domains(root):
         fresh.lists_hold = 0
         await fresh.turn()
         check("while the list of endings cannot be read it is not asked for again at once, nothing is lost, and the reason is shown",
-              once == 1 and problem == domain_facts.UNREACHABLE and "later-shop.com" in outcomes() and fresh.public()["problem"] is None, problem)
+              once == 1 and problem == domain_facts.UNREACHABLE and outcomes().get("later-shop.com") and fresh.public()["problem"] is None, problem)
         check("the journal with domain records is intact", store.verify(vault.public_key)["events"] == head(store))
     finally:
         netclient.request = real

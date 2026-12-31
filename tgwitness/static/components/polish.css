@@ -143,6 +143,8 @@ dialog[open]::backdrop { background: rgb(10 16 30 / .42); backdrop-filter: blur(
 @media (min-width: 1200px) {
   .accounts-columns { border: 1px solid var(--border); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--surface-2); padding: 10px 14px; font-weight: 600; letter-spacing: .02em; }
   #accounts-list { border: 1px solid var(--border); border-radius: 0 0 16px 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow-sm); }
+  #accounts-list:has(.account-more[open]) { overflow: visible; }
+  #view-accounts #accounts-list > .account-card:last-child { border-radius: 0 0 15px 15px; }
   #view-accounts .account-card:last-child { border-bottom-width: 0; }
   #view-accounts .account-card:hover { background: var(--row-hover); }
   #view-accounts .account-card.current { border-left: 0; box-shadow: inset 3px 0 0 var(--accent); }

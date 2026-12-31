@@ -8404,7 +8404,7 @@
   "HTTP status": "สถานะ HTTP",
   "Server address": "ที่อยู่เซิร์ฟเวอร์",
   "Certificate issuer": "ผู้ออกใบรับรอง",
-  "Captured": "บันทึกภาพแล้ว",
+  "Captured": "บันทึก",
   "What this record contains": "สิ่งที่บันทึกนี้มี",
   "Isolated browser capture": "การบันทึกภาพในเบราว์เซอร์แยก",
   "Important points and open questions": "ประเด็นสำคัญและคำถามที่ยังเปิดอยู่",

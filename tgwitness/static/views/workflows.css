@@ -217,6 +217,7 @@ html[data-ui-level=simple] #home-dashboard.home-fresh.home-single:not(.home-expa
 html[data-ui-level=simple] #home-dashboard.home-single:not(.home-expanded) .home-layout { grid-template-columns: minmax(0, 1fr); }
 html[data-ui-level=simple] #home-dashboard:not(.home-expanded) .home-more { display: inline-flex; margin: 16px 0 0; }
 html[data-ui-level=simple] #view-start:not(:has(#home-dashboard.home-expanded)) :is(.pulse-mix, .pulse-chats) { display: none; }
+#view-start:has(> #home-dashboard.home-blank) .pulse-kpis { display: none; }
 .home-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .home-summary-item { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; text-align: start; }
 button.home-summary-item { cursor: pointer; }

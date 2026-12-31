@@ -1905,6 +1905,57 @@ def news_since_last_visit(root, port=18957):
         server.should_exit = True
 
 
+def first_look_and_account_menu(root, port=18956):
+    """An empty workspace says what to do first, and the menu of the current account survives a refresh of the list."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.goto(base + "/start?lang=en")
+            page.wait_for_selector("#home-dashboard.home-blank .home-hero")
+            empty = page.is_visible(".pulse-kpis"), page.inner_text(".home-hero"), page.inner_text("#view-start h1")
+            store.set_target(-1001111111111, "Example", "supergroup", True)
+            store.append("message.new", {"text": "First", "sender_id": 7}, -1001111111111, 1)
+            page.evaluate("refreshStatus()")
+            page.wait_for_selector("#home-dashboard:not(.home-blank)")
+            page.wait_for_selector(".pulse-kpis", state="visible")
+            check("an empty workspace shows how to connect an account and no row of zeros, and the totals appear with the first message",
+                  not empty[0] and "phone number, QR code or session file" in empty[1] and "Last record" not in empty[1]
+                  and empty[2].startswith("Home"), empty)
+            page.goto(base + "/accounts?lang=en")
+            page.wait_for_selector("#view-accounts .account-more")
+            for _ in range(3):
+                page.evaluate("async()=>{await loadProfiles();renderAccounts();}")
+            menus = page.locator("#view-accounts .account-actions details")
+            page.locator("#view-accounts .account-more > summary").click()
+            page.wait_for_selector("#view-accounts .account-more button[data-action=rename]", state="visible")
+            page.evaluate("async()=>{await loadProfiles();renderAccounts();}")
+            check("the Actions menu of the current account keeps its buttons and stays open while the list refreshes",
+                  menus.count() == 1 and page.evaluate("""() => { const b = document.querySelector('#view-accounts .account-more button[data-action=rename]'),
+                    r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"""),
+                  menus.evaluate_all("list => list.map(item => item.outerHTML)"))
+            check("the first look and the account list raise no page errors", not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
 def chats_retry_target(root, port=18985):
     import urllib.parse
     import uvicorn
@@ -2742,6 +2793,7 @@ def tap_targets_and_states(root, port=18989):
     store = app.state.store
     store.set_setting("first_run", {"completed": True, "skipped": False})
     store.set_target(CHAT, "Tap chat", "supergroup", True)
+    store.append("message.new", {"text": "First", "sender_id": 7}, CHAT, 1)
     base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
     seen, errors, held = {}, [], []
     call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
@@ -3595,6 +3647,8 @@ def main():
         telegram_search_paths(Path(folder) / "telegram_search_paths")
         print("-- news_since_last_visit", flush=True)
         news_since_last_visit(Path(folder) / "news_since_last_visit")
+        print("-- first_look_and_account_menu", flush=True)
+        first_look_and_account_menu(Path(folder) / "first_look_and_account_menu")
         print("-- chats_retry_target", flush=True)
         chats_retry_target(Path(folder) / "chats_retry_target")
         print("-- gate_and_investigation", flush=True)

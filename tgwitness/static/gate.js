@@ -50,7 +50,7 @@
       listening.abort();
       await enableStyles();
       insertWorkspace();
-      await loadScripts(["privacy.js?v=4", "chat-safety.js?v=3", "app.js?v=0.9.3-alike20"]);
+      await loadScripts(["privacy.js?v=4", "chat-safety.js?v=3", "app.js?v=0.9.3-alike21"]);
     })().catch(error => {
       started = null; document.documentElement.dataset.session = "none";
       $("login-error").textContent = error.message;
