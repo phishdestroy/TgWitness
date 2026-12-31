@@ -53,8 +53,9 @@ every permission on its own. Level, language, theme and time zone are saved per
 operator and workspace; see [settings](SETTINGS.md).
 
 Use **Go to a section** at the top of the sidebar (Ctrl+K, or ⌘K on a Mac) to find
-a chat, a parameter or a journal record by `#number`. Arrow keys move, Enter opens,
-Esc closes.
+a chat, a parameter or a journal record by `#number`. Before you type, it offers the six
+latest chats. Arrow keys move, Enter opens, Esc closes. On a wide screen the top bar has
+a button for it too.
 
 The top bar has:
 
@@ -124,6 +125,12 @@ update received. A quiet source can leave the second time unchanged while the
 collector keeps running. Open the collection-status menu for connection, intake,
 source and attachment diagnostics.
 
+**Recent changes** shows the latest deleted and edited messages: the chat, the author, the
+saved text and, for an edit, the text before and after. Each message has one line, with at
+most three lines for one chat. Press a line to open the message in its chat. Next to them
+are the chats with something new since you last opened them; **Mark all as read** clears
+the counters. The card appears once there is something to show.
+
 Choose a task. **Export my account** downloads what the account can read now.
 **Follow an investigation** records new messages, observed edits and deletion notices
 from the chats you choose. While observation is paused, Chats, Journal and Sources
@@ -167,7 +174,13 @@ them. Older signed records stay unchanged; absent metadata is not reconstructed.
   opening a bot sends it `/start`.
 - Pseudo-secret chats appear in the same list, green with a lock, and open in Pseudo-secret.
   When observation is off the list shows one **Observation off** line with **Start observation**.
-- The quick filters are tabs in one row: **All**, **Pseudo-secret**, **Priority**, **Changes** (saved edits
+- Each row counts new messages and new deletions since you last opened the chat, and **Chats** in the
+  menu shows how many chats have something new. Opening a chat clears its counters; the chat opens at
+  the line **New messages**. Counts are kept for each panel user and start from zero at the first visit.
+  Loaded history, reactions and deletions by a message's own timer are not counted.
+- In the results of a search in Telegram, a read-only account can follow a public channel without joining it.
+- The quick filters are tabs in one row: **All**, **Unseen** (new messages or deletions since your last
+  visit, with **Mark all as read**), **Pseudo-secret**, **Priority**, **Changes** (saved edits
   or deletion notices), and **Needs attention** (lost or unconfirmed access, messages not found on recheck,
   failed media, history retries or Telegram restrictions). Tabs with nothing in them are hidden. Counts respect the
   search and type filter; a quick filter replaces the state filter. These choices
@@ -597,6 +610,7 @@ choose opens its settings, and nothing is connected automatically. The
 | --- | --- | --- |
 | Storage & disk space | Backups, moving older files to your cloud or your own Telegram channel, an evidence copy that cannot be deleted | [Storage](STORAGE.md) |
 | Copies of linked pages | A copy of each linked page, made when the link arrives | [below](#copies-of-linked-pages) |
+| Details of linked domains | When a linked domain was registered, by whom, and where to complain | [below](#details-of-linked-domains) |
 | Notifications | Problems, changed messages and a daily summary; your own control bot | [below](#notifications) |
 | Evidence & backups | Timestamps, more witnesses and an encrypted off-site copy | [below](#evidence-and-backups) |
 | Server 24/7 | A cloud server without SSH, created and deleted from the panel | [High assurance](HIGH-ASSURANCE.md#from-the-panel) |
@@ -626,6 +640,34 @@ Saving also turns on requests outside Telegram if they were off.
 
 The record proves that this workspace received that address of a copy at that time. What the
 copy shows is the word of the service that made it.
+
+### Details of linked domains
+
+A complaint about a scam site goes to its registrar, and a domain registered last week says a
+lot about the shop behind it. Both facts are easy to get only while the domain exists. With
+this on, TgWitness asks the domain registry about each new domain in a message and writes the
+answer to the journal as a `domain.facts` record tied to that message: registration, change
+and expiry dates, the registrar, its address for complaints, the name servers and the status.
+The chat shows the main facts under the message and marks a domain registered less than 30
+days before it as **New domain**.
+
+Off by default and needs no key. Choose starred chats or all chats, turn on **Look up new
+domains** and save. Saving also turns on requests outside Telegram if they were off.
+
+- **The registry sees the domain and your address.** It gets only the name of the domain,
+  never the full link, and sees the address of this machine or its proxy. The linked site is
+  not contacted. The lists of domain endings and registries come from IANA once a day.
+- Registries are asked over RDAP. Where a country has no such service, and where it refuses,
+  WHOIS is used, which has no encryption. Some registries publish few details or none.
+- What the registry says about the owner is not kept.
+- Not looked up: Telegram links, local addresses, `.onion` sites and the well-known sites
+  listed under **Limits**.
+- The same domain is asked about once a week at most, and up to 100 domains a day.
+- A failure is recorded too, as `domain.facts_failed`, with the reason. A domain the registry
+  does not know is recorded as not registered.
+
+The record proves what this workspace was told at that time, with a hash of the full answer.
+The details themselves are the registry's word.
 
 ### Notifications
 

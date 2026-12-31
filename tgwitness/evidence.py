@@ -11,6 +11,7 @@ import tempfile
 import threading
 import uuid
 import zipfile
+from array import array
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -22,6 +23,7 @@ from . import evidence_refs
 from . import indicators
 from . import pdf_report
 from . import report
+from . import report_history
 from . import sealed_index
 from . import tuning
 from . import verification_kit
@@ -346,7 +348,9 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
             if retained:
                 verify_checkpoint(retained, vault.public_key, result["events"], snapshot.hash_at)
             coverage = observed.result(COVERAGE_RANGES)
-            if not compact:
+            selection = report.report_selection.Selection.model_validate(options.get("selection") or {})
+            readable = not compact and fmt in ("html", "json", "pdf", "zip")
+            if readable and not selection.enabled:
                 digest.hash_images(store.root / "media")
             summary = digest.result()
             summary["titles"] = {**{t["chat_id"]: t["title"] for t in store.targets() if t.get("title")},
@@ -365,24 +369,27 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                 from . import board_report
                 context["case_board"] = board_report.material(snapshot.connection, board_export["statement"], options,
                                                               snapshot.through)
-            selection = report.report_selection.Selection.model_validate(options.get("selection") or {})
             report_events = snapshot.events
             selection_matches = None
             record_role = None
-            if not compact and selection.enabled and fmt in ("html", "json", "pdf", "zip"):
+            if readable and selection.enabled:
                 selection_matches = report.report_selection.resolve_selection(snapshot.events(), selection)
                 selected_messages = report.report_selection.selected_messages(snapshot.events(), selection_matches)
 
                 def selected_role(event):
                     return report.report_selection.report_role(event, selection_matches, selected_messages)
 
-                def report_events():
-                    return (event for event in snapshot.events() if selected_role(event) is not None)
-
-                selected_digest = report.Digest(*metric_options)
+                selected_digest, selected = report.Digest(*metric_options), array("q")
                 for event in snapshot.events():
-                    if selected_role(event) == "target":
+                    role = selected_role(event)
+                    if role is not None:
+                        selected.append(event["seq"])
+                    if role == "target":
                         selected_digest.add(event)
+
+                def report_events():
+                    return snapshot.chosen(selected)
+
                 if selection_matches.has_context:
                     record_role = selected_role
                     context["record_role"] = record_role
@@ -392,11 +399,12 @@ def export_file(store, vault, fmt, options=None, *, include_board=True, compact=
                                                for chat in selected_summary["chats"]}
                 context["report_digest"] = selected_summary
                 context["events_again"] = report_events
-                context["source_events"] = snapshot.events
-            if not compact and (selection.enabled or selection.id_gaps) and fmt in ("html", "json", "pdf", "zip"):
-                selected = report.report_selection.analyze(snapshot, selection, preview_limit=0, scratch_root=directory)
-                context["selection"] = {key: selected[key] for key in ("selection", "source", "counts", "id_gaps", "messages_not_found", "names")}
-            if not compact and fmt in ("html", "json", "pdf", "zip") and (not selection.enabled or selection.secret_chats):
+                versions = snapshot.of_messages(selected_summary["changed"], report_history.VERSION_KINDS | report_history.GONE_KINDS)
+                context["source_events"] = lambda: snapshot.chosen(versions)
+            if readable and (selection.enabled or selection.id_gaps):
+                analysis = report.report_selection.analyze(snapshot, selection, preview_limit=0, scratch_root=directory)
+                context["selection"] = {key: analysis[key] for key in ("selection", "source", "counts", "id_gaps", "messages_not_found", "names")}
+            if readable and (not selection.enabled or selection.secret_chats):
                 from . import report_secret
                 context["encrypted_chats"] = report_secret.collect(
                     snapshot.connection, snapshot.through, selection.secret_chats if selection.enabled else None, summary["titles"],

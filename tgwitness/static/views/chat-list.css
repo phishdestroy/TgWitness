@@ -126,3 +126,11 @@
 .forward-destination[hidden] { display: none; }
 .forward-choose { width: 100%; justify-content: flex-start; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .forward-choose.chosen { font-weight: 600; }
+.chat-item-badges .pill.pill-new { justify-content: center; min-width: 20px; min-height: 20px; margin-inline-start: 4px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
+.chat-item-badges .pill.pill-deleted.is-new { padding: 0 6px; border-radius: 10px; background: var(--danger-soft); font-weight: 600; }
+.chats-sidebar .chat-item.active .chat-item-badges .pill.pill-new { background: #fff; color: var(--accent); }
+.chats-sidebar .chat-item.active .chat-item-badges .pill.pill-deleted.is-new { background: rgba(255, 255, 255, .2); }
+.chat-list-results .text-link + .text-link { margin-inline-start: 12px; }
+.chats-sidebar .chat-list-views { flex-wrap: nowrap; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.chats-sidebar .chat-list-views::-webkit-scrollbar { display: none; }
+.chats-sidebar .chat-list-view { gap: 5px; padding: 4px 9px; }

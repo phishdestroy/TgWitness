@@ -56,6 +56,8 @@ export function createResponsiveShell({node, icon, tr}) {
       const label = [...source.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.textContent).join("").trim()
         || source.querySelector("span")?.textContent.trim() || "";
       item.lastElementChild.textContent = label; item.title = label;
+      const count = source.querySelector(".nav-news")?.textContent || "";
+      if (count) {item.dataset.count = count; item.title = label + " · " + source.querySelector(".nav-news").title;} else delete item.dataset.count;
       if (view === "investigation") {
         item.setAttribute("aria-expanded", source.getAttribute("aria-expanded") === "true" ? "true" : "false");
         item.classList.toggle("live", source.classList.contains("live"));

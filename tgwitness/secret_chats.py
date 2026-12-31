@@ -905,7 +905,10 @@ class SecretChats:
             return
         self.collector.people[utils.get_peer_id(entity)] = entity
 
-    def view(self, *, before=None, after=None):
+    def history(self, *, before=None, after=None):
+        return self.store.family_records("secret_chat.", 2001, before=before, after=after)
+
+    def view(self, *, before=None, after=None, records=None):
         from . import interactions
         interaction_problem = None
         try:
@@ -916,7 +919,7 @@ class SecretChats:
         chats = [self.snapshot(chat) for chat in self.manager.list()] if self.manager is not None else []
         if before is not None and after is not None:
             raise ValueError("Choose an older or newer history page, not both.")
-        records = self.store.events(kind="secret_chat.", limit=2001, before=before, after=after)
+        records = self.history(before=before, after=after) if records is None else records
         more = len(records) > 2000
         if after is not None:
             records.reverse()

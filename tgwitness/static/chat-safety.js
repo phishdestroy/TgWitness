@@ -3,7 +3,7 @@
   function create({context, root, tr, changed, warn, audit}) {
     let writeScope = null, observedScope = null, approvedUntil = 0, dialog = null, cancelDialog = null, pending = false;
     const key = () => {const c = context(); return [c.profile, c.revision, c.chat, c.account?.id].join(':');};
-    const identity = () => {const a = context().account; return a?.username ? '@'+a.username : a?.id ? 'ID '+a.id : tr('this account');};
+    const identity = () => {const a = context().account; return a?.username ? '@'+a.username : a?.name ? a.name : a?.id ? 'ID '+a.id : tr('this account');};
     const writable = () => writeScope === key() && !!context().allowed;
     function reset() {writeScope = null; approvedUntil = 0; cancelDialog?.();}
     function sync() {

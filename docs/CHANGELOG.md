@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.3.1 · 31 December 2026](#131--31-december-2026)
 - [1.3.0 · 30 December 2026](#130--30-december-2026)
 - [1.2.2 · 27 December 2026](#122--27-december-2026)
 - [1.2.1 · 26 December 2026](#121--26-december-2026)
@@ -34,6 +35,41 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## 1.3.1 · 31 December 2026
+
+- **Home** has a card **Recent changes**: the latest deleted and edited messages with the text before and after, and the chats with new messages. A press opens the message in its chat.
+- The chat list counts what arrived since you last opened each chat: new messages and new deletions. The **Unseen** filter leaves only those chats, **Mark all as read** clears the counters, and **Chats** in the menu shows how many chats have something new. Counting starts from zero after the update. Loaded history, reactions and deletions by a message's own timer are not counted.
+- A chat with new messages opens at the first of them, under the line **New messages**.
+- **Go to a section** (Ctrl+K) offers the six latest chats at once and searches all chats, not only the sources. On a wide screen it also has a button in the top bar.
+- New option, off by default: **Extras → Details of linked domains**. For each new domain in a message TgWitness asks the domain registry when it was registered, by which registrar and where to complain, and writes the answer to the journal as a `domain.facts` record. The chat marks a domain registered less than 30 days before the message. The linked site is not contacted and no key is needed. See [details of linked domains](PANEL.md#details-of-linked-domains).
+- The **Actions** menu of the current account under **Accounts** works again. After the list refreshed, the menu lost its buttons and showed the word "Details" instead, so the account could not be renamed from there. On a wide screen the open menu is no longer cut off by the edge of the list.
+- An empty workspace no longer shows a row of zeros on **Home**: it says how to connect an account. The page has the same name as its menu item, and on a phone the totals take two short rows, so the state of recording is visible at once.
+- Search in Telegram puts the exact @name first and understands a `t.me` link. When **Sources** finds nothing, it offers the same search.
+- An account that is read-only can follow a public channel from the search without joining it. For groups the button opens a preview instead of an attempt to join that would be refused.
+- Adding the first source from the chat search also starts observation. A request to join that has to wait or was refused is now shown as a message on screen.
+- Bringing back files from your own Telegram channel asks for up to 100 messages at a time instead of one request for each file. The storage page says how many files are still too new to be copied.
+- Waiting link copies follow the current settings: after a change of chats, services or visibility, links that no longer fit are dropped, and the rest use the new visibility. Before, they were sent with the settings of the moment they arrived.
+- The operator bot no longer stays silent about a second deletion or tracked word whose notice reads the same as the previous one.
+- The collector no longer counts every message of a history load each second while it checks whether the load is running.
+- Chats that Telegram no longer lists keep their name and type in the chat list, and an empty **Chats** page updates when an account connects.
+- An account without a username is shown by its name instead of a number. **Settings** shows notifications and the off-site copy separately, and the public channels page says when Telegram sees the address of the proxy and not of this computer.
+- A signed archive or report about chosen chats is ready sooner in a large journal. The journal is read through once to find the chosen records, and the report then reads only those; before, each part of the report read the whole journal again. Pictures of other chats are no longer compared. The contents do not change: the signed archive still holds the whole journal.
+- The panel answers while a large export is being prepared. Notifications and pseudo-secret chats were read from the journal in the thread that serves every page and the collector, so every 15 seconds all requests waited for that reading, up to several seconds in a large journal. Pseudo-secret chats no longer read through the whole journal.
+- On a phone, totals of six digits and more stay inside their tiles on **Home**, and the account name stays readable while an export is running. At a width of 1366 px the filters, the buttons and the search of a chat stand in one row. The number of views of a post has an eye beside it instead of a word that did not agree with the number.
+- On a phone, long account names, the chat buttons, the session warning and the form for a Telegram link no longer run out of their place.
+- Panel translations: short labels such as **alerts on**, **excerpts off**, **Saved before** and **Free disk space** that were cut off or had the wrong meaning are corrected in 24 languages. In Russian, French, Italian, Polish and Portuguese, edits and changes in general no longer have the same name.
+- The words of the panel, the reports, the notifications and the server answers were read again in all 24 languages. Labels with the wrong meaning are corrected, one thing has one name throughout, and letters of other alphabets, character codes and stray spaces that had got into translations are gone.
+- Instructions name a button, page or setting as it is written on the screen in the same language. One form of address is used throughout: Italian, Polish, Spanish, Vietnamese, Hebrew and Chinese mixed two.
+- "Attested" and "verified" are told apart in all 24 languages. A TDX quote is an attestation; in many languages it read as a quotation or a quota. In Russian and Ukrainian the density of message numbers was called the share of gaps, the opposite of what it measures.
+- Messages about the protection of the server's address name the mode **Hide the address**, as the settings do, and no longer "Hide IP".
+- The verifier states its verdicts in correct words in 24 languages. **Record signatures**, for example, no longer reads as an order to record signatures, and **met**, **not checked**, **not verified** and **not supplied** are told apart.
+- The page for an export through GitHub Actions and its setup steps were read again as well. Twenty sentences that appeared only in English are now translated into the other 23 languages.
+- In Arabic, Hebrew, Persian and Urdu, margins, borders, marks and full stops stand on the correct side. In Chinese and Japanese, table headings no longer break in the middle of a word.
+- On a phone, the **Actions** menu of an account and the **More options** menu of the parameters stay on the screen in every language, and the box for selecting an account no longer covers its picture.
+- A card on the board that nobody has looked at yet is called **Not reviewed** instead of **Open**, in the panel and in the board report.
+- Page titles, picture descriptions and search on the website no longer show codes such as `&#x27;` in French, Turkish, Uzbek and three more languages, and words with letters of another alphabet are corrected.
+- New routes `GET /api/chats/changes` and `POST /api/chats/seen`; `GET /api/chats` adds `head`, `new`, `new_deleted` and `seen_message`, `POST /api/chats/seen` accepts `through`, the last record the panel had shown, so that a message that arrives while a page loads stays new, and `GET /api/status` adds `chats_with_news`. What you have seen is kept as a setting for each panel user, not in the signed journal. Existing journals do not change.
 
 ## 1.3.0 · 30 December 2026
 

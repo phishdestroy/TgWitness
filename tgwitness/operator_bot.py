@@ -458,17 +458,18 @@ class OperatorBot:
                     lines.append(words["note_stopped"])
             elif text := alerts.problem_line(event, titles, known):
                 lines.append(text)
-        lines += [words["note_word"].format(word=word, chat=title, n=len(found)) for (word, title), found in hits.items()]
-        lines += [words["note_deleted"].format(chat=title, n=len(found)) for title, found in lost.items()]
-        lines += texts[:SHOWN]
+        # Another deletion or word can read exactly like the one before it, so only problems are held back as repeated.
+        found = [words["note_word"].format(word=word, chat=title, n=len(ids)) for (word, title), ids in hits.items()]
+        found += [words["note_deleted"].format(chat=title, n=len(ids)) for title, ids in lost.items()]
+        found += texts[:SHOWN]
         free = shutil.disk_usage(store.root).free
         if free < LOW_BYTES and not self.low:
             lines.append(words["note_space"].format(size=alerts.human_size(free)))
-        self.low = free < LOW_BYTES or self.low and free < ENOUGH_BYTES
+        low = free < LOW_BYTES or self.low and free < ENOUGH_BYTES
         now = time.monotonic()
         self.told = {line: at for line, at in self.told.items() if now - at < REPEAT_SECONDS}
         fresh = [line for line in dict.fromkeys(lines) if line not in self.told]
-        return fresh, head
+        return fresh + found, head, low
 
     async def tell(self):
         """Runs beside the answers, because a request for updates waits for a long time."""
@@ -482,10 +483,11 @@ class OperatorBot:
                 found = await complete_in_thread(self.news)
                 if not found:
                     continue
-                lines, head = found
+                lines, head, low = found
                 if lines:
                     await self.say("\n".join(lines), self.menu())
                     self.told.update(dict.fromkeys(lines, time.monotonic()))
+                self.low = low
                 await complete_in_thread(self.state.store.set_setting, CURSOR, head)
             except Exception as exc:  # The place is kept, so nothing is lost: it is told when Telegram answers again
                 LOG.info("The bot could not send its notice: %s", type(exc).__name__)

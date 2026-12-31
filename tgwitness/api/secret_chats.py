@@ -13,6 +13,8 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+import asyncio
+
 
 class SecretChatSettings(BaseModel):
     enabled: bool
@@ -69,7 +71,9 @@ async def view(*, before: int | None = Query(default=None, ge=1, le=2**63 - 1),
                after: int | None = Query(default=None, ge=0, le=2**63 - 1), ctx=Depends(current_context)):
     if before is not None and after is not None:
         raise HTTPException(422, "Choose an older or newer history page, not both.")
-    return chats_of(ctx).view(before=before, after=after)
+    chats = chats_of(ctx)
+    records = await asyncio.to_thread(chats.history, before=before, after=after)
+    return chats.view(before=before, after=after, records=records)
 
 
 async def update_settings(body: SecretChatSettings, *, ctx=Depends(current_context)):

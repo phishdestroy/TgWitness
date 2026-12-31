@@ -6,7 +6,7 @@ const legacy={start:"start",account:"connection",connection:"connection",journal
   exports:"evidence",evidence:"evidence",extras:"witness",witness:"witness",sealed:"sealed",chats:"chats",
   sources:"sources",parameters:"parameters",accounts:"accounts",access:"access","system-log":"system-log",integrations:"integrations",analysis:"analysis"};
 const aliases={"network-topology":"topology",fleet:"swarm","swarm-dashboard":"swarm","case-board":"board",home:"start",dashboard:"start",overview:"start",map:"system-map",logs:"system-log",log:"system-log"};
-const cards=new Set(["alerts","evidence","cloud","bot","github","storage","links","capture"]);
+const cards=new Set(["alerts","evidence","cloud","bot","github","storage","links","domains","capture"]);
 const hubSections=new Set(["appearance","level","goal","connection","telegram","chats","collection","protection","activity","notifications","group"]);
 const firstRunStep=value=>/^[1-5]$/.test(value||"")?(value==="1"?1:Number(value)+2):null;
 const workspacePattern=/^(?:default|[a-f0-9]{32})$/;

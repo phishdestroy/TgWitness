@@ -221,7 +221,7 @@ export function createMiniApps({node, icon, tr, json, busy, confirm, toast, fmtF
     })));
     if (item.blocked?.length) box.append(section(tr("Refused connections"), text("p", "hint", tr("Addresses inside the local network and addresses the route could not reach are refused.")),
       list(item.blocked, b => {const r = node("li", "");r.append(code(b.host + ":" + b.port), text("small", "", b.reason));return r;})));
-    if (item.errors?.length) box.append(section(tr("Not captured"), list(item.errors, e => {const r = node("li", "");r.append(text("strong", "", e.component), text("small", "", e.error));return r;})));
+    if (item.errors?.length) box.append(section(tr("Not recorded"), list(item.errors, e => {const r = node("li", "");r.append(text("strong", "", e.component), text("small", "", e.error));return r;})));
     box.append(text("p", "hint mini-meaning", tr("Recorded once, at this time, through this workspace's route. Another visitor, time or address can be served differently.")));
     return box;
   }

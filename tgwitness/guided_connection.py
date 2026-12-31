@@ -278,7 +278,8 @@ class GuidedConnection:
             raise ValueError("A connection operation is already running.")
         preview = self.preview(body)
         if not any(not row["skipped"] for row in preview["rows"]):
-            raise ValueError("Every selected account keeps its own route. Change the selection or the keep-custom option.")
+            raise ValueError("Every selected account keeps its own route. Change the selection or turn off "
+                             "“Keep accounts that already have their own route”.")
         self.job = {"state": "preparing", "stage": "Preparing connection", "rows": preview["rows"]}
         self.task = asyncio.create_task(self.prepare(body, preview))
         return self.job

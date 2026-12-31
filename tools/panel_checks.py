@@ -1633,6 +1633,425 @@ def panel2_ui(root, shots):
         server.should_exit = True
         thread.join(60)
 
+def domain_details(root, port=18961):
+    """The form turns the option on, and what a registry answered shows in the list, in the chat and in the journal."""
+    from datetime import datetime, timedelta, timezone
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness import domain_facts
+    from tgwitness.app import create_app
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store, looked, now = app.state.store, app.state.domain_facts, datetime.now(timezone.utc)
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Shops", "supergroup", True)
+    looked.network = lambda: NetworkConfig(kind="direct")
+    ages, asked, errors = {"fresh-shop.com": 5, "old-shop.com": 900}, [], []
+
+    async def fetch(url, accept):
+        if url == domain_facts.TLDS:
+            return "\n".join(["COM"] + ["X%03d" % n for n in range(120)]).encode()
+        if url == domain_facts.REGISTRIES:
+            return json.dumps({"services": [[["com"], ["https://rdap.example/"]]]}).encode()
+        asked.append(url.rsplit("/", 1)[-1])
+        return json.dumps({"events": [{"eventAction": "registration", "eventDate": (now - timedelta(days=ages[asked[-1]])).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")}], "entities": [{"roles": ["registrar"], "vcardArray": ["vcard", [["fn", {}, "text", "Some Registrar"]]],
+            "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [["email", {}, "text", "abuse@reg.example"]]]}]}]}).encode()
+
+    looked.fetch = fetch
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.goto(base + "/extras/domains?lang=en")
+            page.wait_for_selector("#domains-form", state="visible")
+            page.wait_for_selector("#extra-domains-badge:text-is('Off')", state="attached")
+            page.select_option("#domains-chats", "all")
+            page.check("#domains-enabled")
+            page.click("#domains-form button[type=submit]")
+            page.wait_for_selector("#extra-domains-badge:text-is('On')", state="attached")
+            waiting = page.inner_text("#domains-status")
+            for number, name in enumerate(ages, 1):
+                store.append("message.new", {"text": "buy at https://" + name + "/pay"}, CHAT, number, source_at=now.isoformat())
+            deadline = time.monotonic() + 30
+            while looked.public()["counts"]["saved"] < 2 and time.monotonic() < deadline:
+                page.wait_for_timeout(300)
+            page.goto(base + "/extras/domains?lang=en")
+            page.wait_for_selector("#domains-list .links-row >> nth=1")
+            rows = page.locator("#domains-list .links-row").all_inner_texts()
+            wide = page.evaluate("document.documentElement.scrollWidth-innerWidth")
+            check("the form turns domain details on and lists what the registry answered", "No new domain" in waiting
+                  and sorted(asked) == ["fresh-shop.com", "old-shop.com"] and "fresh-shop[.]com" in rows[1] and "New domain" in rows[1]
+                  and "New domain" not in rows[0] and "Complaints: abuse@reg.example" in rows[0]
+                  and str((now - timedelta(days=5)).year) in rows[1] and wide <= 0, {"waiting": waiting, "rows": rows, "wide": wide})
+            page.goto(base + "/chats/" + str(CHAT) + "?lang=en")
+            page.wait_for_selector(".domain-facts")
+            lines = page.locator(".link-copy").all_inner_texts()
+            check("the chat shows the details under each message and marks the young domain", len(lines) == 2
+                  and "New domain" in lines[0] and "New domain" not in lines[1] and "Some Registrar" in lines[1], lines)
+            page.goto(base + "/journal?lang=en")
+            page.wait_for_selector("text=Domain details recorded")
+            check("the journal names the record in words and the panel has no errors",
+                  "fresh-shop.com · Registered" in page.inner_text("body") and not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
+def telegram_search_paths(root, port=18959):
+    """A name typed in Sources or in the chat list leads to Telegram's search, and a read-only account is offered only
+    what it can do."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_setting("storage_last", {"at": "2026-12-31T00:00:00+00:00", "error": None, "skipped_new": 3})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    mode, asked, posted, errors = {"read_only": True, "running": False, "queue": True}, [], [], []
+    channel, group = ({"chat_id": -1001111111111 - n, "title": kind.title(), "kind": kind, "username": "news_" + kind, "forum": False,
+                       "participants_count": 10, "member": False, "verified": False, "scam": False, "fake": False}
+                      for n, kind in enumerate(("channel", "supergroup")))
+
+    def on_status(route):
+        answer = route.fetch()
+        data = answer.json()
+        if "collector" in data:
+            data["collector"].update(has_session=True, authorization_required=False, phase="stopped", running=mode["running"],
+                                     account={"id": 77, "username": None, "name": "Ann Example"})
+            data["actions"]["read_only"] = mode["read_only"]
+        route.fulfill(json=data)
+
+    def on_post(route):
+        path = route.request.url.split(str(port))[1].split("?")[0]
+        posted.append((path, route.request.post_data_json))
+        if path == "/api/interactions/preview":
+            route.fulfill(json={"preview_id": "p1", "link": route.request.post_data_json["link"], "title": "Group", "kind": "supergroup"})
+        elif path == "/api/interactions":
+            route.fulfill(json={"status": "queued", "request_id": "r", "run_at": time.time() + 900} if mode["queue"] else
+                          {"status": "succeeded", "request_id": "s", "chat_id": group["chat_id"]})
+        else:
+            if path == "/api/targets/public":
+                store.set_target(channel["chat_id"], "Channel", "channel", True)
+            mode["running"] = mode["running"] or path == "/api/collector/start"
+            route.fulfill(json={})
+
+    def on_search(route):
+        asked.append(route.request.url.split("q=")[1].split("&")[0])
+        route.fulfill(json={"query": "x", "results": [channel, group]})
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.route("**/api/status*", on_status)
+            page.route("**/api/dialogs*", lambda route: route.fulfill(json={"dialogs": [], "folders": [], "limit": 100}))
+            page.route("**/api/telegram-search*", on_search)
+            for path in ("interactions", "interactions/preview", "targets", "targets/public", "collector/start"):
+                page.route("**/api/" + path, on_post)
+            page.goto(base + "/sources?lang=en")
+            page.locator("[data-source-tab=chats]").click()
+            page.wait_for_selector("#available-card", state="visible")
+            page.fill("#dialog-search", "@news_channel")
+            page.locator("#dialog-list .source-global-search").click()
+            page.wait_for_selector(".chat-item-global >> nth=1")
+            labels = page.locator(".chat-item-global .chat-watch").all_inner_texts()
+            check("a name that Sources does not know is searched in Telegram, and a read-only account is not offered to join",
+                  asked == ["news_channel"] and page.input_value("#chat-search") == "@news_channel" and labels == ["Observe", "Open"],
+                  (asked, labels))
+            page.locator(".chat-item-global .chat-watch").nth(1).click()
+            page.wait_for_selector("#chat-link-preview .check-label")
+            box = page.evaluate("document.querySelector('#chat-link-observe').getBoundingClientRect().width")
+            card = page.inner_text("#chat-link-preview")
+            check("the card of a group offers to leave Read-only, does not speak of bots and keeps its checkbox small",
+                  "Turn off Read-only" in card and "/start" not in card and box < 30 and not posted[1:], (card, box, posted))
+            page.locator(".chat-item-global .chat-watch").first.click()
+            page.wait_for_url("**/chats/-1001111111111*")
+            check("a channel is followed without joining", posted[-1] == ("/api/targets/public",
+                  {"chat_id": -1001111111111, "name": "news_channel"}), posted)
+            store.remove_target(channel["chat_id"])
+            mode["read_only"] = False
+            posted.clear()
+            page.goto(base + "/chats?lang=en&q=news")
+            page.locator(".chat-item-global .chat-watch").nth(1).click()
+            page.wait_for_selector("#chat-action-title")
+            title = page.inner_text("#chat-action-title")
+            page.locator(".dialog-actions button.primary").click()
+            page.wait_for_selector("#toast:has-text('Queued to keep a safe pace')")
+            check("the confirmation names the account, and a queued join is said at once", "Ann Example" in title
+                  and posted[-1][0] == "/api/interactions" and posted[-1][1]["observe"] is True, (title, posted))
+            mode["queue"] = False
+            page.locator(".chat-item-global .chat-watch").nth(1).click()
+            page.locator(".dialog-actions button.primary").click()
+            started = pump(page, lambda: posted[-1][0] == "/api/collector/start")
+            check("observation starts with the first chat", started and [path for path, _ in posted].count("/api/collector/start") == 1, posted)
+            page.goto(base + "/extras/storage?lang=en")
+            page.wait_for_selector("#storage-status:has-text('3 file(s) wait: only files older than 7 days')", state="attached")
+            check("files too new to be copied are explained and the panel has no errors", not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
+def news_since_last_visit(root, port=18957):
+    """What arrived, was deleted or edited since the last visit is counted, marked in the chat and one click away."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    busy, calm, errors = -1001111111111, -1002222222222, []
+
+    def write(kind, chat, number, text=None):
+        payload = {"text": text, "sender_id": 7, "sender_observation": {"id": 7, "display_name": "Ann Example"},
+                   "sent_at": "2026-12-31T%02d:%02d:00+00:00" % (number // 60 % 24, number % 60)} if text else {}
+        store.append(kind, payload, chat, number)
+
+    for chat, title in ((busy, "Busy group"), (calm, "Calm channel")):
+        store.set_target(chat, title, "supergroup", True)
+        for number in range(1, 11):
+            write("message.new", chat, number, "%s %d" % (title, number))
+    write("message.new", calm, 900, "the newest of all")
+    call(base, token, "GET", "/api/chats")
+    for number in range(11, 131):
+        write("message.new", busy, number, "Fresh %d" % number)
+    write("message.edited", busy, 40, "Pay to the second wallet")
+    write("message.deleted", busy, 20)
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.goto(base + "/start?lang=en")
+            page.wait_for_selector(".home-change >> nth=1")
+            rows = page.locator(".home-change").all_inner_texts()
+            marks = [page.inner_text(".home-news-count"), page.inner_text(".home-news-deleted").strip(),
+                     page.get_attribute(".rail-item[data-rail-view=chats]", "data-count")]
+            check("Home shows the deleted text, the text before and after an edit and the chats with new messages",
+                  "Fresh 20" in rows[0] and "Fresh 40" in rows[1] and "Pay to the second wallet" in rows[1]
+                  and marks == ["120", "1", "1"], (rows, marks))
+            page.locator(".home-change-list .home-change").first.click()
+            page.wait_for_selector("#msg-20.flash, #msg-20 .bubble:focus")
+            check("a click on a change opens the chat at this message", page.url.split("?")[0].endswith("/chats/%d" % busy)
+                  and page.evaluate("(()=>{const r=document.querySelector('#msg-20').getBoundingClientRect();return r.top>0&&r.bottom<innerHeight})()"),
+                  page.url)
+            wait_js(page, "() => !document.querySelector('.rail-item[data-rail-view=chats]').dataset.count")
+            for number in range(131, 134):
+                write("message.new", busy, number, "Later %d" % number)
+            page.goto(base + "/chats/%d?lang=en" % calm)
+            page.wait_for_selector("#chats-list .pill-new")
+            marks = page.locator("#chats-list .pill-new").all_inner_texts()
+            page.locator("[data-chat-list-view=new]").click()
+            shown = page.locator("#chats-list .chat-item .chat-item-title").all_inner_texts()
+            page.locator("#chats-list .chat-item:has(.pill-new) .chat-choice").click()
+            page.wait_for_selector(".chat-unseen")
+            after = page.evaluate("document.querySelector('.chat-unseen').nextElementSibling.id")
+            wait_js(page, "() => !document.querySelector('#chats-list .pill-new')")
+            check("the chat list counts new messages, filters by them, and the chat opens at a line before the first one",
+                  marks == ["3"] and sorted(shown) == ["Busy group", "Calm channel"] and after == "msg-131", (marks, shown, after))
+            page.goto(base + "/journal?lang=en")
+            for number in range(134, 300):
+                write("message.new", busy, number, "Night %d" % number)
+            page.goto(base + "/chats/%d?lang=en" % calm)
+            page.wait_for_selector("#chats-list .pill-new")
+            page.keyboard.press("Control+k")
+            page.wait_for_selector(".quick-chat .quick-new")
+            names = page.locator(".quick-chat .quick-label").all_inner_texts()
+            page.fill("#quick-search", "busy")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".chat-unseen")
+            place = page.evaluate("""(() => {const line = document.querySelector('.chat-unseen'), feed = document.querySelector('#chat-feed');
+                return [line.nextElementSibling.id, line.getBoundingClientRect().top - feed.getBoundingClientRect().top < feed.clientHeight / 2]})()""")
+            check("Ctrl+K offers the latest chats at once, and more news than one page still open at the first of them",
+                  sorted(names) == ["Busy group", "Calm channel"] and place == ["msg-134", True], (names, place))
+            write("message.new", busy, 300, "One more")
+            page.goto(base + "/chats/%d?lang=en" % calm)
+            page.locator("[data-chat-list-view=new]").click()
+            page.get_by_role("button", name="Mark all as read").click()
+            wait_js(page, "() => !document.querySelector('#chats-list .pill-new')")
+            check("everything can be marked as read at once", call(base, token, "GET", "/api/status")[1]["chats_with_news"] == 0
+                  and not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
+def busy_workspace_fits(root, port=18955):
+    """Seven-digit totals stay inside their tiles on a phone, and the bar of a chat takes one row at 1366 px."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(-1001111111111, "Example", "channel", True)
+    store.append("message.new", {"text": "First", "sender_id": 7, "raw": {"views": 1}}, -1001111111111, 1)
+    base, token, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, []
+
+    def large(route):
+        answer = route.fetch()
+        data = answer.json()
+        if "collector" in data:
+            data["collector"].update(has_session=True, authorization_required=False, phase="observing", running=True, connected=True,
+                                     account={"id": 77, "username": None, "name": "Ann Example"})
+        if "stats" in data:
+            data["stats"]["total"] = 1234567
+            data["stats"]["counts"] = {**data["stats"]["counts"], "message.new": 1174871, "coverage.gap": 1118}
+        route.fulfill(json=data)
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            for width in (390, 360):
+                page = browser.new_page(viewport={"width": width, "height": 844})
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+                page.route("**/api/status*", large)
+                page.goto(base + "/start?lang=ru")
+                page.wait_for_selector(".pulse-kpis", state="visible")
+                page.wait_for_selector(".pulse-num:has-text('1 234 567')")
+                out = page.evaluate("""() => [...document.querySelectorAll('.pulse-kpi')].flatMap(tile => {
+                  const box = tile.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(tile.querySelector('.pulse-num'));
+                  const text = range.getBoundingClientRect(); return text.right > box.right || text.left < box.left ? [[tile.textContent, text.right - box.right]] : []; })""")
+                check("at %d px seven-digit totals stay inside their tiles" % width, not out, out)
+                cut = page.evaluate("""names => { document.getElementById('operations-menu').hidden = false;
+                  return names.flatMap(name => [...document.querySelectorAll(name)])
+                    .filter(n => n.scrollWidth > n.clientWidth).map(n => [n.textContent, n.scrollWidth, n.clientWidth]); }""",
+                                    [".pulse-kpi .pulse-label"] + ([".account-switch-name"] if width == 390 else []))
+                check("at %d px the names of the totals%s are whole while work is running"
+                      % (width, " and of the account" if width == 390 else ""), not cut, cut)
+                page.close()
+            page = browser.new_page(viewport={"width": 1366, "height": 820})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.route("**/api/status*", large)
+            page.goto(base + "/chats/-1001111111111?lang=ru")
+            page.wait_for_selector(".chat-view-bar .chat-pick-toggle")
+            page.wait_for_selector(".views-count")
+            page.evaluate("refreshStatus()")
+            page.wait_for_selector("#chat-status:not(:has(.chat-state))")
+            rows = page.evaluate("""() => { const middles = [...document.querySelectorAll('.chat-view-bar > *, #chat-message-search')]
+              .filter(n => n.checkVisibility()).map(n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; });
+              return Math.max(...middles) - Math.min(...middles); }""")
+            check("at 1366 px the filters, the switch, the buttons and the search of a chat stand in one row", rows < 12, rows)
+            views = page.evaluate("(n => [n.title, n.textContent])(document.querySelector('.views-count'))")
+            check("one view is not counted in the plural, and the panel has no errors",
+                  views == ["просмотров: 1", "просмотров: 11"] and not errors, (views, errors))
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
+def first_look_and_account_menu(root, port=18956):
+    """An empty workspace says what to do first, and the menu of the current account survives a refresh of the list."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, []
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.goto(base + "/start?lang=en")
+            page.wait_for_selector("#home-dashboard.home-blank .home-hero")
+            empty = page.is_visible(".pulse-kpis"), page.inner_text(".home-hero"), page.inner_text("#view-start h1")
+            store.set_target(-1001111111111, "Example", "supergroup", True)
+            store.append("message.new", {"text": "First", "sender_id": 7}, -1001111111111, 1)
+            page.evaluate("refreshStatus()")
+            page.wait_for_selector("#home-dashboard:not(.home-blank)")
+            page.wait_for_selector(".pulse-kpis", state="visible")
+            check("an empty workspace shows how to connect an account and no row of zeros, and the totals appear with the first message",
+                  not empty[0] and "phone number, QR code or session file" in empty[1] and "Last record" not in empty[1]
+                  and empty[2].startswith("Home"), empty)
+            page.goto(base + "/accounts?lang=en")
+            page.wait_for_selector("#view-accounts .account-more")
+            for _ in range(3):
+                page.evaluate("async()=>{await loadProfiles();renderAccounts();}")
+            menus = page.locator("#view-accounts .account-actions details")
+            page.locator("#view-accounts .account-more > summary").click()
+            page.wait_for_selector("#view-accounts .account-more button[data-action=rename]", state="visible")
+            page.evaluate("async()=>{await loadProfiles();renderAccounts();}")
+            check("the Actions menu of the current account keeps its buttons and stays open while the list refreshes",
+                  menus.count() == 1 and page.evaluate("""() => { const b = document.querySelector('#view-accounts .account-more button[data-action=rename]'),
+                    r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"""),
+                  menus.evaluate_all("list => list.map(item => item.outerHTML)"))
+            page.set_viewport_size({"width": 390, "height": 844})
+            placed = {}
+            for language in ("en", "ar", "ja"):
+                page.goto(base + "/accounts?lang=" + language)
+                page.wait_for_selector("#view-accounts .account-more")
+                page.locator("#view-accounts .account-more > summary").click()
+                page.wait_for_selector("#view-accounts .account-more .action-menu-panel", state="visible")
+                page.wait_for_timeout(400)
+                placed[language] = page.evaluate("""() => {
+                  const box = name => document.querySelector('#view-accounts .account-card ' + name).getBoundingClientRect(),
+                    menu = box('.action-menu-panel'), tick = box('.account-select input'), face = box('.avatar');
+                  return {menu: menu.left >= 0 && menu.right <= innerWidth, tick: tick.right <= face.left || face.right <= tick.left};}""")
+            check("on a phone the Actions menu stays on the screen and the tick stays beside the picture, in both writing directions",
+                  all(one["menu"] and one["tick"] for one in placed.values()), placed)
+            reset = {}
+            for language in ("en", "fr", "ar"):
+                page.goto(base + "/parameters?lang=" + language)
+                page.locator("#parameters-menu > summary").click()
+                page.wait_for_selector("#parameters-reset", state="visible")
+                reset[language] = page.evaluate("""() => { const r = document.getElementById('parameters-reset').getBoundingClientRect();
+                  return r.left >= 0 && r.right <= innerWidth; }""")
+            check("on a phone the menu of the parameters stays on the screen", all(reset.values()), reset)
+            check("the first look and the account list raise no page errors", not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
 def chats_retry_target(root, port=18985):
     import urllib.parse
     import uvicorn
@@ -2470,6 +2889,7 @@ def tap_targets_and_states(root, port=18989):
     store = app.state.store
     store.set_setting("first_run", {"completed": True, "skipped": False})
     store.set_target(CHAT, "Tap chat", "supergroup", True)
+    store.append("message.new", {"text": "First", "sender_id": 7}, CHAT, 1)
     base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
     seen, errors, held = {}, [], []
     call(base, token, "POST", "/api/preferences", {"language": "en", "timezone": "UTC", "level": "expert"})
@@ -3317,6 +3737,16 @@ def main():
         settings_activity_marks(Path(folder) / "settings_activity_marks")
         print("-- settings_protection_split", flush=True)
         settings_protection_split(Path(folder) / "settings_protection_split")
+        print("-- domain_details", flush=True)
+        domain_details(Path(folder) / "domain_details")
+        print("-- telegram_search_paths", flush=True)
+        telegram_search_paths(Path(folder) / "telegram_search_paths")
+        print("-- news_since_last_visit", flush=True)
+        news_since_last_visit(Path(folder) / "news_since_last_visit")
+        print("-- busy_workspace_fits", flush=True)
+        busy_workspace_fits(Path(folder) / "busy_workspace_fits")
+        print("-- first_look_and_account_menu", flush=True)
+        first_look_and_account_menu(Path(folder) / "first_look_and_account_menu")
         print("-- chats_retry_target", flush=True)
         chats_retry_target(Path(folder) / "chats_retry_target")
         print("-- gate_and_investigation", flush=True)

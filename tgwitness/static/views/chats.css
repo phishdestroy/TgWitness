@@ -110,6 +110,7 @@ button.chat-setting-chip:hover { border-color: var(--accent); color: var(--accen
   .chat-safety-hint { display:none; }
   .workspace[data-current-view="chats"] .health-toolbar { display:none; }
   .workspace[data-current-view="chats"] .content { padding: 10px 8px; }
+  .workspace[data-current-view="chats"] .session-warnings { margin: 10px 12px; }
   .workspace[data-current-view="chats"] .chats-shell { grid-template-columns: minmax(0, 1fr); }
   .chats-shell[data-panel="chat"] .chats-sidebar, .chats-shell[data-panel="list"] .chat-pane { display: none; }
   .chat-back { display: inline-flex; min-height: 40px; }
@@ -264,3 +265,5 @@ button.pill-deleted:hover, button.pill-missing:hover { transform: translateY(-1p
 @media (min-width: 1700px) { .workspace[data-current-view="chats"] #chat-feed { padding-inline: max(24px, calc((100% - 960px) / 2)); } }
 .workspace[data-current-view="chats"] .bubble-head, .workspace[data-current-view="chats"] .bubble-head .sender { min-width: 0; overflow-wrap: anywhere; }
 .workspace[data-current-view="chats"] .reply-quote b, .workspace[data-current-view="chats"] .reply-quote span, .workspace[data-current-view="chats"] .chat-service { min-width: 0; overflow-wrap: anywhere; }
+.chat-feed .chat-unseen { display: flex; align-items: center; align-self: stretch; flex-shrink: 0; gap: 12px; color: var(--accent-text); font-size: 12px; font-weight: 600; }
+.chat-feed .chat-unseen::before, .chat-feed .chat-unseen::after { content: ""; flex: 1; height: 1px; background: var(--accent-border); }

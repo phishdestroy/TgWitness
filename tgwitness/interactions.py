@@ -360,6 +360,7 @@ async def search_telegram(collector, query):
                             "participants_count": getattr(entity, "participants_count", None),
                             "member": member, "verified": bool(getattr(entity, "verified", False)),
                             "scam": bool(getattr(entity, "scam", False)), "fake": bool(getattr(entity, "fake", False))})
+    results.sort(key=lambda one: (one["username"] or "").lower() != query.lower())
     return {"query": query, "results": results}
 
 

@@ -943,7 +943,7 @@ class PublicChannels:
         latest = max(seen, key=lambda item: item["last_hit"], default=None)
         return {"channels": channels, "problem": str(route.error) if route.kind == "none" else None,
                 "can_allow": self.can_allow(), "can_search": self.catalogue.allowed(), "direct": permitted(self.store, DIRECT),
-                "journal": self.journal(),
+                "proxied": route.kind not in ("none", "direct"), "journal": self.journal(),
                 "seen_again": latest and {key: latest[key] for key in ("value", "note", "last_hit", "last_at", "last_chat")}}
 
     def journal(self):
@@ -1246,7 +1246,7 @@ def register(app, authenticate, require_live, visible_chats):
     async def route(request: Request, body: DirectRoute):
         require_live()
         if body.direct and not channels().can_allow():
-            raise HTTPException(409, "Hide IP mode is on for this workspace. Set a proxy for requests outside Telegram "
+            raise HTTPException(409, "“Hide the address” is on for this workspace. Set a proxy for requests outside Telegram "
                                      "under Connection settings.")
         channels().allow_direct(body.direct)
         return await listing(request)

@@ -7,6 +7,7 @@ from .. import message_details
 from .. import people
 from .. import recording
 from .. import rhythm
+from .. import seen
 from .. import tuning
 from ..access import Refused
 from ..access import check as access_check
@@ -58,6 +59,7 @@ from fastapi import Request
 from fastapi.responses import FileResponse
 from fastapi.responses import Response
 from pydantic import BaseModel
+from pydantic import Field
 from telethon import utils
 from telethon.errors import RPCError
 from typing import Annotated
@@ -73,6 +75,11 @@ import secrets
 
 ChatId = Annotated[int, ApiPath(ge=-(2**63), le=2**63 - 1)]
 MessageCursor = Annotated[int | None, Query(ge=-(2**63), le=2**63 - 1)]
+
+class SeenChats(BaseModel):
+    chat_ids: list[int] | None = Field(None, max_length=5000)
+    through: int | None = Field(None, ge=0, le=2**63 - 1)
+
 
 class Reveal(BaseModel):
     chat_id: int
@@ -508,7 +515,9 @@ async def set_parameters(body: ParametersUpdate, *, ctx=Depends(current_context)
 
 async def chats(request: Request, *, ctx=Depends(current_context)):
     store = ctx.app.state.store
+    head = await complete_in_thread(seen.newest_record, store)
     listed = await complete_in_thread(chat_listing, store, ctx.visible_chats(request))
+    news = await complete_in_thread(seen.news, store, request.state.principal.owner)
     collector = ctx.app.state.collector
     pending = set(store.get_setting("new_chat_intake_pending", [])) | set(store.get_setting("baseline_pending", []))
     retries = {}
@@ -518,6 +527,7 @@ async def chats(request: Request, *, ctx=Depends(current_context)):
     backoff, lost = store.get_setting("rpc_backoff_until", 0), collector.lost_sources()
     for chat in listed:
         chat_id = chat["chat_id"]
+        chat.update(news.get(chat_id, {"new": 0, "new_deleted": 0, "seen_message": None}))
         chat["intake_state"] = "running" if chat_id in collector.intake_active else "queued" if chat_id in pending else None
         if chat["intake_state"] == "queued" and chat_id in retries:
             retry = retries[chat_id]
@@ -526,13 +536,39 @@ async def chats(request: Request, *, ctx=Depends(current_context)):
             else:
                 chat.update(intake_state="retry", intake_retry_at=max(backoff, retry["retry_at"]),
                             intake_error_type=retry["error_type"], intake_error_seq=retry["error_seq"])
-        entity = collector.dialog_cache.get(chat_id, {}).get("entity")
+        known = collector.dialog_cache.get(chat_id, {})
+        entity = known.get("entity")
+        if chat["title"] is None:
+            chat.update(title=known.get("title") or None, kind=known.get("kind"))
         chat["forum"] = bool(getattr(entity, "forum", False))
         chat["telegram_restrictions"] = [
             {"platform": item.platform, "reason": item.reason, "text": item.text}
             for item in getattr(entity, "restriction_reason", None) or []
         ]
-    return {"chats": listed}
+    return {"chats": listed, "head": head}
+
+
+async def chats_seen(request: Request, body: SeenChats, *, ctx=Depends(current_context)):
+    allowed, chosen = ctx.visible_chats(request), body.chat_ids
+    if allowed is not None:
+        chosen = [chat_id for chat_id in allowed if chosen is None or chat_id in chosen]
+    await complete_in_thread(seen.mark, ctx.app.state.store, request.state.principal.owner,
+                             None if chosen is None else set(chosen), body.through)
+    return {"seen": True}
+
+
+async def chat_changes(request: Request, *, ctx=Depends(current_context)):
+    store, allowed = ctx.app.state.store, ctx.visible_chats(request)
+    found = await complete_in_thread(seen.changes, store, request.state.principal.owner, allowed)
+    titles = {target["chat_id"]: target["title"] for target in store.targets()}
+    news = await complete_in_thread(seen.news, store, request.state.principal.owner)
+    fresh = [{"chat_id": chat_id, "new": item["new"], "new_deleted": item["new_deleted"]} for chat_id, item in news.items()
+             if (item["new"] or item["new_deleted"]) and (allowed is None or chat_id in allowed)]
+    found["chats"] = sorted(fresh, key=lambda item: (item["new_deleted"], item["new"]), reverse=True)[:6]
+    for item in (*found["deleted"], *found["edited"], *found["chats"]):
+        known = ctx.app.state.collector.dialog_cache.get(item["chat_id"], {})
+        item["title"] = titles.get(item["chat_id"]) or known.get("title") or None
+    return found
 
 
 def chat_listing(store, allowed):
@@ -874,7 +910,8 @@ async def chat_authors(chat_id: ChatId, *, ctx=Depends(current_context)):
 
 
 async def chat_profile(chat_id: ChatId, *, ctx=Depends(current_context)):
-    saved = ctx.app.state.store.events(chat_id, None, "source.profile", None, 1, None)
+    saved = await asyncio.to_thread(
+        ctx.app.state.store.events, chat_id, None, "source.profile", None, 1, None)
     return ctx.profile_view(saved[0] if saved else None)
 
 
@@ -1008,7 +1045,8 @@ async def notifications(request: Request, *, ctx=Depends(current_context)):
     lang = i18n.pick(
         request.cookies.get(i18n.COOKIE), request.headers.get("accept-language")
     )
-    items = alerts.panel_items(
+    items = await asyncio.to_thread(
+        alerts.panel_items,
         ctx.app.state.store,
         i18n.words(lang),
         tuning.value(ctx.app.state.store, "panel_notifications"),

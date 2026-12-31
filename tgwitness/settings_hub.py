@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import alerts, anchoring, file_hashes, i18n, preferences, replica, tuning
+from . import alerts, anchoring, file_hashes, i18n, preferences, replica, storage, tuning
 from .anchor import timestamp_request
 from .anchoring import evidence_settings, EvidenceMode
 from .tsa_roots import trusted_roots
@@ -143,13 +143,15 @@ def state(app):
     parameters = [{"key": "parameter:" + key, "label": p.label, "section": "parameters", "level": "expert",
                    "group": groups[p.group][0], "help": p.help or groups[p.group][1], "kind": p.kind, "unit": p.unit,
                    "value": tuned[key]} for key, p in tuning.BY_KEY.items()]
-    link = getattr(app.state, "group_link", None)
+    link, bot = getattr(app.state, "group_link", None), s.get_setting("operator_bot", {})
     return {"wizard": wizard, "goal": (preset or {}).get("goal"), "values": current,
             "fields": metadata, "parameters": parameters, "revision": revision(app),
             "inheritance": link() if link else None,
             "connection": app.state.connection.public()["current"],
             "recommendations": ["replica", "witness", "code"] if (preset or {}).get("goal") == "evidence" else [],
             "needs_notification_destination": current["notifications"] and not app.state.vault.read("alerts").get("urls"),
+            "messages": current["notifications"] or bool(bot.get("enabled") and bot.get("alerts", True)),
+            "copies": current["replica"] or storage.settings(s)["enabled"],
             "outside_problem": c.policy_state()["outside_problem"] if current["outside"] else None,
             "collection_problem": s.get_setting("collection_problem", None)}
 

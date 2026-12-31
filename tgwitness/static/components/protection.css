@@ -21,7 +21,7 @@
 .protection-layer.pending .protection-mark { background: var(--warning-soft); color: var(--warning); }
 .protection-text { display: grid; min-width: 0; }
 .protection-text small { color: var(--muted); font-size: 12px; }
-.protection-layer .quiet { margin-left: auto; flex: none; }
+.protection-layer .quiet { margin-inline-start: auto; flex: none; }
 .protection-card { margin-bottom: 16px; }
 .protection-card .card-heading h2 { margin: 2px 0 0; }
 .protection-details summary { cursor: pointer; font-weight: 600; }
@@ -32,7 +32,7 @@
 .tsa-steps { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 0 14px; padding: 0 0 0 18px; color: var(--muted); font-size: 13px; }
 .tsa-steps li.current { color: var(--accent-text); font-weight: 600; }
 .tsa-steps li.complete { color: var(--success); }
-.tsa-services { margin: 8px 0 14px; padding-left: 18px; font: var(--type-support); font-family: var(--mono); overflow-wrap: anywhere; }
+.tsa-services { margin: 8px 0 14px; padding-inline-start: 18px; font: var(--type-support); font-family: var(--mono); overflow-wrap: anywhere; }
 .tsa-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .tsa-result { display: grid; gap: 8px; justify-items: start; margin-top: 14px; }
 .tsa-ok { color: var(--success); font-weight: 600; }

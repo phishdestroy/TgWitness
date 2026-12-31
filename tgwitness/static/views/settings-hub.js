@@ -507,7 +507,7 @@ export function createSettingsHub(ctx) {
       ['collection','Collection and files',label(data.values.files),'none','archive:indigo'],
       ['protection','Evidence and verification',protectionSummary(),data.values.timestamps?'ok':'off','lock:violet'],
       ['activity','Activity visible in Telegram',activitySummary(),'none','eye:blue'],
-      ['notifications','Notifications and off-site copy',tr(data.values.notifications?'On':'Off'),data.values.notifications?'ok':'off','bell:red'],
+      ['notifications','Notifications and off-site copy',[['Notifications',data.messages],['Off-site copy',data.copies]].map(([name,on])=>tr(name)+': '+tr(on?'On':'Off')).join(' · '),data.messages||data.copies?'ok':'off','bell:red'],
       ['level','Interface level',label(prefs.level),'none','settings:slate']];
     if(inheritance){
       const keys=Object.values(inheritance.keys),own=keys.filter(k=>k.source==='own').length;

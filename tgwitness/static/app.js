@@ -1,7 +1,7 @@
 "use strict";
 const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
-const WORKSPACE_SCRIPTS=["services.js?v=3","independent-capture.js?v=2","investigate.js?v=23","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
+const WORKSPACE_SCRIPTS=["services.js?v=4","independent-capture.js?v=2","investigate.js?v=24","account-import.js?v=7","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
 let workspaceScripts=null;
 let workspaceStyles=null;
 function loadWorkspaceStyles(){
@@ -20,8 +20,8 @@ function loadWorkspaceScripts(){
   return workspaceScripts;
 }
 function loadCapture(){
-  if(window.tgwLoadScripts)return captureScripts??=window.tgwLoadScripts(["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"],scriptBase).catch(error=>{captureScripts=null;throw error;});
-  captureScripts??=["cloud-capture-locales.js?v=1","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
+  if(window.tgwLoadScripts)return captureScripts??=window.tgwLoadScripts(["cloud-capture-locales.js?v=2","cloud-capture-story.js?v=4","cloud-capture.js?v=6"],scriptBase).catch(error=>{captureScripts=null;throw error;});
+  captureScripts??=["cloud-capture-locales.js?v=2","cloud-capture-story.js?v=4","cloud-capture.js?v=6"].reduce((chain,name)=>chain.then(()=>new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src=new URL(name,scriptBase).href;script.onload=resolve;
     script.onerror=()=>{captureScripts=null;reject(new Error(tr("Could not load data")));};document.head.append(script);
   })),Promise.resolve());
@@ -60,14 +60,14 @@ const state = {token: sessionStorage.getItem("tgwitness-token") || "",
   accountDisclosureJob: null, accountDisclosurePreview: null, accountDisclosureDirty: false,
   accountDisclosures: {}, exportTask: 'journal', workflow: null};
 let workspaceSafety;
-const workspaceSafetyReady=import('./core/workspace-safety.js?v=3').then(({createWorkspaceSafety})=>{
+const workspaceSafetyReady=import('./core/workspace-safety.js?v=4').then(({createWorkspaceSafety})=>{
   workspaceSafety=createWorkspaceSafety({state,find:$,tr,avatar:avatarNode,switchProfile,refreshStatus,confirm:askConfirm,
     describe:()=>!state.status||!accountActivity?'':state.status.demo?tr('Sample data'):accountActivityText(profileEntry()||{collector:state.status.collector}).title});
   window.TgWitnessWorkspace=workspaceSafety;
 });
 let accountState,accountActivity;
 let boardView;
-const boardReady=afterSignIn(()=>import('./views/board.js?v=11m')).then(({createCaseBoard})=>{
+const boardReady=afterSignIn(()=>import('./views/board.js?v=12m')).then(({createCaseBoard})=>{
   boardView=createCaseBoard({root:$('view-board'),state,json,tr,trn,node,toast,may,download,media:mediaNode,
     report:refs=>reportFor(null,null,null,refs),canReport:()=>viewAllowed('evidence'),
     openEvidence:async(event,range)=>{
@@ -104,7 +104,7 @@ const boardReady=afterSignIn(()=>import('./views/board.js?v=11m')).then(({create
   const slice=node('button','quiet small',tr('Slice by time'));slice.type='button';slice.id='chat-to-slice';slice.addEventListener('click',()=>boardView.sliceDialog({chat_id:state.chat}));viewQuery('chats','.chat-toolbar').append(slice);
 });
 let settingsHub;
-const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout24')).then(({createSettingsHub})=>{
+const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout25')).then(({createSettingsHub})=>{
   const authCard=$('credentials-form').closest('.auth-card');
   const catalog=()=>panelQueries('input[id],select[id],textarea[id]').filter(el=>!el.closest('#gate,#view-settings,#view-first-run,.hub-sheet')).map(el=>{
     const root=[...panelRoots].find(([,r])=>r.contains(el));
@@ -147,9 +147,9 @@ const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).t
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=25')),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=28')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
-  homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
+  homeView=module.createHome({root:$('home-dashboard'),tr,node,icon,openMessage,markSeen:()=>markChatsSeen(),getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
     openChatIn:(profile,chat)=>openChatIn(profile,chat),openArchives:openAccountArchives,go:goPlace,openRecording:openRecordingSettings,
     allowed:viewAllowed,scopeName,filesText:()=>state.status?.capture?.download_media?mediaLimitText(state.status.capture,true):tr('Off')});
@@ -526,6 +526,9 @@ const labels = {
   "link.copied": [tr("Copy of a linked page saved"), "link", "system"],
   "link.copy_failed": [tr("Copy of a linked page not made"), "alert", "system"],
   "link_copies.settings": [tr("Settings changed"), "settings", "system"],
+  "domain.facts": [tr("Domain details recorded"), "search", "system"],
+  "domain.facts_failed": [tr("Domain details not recorded"), "alert", "system"],
+  "domain_facts.settings": [tr("Settings changed"), "settings", "system"],
   "storage.channel_created": [tr("Storage settings changed"), "archive", "system"],
   "storage.settings": [tr("Storage settings changed"), "settings", "system"],
   "storage.copied": [tr("Files copied to storage"), "archive", "system"],
@@ -696,7 +699,7 @@ const timeReady=import("./core/time.js?v=2").then(({createTimeFormatter})=>{
     updateTimes();window.dispatchEvent(new CustomEvent("tgwitness:time-zone",{detail:{zone:panelTime.zone}}));
   });
 });
-const shellReady=import("./components/shell.js?v=rail6").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
+const shellReady=import("./components/shell.js?v=rail7").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
 let connectionNotice=null;
 const connectionReady=import('./components/connection-notice.js').then(({createConnectionNotice})=>{
   connectionNotice=createConnectionNotice({host:document.querySelector('.topbar').parentElement,tr,retry:()=>refreshStatus(),
@@ -1249,7 +1252,7 @@ function openJournalFilter(kind){
   state.boardSlice=null;state.filter=kind;state.source='';state.search='';state.eventSince='';state.eventUntil='';
   state.eventBefore=state.eventAfter=state.cursor=null;navigate('observations');
 }
-afterSignIn(()=>import("./views/pulse.js?v=4")).then(({createPulse})=>{
+afterSignIn(()=>import("./views/pulse.js?v=5")).then(({createPulse})=>{
   pulseUI=createPulse({anchor:viewQuery('start','.workflow-intro'),chartsAnchor:viewQuery('start','.workflow-choices'),node,tr,icon,json,session:()=>state.workspaceRevision+':'+state.profile,
     can:viewAllowed,openJournal:openJournalFilter,openChat:id=>id===null?navigate('chats'):navigate('chats').then(()=>openChat(id))});
   if(state.status&&state.view==='start')renderWorkflowControls();
@@ -1418,9 +1421,27 @@ function selectQuick(index){
   quickSearch.setAttribute("aria-activedescendant",options[quickIndex].id);
   options[quickIndex].scrollIntoView({block:"nearest"});
 }
+let quickChats=[],quickChatsKey='';
+function quickChat(chat){
+  const item=node("div","quick-option quick-chat");item.id="quick-option-chat-"+chat.chat_id;item.setAttribute("role","option");item.dataset.action="chat-"+chat.chat_id;
+  const title=chat.title||tr('Chat {id}',{id:chat.chat_id});
+  item.append(avatarNode(chat.chat_id,title),node("span","quick-label",title));
+  if(chat.new)item.append(node("b","quick-new",chat.new>999?"999+":String(chat.new)));
+  item.append(icon("chevron"));
+  item.addEventListener("click",()=>{quickDialog.close();busy(null,()=>openChatIn(state.profile,chat.chat_id));});quickResults.append(item);
+}
+async function loadQuickChats(){
+  const key=quickSession();
+  if(!viewAllowed('chats'))return;
+  try{const result=await json('chats');if(key!==quickSession()||!quickDialog.open)return;quickChats=result.chats;}catch{return;}
+  const chosen=quickResults.children[quickIndex]?.id;renderQuick();
+  const index=[...quickResults.children].findIndex(item=>item.id===chosen);if(chosen&&index>0&&quickSearch.value)selectQuick(index);
+}
 function renderQuick(){
+  if(quickChatsKey!==quickSession()){quickChats=state.chats;quickChatsKey=quickSession();}
   quickResults.replaceChildren();
   const query=quickSearch.value.trim().toLocaleLowerCase();
+  if(!query&&viewAllowed('chats'))for(const chat of [...quickChats].sort((a,b)=>(Date.parse(b.last_message_at||0)||0)-(Date.parse(a.last_message_at||0)||0)).slice(0,6))quickChat(chat);
   for(const [index,nav] of [...document.querySelectorAll(".sidebar .nav")].entries()){
     if(nav.hidden)continue;
     const rank={simple:0,standard:1,expert:2}, hiddenLevel=rank[nav.dataset.level]>rank[document.documentElement.dataset.uiLevel];
@@ -1452,8 +1473,7 @@ function renderQuick(){
     };
     for(const profile of state.profiles.filter(p=>!p.error_type&&(p.label+" "+p.id).toLowerCase().includes(query)).slice(0,8))
       option("workspace-"+profile.id,profile.label,tr("Accounts"),()=>switchProfile(profile.id));
-    for(const chat of (state.status?.targets||[]).filter(c=>(c.title+" "+c.chat_id).toLowerCase().includes(query)).slice(0,12))
-      option("chat-"+chat.chat_id,chat.title,String(chat.chat_id),async()=>{navigate("chats");await refreshChats();await openChat(chat.chat_id);});
+    for(const chat of (quickChats.length?quickChats:state.status?.targets||[]).filter(c=>((c.title||"")+" "+c.chat_id).toLocaleLowerCase().includes(query)).slice(0,12))quickChat(chat);
     const text=quickSearch.value.trim().slice(0,200);
     if(viewAllowed('parameters')&&quickCatalogKey===quickSession())for(const item of quickCatalog.filter(item=>item.search.includes(query)).slice(0,12))
       option('parameter-'+item.key,item.label,item.groupLabel+' · '+item.key,async()=>{
@@ -1486,7 +1506,7 @@ function toggleQuick(){
   if(quickDialog.open){quickDialog.close();return;}
   if($("workspace").hidden||$("workspace").inert||document.querySelector("dialog[open]")||!$("detail-drawer").hidden)return;
   closeNotifications();cancelQuickCatalog();quickSearch.value="";
-  quickDialog.showModal();renderQuick();quickSearch.focus();void loadQuickCatalog();
+  quickDialog.showModal();renderQuick();quickSearch.focus();void loadQuickCatalog();void loadQuickChats();
 }
 document.querySelectorAll("[data-quick-open]").forEach(button=>button.addEventListener("click",toggleQuick));
 $("quick-close").addEventListener("click",()=>quickDialog.close());
@@ -1794,6 +1814,7 @@ const sessionWarningsReady=import("./components/session-warnings.js?v=1").then((
 });
 sessionWarningsReady.catch(error=>toast(error.message,true));
 function renderStatus() {
+  renderNews();
   const s=state.status,c=s.collector;
   renderFavicon();
   $("workspace").dataset.demo=String(!!s.demo);
@@ -1848,7 +1869,7 @@ function renderAccountIdentity(s){
   const avatarKey=account?state.profile+":"+account.id:"";
   if(state.accountAvatar!==avatarKey){
     state.accountAvatar=avatarKey;
-    const fresh=account?avatarNode(account.id,account.username||"Account","xl"):node("span","avatar xl");
+    const fresh=account?avatarNode(account.id,account.name||account.username||"Account","xl"):node("span","avatar xl");
     fresh.id="authorized-avatar";fresh.hidden=!account;$("authorized-avatar").replaceWith(fresh);
     show("authorized-mark",!account);
   }
@@ -1882,6 +1903,7 @@ function renderViewStatus(view){
     window.TgWitnessJournal?.sync();
   }else if(view==='chats'){
     renderComposer();renderChatStatus();renderMulti();renderChatsList();
+    if(state.chat===null&&state.chatsLoaded&&chatEmptySession!==!!c.has_session)renderChatEmpty();
   }else if(view==='evidence'){
     $("fingerprint").textContent=s.fingerprint;$("export-profile-id").textContent=state.profile;
     show("export-browser-limit",typeof window.showSaveFilePicker!=="function");
@@ -2057,11 +2079,14 @@ $("accounts-route-advice-apply").addEventListener("click",event=>busy(event.curr
   connectionView.preset({scope:(state.profiles||[]).length>1?'all':'account',mode:'warp'});
 }));
 window.TgWitnessOpenGroup=openGroup;
-async function openChatIn(profileId,chatId){
+async function openChatIn(profileId,chatId,options={}){
   if(state.profile!==profileId&&await switchProfile(profileId)===false)return false;
   if(state.profile!==profileId||!state.token)return false;
-  await navigate('chats',{load:false,history:false});await refreshChats(false,chatId);
-  return await openChat(chatId)!==false;
+  await navigate('chats',{load:false,history:false});await refreshChats(false,chatId,true,options);
+  return await openChat(chatId,options)!==false;
+}
+async function openMessage(profileId,chatId,messageId){
+  if(await openChatIn(profileId,chatId,{position:false})&&messageId)await jumpToMessageNumber(messageId);
 }
 let exportPreselect=null;
 async function exportTogether(profileId,chatId,members){
@@ -2129,7 +2154,7 @@ function renderAccounts(){
     if(p.lifecycle?.state==="awaiting_export"&&!p.error_type)card.append(node("p","access-warning",
       tr("Deletion is waiting for a saved copy. Observation is stopped; export the account, then retry Delete.")));
     const actions=node("div","account-actions");const more=[];
-    if(current)actions.append(node("span","account-current",tr("Current")));
+    if(current){const here=node("span","account-current",tr("Current"));here.dataset.action="current";actions.append(here);}
     else{
       const open=node("button","secondary",tr("Open"));open.type="button";open.dataset.action='open';open.disabled=down;
       open.addEventListener("click",()=>busy(open,()=>switchProfile(p.id)));
@@ -2197,7 +2222,7 @@ function renderAccounts(){
       more.push(node("hr","account-more-gap"),del);
     }
     if(more.length){const menu=node('details','action-menu account-more'),summary=node('summary','',tr('Actions')),panel=node('div','action-menu-panel');
-      panel.append(...more);menu.append(summary,panel);actions.append(menu);}
+      menu.dataset.action='more';panel.append(...more);menu.append(summary,panel);actions.append(menu);}
     card.append(actions);
     if(!existing){grid.append(card);continue;}
     existing.className=card.className;
@@ -2207,7 +2232,10 @@ function renderAccounts(){
       else if(old.outerHTML!==fresh.outerHTML)old.replaceWith(fresh);
     }
     const retained=existing.querySelector('.account-actions'),buttons=new Map([...retained.children].map(button=>[button.dataset.action,button]));
+    const offers=menu=>[...menu.querySelectorAll('button')].map(item=>[item.textContent,item.title,item.disabled].join('|')).join('\n');
     placeChildren(retained,[...actions.children].map(button=>{const old=buttons.get(button.dataset.action);if(!old)return button;
+      if(button.tagName==='DETAILS'){if(old.querySelector('[aria-busy]')||old.textContent===button.textContent&&offers(old)===offers(button))return old;
+        button.open=old.open;return button;}
       if(old.textContent!==button.textContent)old.textContent=button.textContent;
       if(button.title)old.title=button.title;else old.removeAttribute('title');
       if(!old.hasAttribute('aria-busy'))old.disabled=button.disabled;return old;}));
@@ -2427,6 +2455,8 @@ function excerpt(e) {
   if (e.kind==="handover.exported") return p.purpose||"";
   if (e.kind==="link.copied") return p.service+" · "+p.url;
   if (e.kind==="link.copy_failed") return p.service+" · "+p.url+" · "+tr(p.reason||"");
+  if (e.kind==="domain.facts") return p.domain+" · "+domainSummary(p);
+  if (e.kind==="domain.facts_failed") return p.domain+" · "+tr(p.reason||"");
   if (e.kind==="storage.low") return tr("Photo & file downloads paused at {size} free; queued files are kept.",{size:humanSize(p.free_bytes)});
   if (e.kind==="storage.ok") return tr("Photo & file downloads resumed · {size} free",{size:humanSize(p.free_bytes)});
   if (e.kind==="recheck.completed") return tr("{chats} chat(s) · {recovered} recovered · {edited} edited · {missing} not found",{chats:p.chats.length,recovered:p.recovered,edited:p.edited,missing:p.missing});
@@ -2905,7 +2935,7 @@ async function openDetail(e,options={}) {
       if(may("board.read"))json("board?"+new URLSearchParams({chat:e.chat_id,limit:"200"})).then(board=>{
         if(state.drawerSeq!==e.seq)return;const seqs=new Set(result.events.map(x=>x.seq));
         const linked=(board.cards||[]).filter(card=>!card.removed&&(seqs.has(card.target?.seq)||card.snapshot&&card.snapshot.first_seq<=e.seq&&e.seq<=card.snapshot.last_seq));
-        if(!linked.length)return;const states={open:"Open",review:"Under review",confirmed:"Confirmed",dismissed:"Dismissed"};
+        if(!linked.length)return;const states={open:"Not reviewed",review:"Under review",confirmed:"Confirmed",dismissed:"Dismissed"};
         boardLinks.replaceChildren(node("h3","",tr("On the Case Board")));
         for(const card of linked)boardLinks.append(node("p","hint",[card.title||tr(card.snapshot?"Range slice":"Bookmark"),states[card.state]?tr(states[card.state]):"",(card.labels||[]).join(", ")].filter(Boolean).join(" · ")));
       }).catch(()=>{});
@@ -2937,7 +2967,7 @@ document.addEventListener("keydown",e=>{
   }
 });
 let sourcesView=null;
-const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=8")).then(({createSources})=>{
+const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=9")).then(({createSources})=>{
   sourcesView=createSources({root:$("view-sources"),tr,getState:()=>state,
     getSession:()=>state.workspaceRevision+":"+state.profile,may,json,refreshStatus,toast,termText,scopeName,icon,loadScope,formatTime,
     setDialogs:result=>{state.dialogs=result.dialogs;if(state.scope)state.scope.folders=result.folders||[];},
@@ -2945,6 +2975,8 @@ const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=8")).then(({crea
     needsSignIn:s=>!!accountState?.(s)?.needsSignIn,canConnect:()=>viewAllowed("connection"),connect:()=>navigate("connection"),
     statusRefresh:()=>({at:state.statusAt,failed:!!state.statusFailed}),
     confirm:(message,options)=>askConfirm(message,options),
+    searchTelegram:async query=>{await navigate("chats");(await chatListReady).searchFor(query);},
+    canSearch:()=>viewAllowed("chats")&&!state.status?.demo&&!!state.status?.collector?.has_session&&accountSignedIn(),
     scopeExclusions:(ids,excluded)=>{if(state.scopeDirty)state.scopeExclude=excluded?
       [...new Set([...state.scopeExclude,...ids])]:state.scopeExclude.filter(id=>!ids.includes(id));},
     setDirty:dirty=>{state.monitoringDirty=dirty.monitoring;state.captureDirty=dirty.capture;state.recheckDirty=dirty.recheck;},
@@ -4786,12 +4818,26 @@ const parametersReady=afterSignIn(()=>import("./views/parameters.js?v=3")).then(
 }).catch(error=>{toast(error.message,true);throw error;});
 async function loadParameters(){if(state.view==="parameters")return (await parametersReady).enter(viewContexts.get("parameters")||{});}
 
+// The year is always shown, and the day is the one the registry named.
+const registryDay=value=>new Date(value).toLocaleDateString(LANG==="en"?"en-GB":LANG,{dateStyle:"long",timeZone:"UTC"});
+const domainContact=facts=>facts.abuse_email||facts.contact||facts.abuse_phone;
+function domainSummary(facts){
+  if(facts.registered===false)return tr("Not registered");
+  const contact=domainContact(facts);
+  return [facts.registered_at&&tr("Registered {date}",{date:registryDay(facts.registered_at)}),facts.registrar,contact&&tr("Complaints: {contact}",{contact})].filter(Boolean).join(" · ")||(facts.name_servers||[]).slice(0,2).join(", ");
+}
+// A domain younger than a month when the message came is the usual sign of a throwaway site.
+function newDomainBadge(facts,at){
+  const age=new Date(at)-new Date(facts.registered_at||NaN);if(!(age<30*864e5))return null;
+  const badge=node("span","new-domain",tr("New domain"));badge.title=tr("Registered less than 30 days before the message.");return badge;
+}
+
 function selectExtra(name,options={}){
   state.extra=name;
   window.TgWitnessServices?.select();
   window.TgWitnessIndependentCapture?.select();
   show("extras-overview",!name);
-  for(const key of ["alerts","evidence","cloud","bot","github","storage","links","capture"]){
+  for(const key of ["alerts","evidence","cloud","bot","github","storage","links","domains","capture"]){
     show("extras-"+key,key===name);
     $("extras-open-"+key).setAttribute("aria-expanded",String(key===name));
   }
@@ -6266,7 +6312,7 @@ async function openRecordingSettings(){
 }
 const exportRunning=()=>multiRunning()&&state.multi.chat_id===state.chat||state.status?.collector.chat_export?.phase==="running";
 let chatListRequest=0;
-async function refreshChats(refresh=false,wanted=null,messages=true){
+async function refreshChats(refresh=false,wanted=null,messages=true,options={}){
   if(!state.status||state.view!=='chats')return;
   const revision=state.workspaceRevision,request=++chatListRequest,previousChat=state.chat;
   const current=()=>request===chatListRequest&&revision===state.workspaceRevision&&state.view==='chats';
@@ -6281,16 +6327,59 @@ async function refreshChats(refresh=false,wanted=null,messages=true){
     throw error;
   }
   if(!current())return;
-  state.chats=result.chats;state.chatsLoading=false;state.chatsLoaded=true;state.chatsError=false;
+  state.chats=result.chats;state.chatsHead=result.head;state.chatsLoading=false;state.chatsLoaded=true;state.chatsError=false;
   if(wanted!==null&&state.chat!==wanted&&state.chats.some(c=>c.chat_id===wanted)){beginChat(wanted);refresh=false;}
   if(state.chat!==null&&!state.chats.some(c=>c.chat_id===state.chat))beginChat(null);
-  if(state.chat===null&&state.chats.length){beginChat((state.chats.find(c=>c.enabled)||state.chats[0]).chat_id);refresh=false;
+  if(state.chat===null&&state.chats.length){beginChat(newestChat(state.chats.some(c=>c.enabled)?state.chats.filter(c=>c.enabled):state.chats).chat_id);refresh=false;
     viewQuery("chats",".chats-shell").dataset.panel=matchMedia('(max-width: 767px)').matches?"list":"chat";}
   renderChatsList();
   if(state.chat===null){renderChatEmpty();return;}
   if(!messages&&state.chat===previousChat){renderChat();return;}
-  return await loadChatMessages(refresh?"refresh":"open");
+  const loaded=await loadChatMessages(refresh?"refresh":"open");
+  if(loaded)await lookAtChat(options);
+  return loaded;
 }
+const unseenFrom=new Map();let lookedAt=-1;
+function newsCount(){return state.view==='chats'&&state.chatsLoaded?state.chats.filter(chat=>chat.new||chat.new_deleted).length:state.status?.chats_with_news||0;}
+function renderNews(){
+  const nav=document.querySelector('.sidebar .nav[data-view="chats"]'),count=state.status?newsCount():0;
+  let mark=nav.querySelector('.nav-news');
+  if(!count){mark?.remove();return;}
+  if(!mark){mark=node('b','nav-news');nav.append(mark);}
+  const text=count>99?'99+':String(count);
+  if(mark.textContent!==text){mark.title=tr('new: {n}',{n:count.toLocaleString(LANG)});mark.textContent=text;}
+}
+async function markChatsSeen(id=null){
+  const profile=state.profile,revision=state.workspaceRevision;
+  const through=state.view==='chats'&&state.chatsLoaded?state.chatsHead:state.status?.stats?.head?.seq;
+  await json('chats/seen',{chat_ids:id===null?null:[id],through:through??null},{profile});
+  if(profile!==state.profile||revision!==state.workspaceRevision)return;
+  for(const chat of state.chats)if(id===null||chat.chat_id===id)Object.assign(chat,{new:0,new_deleted:0});
+  if(state.status)state.status.chats_with_news=id===null?0:state.chats.filter(chat=>chat.new||chat.new_deleted).length;
+  renderChatsList();renderNews();
+}
+async function lookAtChat({position=true}={}){
+  const id=state.chat,chat=state.chats.find(item=>item.chat_id===id),generation=chatGeneration,first=lookedAt!==generation;
+  if(!chat||window.TGW_ONLINE_DEMO||document.hidden||viewQuery('chats','.chats-shell').dataset.panel!=='chat')return false;
+  const feed=$('chat-feed'),key=state.profile+':'+id;
+  if(!first&&(state.chatNextAfter!==null||feed.scrollHeight-feed.scrollTop-feed.clientHeight>=80))return false;
+  lookedAt=generation;
+  if(first&&chat.new&&chat.seen_message)unseenFrom.set(key,chat.seen_message);
+  if(chat.new||chat.new_deleted)markChatsSeen(id).catch(()=>{});
+  const after=unseenFrom.get(key);
+  if(!first||after===undefined||state.chatFilter!=='all'||state.chatSearch||state.chatAuthor!==null)return false;
+  renderChatFeed();
+  if(!position)return false;
+  if(state.chatMessages[0]?.message_id>after&&state.chatNextBefore!==null){
+    if(!await loadChatMessages('around',after))return false;
+    if(!feed.querySelector('.chat-unseen')&&state.chatNextAfter!==null)await loadChatMessages('newer');
+  }
+  if(generation!==chatGeneration)return false;
+  const line=feed.querySelector('.chat-unseen');
+  if(line)feed.scrollTop+=line.getBoundingClientRect().top-feed.getBoundingClientRect().top-48;
+  return !!line;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.view==='chats'&&state.status&&chatReady)lookAtChat().catch(()=>{});});
 let chatListView=null;
 const secretAllowed=()=>viewAllowed('secret-chats')&&!window.TGW_ONLINE_DEMO&&!state.status?.demo;
 async function openSecretChat(id,start=false){
@@ -6298,7 +6387,7 @@ async function openSecretChat(id,start=false){
   if(revision!==state.workspaceRevision||state.view!=='secret-chats')return;
   if(start)secretChatsView?.startNew();else await secretChatsView?.selectChat(id);
 }
-const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m')).then(({createChatList})=>{
+const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram9n')).then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
     adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic,
@@ -6313,14 +6402,17 @@ const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m'))
         const preview=await json('interactions/preview',{link:'@'+username},{profile});
         if(profile!==state.profile||revision!==state.workspaceRevision)return null;
         return panelAction({action:'open',preview_id:preview.preview_id,observe:true},{profile,revision});},
+      readOnly:()=>!!state.status?.actions?.read_only,
+      follow:async(name,id)=>{const profile=state.profile;await json('targets/public',{chat_id:id,name},{profile});await refreshStatus();await refreshChats();return {chat_id:id};},
       canWatch:()=>may('sources')&&!state.status?.demo&&!state.status?.chats_limited&&!!state.status?.collector?.has_session&&accountSignedIn(),
-      watch:async id=>{const profile=state.profile;await json('targets',{chat_id:id,enabled:true},{profile});await refreshStatus();await refreshChats();}},
+      watch:async id=>{const profile=state.profile,revision=state.workspaceRevision,first=firstSource();await json('targets',{chat_id:id,enabled:true},{profile});
+        if(first)await startFirst({profile,revision});await refreshStatus();await refreshChats();}},
     secret:{allowed:secretAllowed,load:()=>json('secret-chats'),open:id=>openSecretChat(id)},
     observation:()=>{const s=state.status;return {off:!!s&&!s.demo&&accountState?.(s).kind==='paused',canStart:!$('collector-toggle').disabled&&!$('collector-toggle').hidden};},
-    startObservation:()=>$('collector-toggle').click()});
+    startObservation:()=>$('collector-toggle').click(),markSeen:()=>markChatsSeen()});
   return chatListView;
 });
-function renderChatsList(){chatListView?.render();}
+function renderChatsList(){chatListView?.render();renderNews();}
 $("chat-back").addEventListener("click",()=>{
   viewQuery("chats",".chats-shell").dataset.panel="list";
   const row=viewQueries("chats",".chat-item").find(item=>item.dataset.chat===String(state.chat))?.querySelector(".chat-choice");
@@ -6340,6 +6432,7 @@ document.querySelectorAll("[data-demo-filter]").forEach(button=>button.addEventL
   $("chat-feed").scrollTop=0;
 })));
 function beginChat(id){
+  if(id!==state.chat)unseenFrom.delete(state.profile+':'+state.chat);
   setChatReturn(null);
   $("export-dialog").close("cancel");
   $("chat-history-feedback")?.remove();
@@ -6388,8 +6481,8 @@ async function openChat(id,options={}){
   if(focused&&focused!==document.body&&focused.checkVisibility?.()===false&&$("chat-back").checkVisibility?.())$("chat-back").focus({preventScroll:true});
   beginChat(id);if(options.history!==false)window.TgWitnessRouter?.record({view:"chats",chatId:id,seq:null});const loaded=await loadChatMessages("open");
   if(loaded)loadChatProfile().catch(()=>{});
-  const place=chatPositions.get(state.profile+":"+id);
-  if(loaded&&place&&state.chat===id&&options.position!==false)await showChatMessage(place.id,{offset:place.offset,flash:false}).catch(()=>{});
+  const place=chatPositions.get(state.profile+":"+id),fresh=loaded&&state.chat===id&&await lookAtChat(options);
+  if(loaded&&!fresh&&place&&state.chat===id&&options.position!==false)await showChatMessage(place.id,{offset:place.offset,flash:false}).catch(()=>{});
   const s=state.status,c=s?.collector,info=state.chats.find(chat=>chat.chat_id===id),key=state.profile+":"+id;
   if(loaded&&state.chat===id&&state.chatFilter==="all"&&!state.chatSearch&&state.chatAuthor===null&&!state.chatMessages.length&&info?.enabled&&c?.running&&!s.demo&&!(s.scope?.mode==="selected"&&s.scope?.strict)&&may("sources")&&!chatAutoLoaded.has(key)){
     chatAutoLoaded.add(key);loadHistory(null,100,null,true).catch(()=>{});
@@ -6608,9 +6701,12 @@ async function loadChatMessages(mode,target=null){
     if(kept)feed.scrollTop+=kept.getBoundingClientRect().top-feed.getBoundingClientRect().top-anchor.offset;else feed.scrollTop=top;}
   return true;
 }
+const newestChat=chats=>chats.reduce((a,b)=>Date.parse(b.last_message_at||0)>Date.parse(a.last_message_at||0)?b:a);
+let chatEmptySession=null;
 function renderChatEmpty(){
   renderChatInfo();
   const box=$("chat-empty"),s=state.status;
+  chatEmptySession=!!s?.collector.has_session;
   viewQuery("chats",".chats-shell").dataset.panel=state.chat===null&&s&&(s.demo||s.collector.has_session)&&(state.chats.length||viewAllowed("sources")
     ||!s.demo&&accountSignedIn()&&(!viewQuery("chats",".chat-open").hidden||viewAllowed("secret-chats")&&may("interact")))?"list":"chat";
   show("chat-main",false);show("chat-empty",true);box.replaceChildren();
@@ -6812,7 +6908,7 @@ personCardHost.addEventListener('keydown',event=>{if(event.key==='Escape'){event
 window.addEventListener('tgwitness:lock',closePersonCard);
 const CHAT_PANELS=[['profile','Profile'],['activity','People'],['people','Authors'],['miniapps','Mini apps'],['media','Media']];
 let miniAppsView=null;
-const miniAppsReady=()=>miniAppsView?Promise.resolve(miniAppsView):import("./views/mini-apps.js?v=2").then(({createMiniApps})=>miniAppsView=createMiniApps({
+const miniAppsReady=()=>miniAppsView?Promise.resolve(miniAppsView):import("./views/mini-apps.js?v=3").then(({createMiniApps})=>miniAppsView=createMiniApps({
   node,icon,tr,json,busy,confirm:(message,options)=>askConfirm(message,options),toast,fmtFull,isAdmin:()=>!!state.me?.admin,
   may:permission=>may(permission)&&!state.status?.demo&&!!state.status?.collector?.has_session,
   preview:path=>api(path).then(r=>r.ok?r.blob():null).then(b=>b&&URL.createObjectURL(b)),mask:value=>window.TgWitnessPrivacy.preview(value),
@@ -6981,7 +7077,7 @@ function renderChatFeed(){
   const sentAt=m=>m.sent_at||m.versions[0]?.observed_at||m.deleted_observed_at,instant=m=>{const value=sentAt(m);return value?new Date(value).getTime():0;};
   const joins=(a,b)=>!!a&&!!b&&!a.service_action&&!b.service_action&&(a.sender?.id??null)!==null&&a.sender?.id===b.sender?.id&&
     panelTime.dayKey(sentAt(a))===panelTime.dayKey(sentAt(b))&&instant(b)>=instant(a)&&instant(b)-instant(a)<300000;
-  let lastDay=null,lastShown=null;
+  let lastDay=null,lastShown=null,unseen=state.chatFilter==='all'&&!state.chatSearch&&state.chatAuthor===null?unseenFrom.get(state.profile+':'+state.chat):undefined;
   const marking=chatGaps&&state.chatFilter==="all"&&!state.chatSearch&&state.chatAuthor===null,marksBefore=new Map();
   if(marking){
     const times=shown.map(m=>new Date(m.sent_at||m.versions[0]?.observed_at||NaN).getTime()).filter(Number.isFinite),edge=time=>new Date(time).toISOString().replace('Z','+00:00');
@@ -6995,6 +7091,10 @@ function renderChatFeed(){
   shown.forEach((m,index)=>{
     const when=sentAt(m),day=panelTime.dayKey(when);
     const marks=marksBefore.get(m.message_id);if(marks)next.push(...marks);
+    if(unseen!==undefined&&m.message_id>unseen){
+      if(index||state.chatNextBefore===null)next.push(feed.querySelector('.chat-unseen')||node('div','chat-unseen',tr('New messages')));
+      unseen=undefined;
+    }
     if(day!==lastDay){const chip=days.get(day)||node("div","chat-day"),label=fmtDay(when);chip.dataset.day=day;
       if(chip.textContent!==label)chip.textContent=label;chip.title=panelTime.fullDay(when);next.push(chip);lastDay=day;}
     if(m.service_action){const service=node("div","chat-service",serviceActor(m)+" "+serviceDetail(m)+" · ");service.id='msg-'+m.message_id;service.append(timeNode(when,"","clock"));
@@ -7119,13 +7219,16 @@ function messageRow(m,grouped,byId,{continued=false,post=false}={}){
   m.media.forEach(media=>bubble.append(mediaNode(media)));
   for(const copy of m.link_copies||[]){const line=node("div","link-copy"),open=node("a","text-link",tr("Copy of the page")+" · "+copy.service+" ↗");
     open.href=copy.copy_url;open.target="_blank";open.rel="noopener noreferrer";open.title=copy.url;line.append(icon("archive"),open);bubble.append(line);}
+  for(const facts of m.domain_facts||[]){const line=node("div","link-copy"),fresh=newDomainBadge(facts,m.sent_at||facts.asked_at);
+    line.append(icon("search"),node("span","domain-facts",facts.domain+" · "+domainSummary(facts)));if(fresh)line.append(fresh);bubble.append(line);}
   const file=m.file?.state;
   if(m.has_media&&!m.media.length&&!file&&!shared){const missing=node('span','media-missing');missing.title=tr('Attachment file not saved');missing.setAttribute('role','img');missing.setAttribute('aria-label',missing.title);missing.append(icon('clip'));bubble.append(missing);}
   const counts=m.details?.reactions||[];
   if(counts.length||m.details?.views!==undefined){const bar=node("div","bubble-reactions");
     bar.title=tr("Counts as they were when this message was saved; Telegram updates them later.");
     for(const r of counts)bar.append(node("span","reaction-chip",(r.reaction.startsWith("custom:")?"★":r.reaction)+" "+r.count.toLocaleString(LANG)));
-    if(m.details?.views!==undefined)bar.append(node("span","views-count",tr("{n} views",{n:m.details.views.toLocaleString(LANG)})));
+    if(m.details?.views!==undefined){const n=m.details.views.toLocaleString(LANG),seen=node("span","views-count"),label=tr("views: {n}",{n});
+      seen.title=label;seen.append(icon("eye"),node("span","visually-hidden",label));const number=node("span","",n);number.setAttribute("aria-hidden","true");seen.append(number);bar.append(seen);}
     bubble.append(bar);}
   const meta=node("div","bubble-meta");
   const mark=(tag,cls,symbol,label,title)=>{const d=node(tag,"pill "+cls);d.append(icon(symbol),node("span","",label));d.title=title;meta.append(d);return d;};
@@ -7603,7 +7706,7 @@ function renderComposer(){
   if(composeContext!==context){$("chat-message").value="";composeReply=null;composeContext=context;composeOpen=false;show("interaction-result",false);}
   const s=state.status,enabled=!!(chatReady&&s&&!s.demo&&s.collector.has_session&&state.chatInfo?.enabled);
   const allowed=!!(state.chatView==='messages'&&chatSafety?.writable()&&s&&!s.demo&&s.collector.has_session&&may('interact'));
-  const account_=s?.collector.account,who=account_?(account_.username?"@"+account_.username:"ID "+account_.id):tr("this account");
+  const account_=s?.collector.account,who=account_?(account_.username?"@"+account_.username:account_.name||"ID "+account_.id):tr("this account");
   show("chat-compose-toggle",allowed&&!composeOpen);
   $("chat-compose-open").textContent=tr("Write as {account}",{account:who});
   $("chat-compose-open").disabled=!allowed;
@@ -7615,7 +7718,7 @@ function renderComposer(){
   for(const button of $("chat-feed").querySelectorAll(".msg-button button"))button.disabled=!enabled||writing;
   $("chat-message").placeholder=tr("Write a message…");
   const account=s?.collector.account;
-  const identity=account?(account.username?"@"+account.username:"ID "+account.id):tr("No account connected");
+  const identity=account?(account.username?"@"+account.username:account.name||"ID "+account.id):tr("No account connected");
   $("chat-compose-account").textContent=tr("Sending as {account}",{account:identity});
   show("chat-reply",composeReply!==null);$("chat-reply-label").textContent=tr("Reply to message #{id}",{id:composeReply});
   $("chat-preview-button").disabled=!s||s.demo||!s.collector.has_session||writing;
@@ -7640,6 +7743,11 @@ function actionResult(result){
   if(seq){const record=node("button","text-link",tr("Journal record #{n}",{n:seq}));record.type="button";
     record.addEventListener("click",()=>busy(record,()=>openRecord(seq)));box.append(record);}
 }
+function firstSource(){const s=state.status;return !!s&&(s.scope?.mode||'selected')==='selected'&&!s.targets.length&&!s.collector.running;}
+async function startFirst({profile,revision}){
+  try{if(await confirmOtherSessions()&&profile===state.profile&&revision===state.workspaceRevision)await json("collector/start",{},{profile});}
+  catch(error){if(!(error instanceof StaleView))toast(error.message,true);}
+}
 async function panelAction(body,{profile=state.profile,revision=state.workspaceRevision}={}){
   if(actionBusy||profile!==state.profile||revision!==state.workspaceRevision)return null;
   if(body.action!=="open"&&(!chatReady||body.chat_id!==state.chat))return null;
@@ -7647,7 +7755,7 @@ async function panelAction(body,{profile=state.profile,revision=state.workspaceR
   if(actionBusy||profile!==state.profile||revision!==state.workspaceRevision)return null;
   if(body.action!=="open"&&(!chatReady||body.chat_id!==state.chat))return null;
   actionBusy=true;renderComposer();
-  const key=profile+":"+JSON.stringify(body);
+  const key=profile+":"+JSON.stringify(body),first=body.action==="open"&&body.observe&&firstSource();
   if(!pendingActions.has(key))pendingActions.set(key,Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join(""));
   try{
     const result=await json("interactions",{...body,request_id:pendingActions.get(key)},{profile});
@@ -7655,7 +7763,9 @@ async function panelAction(body,{profile=state.profile,revision=state.workspaceR
     if(["succeeded","queued"].includes(result.status)&&body.action==="send"&&body.chat_id===state.chat){$("chat-message").value="";composeReply=null;}
 
     if(body.action==="open"||body.chat_id===state.chat)actionResult(result);
-    if(result.status==="queued")followAction(result,body,{profile,revision});
+    if(body.action==="open"&&result.status!=="succeeded")toast([...$("interaction-result").children].filter(n=>n.tagName!=="BUTTON").map(n=>n.textContent).join(" "),["rejected","unknown"].includes(result.status));
+    if(first&&result.status==="succeeded")await startFirst({profile,revision});
+    if(result.status==="queued")followAction(result,body,{profile,revision,first});
     let refreshFailed=false;
     try{
       await refreshStatus();
@@ -7670,7 +7780,7 @@ async function panelAction(body,{profile=state.profile,revision=state.workspaceR
     return result;
   }finally{actionBusy=false;renderComposer();}
 }
-async function followAction(result,body,{profile,revision}){
+async function followAction(result,body,{profile,revision,first=false}){
   const current=()=>profile===state.profile&&revision===state.workspaceRevision;
   while(result.status==="queued"){
     await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(result.run_at*1000-Date.now(),2000),15000)));
@@ -7679,6 +7789,7 @@ async function followAction(result,body,{profile,revision}){
   }
   if(!current())return;
   if(body.action==="open"||body.chat_id===state.chat)actionResult(result);
+  if(first&&result.status==="succeeded")await startFirst({profile,revision});
   try{await refreshStatus();if(current())await refreshChats(body.action!=="send");}catch{}
 }
 $("chat-compose").addEventListener("submit",e=>{e.preventDefault();const dest=composeDestination;
@@ -7705,7 +7816,7 @@ $("chat-open-form").addEventListener("submit",e=>{e.preventDefault();busy($("cha
   if(preview.already_member)box.append(node("p","hint",tr("This account is already a member of the chat.")));
   const watch=node("label","check-label"),observe=node("input");observe.type="checkbox";observe.id="chat-link-observe";observe.checked=true;
   watch.append(observe,document.createTextNode(" "+tr("Observe: add this chat to sources")));
-  box.append(node("p","hint",tr("The preview is saved. Opening a bot sends /start.")),watch,open);
+  box.append(node("p","hint",tr(preview.kind==="bot"?"The preview is saved. Opening a bot sends /start.":"The preview is saved.")),watch,open);
   if(state.status?.actions?.goal_off){open.disabled=true;box.append(node("p","hint",tr("Telegram actions from the panel are off for the Evidence for a case goal.")));}
   else if(state.status?.actions?.read_only){open.disabled=true;const note=node("p","hint",tr("This account is read-only. Turn it off on the account page."));box.append(note);
     if(may("account")){const off=node("button","secondary",tr("Turn off Read-only"));off.type="button";box.append(off);
@@ -8367,7 +8478,7 @@ const swarmReady=Promise.all([afterSignIn(()=>import('./views/swarm.js?v=3')),ho
 swarmReady.catch(error=>toast(error.message,true));
 let accessView=null,systemLogView=null;
 let systemMapView=null;
-const systemMapReady=afterSignIn(()=>import('./views/system-map.js?v=4')).then(({createSystemMap})=>{
+const systemMapReady=afterSignIn(()=>import('./views/system-map.js?v=5')).then(({createSystemMap})=>{
   systemMapView=createSystemMap({root:$('view-system-map'),tr,trn,json,getState:()=>state,
     options:()=>viewOptions('system-map'),
     openSettings:async (profile,card)=>{

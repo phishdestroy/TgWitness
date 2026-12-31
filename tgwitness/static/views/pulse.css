@@ -100,9 +100,15 @@ button.pulse-row:hover { background: var(--row-hover); }
   .pulse-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .pulse-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pulse-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .pulse-kpi { grid-template-rows: auto; align-content: start; gap: 6px 5px; padding: 10px 8px; }
+  .pulse-kpi .tile { grid-area: 2 / 1; width: 18px; height: 18px; border-radius: 6px; }
+  .pulse-kpi .tile .icon { width: 11px; height: 11px; }
+  .pulse-kpi .pulse-num { grid-area: 1 / 1 / auto / span 2; white-space: nowrap; }
+  .pulse-kpi .pulse-label { grid-area: 2 / 2; font-size: min(11.5px, 3vw); letter-spacing: -.01em; }
+  .pulse-kpi .pulse-note { grid-area: 3 / 1 / auto / span 2; }
   .pulse-charts { grid-template-columns: minmax(0, 1fr); }
-  .pulse-num { font-size: 20px; }
+  .pulse-num { font-size: min(20px, 5vw); }
 }
 @media (forced-colors: active) { .pulse-stack i, .pulse-dot, .pulse-meter i { forced-color-adjust: none; } }
 

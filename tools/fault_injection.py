@@ -1022,6 +1022,98 @@ def scoped_access(root):
               % (leaks[:4], answered, refused, other.status_code, export.status_code, after.status_code))
 
 
+def seen_chats_are_counted(root):
+    """Every access has its own count of what is new; history, timers and reactions are not announced, and a closed chat
+    gives nothing away."""
+    import sqlite3
+    from tgwitness import seen
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    first, second, marker = -1001111111111, -1002222222222, "closed-chat-88f0"
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        access, store = app.state.access, app.state.store
+        admin = {"Authorization": "Bearer " + access.vault.token}
+        for chat in (first, second):
+            store.set_target(chat, "Chat %d" % chat, "supergroup", True)
+
+        def write(kind, chat, number, text=None, **fields):
+            return store.append(kind, {**({"text": text, "sender_id": 7001} if text else {}), **fields}, chat, number)
+
+        def listed(headers):
+            return {item["chat_id"]: (item["new"], item["new_deleted"], item["seen_message"])
+                    for item in http.get("/api/chats", headers=headers).json()["chats"]}
+
+        for number in range(1, 4):
+            write("message.new", first, number, "old %d" % number)
+        start = listed(admin)
+        token, _ = access.issue(GrantSettings(label="one chat", permissions=["view"], workspaces={"default": [first]}))
+        reader = {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+        listed(reader)
+        write("message.snapshot", first, 0, "history")
+        for number in range(4, 9):
+            write("message.new", first, number, "fresh %d" % number)
+        write("message.edited", first, 4, "fresh 4", raw={"edit_hide": True}, previous_version={"changed": ["edited_at"]})
+        write("message.edited", first, 5, "changed once", previous_version={"changed": ["text"]})
+        write("message.edited", first, 5, "changed twice", previous_version={"changed": ["text"]})
+        write("message.deleted", first, 6)
+        write("message.deleted", first, 7, auto_delete={"expected": True})
+        for number in range(1, 7):
+            write("message.new", second, number, marker)
+        for number in range(1, 6):
+            write("message.deleted", second, number)
+        after, status = listed(admin), http.get("/api/status", headers=admin).json()["chats_with_news"]
+        check("new messages and deletions are counted since the last look, without history, timers and reactions",
+              start[first][:2] == (0, 0) and after[first] == (5, 1, 3) and after[second][:2] == (6, 5) and status == 2,
+              (start, after, status))
+        found = http.get("/api/chats/changes", headers=admin).json()
+        own = [item for item in found["deleted"] if item["chat_id"] == first]
+        check("the latest changes keep the deleted text, join the edits of one message and do not let one chat fill the list",
+              [(item["message_id"], item["text"], item["new"]) for item in own] == [(6, "fresh 6", True)]
+              and len(found["deleted"]) == 1 + seen.PER_CHAT
+              and [(item["message_id"], item["before"], item["text"], item["times"]) for item in found["edited"]]
+              == [(5, "changed once", "changed twice", 2)] and found["edited"][0]["title"] == "Chat %d" % first, found)
+        limited = http.get("/api/chats/changes", headers=reader)
+        closed = http.post("/api/chats/seen", headers=reader, json={"chat_ids": [second]})
+        http.post("/api/chats/seen", headers=reader, json={})
+        check("an access for one chat sees the changes of this chat only and marks nothing for others",
+              limited.status_code == 200 and marker not in limited.text and str(second) not in limited.text
+              and [item["chat_id"] for item in limited.json()["chats"]] == [first] and closed.status_code == 200
+              and str(second) not in store.get_setting(seen.SETTING)[next(key for key in store.get_setting(seen.SETTING)
+                                                                         if key != "admin")]
+              and listed(reader) == {first: (0, 0, 8)} and listed(admin) == after, (limited.text, listed(reader)))
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first]})
+        one = listed(admin)
+        http.post("/api/chats/seen", headers=admin, json={})
+        write("message.new", first, 9, "after the look")
+        check("one chat or all of them are marked as seen, and the next message counts again", one[first] == (0, 0, 8)
+              and one[second] == after[second] and listed(admin)[first][0] == 1 and listed(admin)[second][:2] == (0, 0), one)
+        shown = http.get("/api/chats", headers=admin).json()["head"]
+        write("message.new", first, 10, "came while the page was loading")
+        write("message.deleted", first, 9)
+        write("message.deleted", first, 8, auto_delete={"expected": True})
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first], "through": shown})
+        late = listed(admin)[first]
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first]})
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first], "through": shown})
+        check("what came after the page was loaded stays new, and an older page takes nothing back",
+              late == (1, 1, 9) and listed(admin)[first] == (0, 0, 10), (late, listed(admin)[first]))
+        original = store.set_setting
+
+        def full(key, value):
+            if key == seen.SETTING:
+                raise sqlite3.OperationalError("database or disk is full")
+            return original(key, value)
+
+        store.set_setting = full
+        try:
+            news = seen.news(store, "somebody new")
+        finally:
+            store.set_setting = original
+        check("a full disk does not close the chat list", news[first]["new"] == 0, news)
+
+
 def workspace_isolation(root):
     """An access for one workspace gets nothing of another one, also from the routes that check the workspace
     themselves, and a timeline holds Case Board annotations only for an access that may read the board."""
@@ -2511,6 +2603,134 @@ def observation_comparison(root):
           and document["statement"]["format"] == "tgwitness-observation-comparison-v1", {"valid": valid})
     for _, app in apps:
         app.state.store.close()
+
+
+def selected_export_reads_once(root):
+    """A report about one chat reads the whole journal a fixed number of times and leaves the pictures of other chats alone."""
+    from tgwitness import evidence, export_source, indicators, report
+    from tgwitness.security import Vault
+    from tgwitness.store import Store
+    root.mkdir()
+    vault, other = Vault(root), CHAT - 1
+    store = Store(root)
+    store.signer = vault
+    (root / "media").mkdir(exist_ok=True)
+    pictures = {}
+    from PIL import Image
+    for chat, shade in ((CHAT, 40), (other, 200)):
+        store.set_target(chat, "Chat %d" % shade, "supergroup", True)
+        target = io.BytesIO()
+        Image.new("RGB", (32, 32), (shade, shade, shade)).save(target, "PNG")
+        pictures[chat] = hashlib.sha256(target.getvalue()).hexdigest()
+        (root / "media" / pictures[chat]).write_bytes(target.getvalue())
+        for number in range(1, 1301):
+            store.append("message.new", {"text": "text %d of %d" % (number, shade), "sender_id": 5}, chat, number)
+        store.append("media.saved", {"media_sha256": pictures[chat], "size": len(target.getvalue()), "mime_type": "image/png"}, chat, 3)
+        store.append("message.edited", {"text": "changed text of %d" % shade, "sender_id": 5}, chat, 7)
+        store.append("message.deleted", {}, chat, 9)
+    passes, hashed = [], []
+    events, chosen, image = export_source.FixedJournal.events, export_source.FixedJournal.chosen, indicators.Indicators.image
+
+    def counted(self):
+        passes.append("all")
+        yield from events(self)
+
+    def picked(self, sequences):
+        passes.append(len(sequences))
+        return chosen(self, sequences)
+
+    def seen(self, sha256, *rest):
+        hashed.append(sha256)
+        return image(self, sha256, *rest)
+
+    def built(fmt, selection):
+        passes.clear()
+        hashed.clear()
+        path = evidence.export_file(store, vault, fmt, {**report.resolved(), "selection": selection})
+        try:
+            return path.read_bytes(), list(passes), set(hashed)
+        finally:
+            path.unlink()
+
+    export_source.FixedJournal.events, export_source.FixedJournal.chosen, indicators.Indicators.image = counted, picked, seen
+    try:
+        one = {"enabled": True, "chats": [CHAT]}
+        page, reads, images = built("html", one)
+        text = page.decode("utf-8")
+        check("a report about one chat keeps every record of it with the text before the change and nothing of another chat",
+              "text 1300 of 40" in text and "text 7 of 40" in text and "changed text of 40" in text and " of 200" not in text,
+              len(text))
+        check("the whole journal is read a fixed number of times and only the chosen records after that",
+              reads.count("all") <= 4 and [n for n in reads if n != "all"] and max(n for n in reads if n != "all") == 1303, reads)
+        check("only pictures of the chosen chat are compared", images == {pictures[CHAT]}, images)
+        data, reads, images = built("zip", one)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names, lines = archive.namelist(), archive.read("events.jsonl").count(b"\n")
+        check("the signed archive of one chat still holds the whole journal and every attachment",
+              lines == 2606 and {"media/" + digest for digest in pictures.values()} <= set(names) and reads.count("all") <= 7,
+              (lines, reads))
+        check("a report about everything compares every picture", built("html", {})[2] == set(pictures.values()))
+        check("tables of the journal do not compare pictures", not built("csv", {})[2])
+    finally:
+        export_source.FixedJournal.events, export_source.FixedJournal.chosen, indicators.Indicators.image = events, chosen, image
+    with export_source.fixed(store) as snapshot:
+        try:
+            list(snapshot.chosen([1, 2, 10 ** 9]))
+            refused = False
+        except export_source.JournalChanged:
+            refused = True
+    check("a chosen record that is gone stops the export", refused)
+    store.close()
+
+
+def journal_reads_leave_the_panel_free(root):
+    """Notifications and secret chats, which every open page asks for, never read the journal on the thread that serves all."""
+    from tgwitness import store as journal
+    from tgwitness.app import create_app
+    root.mkdir()
+    app, places = create_app(data_dir=root), {}
+    with Panel(app) as client:
+        store, token = app.state.store, app.state.access.vault.token
+        headers = {"Authorization": "Bearer " + token}
+        store.set_target(CHAT, "Chat", "supergroup", True)
+        store.append("source.profile", {"title": "Chat"}, CHAT)
+        for number in range(1, 8):
+            store.append("secret_chat.message", {"secret_chat_id": 7, "random_id": number, "direction": "in",
+                                                 "peer_user_id": 5, "text": "secret %d" % number})
+            store.append("message.deleted", {}, CHAT, number)
+        kept = {name: getattr(journal.Store, name) for name in ("events", "events_of", "family_records")}
+
+        def watched(name):
+            def read(self, *args, **kwargs):
+                places.setdefault(name, set()).add(threading.get_ident() == serving)
+                return kept[name](self, *args, **kwargs)
+            return read
+
+        async def own():
+            return threading.get_ident()
+
+        serving = asyncio.run_coroutine_threadsafe(own(), client.loop).result(60)
+        for name in kept:
+            setattr(journal.Store, name, watched(name))
+        try:
+            answers = {path: client.get(path, headers=headers) for path in (
+                "/api/notifications", "/api/secret-chats", "/api/chats/%d/profile" % CHAT)}
+        finally:
+            for name, read in kept.items():
+                setattr(journal.Store, name, read)
+        check("the pages that ask for notifications, secret chats and a chat profile get an answer",
+              all(answer.status_code == 200 for answer in answers.values())
+              and len(answers["/api/secret-chats"].json()["records"]) == 7 and answers["/api/notifications"].json()["items"],
+              {path: (answer.status_code, answer.text[:80]) for path, answer in answers.items()})
+        check("they read the journal beside the thread that serves the panel and the collection",
+              places.get("events_of") == {False} and places.get("events") == {False} and places.get("family_records") == {False},
+              places)
+        first = [record["payload"]["random_id"] for record in store.family_records("secret_chat.", 3)]
+        cut = [record["seq"] for record in store.family_records("secret_chat.", 9)][::-1]
+        older = [record["payload"]["random_id"] for record in store.family_records("secret_chat.", 3, before=cut[3])]
+        newer = [record["payload"]["random_id"] for record in store.family_records("secret_chat.", 3, after=cut[3])]
+        check("a page of secret-chat records is newest first in both directions, without records of other kinds",
+              (first, older, newer) == ([7, 6, 5], [3, 2, 1], [7, 6, 5]), (first, older, newer))
 
 
 def export_catalog_check(root):
@@ -8848,6 +9068,63 @@ def shared_contacts_listed(root):
     store.close()
 
 
+def opposite_labels_differ():
+    """A translation may not say the same for two opposite states, for example message excerpts on and off."""
+    pairs = (("alerts on", "alerts off"), ("excerpts on", "excerpts off"), ("Valid from", "Valid to"),
+             ("Saved before", "Saved after"), ("Observed", "Unobserved"))
+    same = [(path.stem, one) for path in sorted((ROOT / "tgwitness/locales").glob("*.json"))
+            for words in (json.loads(path.read_text(encoding="utf-8")),) for one, other in pairs
+            if one in words and words[one].strip(" :\uff1a") == words[other].strip(" :\uff1a")]
+    check("opposite states have different names in every language", not same, same)
+
+
+def dictionaries_have_clean_words():
+    """A translation may not carry letters of an unrelated script, raw character codes or stray spaces."""
+    import re
+    scripts = {"arabic": "\u0600-\u06ff", "hebrew": "\u0590-\u05ff", "devanagari": "\u0900-\u0963\u0966-\u097f",
+               "bengali": "\u0980-\u09ff", "southern": "\u0a00-\u0dff\u0e80-\u109f\u1780-\u17ff", "thai": "\u0e00-\u0e7f",
+               "hangul": "\uac00-\ud7a3", "kana": "\u3041-\u309f\u30a1-\u30fa", "han": "\u4e00-\u9fff",
+               "cyrillic": "\u0400-\u04ff"}
+    own = {"ar": ("arabic",), "fa": ("arabic",), "ur": ("arabic",), "he": ("hebrew",), "hi": ("devanagari",),
+           "bn": ("bengali",), "th": ("thai",), "ko": ("hangul", "han"), "ja": ("kana", "han"), "zh": ("han",),
+           "zh-Hant": ("han",), "ru": ("cyrillic",), "uk": ("cyrillic",)}
+    entity = re.compile(r"&(?:#x?[0-9a-fA-F]+|[a-z]+);")
+    counted = r"\{(?:n|m|k|a|b|c|d|e|f|limit|total|count|captured|time)\}"
+    marks = "[\u201e\u201c\u201d\"\u00ab\u00bb\u300c\u300d\u2018\u2019]"
+    foreign, coded, spaced, simplified, quoted = [], [], [], [], []
+    page = (ROOT / "tgwitness/static/sealed-locales.js").read_text(encoding="utf-8")
+    helper = json.JSONDecoder().raw_decode(page[page.index("{"):])[0]
+    needed = set().union(*helper.values())
+    names = re.compile(r"\{\w+\}")
+    check("the GitHub helper page is complete in every language",
+          len(helper) == 24 and all(set(words) == needed for words in helper.values()),
+          {code: len(needed - set(words)) for code, words in helper.items() if set(words) != needed})
+    changed = [(code, key[:60]) for code, words in helper.items() for key, text in words.items()
+               if sorted(names.findall(key)) != sorted(names.findall(text))]
+    check("the GitHub helper page keeps every inserted value", not changed, (len(changed), changed[:8]))
+    books = [(path.stem, json.loads(path.read_text(encoding="utf-8")))
+             for path in sorted((ROOT / "tgwitness/locales").glob("*.json"))] + list(helper.items())
+    for code, words in books:
+        for key, value in words.items():
+            for text in value.values() if isinstance(value, dict) else (value,):
+                foreign += [(code, name, key[:60]) for name, span in scripts.items()
+                            if name not in own.get(code, ()) and re.search("[%s]" % span, text)
+                            and not re.search("[%s]" % span, key)]
+                if "<" not in key and not entity.search(key) and entity.search(text):
+                    coded.append((code, key[:60]))
+                if ("  " in text and "  " not in key) or (text != text.strip() and key == key.strip()):
+                    spaced.append((code, key[:60]))
+                if re.search(marks + counted + marks, text) and not re.search(marks + counted, key):
+                    quoted.append((code, key[:60]))
+                if code == "zh-Hant" and any("\u4e00" <= one <= "\u9fff" and not one.encode("big5", "ignore") for one in text):
+                    simplified.append(key[:60])
+    check("no translation has letters of an unrelated script inside", not foreign, (len(foreign), foreign[:8]))
+    check("no plain translation shows a character code such as &#x27;", not coded, (len(coded), coded[:8]))
+    check("no translation has double or outer spaces", not spaced, (len(spaced), spaced[:8]))
+    check("no translation puts a number or a time in quotation marks", not quoted, (len(quoted), quoted[:8]))
+    check("the Traditional Chinese dictionary has no Simplified characters", not simplified, (len(simplified), simplified[:8]))
+
+
 def table_headings_keep_words():
     """A narrow PDF column takes room from the widest one, so a column title is never split inside a word."""
     from fpdf.enums import MethodReturnValue
@@ -9863,6 +10140,313 @@ def one_goal_decides_protection(root):
               and http.get("/api/setup", headers=headers).status_code == 404, {"old": old})
 
 
+async def bot_notices_reach_the_person(root):
+    """Every deletion and every word is told once, and a notice Telegram did not take is sent again."""
+    from tgwitness import operator_bot
+    root.mkdir()
+    vault, store = open_workspace(root)
+    store.set_target(CHAT, "Case chat", "supergroup", True, priority=1)
+    state = types_module.SimpleNamespace(store=store, vault=vault, collector=types_module.SimpleNamespace(
+        running=True, authorization_required=False, status=lambda: {}))
+    bot, said, answering = operator_bot.OperatorBot(state), [], {"now": True}
+    store.set_setting("operator_bot", {**bot.settings, "enabled": True, "chat_id": "777", "user_ids": [777],
+                                       "alerts": True, "deletions": True})
+    free = {"bytes": 50 * 1024 ** 3}
+
+    async def say(text, buttons=None, answer=None):
+        if not answering["now"]:
+            raise ConnectionResetError
+        said.append(text)
+
+    async def until(ready):
+        for _ in range(100):
+            if ready():
+                return True
+            await asyncio.sleep(.05)
+        return False
+
+    def lose(number):
+        store.append("message.new", {"text": "text %d" % number}, CHAT, number)
+        store.append("message.deleted", {}, CHAT, number)
+
+    pause, disk = operator_bot.NOTICE_SECONDS, operator_bot.shutil
+    operator_bot.NOTICE_SECONDS = .05
+    operator_bot.shutil = types_module.SimpleNamespace(disk_usage=lambda path: types_module.SimpleNamespace(free=free["bytes"]))
+    bot.say = say
+    bot.catch_up()
+    task = asyncio.create_task(bot.tell())
+    try:
+        lose(1)
+        await until(lambda: len(said) == 1)
+        lose(2)
+        second = await until(lambda: len(said) == 2)
+        check("a second deletion in the same chat within the hour is told as well", second, said)
+        said.clear()
+        answering["now"] = False
+        free["bytes"] = 1024 ** 3
+        await asyncio.sleep(.4)
+        answering["now"] = True
+        told = await until(lambda: any("Little space" in text for text in said))
+        check("a warning about disk space that Telegram did not take is sent again", told, said)
+        await asyncio.sleep(.4)
+        check("the same warning about disk space is not repeated", sum("Little space" in text for text in said) <= 1, said)
+        said.clear()
+        for _ in range(2):
+            store.append("collector.error", {"stage": "download", "error": "same trouble"})
+            await asyncio.sleep(.4)
+        check("the same problem is not repeated within the hour", len(said) <= 1, said)
+    finally:
+        task.cancel()
+        operator_bot.NOTICE_SECONDS, operator_bot.shutil = pause, disk
+        store.close()
+
+
+async def link_rules_reach_the_queue(root):
+    """Links that already wait follow the settings of now, not those of the moment they arrived."""
+    from tgwitness import link_copies, netclient
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other = CHAT - 1
+    store.set_target(CHAT, "Starred", "supergroup", True, priority=1)
+    store.set_target(other, "Plain", "supergroup", True, priority=0)
+    copies = link_copies.LinkCopies(store, vault, lambda: NetworkConfig(kind="direct"))
+    asked, real = [], netclient.request
+
+    async def request(method, url, network, headers=None, body=b"", **kwargs):
+        asked.append((method, url, body.decode()))
+        return 200, {}, json.dumps({"uuid": "11111111-2222-3333-4444-%012d" % len(asked)}).encode()
+
+    def post(number, text, chat=CHAT):
+        store.append("message.new", {"text": text}, chat, number)
+
+    async def settle(turns=6):
+        for _ in range(turns):
+            with store.transaction():
+                store.db.execute("UPDATE link_copy_jobs SET next_attempt=0 WHERE status='waiting'")
+            copies.last_sent.clear()
+            await copies.turn()
+
+    def sent():
+        return {json.loads(body)["url"]: json.loads(body)["visibility"] for method, _, body in asked if method == "POST"}
+
+    netclient.request = request
+    try:
+        public = {"enabled": True, "chats": "all", "visibility": "public"}
+        copies.save(link_copies.Settings(**public), urlscan_key="0123456789abcdef-0123")
+        post(1, "https://first-site.com/")
+        post(2, "https://plain-site.com/", other)
+        post(3, "https://shop.skipped-site.com/")
+        copies.collect()
+        copies.save(link_copies.Settings(enabled=True, visibility="private", skip=["skipped-site.com"]))
+        await settle()
+        check("a link that waits is sent with the visibility, chats and skipped sites chosen since",
+              sent() == {"https://first-site.com/": "private"}, sent())
+        asked.clear()
+        post(4, "https://second-site.com/")
+        copies.collect()
+        copies.save(link_copies.Settings(enabled=False))
+        copies.save(link_copies.Settings(enabled=True))
+        await settle()
+        check("links that waited when copies were turned off are not sent after turning them on again",
+              "https://second-site.com/" not in sent(), sent())
+        post(5, "https://third-site.com/")
+        copies.collect()
+        copies.save(link_copies.Settings(enabled=True), wayback_key="access01:secret01", forget=("urlscan",))
+        check("links for a service without a key do not wait forever", copies.public()["counts"]["waiting"] == 0
+              and not copies.unfinished(), copies.public()["counts"])
+    finally:
+        netclient.request = real
+        store.close()
+
+
+def registry_answers():
+    """Registries write the same facts in many ways, and none of them may leak the owner into the journal."""
+    from tgwitness import domain_facts as facts
+    check("the registered name is found under country codes and in other alphabets", [
+        facts.registered_domain(facts.ascii_host(host)) for host in
+        ("a.b.shop-one.com", "www.shop.co.uk", "co.uk", "shop.ru", "почта.пример.рф")]
+        == ["shop-one.com", "shop.co.uk", "co.uk", "shop.ru", "xn--e1afmkfd.xn--p1ai"]
+        and facts.ascii_host("-bad.com") is None and facts.ascii_host("a..com") is None)
+    check("dates are read only when they are certain", [facts.when(value) for value in (
+        "2026-12-01T02:03:04Z", "2026-12-01T02:03:04.5Z", "2026.12.01", "2007-12-28 09:47:49 (GMT+0:00)",
+        "2026-12-01T02:03:04+0300", "01-12-2026", "2026-13-01", None)] == [
+        "2026-12-01T02:03:04Z", "2026-12-01T02:03:04Z", "2026-12-01", "2007-12-28", "2026-12-01", None, None, None])
+    said = facts.from_whois("Domain Name: BAD-SHOP.IO\nRegistrar WHOIS Server: whois.reg.example\nCreation Date: 2026-12-20T10:00:00Z\n"
+                            "Registrar: Some Registrar\nRegistrar Abuse Contact Email: abuse@reg.example\nRegistrant Name: Ivan Petrov\n"
+                            "Registrant Email: ivan@mail.example\nName Server: NS1.HOST.EXAMPLE\nName Server: ns2.host.example\n"
+                            "Domain Status: clientHold https://icann.org/epp#clientHold\n>>> Last update: 2026-12-30 <<<\n")
+    check("a WHOIS answer keeps the registrar, the dates and the servers but nothing about the owner", said == {
+        "registered_at": "2026-12-20T10:00:00Z", "registrar": "Some Registrar", "abuse_email": "abuse@reg.example",
+        "status": ["clientHold"], "name_servers": ["ns1.host.example", "ns2.host.example"]}, said)
+    dotted = facts.from_whois("Name...................: Ivan Petrov\nName Server............: ns.one.example\n"
+                              "Domain created.........: 2007-12-28 09:47:49 (GMT+0:00)\nCurrent Registrar......: ICPS\n")
+    headed = facts.from_whois("Registrant:\n        Name: Ivan Petrov\n\nRegistrar:\n        Name: Some Registrar\n\n"
+                              "Name servers:\n        ns1.one.example\n        ns2.one.example\n\nPlease visit\n")
+    check("WHOIS answers with dots and with headings are read too",
+          dotted == {"registered_at": "2007-12-28", "registrar": "ICPS", "name_servers": ["ns.one.example"]}
+          and headed == {"registrar": "Some Registrar", "name_servers": ["ns1.one.example", "ns2.one.example"]}, [dotted, headed])
+    broken = [{}, {"events": None, "entities": [None, 5, {"roles": ["registrar"], "vcardArray": [1]}]},
+              {"events": [1], "nameservers": [None], "status": "x", "entities": {"roles": []}},
+              {"entities": [{"roles": ["registrar"], "vcardArray": ["vcard", [["fn"], ["fn", {}, "text", ["a"]]]],
+                             "publicIds": [None]}]}]
+    check("a registry answer of an unexpected shape gives no facts and no error",
+          [facts.from_rdap(answer) for answer in broken] == [{}] * 4, [facts.from_rdap(answer) for answer in broken])
+
+
+async def details_of_domains(root):
+    """A new domain is looked up once at its registry, and the answer is in the journal next to the message."""
+    from tgwitness import domain_facts, netclient
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    vault, store = open_workspace(root)
+    other = CHAT - 1
+    store.set_target(CHAT, "Starred", "supergroup", True, priority=1)
+    store.set_target(other, "Plain", "supergroup", True, priority=0)
+    looked = domain_facts.DomainFacts(store, lambda: NetworkConfig(kind="direct"))
+    asked, tried, answers, texts, real = [], [], {}, {}, netclient.request
+    endings = ["COM", "RU", "ZIP", "UK"] + ["X" + chr(65 + n // 26) + chr(65 + n % 26) for n in range(120)]
+    lists = {domain_facts.TLDS: ("# Version 1\n" + "\n".join(endings) + "\n").encode(),
+             domain_facts.REGISTRIES: json.dumps({"services": [[["com", "uk"], ["https://rdap.example/v1/"]],
+                                                               [["zip"], ["http://plain.example/"]]]}).encode()}
+
+    async def request(method, url, network, headers=None, body=b"", **kwargs):
+        if url in lists:
+            tried.append(url)
+            answer = lists[url]
+        else:
+            asked.append(url)
+            answer = answers.get(url.rsplit("/", 1)[-1], netclient.HTTPError(404))
+        if isinstance(answer, Exception):
+            raise answer
+        return 200, {}, answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+
+    async def ask_whois(server, query):
+        asked.append(server + " " + query)
+        answer = texts.get(server + " " + query, b"No entries found")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def post(number, text, chat=CHAT):
+        return store.append("message.new", {"text": text}, chat, number)
+
+    async def settle(turns=8):
+        for _ in range(turns):
+            with store.transaction():
+                store.db.execute("UPDATE domain_fact_jobs SET next_attempt=0")
+            looked.last_asked = looked.hold = 0
+            await looked.turn()
+
+    def outcomes():
+        return {e["payload"]["domain"]: e for e in store.events(limit=500) if e["kind"] in ("domain.facts", "domain.facts_failed")}
+
+    registry = {"events": [{"eventAction": "registration", "eventDate": "2026-12-20T10:00:00Z"}], "status": ["client hold"],
+                "nameservers": [{"ldhName": "NS1.HOST.EXAMPLE"}],
+                "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [["fn", {}, "text", "Ivan Petrov"]]]},
+                             {"roles": ["registrar"], "publicIds": [{"identifier": "292"}],
+                              "vcardArray": ["vcard", [["fn", {}, "text", "Some Registrar"]]],
+                              "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [
+                                  ["tel", {}, "uri", "tel:+1.5550100"], ["email", {}, "text", "abuse@reg.example"]]]}]}]}
+    netclient.request, looked.ask_whois = request, ask_whois
+    try:
+        post(1, "https://before-site.com/")
+        await looked.turn()
+        check("nothing is asked while domain details are off", not asked and not domain_facts.settings(store).enabled, asked)
+        looked.save(domain_facts.Settings(enabled=True))
+        answers["bad-shop.com"] = registry
+        texts["whois.iana.org ru"] = b"domain: RU\n\nwhois:        whois.registry.example\n"
+        texts["whois.registry.example shop.ru"] = b"domain: SHOP.RU\nregistrar: REG-RU\ncreated: 2026-11-01T00:00:00Z\nadmin-contact: https://reg.example/whois\n"
+        post(2, "pay at https://pay.bad-shop.com/x?id=secret7 or http://bad-shop.com, write to me@corp-mail.com")
+        post(3, "https://plain-chat.com/", other)
+        post(4, "https://youtube.com/watch?v=1 http://192.168.1.4/ https://hidden.onion/ t.me/some_channel see the.word")
+        post(5, "shop.ru and https://gone-shop.com/")
+        await settle()
+        found = outcomes()
+        check("only new domains of starred chats with an ending that exists are looked up, once each and without the address of the page",
+              sorted(found) == ["bad-shop.com", "gone-shop.com", "shop.ru"] and len(asked) == 4
+              and "secret7" not in json.dumps(asked) + json.dumps(found["bad-shop.com"]["payload"]), {"asked": asked, "found": sorted(found)})
+        payload = found["bad-shop.com"]["payload"]
+        source = next(e for e in store.events(limit=500) if e["kind"] == "message.new" and e["message_id"] == 2)
+        check("the record holds what the registry said, the exact message and a hash of the full answer, and not the owner",
+              payload["registered_at"] == "2026-12-20T10:00:00Z" and payload["abuse_email"] == "abuse@reg.example"
+              and payload["abuse_phone"] == "+1.5550100" and payload["registrar"] == "Some Registrar" and payload["registered"] is True
+              and payload["message_event_hash"] == source["hash"] and "Ivan" not in json.dumps(payload)
+              and payload["answer_sha256"] == hashlib.sha256(json.dumps(registry).encode()).hexdigest(), payload)
+        check("a country without a modern registry service is asked over WHOIS, and a domain that is gone is recorded as not registered",
+              found["shop.ru"]["payload"]["registrar"] == "REG-RU" and found["shop.ru"]["payload"]["source"] == "whois.registry.example"
+              and found["gone-shop.com"]["payload"]["registered"] is False, {k: v["payload"] for k, v in found.items()})
+        shown = {m["message_id"]: m["domain_facts"] for m in store.chat_messages(CHAT)["messages"]}
+        check("the chat shows the details under the message", [item["domain"] for item in shown[2]] == ["bad-shop.com"]
+              and not shown[4] and len(shown[5]) == 2, shown)
+        asked.clear()
+        post(6, "again https://bad-shop.com/other")
+        await settle(3)
+        check("the same domain is not asked about again within a week", not asked, asked)
+
+        answers["busy-shop.com"] = netclient.HTTPError(429, b"", {"retry-after": "90"})
+        texts["whois.iana.org com"] = b"whois: whois.com-registry.example\n"
+        texts["whois.com-registry.example busy-shop.com"] = b"Domain Name: BUSY-SHOP.COM\nRegistrar: Fallback Registrar\n"
+        answers["held-shop.com"] = netclient.HTTPError(429, b"", {"retry-after": "90"})
+        texts["whois.com-registry.example held-shop.com"] = ConnectionResetError()
+        post(7, "https://busy-shop.com/")
+        await settle(2)
+        check("where the registry service refuses, its WHOIS answers instead",
+              outcomes()["busy-shop.com"]["payload"].get("registrar") == "Fallback Registrar")
+        post(8, "https://held-shop.com/")
+        looked.last_asked = 0
+        await looked.turn()
+        held = store.db.execute("SELECT next_attempt-?,attempts,asked FROM domain_fact_jobs WHERE domain='held-shop.com'", (time.time(),)).fetchone()
+        waited = "held-shop.com" not in outcomes()
+        with store.transaction():
+            store.db.execute("UPDATE domain_fact_jobs SET created=created-? WHERE domain='held-shop.com'", (domain_facts.GIVE_UP + 60,))
+        await settle(1)
+        check("a request limit only delays the question, and after a day the journal says why there is no answer",
+              waited and 60 < held[0] < 100 and held[1] == 0 and held[2] is None
+              and outcomes()["held-shop.com"]["payload"].get("reason") == domain_facts.BUSY, tuple(held))
+        answers["dead-shop.com"] = texts["whois.com-registry.example dead-shop.com"] = ConnectionResetError()
+        post(9, "https://dead-shop.com/")
+        asked.clear()
+        await settle(domain_facts.MAX_ATTEMPTS + 2)
+        check("a registry that cannot be reached is asked a limited number of times",
+              outcomes()["dead-shop.com"]["kind"] == "domain.facts_failed"
+              and sum(item.startswith("https:") for item in asked) == domain_facts.MAX_ATTEMPTS, asked)
+        post(10, "https://deep.shop.co.uk/")
+        await settle(2)
+        check("silence about a name below a country code is not taken for an unregistered domain",
+              outcomes()["shop.co.uk"]["kind"] == "domain.facts_failed")
+
+        post(11, "https://skipped-shop.com/ https://waiting-shop.com/")
+        looked.collect()
+        looked.save(domain_facts.Settings(enabled=True, skip=["skipped-shop.com"]))
+        waiting = [item["domain"] for item in looked.public()["domains"] if item["status"] == "waiting"]
+        asked.clear()
+        looked.save(domain_facts.Settings(enabled=False))
+        post(12, "https://after-off.com/")
+        looked.save(domain_facts.Settings(enabled=True))
+        await settle(3)
+        check("domains that wait follow the settings of now, and turning off drops them",
+              waiting == ["waiting-shop[.]com"] and not asked and not looked.public()["counts"]["waiting"], {"waiting": waiting, "asked": asked})
+
+        fresh = domain_facts.DomainFacts(store, lambda: NetworkConfig(kind="direct"))
+        fresh.ask_whois, kept = ask_whois, dict(lists)
+        lists[domain_facts.TLDS] = ConnectionResetError()
+        post(13, "https://later-shop.com/")
+        tried.clear()
+        await fresh.turn()
+        await fresh.turn()
+        once, problem = len(tried), fresh.public()["problem"]
+        lists.update(kept)
+        fresh.lists_hold = 0
+        await fresh.turn()
+        check("while the list of endings cannot be read it is not asked for again at once, nothing is lost, and the reason is shown",
+              once == 1 and problem == domain_facts.UNREACHABLE and outcomes().get("later-shop.com") and fresh.public()["problem"] is None, problem)
+        check("the journal with domain records is intact", store.verify(vault.public_key)["events"] == head(store))
+    finally:
+        netclient.request = real
+        store.close()
+
+
 async def copies_of_links(root):
     """A link that arrives is copied by the chosen service once, and every outcome is in the journal next to the message."""
     from tgwitness import link_copies, netclient
@@ -10003,6 +10587,7 @@ async def files_in_own_channel(root):
     class Client:
         def __init__(self):
             self.messages, self.entity, self.created, self.fail, self.damage = {}, channel(), 0, None, False
+            self.asked = []
 
         async def __call__(self, request):
             assert isinstance(request, functions.channels.CreateChannelRequest) and request.broadcast
@@ -10025,7 +10610,8 @@ async def files_in_own_channel(root):
             return self.messages[number]
 
         async def get_messages(self, entity, ids=None):
-            return self.messages.get(ids)
+            self.asked.append(ids)
+            return [self.messages.get(one) for one in ids] if isinstance(ids, list) else self.messages.get(ids)
 
         async def iter_messages(self, entity, filter=None):
             for number in sorted(self.messages, reverse=True):
@@ -10148,6 +10734,22 @@ async def files_in_own_channel(root):
         check("a file larger than Telegram accepts stays on the disk and does not stop the others",
               large["error"] is None and large["files"] == 1 and large["skipped_large"] == 2
               and (root / "media" / digest).is_file(), large)
+        fresh = b"fresh" * 100
+        digest = hashlib.sha256(fresh).hexdigest()
+        (root / "media" / digest).write_bytes(fresh)
+        store.append("media.saved", {"media_sha256": digest, "size": len(fresh)}, CHAT, 4)
+        store.set_setting("storage", {**storage.settings(store), "older_than_days": 7})
+        young = await manager.sync()
+        store.set_setting("storage", {**storage.settings(store), "enabled": True, "older_than_days": 0})
+        moved = await manager.sync()
+        client.asked.clear()
+        restored = await manager.restore_all()
+        check("many files return with one request for their messages", moved["files"] >= 2 and restored["restored"] >= 2
+              and len(client.asked) == 1 and isinstance(client.asked[0], list)
+              and (root / "media" / digest).read_bytes() == fresh, (moved, restored, client.asked))
+        store.set_setting("storage", {**storage.settings(store), "older_than_days": 7})
+        check("files that are too new to be copied are counted, not passed over in silence", young["files"] == 0
+              and young["skipped_new"] >= 1 and (root / "media" / digest).is_file(), young)
 
         store.close()
         root = root / "limited"
@@ -10641,6 +11243,19 @@ async def account_reads_without_joining(root):
                   collector.source_status[str(chat)]["state"] == "visible_in_dialogs" and not collector.lost_sources(),
                   (collector.source_status, collector.lost_sources()))
         check("the channel is asked for by its name once per start", asked == ["open_channel"], asked)
+        from tgwitness import interactions
+        known = [types.Channel(id=1111111120 + n, title=name, photo=types.ChatPhotoEmpty(), date=None, left=True, broadcast=True,
+                               username=name, access_hash=1) for n, name in enumerate(("open_channel_fans", "Open_Channel"))]
+
+        class Search(Client):
+            async def __call__(self, request):
+                return SimpleNamespace(chats=known, users=[], my_results=[],
+                                       results=[types.PeerChannel(channel_id=item.id) for item in known])
+
+        collector.client = Search()
+        found = await interactions.search_telegram(collector, "@open_channel")
+        check("the exact @name comes first in a Telegram search", [item["username"] for item in found["results"]]
+              == ["Open_Channel", "open_channel_fans"], found)
         from telethon.errors import FloodWaitError
 
         async def limited(name):
@@ -10883,6 +11498,7 @@ def main():
             print("-- 15. access and MCP connections limited to one chat", flush=True)
             scoped_access(Path(folder) / "scoped")
             workspace_isolation(Path(folder) / "workspace_isolation")
+            seen_chats_are_counted(Path(folder) / "seen_chats_are_counted")
             watchlist_patterns(Path(folder) / "watchlist_patterns")
             live_archive_tampering(Path(folder) / "live_archive_tampering")
 
@@ -10947,6 +11563,8 @@ def main():
         if mine(18):
             print("-- 30. catalog of evidence packages", flush=True)
             export_catalog_check(Path(folder) / "catalog")
+            selected_export_reads_once(Path(folder) / "selected_export")
+            journal_reads_leave_the_panel_free(Path(folder) / "panel_free")
 
         if mine(19):
             print("-- 31. portable evidence references", flush=True)
@@ -11106,6 +11724,8 @@ def main():
         if mine(48):
             print("-- 60. column titles of PDF tables", flush=True)
             table_headings_keep_words()
+            opposite_labels_differ()
+            dictionaries_have_clean_words()
 
         if mine(49):
             print("-- 61. public channels without an account", flush=True)
@@ -11130,6 +11750,7 @@ def main():
         if mine(50):
             print("-- 62. operator bot and kept panel files", flush=True)
             operator_bot_pairs(Path(folder) / "operator_bot_pairs")
+            asyncio.run(bot_notices_reach_the_person(Path(folder) / "bot_notices_reach_the_person"))
             panel_files_kept(Path(folder) / "panel_files_kept")
 
         if mine(51):
@@ -11143,6 +11764,9 @@ def main():
         if mine(53):
             print("-- 65. copies of links and files in an own channel", flush=True)
             asyncio.run(copies_of_links(Path(folder) / "copies_of_links"))
+            asyncio.run(link_rules_reach_the_queue(Path(folder) / "link_rules_reach_the_queue"))
+            asyncio.run(details_of_domains(Path(folder) / "details_of_domains"))
+            registry_answers()
             asyncio.run(files_in_own_channel(Path(folder) / "files_in_own_channel"))
     print("FAILED %d" % len(failures) if failures else "ALL PASSED")
     return 1 if failures else 0

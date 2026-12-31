@@ -20,7 +20,7 @@ export function createWorkspaceSafety({state,find,tr,avatar,switchProfile,refres
     if(mismatch){copy.textContent=tr('You are viewing {shown}, but {selected} is selected. Actions are paused until the account is confirmed.',
       {shown:name(statusMismatch||state.status?.workspace_id||state.profile),selected:name(selected!==state.profile?selected:wanted)})+' '+
       tr('Account in this link: {account}.',{account:name(wanted)});return false;}
-    const account=state.status?.collector?.account,handle=account?.username?'@'+account.username:account?.id?'ID '+account.id:'';
+    const account=state.status?.collector?.account,handle=account?.username?'@'+account.username:account?.name?account.name:account?.id?'ID '+account.id:'';
     const text=[handle,describe()].filter(Boolean).join(' · ')||name(state.profile),key=state.profile+':'+(account?.id||'')+':'+(account?.username||'')+':'+text;
     if(key!==avatarKey){
       avatarKey=key;const label=document.createElement('span');label.textContent=text;
