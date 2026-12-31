@@ -15,6 +15,7 @@
 - [Set up delivery](#set-up-delivery)
 - [Choose what leaves the workspace](#choose-what-leaves-the-workspace)
 - [Check the connection route](#check-the-connection-route)
+- [Control TgWitness from your own bot](#control-tgwitness-from-your-own-bot)
 
 </details>
 
@@ -54,5 +55,19 @@ targets need direct.
 
 The demo doesn't send anything. Set it up and test on your own install, a saved
 destination doesn't mean it works.
+
+## Control TgWitness from your own bot
+
+1. Create a bot with [BotFather](https://core.telegram.org/bots#botfather) just for this.
+2. Paste its token under **More tools → Extras → Notifications → Your operator bot** and press **Connect**.
+3. Open the link the panel shows and press **Start** within 15 minutes.
+
+The first person to press **Start** becomes the only one the bot answers. Its buttons show the
+state and the last 24 hours, pause and resume recording, follow a public channel, add a
+tracked word and prepare evidence for a chat. The evidence file stays in the panel under **Exports**.
+
+It can also write by itself about problems, tracked words and deletions in starred chats.
+Message text is left out unless you allow it; with it on, the text goes through Telegram's
+servers. Groups, several people and commands: [operator bot](../STORAGE.md#operator-bot-and-completion-notices).
 
 **Continue:** [Connection routes](Proxies.md) · [Troubleshooting](Troubleshooting.md) · [Operations reference](../OPERATIONS.md#notifications)

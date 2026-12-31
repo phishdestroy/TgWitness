@@ -60,11 +60,13 @@ Then verify the export and keep the result with the test archive.
 | Save one chat for offline reading | [Export one chat](Chat-Export.md) |
 | Run several accounts as a group | [Accounts](Accounts.md#import-accounts-and-share-settings) |
 | Investigate across chats | [Investigations](Investigations.md) |
+| Keep copies of the sites people link to | [Copies of linked pages](Investigations.md#keep-copies-of-linked-pages) |
 | Keep team notes | [Case Board](Investigations.md#organize-and-review-on-case-board) |
 | Load history, use AI, connect tools | [Archive and integrations](Archive-and-Integrations.md) |
 | Hand over and verify | [Exports and verification](Exports-and-Verification.md) |
 | Keep an independent checkpoint | [Independent witness](Independent-Witness.md) · [Protection level](../PANEL.md#protection-level) |
-| Alerts, encrypted remote copy | [Notifications](Notifications.md) · [Off-site copy](Off-site-Copy.md) |
+| Alerts, control from a bot, encrypted remote copy | [Notifications](Notifications.md) · [Operator bot](Notifications.md#control-tgwitness-from-your-own-bot) · [Off-site copy](Off-site-Copy.md) |
+| Free disk space with your own Telegram channel | [Move older files](Backup-and-Recovery.md#move-older-files-to-your-own-telegram-channel) |
 | Run on a server, recover | [Server and Docker](Server-and-Docker.md) · [Backup and recovery](Backup-and-Recovery.md) |
 | Fix something, look up a term | [Troubleshooting](Troubleshooting.md) · [FAQ](FAQ.md) · [Glossary](Glossary.md) |
 

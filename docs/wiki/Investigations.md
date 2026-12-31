@@ -15,6 +15,7 @@
 - [Set up the case](#set-up-the-case)
 - [Keep a source register](#keep-a-source-register)
 - [Follow changes and connections](#follow-changes-and-connections)
+- [Keep copies of linked pages](#keep-copies-of-linked-pages)
 - [Organize and review on Case Board](#organize-and-review-on-case-board)
 - [Record deliberate actions](#record-deliberate-actions)
 - [Work with the saved archive](#work-with-the-saved-archive)
@@ -56,6 +57,23 @@ where the same Telegram ID wrote. Open the cited records before calling anything
 | Same URL or wallet | Same string in both records; who owns it is another question |
 | Same attachment SHA-256 | Same file bytes |
 | Similar name or avatar | A lead, nothing more |
+
+## Keep copies of linked pages
+
+Scam sites are often gone within hours. **More tools → Extras → Copies of linked pages** asks
+urlscan.io or the Internet Archive to open each new link when it arrives and keep a copy.
+The journal records the address of the copy next to the message, and the chat shows
+**Copy of the page** under it.
+
+1. Get a free key: [urlscan.io](https://urlscan.io/user/signup) or
+   [Internet Archive](https://archive.org/account/s3.php), or both.
+2. Add it, choose starred chats or all chats, and save.
+3. Send a test link in a chat you control and wait for **Copy of the page**.
+
+It is off until you turn it on, because the links leave your machine. A link can contain a
+personal code, and copies in the Internet Archive are visible to everyone. The record proves
+which address was received and when; what the copy shows is the word of that service.
+Limits and what is never sent: [panel guide](../PANEL.md#copies-of-linked-pages).
 
 ## Organize and review on Case Board
 
