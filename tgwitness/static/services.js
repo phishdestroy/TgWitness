@@ -128,6 +128,8 @@
       try{const next=await json('operator-bot');if(owner()!==expected)return;renderBot(next);if(next.connection.state==='on')toast(tr('Connected'));}catch(e){$('operator-bot-status').textContent=e.message;}
     },2500);
   }
+  // A chat title in another writing direction must not reorder the date after it.
+  const isolated=text=>text?'\u2068'+text+'\u2069':'';
   function renderLinks(data){
     const s=data.settings;clearTimeout(linksWait);
     extraBadge('links',s.enabled,'On','Off');
@@ -137,7 +139,7 @@
     $('links-status').textContent=data.problem&&s.enabled?tr(data.problem):data.links.length?tr('{saved} saved · {waiting} waiting · {failed} not made',data.counts):s.enabled?tr('No new link has arrived yet.'):'';
     $('links-list').replaceChildren(...data.links.map(item=>{
       const row=node('div','links-row'),text=node('div','links-text');row.dataset.state=item.status;
-      text.append(node('strong','',item.url),node('small','',[item.chat,item.service,fmtFull(new Date(item.at*1000).toISOString())].filter(Boolean).join(' · ')));
+      text.append(node('strong','',item.url),node('small','',[isolated(item.chat),item.service,fmtFull(new Date(item.at*1000).toISOString())].filter(Boolean).join(' · ')));
       if(item.error)text.append(node('small','links-error',tr(item.error)));
       row.append(text);
       if(item.copy_url){const open=node('a','text-link',tr('Open')+' ↗');open.href=item.copy_url;open.target='_blank';open.rel='noopener noreferrer';row.append(open);}
@@ -166,7 +168,7 @@
     $('domains-status').textContent=data.problem&&s.enabled?tr(data.problem):data.domains.length?tr('{saved} saved · {waiting} waiting · {failed} not made',data.counts):s.enabled?tr('No new domain has arrived yet.'):'';
     $('domains-list').replaceChildren(...data.domains.map(item=>{
       const row=node('div','links-row'),text=node('div','links-text'),at=new Date(item.at*1000).toISOString();row.dataset.state=item.status;
-      text.append(node('strong','',item.domain),node('small','',[item.chat,fmtFull(at)].filter(Boolean).join(' · ')));
+      text.append(node('strong','',item.domain),node('small','',[isolated(item.chat),fmtFull(at)].filter(Boolean).join(' · ')));
       if(item.facts)text.append(node('small','',domainSummary(item.facts)));
       if(item.error)text.append(node('small','links-error',tr(item.error)));
       row.append(text);

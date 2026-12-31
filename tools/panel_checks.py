@@ -1633,6 +1633,81 @@ def panel2_ui(root, shots):
         server.should_exit = True
         thread.join(60)
 
+def domain_details(root, port=18961):
+    """The form turns the option on, and what a registry answered shows in the list, in the chat and in the journal."""
+    from datetime import datetime, timedelta, timezone
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness import domain_facts
+    from tgwitness.app import create_app
+    from tgwitness.network import NetworkConfig
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store, looked, now = app.state.store, app.state.domain_facts, datetime.now(timezone.utc)
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(CHAT, "Shops", "supergroup", True)
+    looked.network = lambda: NetworkConfig(kind="direct")
+    ages, asked, errors = {"fresh-shop.com": 5, "old-shop.com": 900}, [], []
+
+    async def fetch(url, accept):
+        if url == domain_facts.TLDS:
+            return "\n".join(["COM"] + ["X%03d" % n for n in range(120)]).encode()
+        if url == domain_facts.REGISTRIES:
+            return json.dumps({"services": [[["com"], ["https://rdap.example/"]]]}).encode()
+        asked.append(url.rsplit("/", 1)[-1])
+        return json.dumps({"events": [{"eventAction": "registration", "eventDate": (now - timedelta(days=ages[asked[-1]])).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")}], "entities": [{"roles": ["registrar"], "vcardArray": ["vcard", [["fn", {}, "text", "Some Registrar"]]],
+            "entities": [{"roles": ["abuse"], "vcardArray": ["vcard", [["email", {}, "text", "abuse@reg.example"]]]}]}]}).encode()
+
+    looked.fetch = fetch
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.goto(base + "/extras/domains?lang=en")
+            page.wait_for_selector("#domains-form", state="visible")
+            page.wait_for_selector("#extra-domains-badge:text-is('Off')", state="attached")
+            page.select_option("#domains-chats", "all")
+            page.check("#domains-enabled")
+            page.click("#domains-form button[type=submit]")
+            page.wait_for_selector("#extra-domains-badge:text-is('On')", state="attached")
+            waiting = page.inner_text("#domains-status")
+            for number, name in enumerate(ages, 1):
+                store.append("message.new", {"text": "buy at https://" + name + "/pay"}, CHAT, number, source_at=now.isoformat())
+            deadline = time.monotonic() + 30
+            while looked.public()["counts"]["saved"] < 2 and time.monotonic() < deadline:
+                page.wait_for_timeout(300)
+            page.goto(base + "/extras/domains?lang=en")
+            page.wait_for_selector("#domains-list .links-row >> nth=1")
+            rows = page.locator("#domains-list .links-row").all_inner_texts()
+            wide = page.evaluate("document.documentElement.scrollWidth-innerWidth")
+            check("the form turns domain details on and lists what the registry answered", "No new domain" in waiting
+                  and sorted(asked) == ["fresh-shop.com", "old-shop.com"] and "fresh-shop[.]com" in rows[1] and "New domain" in rows[1]
+                  and "New domain" not in rows[0] and "Complaints: abuse@reg.example" in rows[0]
+                  and str((now - timedelta(days=5)).year) in rows[1] and wide <= 0, {"waiting": waiting, "rows": rows, "wide": wide})
+            page.goto(base + "/chats/" + str(CHAT) + "?lang=en")
+            page.wait_for_selector(".domain-facts")
+            lines = page.locator(".link-copy").all_inner_texts()
+            check("the chat shows the details under each message and marks the young domain", len(lines) == 2
+                  and "New domain" in lines[0] and "New domain" not in lines[1] and "Some Registrar" in lines[1], lines)
+            page.goto(base + "/journal?lang=en")
+            page.wait_for_selector("text=Domain details recorded")
+            check("the journal names the record in words and the panel has no errors",
+                  "fresh-shop.com · Registered" in page.inner_text("body") and not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
 def chats_retry_target(root, port=18985):
     import urllib.parse
     import uvicorn
@@ -3317,6 +3392,8 @@ def main():
         settings_activity_marks(Path(folder) / "settings_activity_marks")
         print("-- settings_protection_split", flush=True)
         settings_protection_split(Path(folder) / "settings_protection_split")
+        print("-- domain_details", flush=True)
+        domain_details(Path(folder) / "domain_details")
         print("-- chats_retry_target", flush=True)
         chats_retry_target(Path(folder) / "chats_retry_target")
         print("-- gate_and_investigation", flush=True)

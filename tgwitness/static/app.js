@@ -4791,11 +4791,13 @@ const parametersReady=afterSignIn(()=>import("./views/parameters.js?v=3")).then(
 }).catch(error=>{toast(error.message,true);throw error;});
 async function loadParameters(){if(state.view==="parameters")return (await parametersReady).enter(viewContexts.get("parameters")||{});}
 
+// The year is always shown, and the day is the one the registry named.
+const registryDay=value=>new Date(value).toLocaleDateString(LANG==="en"?"en-GB":LANG,{dateStyle:"long",timeZone:"UTC"});
 const domainContact=facts=>facts.abuse_email||facts.contact||facts.abuse_phone;
 function domainSummary(facts){
   if(facts.registered===false)return tr("Not registered");
   const contact=domainContact(facts);
-  return [facts.registered_at&&tr("Registered {date}",{date:fmtDay(facts.registered_at)}),facts.registrar,contact&&tr("Complaints: {contact}",{contact})].filter(Boolean).join(" · ")||(facts.name_servers||[]).slice(0,2).join(", ");
+  return [facts.registered_at&&tr("Registered {date}",{date:registryDay(facts.registered_at)}),facts.registrar,contact&&tr("Complaints: {contact}",{contact})].filter(Boolean).join(" · ")||(facts.name_servers||[]).slice(0,2).join(", ");
 }
 // A domain younger than a month when the message came is the usual sign of a throwaway site.
 function newDomainBadge(facts,at){

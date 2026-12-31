@@ -155,7 +155,7 @@ class DomainFacts:
     def __init__(self, store, network):
         self.store, self.network = store, network
         self.wake, self.lock = asyncio.Event(), asyncio.Lock()
-        self.last_asked, self.hold = 0.0, 0.0
+        self.last_asked, self.hold, self.lists_hold = 0.0, 0.0, 0.0
         self.tlds, self.rdap, self.whois, self.lists_at, self.problem = frozenset(), {}, {}, 0.0, None
         with store.transaction():
             for statement in JOBS.split(";"):
@@ -172,6 +172,7 @@ class DomainFacts:
             self.store.set_setting(SETTINGS, body.model_dump())
             self.store.append("domain_facts.settings", body.model_dump())
         self.prune()
+        self.lists_hold = 0.0
         self.wake.set()
 
     def prune(self):
@@ -252,6 +253,9 @@ class DomainFacts:
         """The endings that exist and the registry of each, from IANA. An older copy serves while IANA cannot be asked."""
         if self.tlds and time.time() - self.lists_at < LISTS_FOR:
             return
+        if (left := self.lists_hold - time.time()) > 0:
+            # New messages wake this up, and IANA is not asked again for each of them.
+            raise Later(left, UNREACHABLE)
         try:
             names = (await self.fetch(TLDS, "text/plain")).decode("ascii").split("\n")
             tlds = frozenset(name.strip() for name in names if name.strip() and not name.startswith("#"))
@@ -262,10 +266,11 @@ class DomainFacts:
                 raise ValueError(UNEXPECTED)
             self.tlds, self.rdap, self.lists_at, self.problem = tlds, rdap, time.time(), None
             self.whois.clear()
-        except (netclient.RouteError, OSError, ValueError, KeyError, TypeError, asyncio.IncompleteReadError):
+        except (netclient.RouteError, OSError, ValueError, KeyError, TypeError, asyncio.IncompleteReadError) as exc:
             if not self.tlds:
                 self.problem = UNREACHABLE
-                raise Later(300, UNREACHABLE) from None
+                self.lists_hold = 0.0 if isinstance(exc, netclient.RouteError) else time.time() + 300
+                raise Later(60 if isinstance(exc, netclient.RouteError) else 300, UNREACHABLE) from None
             self.lists_at = time.time() - LISTS_FOR + 3600
 
     async def ask_whois(self, server, query):

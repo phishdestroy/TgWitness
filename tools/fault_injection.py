@@ -10037,7 +10037,7 @@ async def details_of_domains(root):
     store.set_target(CHAT, "Starred", "supergroup", True, priority=1)
     store.set_target(other, "Plain", "supergroup", True, priority=0)
     looked = domain_facts.DomainFacts(store, lambda: NetworkConfig(kind="direct"))
-    asked, answers, texts, real = [], {}, {}, netclient.request
+    asked, tried, answers, texts, real = [], [], {}, {}, netclient.request
     endings = ["COM", "RU", "ZIP", "UK"] + ["X" + chr(65 + n // 26) + chr(65 + n % 26) for n in range(120)]
     lists = {domain_facts.TLDS: ("# Version 1\n" + "\n".join(endings) + "\n").encode(),
              domain_facts.REGISTRIES: json.dumps({"services": [[["com", "uk"], ["https://rdap.example/v1/"]],
@@ -10045,6 +10045,7 @@ async def details_of_domains(root):
 
     async def request(method, url, network, headers=None, body=b"", **kwargs):
         if url in lists:
+            tried.append(url)
             answer = lists[url]
         else:
             asked.append(url)
@@ -10164,12 +10165,15 @@ async def details_of_domains(root):
         fresh.ask_whois, kept = ask_whois, dict(lists)
         lists[domain_facts.TLDS] = ConnectionResetError()
         post(13, "https://later-shop.com/")
+        tried.clear()
         await fresh.turn()
-        problem = fresh.public()["problem"]
+        await fresh.turn()
+        once, problem = len(tried), fresh.public()["problem"]
         lists.update(kept)
+        fresh.lists_hold = 0
         await fresh.turn()
-        check("while the list of endings cannot be read nothing is lost, and the reason is shown",
-              problem == domain_facts.UNREACHABLE and "later-shop.com" in outcomes() and fresh.public()["problem"] is None, problem)
+        check("while the list of endings cannot be read it is not asked for again at once, nothing is lost, and the reason is shown",
+              once == 1 and problem == domain_facts.UNREACHABLE and "later-shop.com" in outcomes() and fresh.public()["problem"] is None, problem)
         check("the journal with domain records is intact", store.verify(vault.public_key)["events"] == head(store))
     finally:
         netclient.request = real
