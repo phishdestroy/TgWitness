@@ -12071,5 +12071,8 @@
   "Only the main administrator can change domain details.": "শুধু প্রধান প্রশাসক ডোমেইনের তথ্য বদলাতে পারেন।",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count}টি ফাইল অপেক্ষায় আছে: শুধু {days} দিনের বেশি পুরোনো ফাইল কপি হয়।",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram প্রক্সির ঠিকানা দেখে, কোনো অ্যাকাউন্ট দেখে না। ব্যক্তিগত চ্যাট ও গ্রুপের জন্য অ্যাকাউন্ট দরকার।",
-  "The preview is saved.": "প্রিভিউ সংরক্ষিত হয়েছে।"
+  "The preview is saved.": "প্রিভিউ সংরক্ষিত হয়েছে।",
+  "Unseen": "অদেখা",
+  "new deletions: {n}": "নতুন মুছে ফেলা: {n}",
+  "No deletions or edits recorded yet.": "এখনও কোনো মুছে ফেলা বা সম্পাদনা রেকর্ড হয়নি।"
 }

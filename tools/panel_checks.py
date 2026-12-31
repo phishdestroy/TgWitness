@@ -1813,6 +1813,98 @@ def telegram_search_paths(root, port=18959):
         server.should_exit = True
 
 
+def news_since_last_visit(root, port=18957):
+    """What arrived, was deleted or edited since the last visit is counted, marked in the chat and one click away."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    busy, calm, errors = -1001111111111, -1002222222222, []
+
+    def write(kind, chat, number, text=None):
+        payload = {"text": text, "sender_id": 7, "sender_observation": {"id": 7, "display_name": "Ann Example"},
+                   "sent_at": "2026-12-31T%02d:%02d:00+00:00" % (number // 60 % 24, number % 60)} if text else {}
+        store.append(kind, payload, chat, number)
+
+    for chat, title in ((busy, "Busy group"), (calm, "Calm channel")):
+        store.set_target(chat, title, "supergroup", True)
+        for number in range(1, 11):
+            write("message.new", chat, number, "%s %d" % (title, number))
+    write("message.new", calm, 900, "the newest of all")
+    call(base, token, "GET", "/api/chats")
+    for number in range(11, 131):
+        write("message.new", busy, number, "Fresh %d" % number)
+    write("message.edited", busy, 40, "Pay to the second wallet")
+    write("message.deleted", busy, 20)
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.goto(base + "/start?lang=en")
+            page.wait_for_selector(".home-change >> nth=1")
+            rows = page.locator(".home-change").all_inner_texts()
+            marks = [page.inner_text(".home-news-count"), page.inner_text(".home-news-deleted").strip(),
+                     page.get_attribute(".rail-item[data-rail-view=chats]", "data-count")]
+            check("Home shows the deleted text, the text before and after an edit and the chats with new messages",
+                  "Fresh 20" in rows[0] and "Fresh 40" in rows[1] and "Pay to the second wallet" in rows[1]
+                  and marks == ["120", "1", "1"], (rows, marks))
+            page.locator(".home-change-list .home-change").first.click()
+            page.wait_for_selector("#msg-20.flash, #msg-20 .bubble:focus")
+            check("a click on a change opens the chat at this message", page.url.split("?")[0].endswith("/chats/%d" % busy)
+                  and page.evaluate("(()=>{const r=document.querySelector('#msg-20').getBoundingClientRect();return r.top>0&&r.bottom<innerHeight})()"),
+                  page.url)
+            wait_js(page, "() => !document.querySelector('.rail-item[data-rail-view=chats]').dataset.count")
+            for number in range(131, 134):
+                write("message.new", busy, number, "Later %d" % number)
+            page.goto(base + "/chats/%d?lang=en" % calm)
+            page.wait_for_selector("#chats-list .pill-new")
+            marks = page.locator("#chats-list .pill-new").all_inner_texts()
+            page.locator("[data-chat-list-view=new]").click()
+            shown = page.locator("#chats-list .chat-item .chat-item-title").all_inner_texts()
+            page.locator("#chats-list .chat-item:has(.pill-new) .chat-choice").click()
+            page.wait_for_selector(".chat-unseen")
+            after = page.evaluate("document.querySelector('.chat-unseen').nextElementSibling.id")
+            wait_js(page, "() => !document.querySelector('#chats-list .pill-new')")
+            check("the chat list counts new messages, filters by them, and the chat opens at a line before the first one",
+                  marks == ["3"] and sorted(shown) == ["Busy group", "Calm channel"] and after == "msg-131", (marks, shown, after))
+            for number in range(134, 300):
+                write("message.new", busy, number, "Night %d" % number)
+            page.goto(base + "/chats/%d?lang=en" % calm)
+            page.wait_for_selector("#chats-list .pill-new")
+            page.keyboard.press("Control+k")
+            page.wait_for_selector(".quick-chat .quick-new")
+            names = page.locator(".quick-chat .quick-label").all_inner_texts()
+            page.fill("#quick-search", "busy")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".chat-unseen")
+            place = page.evaluate("""(() => {const line = document.querySelector('.chat-unseen'), feed = document.querySelector('#chat-feed');
+                return [line.nextElementSibling.id, line.getBoundingClientRect().top - feed.getBoundingClientRect().top < feed.clientHeight / 2]})()""")
+            check("Ctrl+K offers the latest chats at once, and more news than one page still open at the first of them",
+                  sorted(names) == ["Busy group", "Calm channel"] and place == ["msg-134", True], (names, place))
+            write("message.new", busy, 300, "One more")
+            page.goto(base + "/chats/%d?lang=en" % calm)
+            page.locator("[data-chat-list-view=new]").click()
+            page.get_by_role("button", name="Mark all as read").click()
+            wait_js(page, "() => !document.querySelector('#chats-list .pill-new')")
+            check("everything can be marked as read at once", call(base, token, "GET", "/api/status")[1]["chats_with_news"] == 0
+                  and not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
 def chats_retry_target(root, port=18985):
     import urllib.parse
     import uvicorn
@@ -3501,6 +3593,8 @@ def main():
         domain_details(Path(folder) / "domain_details")
         print("-- telegram_search_paths", flush=True)
         telegram_search_paths(Path(folder) / "telegram_search_paths")
+        print("-- news_since_last_visit", flush=True)
+        news_since_last_visit(Path(folder) / "news_since_last_visit")
         print("-- chats_retry_target", flush=True)
         chats_retry_target(Path(folder) / "chats_retry_target")
         print("-- gate_and_investigation", flush=True)

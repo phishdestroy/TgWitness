@@ -12081,5 +12081,8 @@
   "Only the main administrator can change domain details.": "Solo el administrador principal puede cambiar los datos de dominios.",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} archivo(s) en espera: solo se copian los archivos con más de {days} días.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram ve la dirección del proxy, pero ninguna cuenta. Los chats privados y los grupos necesitan una cuenta.",
-  "The preview is saved.": "La vista previa está guardada."
+  "The preview is saved.": "La vista previa está guardada.",
+  "Unseen": "Sin ver",
+  "new deletions: {n}": "eliminaciones nuevas: {n}",
+  "No deletions or edits recorded yet.": "Aún no se han registrado eliminaciones ni ediciones."
 }

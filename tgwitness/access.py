@@ -196,6 +196,8 @@ POLICY = {
     "GET /api/search": ("view", "filter"),
     "GET /api/search/status": ("view", "filter"),
     "GET /api/chats": ("view", "filter"),
+    "GET /api/chats/changes": ("view", "filter"),
+    "POST /api/chats/seen": ("view", "filter"),
     "GET /api/notifications": ("view", "filter"),
     "GET /api/chats/{chat_id}/messages": ("view", "path"),
     "GET /api/chats/{chat_id}/messages/{message_id}/origin": ("view", "path"),

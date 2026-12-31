@@ -12020,5 +12020,8 @@
   "Only the main administrator can change domain details.": "เฉพาะผู้ดูแลหลักเท่านั้นที่เปลี่ยนข้อมูลโดเมนได้",
   "{count} file(s) wait: only files older than {days} days are copied.": "รออยู่ {count} ไฟล์: คัดลอกเฉพาะไฟล์ที่เก่ากว่า {days} วัน",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram เห็นที่อยู่ของพร็อกซี แต่ไม่เห็นบัญชีใด แชตส่วนตัวและกลุ่มต้องใช้บัญชี",
-  "The preview is saved.": "บันทึกตัวอย่างแล้ว"
+  "The preview is saved.": "บันทึกตัวอย่างแล้ว",
+  "Unseen": "ยังไม่ได้ดู",
+  "new deletions: {n}": "การลบใหม่: {n}",
+  "No deletions or edits recorded yet.": "ยังไม่มีการบันทึกการลบหรือการแก้ไข"
 }

@@ -12275,5 +12275,8 @@
   "Only the main administrator can change domain details.": "المسؤول الرئيسي وحده يستطيع تغيير تفاصيل النطاقات.",
   "{count} file(s) wait: only files older than {days} days are copied.": "ملفات تنتظر: {count}. لا تُنسخ إلا الملفات التي مضى عليها أكثر من {days} يومًا.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "يرى تيليجرام عنوان الوكيل، ولا يرى أي حساب. المحادثات الخاصة والمجموعات تحتاج إلى حساب.",
-  "The preview is saved.": "حُفظت المعاينة."
+  "The preview is saved.": "حُفظت المعاينة.",
+  "Unseen": "غير مطّلع عليها",
+  "new deletions: {n}": "عمليات حذف جديدة: {n}",
+  "No deletions or edits recorded yet.": "لم تُسجَّل أي عمليات حذف أو تعديل بعد."
 }

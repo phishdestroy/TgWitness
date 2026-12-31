@@ -12020,5 +12020,8 @@
   "Only the main administrator can change domain details.": "주 관리자만 도메인 정보를 변경할 수 있습니다.",
   "{count} file(s) wait: only files older than {days} days are copied.": "파일 {count}개가 대기 중입니다. {days}일보다 오래된 파일만 복사됩니다.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram은 프록시 주소를 보지만 계정은 보지 못합니다. 비공개 채팅과 그룹에는 계정이 필요합니다.",
-  "The preview is saved.": "미리보기가 저장되었습니다."
+  "The preview is saved.": "미리보기가 저장되었습니다.",
+  "Unseen": "미확인",
+  "new deletions: {n}": "새 삭제: {n}",
+  "No deletions or edits recorded yet.": "아직 기록된 삭제나 수정이 없습니다."
 }

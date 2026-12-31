@@ -12122,5 +12122,8 @@
   "Only the main administrator can change domain details.": "רק המנהל הראשי יכול לשנות את פרטי הדומיינים.",
   "{count} file(s) wait: only files older than {days} days are copied.": "קבצים ממתינים: {count}. מועתקים רק קבצים ישנים מ-{days} ימים.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "טלגרם רואה את כתובת הפרוקסי, אבל לא רואה חשבון. לצ'אטים פרטיים ולקבוצות נדרש חשבון.",
-  "The preview is saved.": "התצוגה המקדימה נשמרה."
+  "The preview is saved.": "התצוגה המקדימה נשמרה.",
+  "Unseen": "לא נצפו",
+  "new deletions: {n}": "מחיקות חדשות: {n}",
+  "No deletions or edits recorded yet.": "עדיין לא נרשמו מחיקות או עריכות."
 }

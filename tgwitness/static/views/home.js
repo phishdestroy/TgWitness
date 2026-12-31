@@ -23,10 +23,10 @@ export function taskInfo(activity) {
 
 const STOP_REASONS = {operator: 'Stopped from the panel', shutdown: 'TgWitness was shut down'};
 
-export function createHome({root, tr, node, getState, accountState, switchProfile, navigate, json, refresh, formatTime, busy, toast, humanSize, openChatIn, signInText, openJournal, openArchives,
-  go, openRecording, allowed, scopeName, filesText}) {
+export function createHome({root, tr, node, icon, getState, accountState, switchProfile, navigate, json, refresh, formatTime, busy, toast, humanSize, openChatIn, signInText, openJournal, openArchives,
+  go, openRecording, allowed, scopeName, filesText, openMessage, markSeen}) {
   let session = null;
-  const resources = {activity: {interval: 60000}, live: {interval: 10000}, sources: {interval: 60000}};
+  const resources = {activity: {interval: 60000}, live: {interval: 10000}, sources: {interval: 60000}, changes: {interval: 15000, path: 'chats/changes'}};
   const sessionKey = () => getState().workspaceRevision + ':' + getState().profile;
   window.addEventListener('tgwitness:lock', () => resetSession(null));
 
@@ -58,7 +58,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     resource.request = request;
     if (force) render();
     try {
-      const next = await json('overview/' + name, undefined, {profile, signal: request.signal});
+      const next = await json(resource.path || 'overview/' + name, undefined, {profile, signal: request.signal});
       if (!current()) return;
       resource.value = next; resource.loadedAt = Date.now(); resource.error = false; resource.retryAt = 0;
     } catch (error) {
@@ -269,6 +269,76 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
                    stat(tr('{n} s', {n: number(live.floodwait_today.seconds)}), tr('Telegram waits today'), live.floodwait_today.seconds > 0));
       box.append(strip, node('p', 'home-note', tr('Averages over the last 5 minutes. Waits are the pauses Telegram requested since midnight UTC.')));
     }
+    return box;
+  }
+
+  let changeKind = 'all';
+  function changeRow(state, item) {
+    const row = node('li'), open = node('button', 'home-change'), mark = node('span', 'home-change-mark'), body = node('span', 'home-change-body');
+    open.type = 'button'; open.dataset.kind = item.kind; open.classList.toggle('is-new', !!item.new);
+    mark.append(icon(item.kind === 'deleted' ? 'trash' : 'edit'));
+    const head = node('span', 'home-change-head');
+    head.append(node('span', 'home-change-kind', tr(item.kind === 'deleted' ? 'Deleted' : 'Edited')),
+      node('strong', '', item.title || tr('Chat {id}', {id: item.chat_id})));
+    if (item.times > 1) head.append(node('span', 'home-change-times', '×' + number(item.times)));
+    head.append(clock(item.at, 'ago'));
+    const shown = value => window.TgWitnessPrivacy.preview(value), text = node('span', 'home-change-text');
+    if (item.sender && item.sender !== item.title) text.append(node('span', 'home-change-sender', item.sender + ': '));
+    if (item.before) text.append(node('del', '', shown(item.before)), document.createTextNode(' '));
+    if (item.text) text.append(item.before ? node('ins', '', shown(item.text)) : document.createTextNode(shown(item.text)));
+    else {text.classList.add('is-empty'); text.append(tr(item.saved ? 'Media or service message' : 'Content was not saved.'));}
+    body.append(head, text); open.append(mark, body);
+    open.addEventListener('click', () => busy(open, () => openMessage(state.profile, item.chat_id, item.message_id)));
+    row.append(open);
+    return row;
+  }
+
+  function changesCard(state) {
+    const data = resources.changes.value;
+    if (!data) return null;
+    const every = [...data.deleted, ...data.edited].sort((a, b) => b.seq - a.seq);
+    if (!every.length && !data.chats.length) return null;
+    const box = node('section', 'home-card home-changes'), head = node('div', 'home-heading');
+    head.append(node('h2', '', tr('Recent changes')));
+    const kinds = node('div', 'segmented');
+    kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', tr('Filters'));
+    for (const [kind, label] of [['all', 'All'], ['deleted', 'Deletions'], ['edited', 'Edits']]) {
+      const button = node('button', '', tr(label));
+      button.type = 'button'; button.setAttribute('aria-pressed', String(kind === changeKind));
+      button.addEventListener('click', () => {changeKind = kind; render();});
+      kinds.append(button);
+    }
+    if (data.deleted.length && data.edited.length) head.append(kinds); else changeKind = 'all';
+    if (data.chats.length || every.some(item => item.new)) {
+      const read = node('button', 'text-link home-changes-read', tr('Mark all as read'));
+      read.type = 'button';
+      read.addEventListener('click', () => busy(read, async () => {await markSeen(); await loadResource('changes', true);}));
+      head.append(read);
+    }
+    const columns = node('div', 'home-changes-columns'), list = node('ul', 'home-change-list');
+    list.append(...(changeKind === 'all' ? every : data[changeKind]).slice(0, 6).map(item => changeRow(state, item)));
+    if (!list.children.length) columns.append(node('p', 'home-empty', tr('No deletions or edits recorded yet.'))); else columns.append(list);
+    if (data.chats.length) {
+      const side = node('div', 'home-chat-column'), fresh = node('ul', 'home-chat-list');
+      side.append(node('h3', '', tr('New messages')), fresh);
+      for (const chat of data.chats) {
+        const row = node('li'), open = node('button', 'home-chat-open'), marks = node('span', 'home-news');
+        open.type = 'button';
+        if (chat.new_deleted) {
+          const gone = node('span', 'home-news-deleted'), label = tr('new deletions: {n}', {n: number(chat.new_deleted)});
+          gone.title = label; gone.setAttribute('aria-label', label); gone.append(icon('trash'), document.createTextNode(number(chat.new_deleted))); marks.append(gone);
+        }
+        if (chat.new) {
+          const fresh = node('span', 'home-news-count', number(chat.new));
+          fresh.title = tr('new: {n}', {n: number(chat.new)}); marks.append(fresh);
+        }
+        open.append(node('span', 'home-chat-name', chat.title || tr('Chat {id}', {id: chat.chat_id})), marks);
+        open.addEventListener('click', () => busy(open, () => openChatIn(state.profile, chat.chat_id)));
+        row.append(open); fresh.append(row);
+      }
+      columns.append(side); columns.classList.add('has-news');
+    }
+    box.append(head, columns);
     return box;
   }
 
@@ -629,6 +699,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       const control = !focused && root.contains(document.activeElement) && document.activeElement.matches('button, a[href], [tabindex]') ? focusMark(document.activeElement) : null;
       if (!document.hidden && state.view === 'start') loadResource('activity');
       if (!document.hidden && state.view === 'start') loadResource('live');
+      if (!document.hidden && state.view === 'start') loadResource('changes');
       if (!document.hidden && state.view === 'start') loadResource('sources');
       if (!ticker) ticker = setInterval(tick, 1000);
       const profiles = (state.profiles && state.profiles.length) ? state.profiles.map(profile => profile.id === state.profile ? {...profile, collector: state.status.collector} : profile)
@@ -657,7 +728,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
       // One healthy account: its card only repeats the hero above, so the short view leaves it out.
       root.classList.toggle('home-single', profiles.length === 1 && !accounts.querySelector('.home-warning, .home-progress'));
       root.classList.toggle('home-fresh', profiles.length === 1 && !state.status.collector?.has_session && !Object.keys(state.status.stats?.counts || {}).some(kind => kind.startsWith('message.')));
-      root.replaceChildren(...[hero(state), summary(state), courtLine(), layout, more].filter(Boolean));
+      root.replaceChildren(...[hero(state), summary(state), changesCard(state), courtLine(), layout, more].filter(Boolean));
       if (focused) {
         const button = root.querySelector('[data-overview-retry="' + focused + '"]');
         const target = button && !button.disabled ? button : root.querySelector(focused === 'activity' ? '.home-chart h2' : focused === 'sources' ? '.home-sources h2' : '.home-hero h2');

@@ -12020,5 +12020,8 @@
   "Only the main administrator can change domain details.": "Hanya administrator utama yang dapat mengubah detail domain.",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} file menunggu: hanya file yang lebih lama dari {days} hari yang disalin.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram melihat alamat proxy, tetapi tidak melihat akun. Chat pribadi dan grup memerlukan akun.",
-  "The preview is saved.": "Pratinjau disimpan."
+  "The preview is saved.": "Pratinjau disimpan.",
+  "Unseen": "Belum dilihat",
+  "new deletions: {n}": "penghapusan baru: {n}",
+  "No deletions or edits recorded yet.": "Belum ada penghapusan atau pengeditan yang tercatat."
 }

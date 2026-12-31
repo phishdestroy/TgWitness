@@ -12071,5 +12071,8 @@
   "Only the main administrator can change domain details.": "Domen ma’lumotlarini faqat bosh administrator o‘zgartira oladi.",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} ta fayl kutmoqda: faqat {days} kundan eski fayllar nusxalanadi.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram proksi manzilini ko‘radi, akkauntni emas. Shaxsiy chatlar va guruhlar uchun akkaunt kerak.",
-  "The preview is saved.": "Oldindan ko‘rish saqlandi."
+  "The preview is saved.": "Oldindan ko‘rish saqlandi.",
+  "Unseen": "Ko‘rilmagan",
+  "new deletions: {n}": "yangi o‘chirishlar: {n}",
+  "No deletions or edits recorded yet.": "Hali o‘chirish yoki tahrir qayd etilmagan."
 }

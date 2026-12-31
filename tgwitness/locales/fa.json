@@ -12071,5 +12071,8 @@
   "Only the main administrator can change domain details.": "فقط مدیر اصلی می‌تواند جزئیات دامنه‌ها را تغییر دهد.",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} فایل در انتظار است: فقط فایل‌های قدیمی‌تر از {days} روز کپی می‌شوند.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "تلگرام نشانی پروکسی را می‌بیند، اما هیچ حسابی را نمی‌بیند. گفت‌وگوهای خصوصی و گروه‌ها به حساب نیاز دارند.",
-  "The preview is saved.": "پیش‌نمایش ذخیره شد."
+  "The preview is saved.": "پیش‌نمایش ذخیره شد.",
+  "Unseen": "دیده‌نشده",
+  "new deletions: {n}": "حذف‌های جدید: {n}",
+  "No deletions or edits recorded yet.": "هنوز هیچ حذف یا ویرایشی ثبت نشده است."
 }

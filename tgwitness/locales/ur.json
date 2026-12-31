@@ -12071,5 +12071,8 @@
   "Only the main administrator can change domain details.": "صرف مرکزی منتظم ڈومین کی تفصیلات بدل سکتا ہے۔",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} فائلیں انتظار میں ہیں: صرف {days} دن سے پرانی فائلیں کاپی ہوتی ہیں۔",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "ٹیلیگرام پراکسی کا پتہ دیکھتا ہے، کوئی اکاؤنٹ نہیں۔ نجی چیٹس اور گروپس کے لیے اکاؤنٹ درکار ہے۔",
-  "The preview is saved.": "پیش منظر محفوظ ہو گیا۔"
+  "The preview is saved.": "پیش منظر محفوظ ہو گیا۔",
+  "Unseen": "نہ دیکھے گئے",
+  "new deletions: {n}": "نئی حذف شدگیاں: {n}",
+  "No deletions or edits recorded yet.": "ابھی تک کوئی حذف یا ترمیم ریکارڈ نہیں ہوئی۔"
 }

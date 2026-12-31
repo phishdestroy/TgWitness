@@ -147,9 +147,9 @@ const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).t
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=26')),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=27')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
-  homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
+  homeView=module.createHome({root:$('home-dashboard'),tr,node,icon,openMessage,markSeen:()=>markChatsSeen(),getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
     openChatIn:(profile,chat)=>openChatIn(profile,chat),openArchives:openAccountArchives,go:goPlace,openRecording:openRecordingSettings,
     allowed:viewAllowed,scopeName,filesText:()=>state.status?.capture?.download_media?mediaLimitText(state.status.capture,true):tr('Off')});
@@ -699,7 +699,7 @@ const timeReady=import("./core/time.js?v=2").then(({createTimeFormatter})=>{
     updateTimes();window.dispatchEvent(new CustomEvent("tgwitness:time-zone",{detail:{zone:panelTime.zone}}));
   });
 });
-const shellReady=import("./components/shell.js?v=rail6").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
+const shellReady=import("./components/shell.js?v=rail7").then(({createResponsiveShell})=>createResponsiveShell({node,icon,tr}));
 let connectionNotice=null;
 const connectionReady=import('./components/connection-notice.js').then(({createConnectionNotice})=>{
   connectionNotice=createConnectionNotice({host:document.querySelector('.topbar').parentElement,tr,retry:()=>refreshStatus(),
@@ -1421,9 +1421,27 @@ function selectQuick(index){
   quickSearch.setAttribute("aria-activedescendant",options[quickIndex].id);
   options[quickIndex].scrollIntoView({block:"nearest"});
 }
+let quickChats=[],quickChatsKey='';
+function quickChat(chat){
+  const item=node("div","quick-option quick-chat");item.id="quick-option-chat-"+chat.chat_id;item.setAttribute("role","option");item.dataset.action="chat-"+chat.chat_id;
+  const title=chat.title||tr('Chat {id}',{id:chat.chat_id});
+  item.append(avatarNode(chat.chat_id,title),node("span","quick-label",title));
+  if(chat.new)item.append(node("b","quick-new",chat.new>999?"999+":String(chat.new)));
+  item.append(icon("chevron"));
+  item.addEventListener("click",()=>{quickDialog.close();busy(null,()=>openChatIn(state.profile,chat.chat_id));});quickResults.append(item);
+}
+async function loadQuickChats(){
+  const key=quickSession();
+  if(!viewAllowed('chats'))return;
+  try{const result=await json('chats');if(key!==quickSession()||!quickDialog.open)return;quickChats=result.chats;}catch{return;}
+  const chosen=quickResults.children[quickIndex]?.id;renderQuick();
+  const index=[...quickResults.children].findIndex(item=>item.id===chosen);if(chosen&&index>0&&quickSearch.value)selectQuick(index);
+}
 function renderQuick(){
+  if(quickChatsKey!==quickSession()){quickChats=state.chats;quickChatsKey=quickSession();}
   quickResults.replaceChildren();
   const query=quickSearch.value.trim().toLocaleLowerCase();
+  if(!query&&viewAllowed('chats'))for(const chat of [...quickChats].sort((a,b)=>(Date.parse(b.last_message_at||0)||0)-(Date.parse(a.last_message_at||0)||0)).slice(0,6))quickChat(chat);
   for(const [index,nav] of [...document.querySelectorAll(".sidebar .nav")].entries()){
     if(nav.hidden)continue;
     const rank={simple:0,standard:1,expert:2}, hiddenLevel=rank[nav.dataset.level]>rank[document.documentElement.dataset.uiLevel];
@@ -1455,8 +1473,7 @@ function renderQuick(){
     };
     for(const profile of state.profiles.filter(p=>!p.error_type&&(p.label+" "+p.id).toLowerCase().includes(query)).slice(0,8))
       option("workspace-"+profile.id,profile.label,tr("Accounts"),()=>switchProfile(profile.id));
-    for(const chat of (state.status?.targets||[]).filter(c=>(c.title+" "+c.chat_id).toLowerCase().includes(query)).slice(0,12))
-      option("chat-"+chat.chat_id,chat.title,String(chat.chat_id),async()=>{navigate("chats");await refreshChats();await openChat(chat.chat_id);});
+    for(const chat of (quickChats.length?quickChats:state.status?.targets||[]).filter(c=>((c.title||"")+" "+c.chat_id).toLocaleLowerCase().includes(query)).slice(0,12))quickChat(chat);
     const text=quickSearch.value.trim().slice(0,200);
     if(viewAllowed('parameters')&&quickCatalogKey===quickSession())for(const item of quickCatalog.filter(item=>item.search.includes(query)).slice(0,12))
       option('parameter-'+item.key,item.label,item.groupLabel+' · '+item.key,async()=>{
@@ -1489,7 +1506,7 @@ function toggleQuick(){
   if(quickDialog.open){quickDialog.close();return;}
   if($("workspace").hidden||$("workspace").inert||document.querySelector("dialog[open]")||!$("detail-drawer").hidden)return;
   closeNotifications();cancelQuickCatalog();quickSearch.value="";
-  quickDialog.showModal();renderQuick();quickSearch.focus();void loadQuickCatalog();
+  quickDialog.showModal();renderQuick();quickSearch.focus();void loadQuickCatalog();void loadQuickChats();
 }
 document.querySelectorAll("[data-quick-open]").forEach(button=>button.addEventListener("click",toggleQuick));
 $("quick-close").addEventListener("click",()=>quickDialog.close());
@@ -1797,6 +1814,7 @@ const sessionWarningsReady=import("./components/session-warnings.js?v=1").then((
 });
 sessionWarningsReady.catch(error=>toast(error.message,true));
 function renderStatus() {
+  renderNews();
   const s=state.status,c=s.collector;
   renderFavicon();
   $("workspace").dataset.demo=String(!!s.demo);
@@ -2061,11 +2079,14 @@ $("accounts-route-advice-apply").addEventListener("click",event=>busy(event.curr
   connectionView.preset({scope:(state.profiles||[]).length>1?'all':'account',mode:'warp'});
 }));
 window.TgWitnessOpenGroup=openGroup;
-async function openChatIn(profileId,chatId){
+async function openChatIn(profileId,chatId,options={}){
   if(state.profile!==profileId&&await switchProfile(profileId)===false)return false;
   if(state.profile!==profileId||!state.token)return false;
-  await navigate('chats',{load:false,history:false});await refreshChats(false,chatId);
-  return await openChat(chatId)!==false;
+  await navigate('chats',{load:false,history:false});await refreshChats(false,chatId,true,options);
+  return await openChat(chatId,options)!==false;
+}
+async function openMessage(profileId,chatId,messageId){
+  if(await openChatIn(profileId,chatId,{position:false})&&messageId)await jumpToMessageNumber(messageId);
 }
 let exportPreselect=null;
 async function exportTogether(profileId,chatId,members){
@@ -6288,7 +6309,7 @@ async function openRecordingSettings(){
 }
 const exportRunning=()=>multiRunning()&&state.multi.chat_id===state.chat||state.status?.collector.chat_export?.phase==="running";
 let chatListRequest=0;
-async function refreshChats(refresh=false,wanted=null,messages=true){
+async function refreshChats(refresh=false,wanted=null,messages=true,options={}){
   if(!state.status||state.view!=='chats')return;
   const revision=state.workspaceRevision,request=++chatListRequest,previousChat=state.chat;
   const current=()=>request===chatListRequest&&revision===state.workspaceRevision&&state.view==='chats';
@@ -6311,8 +6332,50 @@ async function refreshChats(refresh=false,wanted=null,messages=true){
   renderChatsList();
   if(state.chat===null){renderChatEmpty();return;}
   if(!messages&&state.chat===previousChat){renderChat();return;}
-  return await loadChatMessages(refresh?"refresh":"open");
+  const loaded=await loadChatMessages(refresh?"refresh":"open");
+  if(loaded)await lookAtChat(options);
+  return loaded;
 }
+const unseenFrom=new Map();let lookedAt=-1;
+function newsCount(){return state.view==='chats'&&state.chatsLoaded?state.chats.filter(chat=>chat.new||chat.new_deleted).length:state.status?.chats_with_news||0;}
+function renderNews(){
+  const nav=document.querySelector('.sidebar .nav[data-view="chats"]'),count=state.status?newsCount():0;
+  let mark=nav.querySelector('.nav-news');
+  if(!count){mark?.remove();return;}
+  if(!mark){mark=node('b','nav-news');nav.append(mark);}
+  const text=count>99?'99+':String(count);
+  if(mark.textContent!==text){mark.title=tr('new: {n}',{n:count.toLocaleString(LANG)});mark.textContent=text;}
+}
+async function markChatsSeen(id=null){
+  const profile=state.profile,revision=state.workspaceRevision;
+  await json('chats/seen',{chat_ids:id===null?null:[id]},{profile});
+  if(profile!==state.profile||revision!==state.workspaceRevision)return;
+  for(const chat of state.chats)if(id===null||chat.chat_id===id)Object.assign(chat,{new:0,new_deleted:0});
+  if(state.status)state.status.chats_with_news=id===null?0:state.chats.filter(chat=>chat.new||chat.new_deleted).length;
+  renderChatsList();renderNews();
+}
+async function lookAtChat({position=true}={}){
+  const id=state.chat,chat=state.chats.find(item=>item.chat_id===id),generation=chatGeneration,first=lookedAt!==generation;
+  if(!chat||window.TGW_ONLINE_DEMO||document.hidden||viewQuery('chats','.chats-shell').dataset.panel!=='chat')return false;
+  const feed=$('chat-feed'),key=state.profile+':'+id;
+  if(!first&&(state.chatNextAfter!==null||feed.scrollHeight-feed.scrollTop-feed.clientHeight>=80))return false;
+  lookedAt=generation;
+  if(first&&chat.new&&chat.seen_message)unseenFrom.set(key,chat.seen_message);
+  if(chat.new||chat.new_deleted)markChatsSeen(id).catch(()=>{});
+  const after=unseenFrom.get(key);
+  if(!first||after===undefined||state.chatFilter!=='all'||state.chatSearch||state.chatAuthor!==null)return false;
+  renderChatFeed();
+  if(!position)return false;
+  if(state.chatMessages[0]?.message_id>after&&state.chatNextBefore!==null){
+    if(!await loadChatMessages('around',after))return false;
+    if(!feed.querySelector('.chat-unseen')&&state.chatNextAfter!==null)await loadChatMessages('newer');
+  }
+  if(generation!==chatGeneration)return false;
+  const line=feed.querySelector('.chat-unseen');
+  if(line)feed.scrollTop+=line.getBoundingClientRect().top-feed.getBoundingClientRect().top-48;
+  return !!line;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.view==='chats'&&state.status&&chatReady)lookAtChat().catch(()=>{});});
 let chatListView=null;
 const secretAllowed=()=>viewAllowed('secret-chats')&&!window.TGW_ONLINE_DEMO&&!state.status?.demo;
 async function openSecretChat(id,start=false){
@@ -6320,7 +6383,7 @@ async function openSecretChat(id,start=false){
   if(revision!==state.workspaceRevision||state.view!=='secret-chats')return;
   if(start)secretChatsView?.startNew();else await secretChatsView?.selectChat(id);
 }
-const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram9m')).then(({createChatList})=>{
+const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram9n')).then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
     adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic,
@@ -6342,10 +6405,10 @@ const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram9m'))
         if(first)await startFirst({profile,revision});await refreshStatus();await refreshChats();}},
     secret:{allowed:secretAllowed,load:()=>json('secret-chats'),open:id=>openSecretChat(id)},
     observation:()=>{const s=state.status;return {off:!!s&&!s.demo&&accountState?.(s).kind==='paused',canStart:!$('collector-toggle').disabled&&!$('collector-toggle').hidden};},
-    startObservation:()=>$('collector-toggle').click()});
+    startObservation:()=>$('collector-toggle').click(),markSeen:()=>markChatsSeen()});
   return chatListView;
 });
-function renderChatsList(){chatListView?.render();}
+function renderChatsList(){chatListView?.render();renderNews();}
 $("chat-back").addEventListener("click",()=>{
   viewQuery("chats",".chats-shell").dataset.panel="list";
   const row=viewQueries("chats",".chat-item").find(item=>item.dataset.chat===String(state.chat))?.querySelector(".chat-choice");
@@ -6365,6 +6428,7 @@ document.querySelectorAll("[data-demo-filter]").forEach(button=>button.addEventL
   $("chat-feed").scrollTop=0;
 })));
 function beginChat(id){
+  if(id!==state.chat)unseenFrom.delete(state.profile+':'+state.chat);
   setChatReturn(null);
   $("export-dialog").close("cancel");
   $("chat-history-feedback")?.remove();
@@ -6413,8 +6477,8 @@ async function openChat(id,options={}){
   if(focused&&focused!==document.body&&focused.checkVisibility?.()===false&&$("chat-back").checkVisibility?.())$("chat-back").focus({preventScroll:true});
   beginChat(id);if(options.history!==false)window.TgWitnessRouter?.record({view:"chats",chatId:id,seq:null});const loaded=await loadChatMessages("open");
   if(loaded)loadChatProfile().catch(()=>{});
-  const place=chatPositions.get(state.profile+":"+id);
-  if(loaded&&place&&state.chat===id&&options.position!==false)await showChatMessage(place.id,{offset:place.offset,flash:false}).catch(()=>{});
+  const place=chatPositions.get(state.profile+":"+id),fresh=loaded&&state.chat===id&&await lookAtChat(options);
+  if(loaded&&!fresh&&place&&state.chat===id&&options.position!==false)await showChatMessage(place.id,{offset:place.offset,flash:false}).catch(()=>{});
   const s=state.status,c=s?.collector,info=state.chats.find(chat=>chat.chat_id===id),key=state.profile+":"+id;
   if(loaded&&state.chat===id&&state.chatFilter==="all"&&!state.chatSearch&&state.chatAuthor===null&&!state.chatMessages.length&&info?.enabled&&c?.running&&!s.demo&&!(s.scope?.mode==="selected"&&s.scope?.strict)&&may("sources")&&!chatAutoLoaded.has(key)){
     chatAutoLoaded.add(key);loadHistory(null,100,null,true).catch(()=>{});
@@ -7009,7 +7073,7 @@ function renderChatFeed(){
   const sentAt=m=>m.sent_at||m.versions[0]?.observed_at||m.deleted_observed_at,instant=m=>{const value=sentAt(m);return value?new Date(value).getTime():0;};
   const joins=(a,b)=>!!a&&!!b&&!a.service_action&&!b.service_action&&(a.sender?.id??null)!==null&&a.sender?.id===b.sender?.id&&
     panelTime.dayKey(sentAt(a))===panelTime.dayKey(sentAt(b))&&instant(b)>=instant(a)&&instant(b)-instant(a)<300000;
-  let lastDay=null,lastShown=null;
+  let lastDay=null,lastShown=null,unseen=state.chatFilter==='all'&&!state.chatSearch&&state.chatAuthor===null?unseenFrom.get(state.profile+':'+state.chat):undefined;
   const marking=chatGaps&&state.chatFilter==="all"&&!state.chatSearch&&state.chatAuthor===null,marksBefore=new Map();
   if(marking){
     const times=shown.map(m=>new Date(m.sent_at||m.versions[0]?.observed_at||NaN).getTime()).filter(Number.isFinite),edge=time=>new Date(time).toISOString().replace('Z','+00:00');
@@ -7023,6 +7087,10 @@ function renderChatFeed(){
   shown.forEach((m,index)=>{
     const when=sentAt(m),day=panelTime.dayKey(when);
     const marks=marksBefore.get(m.message_id);if(marks)next.push(...marks);
+    if(unseen!==undefined&&m.message_id>unseen){
+      if(index||state.chatNextBefore===null)next.push(feed.querySelector('.chat-unseen')||node('div','chat-unseen',tr('New messages')));
+      unseen=undefined;
+    }
     if(day!==lastDay){const chip=days.get(day)||node("div","chat-day"),label=fmtDay(when);chip.dataset.day=day;
       if(chip.textContent!==label)chip.textContent=label;chip.title=panelTime.fullDay(when);next.push(chip);lastDay=day;}
     if(m.service_action){const service=node("div","chat-service",serviceActor(m)+" "+serviceDetail(m)+" · ");service.id='msg-'+m.message_id;service.append(timeNode(when,"","clock"));

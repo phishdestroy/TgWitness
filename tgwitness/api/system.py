@@ -2,6 +2,7 @@ from .. import __version__
 from .. import dossier
 from .. import i18n
 from .. import interactions
+from .. import seen
 from .. import tuning
 from ..access import POLICY
 from ..access import Refused
@@ -246,6 +247,7 @@ async def status(request: Request, *, ctx=Depends(current_context)):
     collector_status, parts, targets = ctx.scoped_status(ctx.app, allowed)
     principal = request.state.principal
     collector_status, parts = status_parts(principal, collector_status, parts, allowed)
+    news = {chat for chat, item in seen.news(store, principal.owner).items() if item["new"] or item["new_deleted"]}
     result = {
         "workspace_id": ctx.profile_id,
         "demo": store.get_setting("demo", False),
@@ -285,6 +287,7 @@ async def status(request: Request, *, ctx=Depends(current_context)):
         "fingerprint": fingerprint(vault.public_key),
         "limitations": LIMITS,
         "chats_limited": allowed is not None,
+        "chats_with_news": len(news if allowed is None else news & set(allowed)),
         "assurance": bool(ctx.app.state.assurance),
         "me": principal.public(),
     }

@@ -6,7 +6,7 @@ const MEDIA_NAMES = {MessageMediaPhoto: 'Photo', MessageMediaDocument: 'File', M
   MessageMediaStory: 'Story', sticker: 'Sticker', video: 'Video', voice: 'Voice message'};
 
 export function createChatList({root, tr, node, icon, avatarNode, timeNode, getState, getSession,
-  may, json, refreshStatus, openChat, toast, viewState, reload, adds = {}, secret = null, observation = null, startObservation = null}) {
+  may, json, refreshStatus, openChat, toast, viewState, reload, adds = {}, secret = null, observation = null, startObservation = null, markSeen = null}) {
   const find = id => root.querySelector('#' + id), search = find('chat-search'), list = find('chats-list');
   const pageSize = 80, collator = new Intl.Collator(document.documentElement.lang || undefined, {numeric: true, sensitivity: 'base'});
   let visibleLimit = pageSize;
@@ -14,6 +14,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
   const views = node('div', 'chat-list-views'); views.setAttribute('role', 'group'); views.setAttribute('aria-label', tr('Filters'));
   const viewChoices = [
     ['all', tr('All'), tr('Chats')],
+    ['new', tr('Unseen'), tr('New messages')],
     ['secret', tr('Pseudo-secret'), tr('Pseudo-secret')],
     ['priority', tr('Priority'), tr('Priority')],
     ['changes', tr('Changes'), tr('Edits') + ' · ' + tr('Deletions')],
@@ -40,7 +41,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     labelNode.append(node('span', '', tr(label)), select); fields.append(labelNode); return select;
   }
   const kind = selectField('chat-list-kind', 'Type', [['', 'All'], ['channel', 'Channels'], ['group', 'Groups'], ['bot', 'Bots'], ['private', 'Private chats']]);
-  const status = selectField('chat-list-state', 'State', [['', 'All'], ['changes', 'Changes'], ['attention', 'Needs attention'], ['active', 'Collecting'], ['loading', 'Loading history'], ['retry', 'Retry'], ['pending', 'Pending media'], ['failed', 'Failed media'], ['restricted', 'Restricted'], ['lost', 'Access to the chat lost'], ['auto', 'Auto-discovered'], ['unconfirmed', 'Access unconfirmed'], ['excluded', 'Excluded'], ['paused', 'Paused'], ['priority', 'Priority'], ['secret', 'Pseudo-secret']]);
+  const status = selectField('chat-list-state', 'State', [['', 'All'], ['new', 'Unseen'], ['changes', 'Changes'], ['attention', 'Needs attention'], ['active', 'Collecting'], ['loading', 'Loading history'], ['retry', 'Retry'], ['pending', 'Pending media'], ['failed', 'Failed media'], ['restricted', 'Restricted'], ['lost', 'Access to the chat lost'], ['auto', 'Auto-discovered'], ['unconfirmed', 'Access unconfirmed'], ['excluded', 'Excluded'], ['paused', 'Paused'], ['priority', 'Priority'], ['secret', 'Pseudo-secret']]);
   const wait = node('p', 'chat-list-wait'); wait.hidden = true; wait.setAttribute('role', 'status');
   const off = node('div', 'chat-list-off'), offStart = node('button', 'secondary small', tr('Start observation'));
   off.hidden = true; off.setAttribute('role', 'status'); offStart.type = 'button';
@@ -51,7 +52,12 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
   const results = node('div', 'chat-list-results'), resultCount = node('span'), clear = node('button', 'text-link', tr('Clear filters'));
   resultCount.setAttribute('role', 'status'); resultCount.setAttribute('aria-atomic', 'true');
   clear.type = 'button'; clear.addEventListener('click', () => {resetFilters(); changed(); search.focus();});
-  results.append(resultCount, clear);
+  const markAll = node('button', 'text-link', tr('Mark all as read')); markAll.type = 'button';
+  markAll.addEventListener('click', async () => {
+    markAll.disabled = true;
+    try {await markSeen?.();} catch (error) {if (error.name !== 'StaleView') toast(error.message, true);} finally {markAll.disabled = false;}
+  });
+  results.append(resultCount, markAll, clear);
   controls.append(views, filters, activeFilters, results); root.querySelector('.chat-search').after(controls);
   controls.after(off, wait);
   const linkBox = root.querySelector('.chat-open'); list.before(linkBox);
@@ -290,6 +296,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     if (mode === 'restricted') return restrictions(chat).length > 0;
     if (mode === 'loading') return !!chat.intake_state;
     if (mode === 'retry') return chat.intake_state === 'retry';
+    if (mode === 'new') return chat.new > 0 || chat.new_deleted > 0;
     if (mode === 'changes') return chat.edited > 0 || chat.deleted > 0;
     if (mode === 'attention') return ['access_unconfirmed', 'access_lost'].includes(sourceOf(chat)?.state)
       || chat.missing > 0 || chat.media_queue?.failed > 0 || chat.intake_state === 'retry' || restrictions(chat).length > 0;
@@ -340,9 +347,11 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
       : media ? (chat.last_sender ? chat.last_sender + ': ' : '') + media : tr(chat.messages ? 'Media or service message' : 'No messages saved yet')), badges);
     const deleted = typeof chat.deleted_saved === 'number' ? [chat.deleted_saved ? tr('{n} deleted, text kept', {n: chat.deleted_saved}) : '',
       chat.deleted_unsaved ? tr('{n} deleted before saving', {n: chat.deleted_unsaved}) : ''].filter(Boolean).join(', ') : tr('{n} deleted', {n: chat.deleted});
-    if (chat.deleted) badges.append(badge('pill-deleted', deleted, chat.deleted, 'trash'));
+    if (chat.new_deleted) badges.append(badge('pill-deleted is-new', tr('new deletions: {n}', {n: chat.new_deleted}) + ' · ' + deleted, '+' + chat.new_deleted, 'trash'));
+    else if (chat.deleted) badges.append(badge('pill-deleted', deleted, chat.deleted, 'trash'));
     if (chat.missing) badges.append(badge('pill-missing', tr('{n} not found on recheck', {n: chat.missing}), chat.missing, 'question'));
     if (chat.edited) badges.append(badge('pill-edited', tr('{n} edited', {n: chat.edited}), chat.edited, 'edit'));
+    if (chat.new) badges.append(badge('pill-new', tr('new: {n}', {n: chat.new.toLocaleString()}), chat.new > 999 ? '999+' : chat.new));
     const progress = node('span', 'chat-item-status'), state = chat.collectionState;
     const running = !!getState().status?.collector?.running;
     const label = {excluded: 'Excluded', unconfirmed: 'Access unconfirmed', lost: 'Access to the chat lost', paused: running ? 'Paused' : ''}[state];
@@ -424,7 +433,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     const watch = observation?.() || {};
     off.hidden = !watch.off || !state.chats.length; offStart.disabled = !watch.canStart;
     addButton.hidden = !addChoices().length;
-    const chats = candidates.filter(chat => !status.value || stateMatches(chat, status.value)).sort(compare);
+    const chats = candidates.filter(chat => !status.value || stateMatches(chat, status.value) || status.value === 'new' && chat.chat_id === state.chat).sort(compare);
     const existing = new Map([...list.children].map(row => [row.dataset.chat, row]));
     const focused = list.contains(document.activeElement) ? document.activeElement.closest('.chat-item')?.dataset.chat : null;
     const shown = chats.filter((chat, index) => index < visibleLimit || chat.chat_id === state.chat || String(chat.chat_id) === focused);
@@ -466,6 +475,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     const text = tr('Chats') + ': ' + amount;
     if (resultCount.textContent !== text) resultCount.textContent = text;
     clear.hidden = !terms.length && !selected;
+    markAll.hidden = status.value !== 'new' || !state.chats.some(chat => chat.new || chat.new_deleted);
     results.hidden = !terms.length && !selected;
   }
   function renderFilters() {

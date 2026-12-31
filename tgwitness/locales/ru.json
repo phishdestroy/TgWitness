@@ -12158,5 +12158,8 @@
   "Only the main administrator can change domain details.": "Изменять сведения о доменах может только главный администратор.",
   "{count} file(s) wait: only files older than {days} days are copied.": "Ждут своей очереди: {count}. Копируются только файлы старше {days} дн.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram видит адрес прокси, но не аккаунт. Для закрытых чатов и групп нужен аккаунт.",
-  "The preview is saved.": "Предпросмотр сохранён."
+  "The preview is saved.": "Предпросмотр сохранён.",
+  "Unseen": "Новые",
+  "new deletions: {n}": "новых удалений: {n}",
+  "No deletions or edits recorded yet.": "Удалений и изменений пока не записано."
 }

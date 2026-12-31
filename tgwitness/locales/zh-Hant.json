@@ -12020,5 +12020,8 @@
   "Only the main administrator can change domain details.": "只有主要管理員可以變更網域資訊。",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} 個檔案在等待:只複製超過 {days} 天的檔案。",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram 看得到代理伺服器的位址,但看不到任何帳號。私人聊天和群組需要帳號。",
-  "The preview is saved.": "預覽已儲存。"
+  "The preview is saved.": "預覽已儲存。",
+  "Unseen": "未檢視",
+  "new deletions: {n}": "新刪除：{n}",
+  "No deletions or edits recorded yet.": "尚未記錄任何刪除或編輯。"
 }

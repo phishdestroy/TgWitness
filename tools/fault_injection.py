@@ -1022,6 +1022,88 @@ def scoped_access(root):
               % (leaks[:4], answered, refused, other.status_code, export.status_code, after.status_code))
 
 
+def seen_chats_are_counted(root):
+    """Every access has its own count of what is new; history, timers and reactions are not announced, and a closed chat
+    gives nothing away."""
+    import sqlite3
+    from tgwitness import seen
+    from tgwitness.access import GrantSettings
+    from tgwitness.app import create_app
+    root.mkdir()
+    first, second, marker = -1001111111111, -1002222222222, "closed-chat-88f0"
+    app = create_app(data_dir=root)
+    with Panel(app) as http:
+        access, store = app.state.access, app.state.store
+        admin = {"Authorization": "Bearer " + access.vault.token}
+        for chat in (first, second):
+            store.set_target(chat, "Chat %d" % chat, "supergroup", True)
+
+        def write(kind, chat, number, text=None, **fields):
+            return store.append(kind, {**({"text": text, "sender_id": 7001} if text else {}), **fields}, chat, number)
+
+        def listed(headers):
+            return {item["chat_id"]: (item["new"], item["new_deleted"], item["seen_message"])
+                    for item in http.get("/api/chats", headers=headers).json()["chats"]}
+
+        for number in range(1, 4):
+            write("message.new", first, number, "old %d" % number)
+        start = listed(admin)
+        token, _ = access.issue(GrantSettings(label="one chat", permissions=["view"], workspaces={"default": [first]}))
+        reader = {"Authorization": "Bearer " + access.login(token, "testclient", "")[0]}
+        listed(reader)
+        write("message.snapshot", first, 0, "history")
+        for number in range(4, 9):
+            write("message.new", first, number, "fresh %d" % number)
+        write("message.edited", first, 4, "fresh 4", raw={"edit_hide": True}, previous_version={"changed": ["edited_at"]})
+        write("message.edited", first, 5, "changed once", previous_version={"changed": ["text"]})
+        write("message.edited", first, 5, "changed twice", previous_version={"changed": ["text"]})
+        write("message.deleted", first, 6)
+        write("message.deleted", first, 7, auto_delete={"expected": True})
+        for number in range(1, 7):
+            write("message.new", second, number, marker)
+        for number in range(1, 6):
+            write("message.deleted", second, number)
+        after, status = listed(admin), http.get("/api/status", headers=admin).json()["chats_with_news"]
+        check("new messages and deletions are counted since the last look, without history, timers and reactions",
+              start[first][:2] == (0, 0) and after[first] == (5, 1, 3) and after[second][:2] == (6, 5) and status == 2,
+              (start, after, status))
+        found = http.get("/api/chats/changes", headers=admin).json()
+        own = [item for item in found["deleted"] if item["chat_id"] == first]
+        check("the latest changes keep the deleted text, join the edits of one message and do not let one chat fill the list",
+              [(item["message_id"], item["text"], item["new"]) for item in own] == [(6, "fresh 6", True)]
+              and len(found["deleted"]) == 1 + seen.PER_CHAT
+              and [(item["message_id"], item["before"], item["text"], item["times"]) for item in found["edited"]]
+              == [(5, "changed once", "changed twice", 2)] and found["edited"][0]["title"] == "Chat %d" % first, found)
+        limited = http.get("/api/chats/changes", headers=reader)
+        closed = http.post("/api/chats/seen", headers=reader, json={"chat_ids": [second]})
+        http.post("/api/chats/seen", headers=reader, json={})
+        check("an access for one chat sees the changes of this chat only and marks nothing for others",
+              limited.status_code == 200 and marker not in limited.text and str(second) not in limited.text
+              and [item["chat_id"] for item in limited.json()["chats"]] == [first] and closed.status_code == 200
+              and str(second) not in store.get_setting(seen.SETTING)[next(key for key in store.get_setting(seen.SETTING)
+                                                                         if key != "admin")]
+              and listed(reader) == {first: (0, 0, 8)} and listed(admin) == after, (limited.text, listed(reader)))
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first]})
+        one = listed(admin)
+        http.post("/api/chats/seen", headers=admin, json={})
+        write("message.new", first, 9, "after the look")
+        check("one chat or all of them are marked as seen, and the next message counts again", one[first] == (0, 0, 8)
+              and one[second] == after[second] and listed(admin)[first][0] == 1 and listed(admin)[second][:2] == (0, 0), one)
+        original = store.set_setting
+
+        def full(key, value):
+            if key == seen.SETTING:
+                raise sqlite3.OperationalError("database or disk is full")
+            return original(key, value)
+
+        store.set_setting = full
+        try:
+            news = seen.news(store, "somebody new")
+        finally:
+            store.set_setting = original
+        check("a full disk does not close the chat list", news[first]["new"] == 0, news)
+
+
 def workspace_isolation(root):
     """An access for one workspace gets nothing of another one, also from the routes that check the workspace
     themselves, and a timeline holds Case Board annotations only for an access that may read the board."""
@@ -11231,6 +11313,7 @@ def main():
             print("-- 15. access and MCP connections limited to one chat", flush=True)
             scoped_access(Path(folder) / "scoped")
             workspace_isolation(Path(folder) / "workspace_isolation")
+            seen_chats_are_counted(Path(folder) / "seen_chats_are_counted")
             watchlist_patterns(Path(folder) / "watchlist_patterns")
             live_archive_tampering(Path(folder) / "live_archive_tampering")
 

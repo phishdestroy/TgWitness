@@ -2617,3 +2617,5 @@ html[data-session="error"] .boot-splash-spinner { display: none; }
 .token-reveal { position: absolute; inset-block: 0; inset-inline-end: 0; width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .token-reveal[aria-pressed="true"] { color: var(--accent); }
 #panel-token[aria-invalid="true"] { border-color: var(--danger); }
+.quick-chat .avatar { flex: none; width: 26px; height: 26px; font-size: 10px; }
+.quick-new { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; }

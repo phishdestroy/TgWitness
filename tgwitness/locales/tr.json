@@ -12071,5 +12071,8 @@
   "Only the main administrator can change domain details.": "Alan adı bilgilerini yalnızca ana yönetici değiştirebilir.",
   "{count} file(s) wait: only files older than {days} days are copied.": "{count} dosya bekliyor: yalnızca {days} günden eski dosyalar kopyalanır.",
   "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram proxy adresini görür, hesap görmez. Özel sohbetler ve gruplar için hesap gerekir.",
-  "The preview is saved.": "Önizleme kaydedildi."
+  "The preview is saved.": "Önizleme kaydedildi.",
+  "Unseen": "Görülmeyen",
+  "new deletions: {n}": "yeni silme: {n}",
+  "No deletions or edits recorded yet.": "Henüz silme veya düzenleme kaydedilmedi."
 }

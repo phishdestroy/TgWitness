@@ -487,6 +487,8 @@ def register(app, ctx):
     )
     app.state.save_parameters = ctx.save_parameters
     router.get("/api/chats", dependencies=[Depends(authenticate)])(routes_chats.chats)
+    router.get("/api/chats/changes", dependencies=[Depends(authenticate)])(routes_chats.chat_changes)
+    router.post("/api/chats/seen", dependencies=[Depends(authenticate)])(routes_chats.chats_seen)
     router.post("/api/interactions/preview", dependencies=[Depends(authenticate)])(
         routes_chats.interaction_preview
     )
