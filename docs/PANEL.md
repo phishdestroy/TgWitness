@@ -53,8 +53,9 @@ every permission on its own. Level, language, theme and time zone are saved per
 operator and workspace; see [settings](SETTINGS.md).
 
 Use **Go to a section** at the top of the sidebar (Ctrl+K, or ⌘K on a Mac) to find
-a chat, a parameter or a journal record by `#number`. Arrow keys move, Enter opens,
-Esc closes.
+a chat, a parameter or a journal record by `#number`. Before you type, it offers the six
+latest chats. Arrow keys move, Enter opens, Esc closes. On a wide screen the top bar has
+a button for it too.
 
 The top bar has:
 
@@ -124,6 +125,12 @@ update received. A quiet source can leave the second time unchanged while the
 collector keeps running. Open the collection-status menu for connection, intake,
 source and attachment diagnostics.
 
+**Recent changes** shows the latest deleted and edited messages: the chat, the author, the
+saved text and, for an edit, the text before and after. Each message has one line, with at
+most three lines for one chat. Press a line to open the message in its chat. Next to them
+are the chats with something new since you last opened them; **Mark all as read** clears
+the counters. The card appears once there is something to show.
+
 Choose a task. **Export my account** downloads what the account can read now.
 **Follow an investigation** records new messages, observed edits and deletion notices
 from the chats you choose. While observation is paused, Chats, Journal and Sources
@@ -167,7 +174,13 @@ them. Older signed records stay unchanged; absent metadata is not reconstructed.
   opening a bot sends it `/start`.
 - Pseudo-secret chats appear in the same list, green with a lock, and open in Pseudo-secret.
   When observation is off the list shows one **Observation off** line with **Start observation**.
-- The quick filters are tabs in one row: **All**, **Pseudo-secret**, **Priority**, **Changes** (saved edits
+- Each row counts new messages and new deletions since you last opened the chat, and **Chats** in the
+  menu shows how many chats have something new. Opening a chat clears its counters; the chat opens at
+  the line **New messages**. Counts are kept for each panel user and start from zero at the first visit.
+  Loaded history, reactions and deletions by a message's own timer are not counted.
+- In the results of a search in Telegram, a read-only account can follow a public channel without joining it.
+- The quick filters are tabs in one row: **All**, **Unseen** (new messages or deletions since your last
+  visit, with **Mark all as read**), **Pseudo-secret**, **Priority**, **Changes** (saved edits
   or deletion notices), and **Needs attention** (lost or unconfirmed access, messages not found on recheck,
   failed media, history retries or Telegram restrictions). Tabs with nothing in them are hidden. Counts respect the
   search and type filter; a quick filter replaces the state filter. These choices

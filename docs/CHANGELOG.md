@@ -7,6 +7,7 @@
 <details>
 <summary>On this page</summary>
 
+- [1.3.1 · 31 December 2026](#131--31-december-2026)
 - [1.3.0 · 30 December 2026](#130--30-december-2026)
 - [1.2.2 · 27 December 2026](#122--27-december-2026)
 - [1.2.1 · 26 December 2026](#121--26-december-2026)
@@ -34,6 +35,26 @@
 - [0.5.0 · 26 October 2026](#050--26-october-2026)
 
 </details>
+
+## 1.3.1 · 31 December 2026
+
+- **Home** has a card **Recent changes**: the latest deleted and edited messages with the text before and after, and the chats with new messages. A press opens the message in its chat.
+- The chat list counts what arrived since you last opened each chat: new messages and new deletions. The **Unseen** filter leaves only those chats, **Mark all as read** clears the counters, and **Chats** in the menu shows how many chats have something new. Counting starts from zero after the update. Loaded history, reactions and deletions by a message's own timer are not counted.
+- A chat with new messages opens at the first of them, under the line **New messages**.
+- **Go to a section** (Ctrl+K) offers the six latest chats at once and searches all chats, not only the sources. On a wide screen it also has a button in the top bar.
+- New option, off by default: **Extras → Details of linked domains**. For each new domain in a message TgWitness asks the domain registry when it was registered, by which registrar and where to complain, and writes the answer to the journal as a `domain.facts` record. The chat marks a domain registered less than 30 days before the message. The linked site is not contacted and no key is needed. See [details of linked domains](PANEL.md#details-of-linked-domains).
+- Search in Telegram puts the exact @name first and understands a `t.me` link. When **Sources** finds nothing, it offers the same search.
+- An account that is read-only can follow a public channel from the search without joining it. For groups the button opens a preview instead of an attempt to join that would be refused.
+- Adding the first source from the chat search also starts observation. A request to join that has to wait or was refused is now shown as a message on screen.
+- Bringing back files from your own Telegram channel asks for up to 100 messages at a time instead of one request for each file. The storage page says how many files are still too new to be copied.
+- Waiting link copies follow the current settings: after a change of chats, services or visibility, links that no longer fit are dropped, and the rest use the new visibility. Before, they were sent with the settings of the moment they arrived.
+- The operator bot no longer stays silent about a second deletion or tracked word whose notice reads the same as the previous one.
+- The collector no longer counts every message of a history load each second while it checks whether the load is running.
+- Chats that Telegram no longer lists keep their name and type in the chat list, and an empty **Chats** page updates when an account connects.
+- An account without a username is shown by its name instead of a number. **Settings** shows notifications and the off-site copy separately, and the public channels page says when Telegram sees the address of the proxy and not of this computer.
+- On a phone, long account names, the chat buttons, the session warning and the form for a Telegram link no longer run out of their place.
+- Panel translations: short labels such as **alerts on**, **excerpts off**, **Saved before** and **Free disk space** that were cut off or had the wrong meaning are corrected in 24 languages.
+- New routes `GET /api/chats/changes` and `POST /api/chats/seen`; `GET /api/chats` adds `new`, `new_deleted` and `seen_message`, and `GET /api/status` adds `chats_with_news`. What you have seen is kept as a setting for each panel user, not in the signed journal. Existing journals do not change.
 
 ## 1.3.0 · 30 December 2026
 
