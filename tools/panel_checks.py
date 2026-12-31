@@ -1708,6 +1708,111 @@ def domain_details(root, port=18961):
         server.should_exit = True
 
 
+def telegram_search_paths(root, port=18959):
+    """A name typed in Sources or in the chat list leads to Telegram's search, and a read-only account is offered only
+    what it can do."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_setting("storage_last", {"at": "2026-12-31T00:00:00+00:00", "error": None, "skipped_new": 3})
+    base, token = "http://127.0.0.1:%d" % port, app.state.access.vault.token
+    mode, asked, posted, errors = {"read_only": True, "running": False, "queue": True}, [], [], []
+    channel, group = ({"chat_id": -1001111111111 - n, "title": kind.title(), "kind": kind, "username": "news_" + kind, "forum": False,
+                       "participants_count": 10, "member": False, "verified": False, "scam": False, "fake": False}
+                      for n, kind in enumerate(("channel", "supergroup")))
+
+    def on_status(route):
+        answer = route.fetch()
+        data = answer.json()
+        if "collector" in data:
+            data["collector"].update(has_session=True, authorization_required=False, phase="stopped", running=mode["running"],
+                                     account={"id": 77, "username": None, "name": "Ann Example"})
+            data["actions"]["read_only"] = mode["read_only"]
+        route.fulfill(json=data)
+
+    def on_post(route):
+        path = route.request.url.split(str(port))[1].split("?")[0]
+        posted.append((path, route.request.post_data_json))
+        if path == "/api/interactions/preview":
+            route.fulfill(json={"preview_id": "p1", "link": route.request.post_data_json["link"], "title": "Group", "kind": "supergroup"})
+        elif path == "/api/interactions":
+            route.fulfill(json={"status": "queued", "request_id": "r", "run_at": time.time() + 900} if mode["queue"] else
+                          {"status": "succeeded", "request_id": "s", "chat_id": group["chat_id"]})
+        else:
+            if path == "/api/targets/public":
+                store.set_target(channel["chat_id"], "Channel", "channel", True)
+            mode["running"] = mode["running"] or path == "/api/collector/start"
+            route.fulfill(json={})
+
+    def on_search(route):
+        asked.append(route.request.url.split("q=")[1].split("&")[0])
+        route.fulfill(json={"query": "x", "results": [channel, group]})
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            page = browser.new_page(viewport={"width": 390, "height": 860})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.route("**/api/status*", on_status)
+            page.route("**/api/dialogs*", lambda route: route.fulfill(json={"dialogs": [], "folders": [], "limit": 100}))
+            page.route("**/api/telegram-search*", on_search)
+            for path in ("interactions", "interactions/preview", "targets", "targets/public", "collector/start"):
+                page.route("**/api/" + path, on_post)
+            page.goto(base + "/sources?lang=en")
+            page.locator("[data-source-tab=chats]").click()
+            page.wait_for_selector("#available-card", state="visible")
+            page.fill("#dialog-search", "@news_channel")
+            page.locator("#dialog-list .source-global-search").click()
+            page.wait_for_selector(".chat-item-global >> nth=1")
+            labels = page.locator(".chat-item-global .chat-watch").all_inner_texts()
+            check("a name that Sources does not know is searched in Telegram, and a read-only account is not offered to join",
+                  asked == ["news_channel"] and page.input_value("#chat-search") == "@news_channel" and labels == ["Observe", "Open"],
+                  (asked, labels))
+            page.locator(".chat-item-global .chat-watch").nth(1).click()
+            page.wait_for_selector("#chat-link-preview .check-label")
+            box = page.evaluate("document.querySelector('#chat-link-observe').getBoundingClientRect().width")
+            card = page.inner_text("#chat-link-preview")
+            check("the card of a group offers to leave Read-only, does not speak of bots and keeps its checkbox small",
+                  "Turn off Read-only" in card and "/start" not in card and box < 30 and not posted[1:], (card, box, posted))
+            page.locator(".chat-item-global .chat-watch").first.click()
+            page.wait_for_url("**/chats/-1001111111111*")
+            check("a channel is followed without joining", posted[-1] == ("/api/targets/public",
+                  {"chat_id": -1001111111111, "name": "news_channel"}), posted)
+            store.remove_target(channel["chat_id"])
+            mode["read_only"] = False
+            posted.clear()
+            page.goto(base + "/chats?lang=en&q=news")
+            page.locator(".chat-item-global .chat-watch").nth(1).click()
+            page.wait_for_selector("#chat-action-title")
+            title = page.inner_text("#chat-action-title")
+            page.locator(".dialog-actions button.primary").click()
+            page.wait_for_selector("#toast:has-text('Queued to keep a safe pace')")
+            check("the confirmation names the account, and a queued join is said at once", "Ann Example" in title
+                  and posted[-1][0] == "/api/interactions" and posted[-1][1]["observe"] is True, (title, posted))
+            mode["queue"] = False
+            page.locator(".chat-item-global .chat-watch").nth(1).click()
+            page.locator(".dialog-actions button.primary").click()
+            started = pump(page, lambda: posted[-1][0] == "/api/collector/start")
+            check("observation starts with the first chat", started and [path for path, _ in posted].count("/api/collector/start") == 1, posted)
+            page.goto(base + "/extras/storage?lang=en")
+            page.wait_for_selector("#storage-status:has-text('3 file(s) wait: only files older than 7 days')", state="attached")
+            check("files too new to be copied are explained and the panel has no errors", not errors, errors)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
 def chats_retry_target(root, port=18985):
     import urllib.parse
     import uvicorn
@@ -3394,6 +3499,8 @@ def main():
         settings_protection_split(Path(folder) / "settings_protection_split")
         print("-- domain_details", flush=True)
         domain_details(Path(folder) / "domain_details")
+        print("-- telegram_search_paths", flush=True)
+        telegram_search_paths(Path(folder) / "telegram_search_paths")
         print("-- chats_retry_target", flush=True)
         chats_retry_target(Path(folder) / "chats_retry_target")
         print("-- gate_and_investigation", flush=True)

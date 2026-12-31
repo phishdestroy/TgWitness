@@ -12155,5 +12155,8 @@
   "The registry could not be reached.": "Не удалось связаться с реестром.",
   "The registry gave an unexpected answer.": "Реестр дал неожиданный ответ.",
   "The registry asks to wait: too many requests.": "Реестр просит подождать: слишком много запросов.",
-  "Only the main administrator can change domain details.": "Изменять сведения о доменах может только главный администратор."
+  "Only the main administrator can change domain details.": "Изменять сведения о доменах может только главный администратор.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "Ждут своей очереди: {count}. Копируются только файлы старше {days} дн.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram видит адрес прокси, но не аккаунт. Для закрытых чатов и групп нужен аккаунт.",
+  "The preview is saved.": "Предпросмотр сохранён."
 }

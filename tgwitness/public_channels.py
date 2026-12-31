@@ -943,7 +943,7 @@ class PublicChannels:
         latest = max(seen, key=lambda item: item["last_hit"], default=None)
         return {"channels": channels, "problem": str(route.error) if route.kind == "none" else None,
                 "can_allow": self.can_allow(), "can_search": self.catalogue.allowed(), "direct": permitted(self.store, DIRECT),
-                "journal": self.journal(),
+                "proxied": route.kind not in ("none", "direct"), "journal": self.journal(),
                 "seen_again": latest and {key: latest[key] for key in ("value", "note", "last_hit", "last_at", "last_chat")}}
 
     def journal(self):

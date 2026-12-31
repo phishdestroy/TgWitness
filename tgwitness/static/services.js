@@ -81,6 +81,7 @@
     $('storage-status').textContent=data.busy?tr('Storage operation in progress…'):data.last?.error?tr(data.last.error):data.last?.at?tr('Last pass: {time}',{time:fmtFull(data.last.at)}):tr('Ready to configure.');
     if(data.last?.skipped_space)$('storage-status').textContent+=' '+tr('{count} file(s) kept because packing needs more space. Smallest required free space, including reserve: {size}.',{count:data.last.skipped_space,size:humanSize(data.last.required_free_bytes)});
     if(data.last?.skipped_large)$('storage-status').textContent+=' '+tr('{count} file(s) kept because Telegram does not accept files this large.',{count:data.last.skipped_large});
+    if(data.last?.skipped_new)$('storage-status').textContent+=' '+tr('{count} file(s) wait: only files older than {days} days are copied.',{count:data.last.skipped_new,days:data.settings.older_than_days});
     const kept=data.local_conflicts,conflicts=$('storage-conflicts');conflicts.replaceChildren();show('storage-conflicts',!!kept?.count);
     if(kept?.count)conflicts.append(node('p','',tr('{count} local file(s) differed from the signed journal hash. Their bytes are kept unchanged in this workspace’s storage-conflicts folder as EXPECTED_SHA256.LOCAL_SHA256; each is recorded in the journal as storage.local_conflict.',{count:kept.count})),
       node('pre','',kept.files.map(file=>file.kept_as+' · '+humanSize(file.bytes)).join('\n')+(kept.count>kept.files.length?'\n…':'')));

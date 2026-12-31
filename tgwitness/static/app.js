@@ -1,7 +1,7 @@
 "use strict";
 const scriptBase=document.currentScript?.src||location.href;
 let captureScripts=null;
-const WORKSPACE_SCRIPTS=["services.js?v=3","independent-capture.js?v=2","investigate.js?v=23","account-import.js?v=6","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
+const WORKSPACE_SCRIPTS=["services.js?v=4","independent-capture.js?v=2","investigate.js?v=23","account-import.js?v=7","integrations.js?v=6m","analysis.js?v=8","media-analysis.js?v=3","webhooks.js?v=3m","operations.js?v=1","proxies.js?v=5","fleet.js?v=9","review.js?v=1","live.js?v=6"];
 let workspaceScripts=null;
 let workspaceStyles=null;
 function loadWorkspaceStyles(){
@@ -60,7 +60,7 @@ const state = {token: sessionStorage.getItem("tgwitness-token") || "",
   accountDisclosureJob: null, accountDisclosurePreview: null, accountDisclosureDirty: false,
   accountDisclosures: {}, exportTask: 'journal', workflow: null};
 let workspaceSafety;
-const workspaceSafetyReady=import('./core/workspace-safety.js?v=3').then(({createWorkspaceSafety})=>{
+const workspaceSafetyReady=import('./core/workspace-safety.js?v=4').then(({createWorkspaceSafety})=>{
   workspaceSafety=createWorkspaceSafety({state,find:$,tr,avatar:avatarNode,switchProfile,refreshStatus,confirm:askConfirm,
     describe:()=>!state.status||!accountActivity?'':state.status.demo?tr('Sample data'):accountActivityText(profileEntry()||{collector:state.status.collector}).title});
   window.TgWitnessWorkspace=workspaceSafety;
@@ -104,7 +104,7 @@ const boardReady=afterSignIn(()=>import('./views/board.js?v=11m')).then(({create
   const slice=node('button','quiet small',tr('Slice by time'));slice.type='button';slice.id='chat-to-slice';slice.addEventListener('click',()=>boardView.sliceDialog({chat_id:state.chat}));viewQuery('chats','.chat-toolbar').append(slice);
 });
 let settingsHub;
-const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout24')).then(({createSettingsHub})=>{
+const settingsHubReady=afterSignIn(()=>import('./views/settings-hub.js?v=layout25')).then(({createSettingsHub})=>{
   const authCard=$('credentials-form').closest('.auth-card');
   const catalog=()=>panelQueries('input[id],select[id],textarea[id]').filter(el=>!el.closest('#gate,#view-settings,#view-first-run,.hub-sheet')).map(el=>{
     const root=[...panelRoots].find(([,r])=>r.contains(el));
@@ -147,7 +147,7 @@ const connectionViewReady=afterSignIn(()=>import('./views/connection.js?v=5')).t
 const accountStateReady=import('./components/account-state.js?v=5').then(module=>{
   accountState=module.accountState;accountActivity=module.accountActivity;});
 let homeView,homeTask;
-const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=25')),accountStateReady]).then(([module])=>{
+const homeReady=Promise.all([afterSignIn(()=>import('./views/home.js?v=26')),accountStateReady]).then(([module])=>{
   homeTask=module.taskInfo;
   homeView=module.createHome({root:$('home-dashboard'),tr,node,getState:()=>state,accountState,switchProfile,navigate,json,signInText,openJournal:kind=>openJournalFilter(kind),
     refresh:async()=>{await refreshStatus();await loadProfiles();renderWorkflowControls();},formatTime,busy,toast,humanSize,
@@ -1851,7 +1851,7 @@ function renderAccountIdentity(s){
   const avatarKey=account?state.profile+":"+account.id:"";
   if(state.accountAvatar!==avatarKey){
     state.accountAvatar=avatarKey;
-    const fresh=account?avatarNode(account.id,account.username||"Account","xl"):node("span","avatar xl");
+    const fresh=account?avatarNode(account.id,account.name||account.username||"Account","xl"):node("span","avatar xl");
     fresh.id="authorized-avatar";fresh.hidden=!account;$("authorized-avatar").replaceWith(fresh);
     show("authorized-mark",!account);
   }
@@ -1885,6 +1885,7 @@ function renderViewStatus(view){
     window.TgWitnessJournal?.sync();
   }else if(view==='chats'){
     renderComposer();renderChatStatus();renderMulti();renderChatsList();
+    if(state.chat===null&&state.chatsLoaded&&chatEmptySession!==!!c.has_session)renderChatEmpty();
   }else if(view==='evidence'){
     $("fingerprint").textContent=s.fingerprint;$("export-profile-id").textContent=state.profile;
     show("export-browser-limit",typeof window.showSaveFilePicker!=="function");
@@ -2942,7 +2943,7 @@ document.addEventListener("keydown",e=>{
   }
 });
 let sourcesView=null;
-const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=8")).then(({createSources})=>{
+const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=9")).then(({createSources})=>{
   sourcesView=createSources({root:$("view-sources"),tr,getState:()=>state,
     getSession:()=>state.workspaceRevision+":"+state.profile,may,json,refreshStatus,toast,termText,scopeName,icon,loadScope,formatTime,
     setDialogs:result=>{state.dialogs=result.dialogs;if(state.scope)state.scope.folders=result.folders||[];},
@@ -2950,6 +2951,8 @@ const sourcesReady=afterSignIn(()=>import("./views/sources.js?v=8")).then(({crea
     needsSignIn:s=>!!accountState?.(s)?.needsSignIn,canConnect:()=>viewAllowed("connection"),connect:()=>navigate("connection"),
     statusRefresh:()=>({at:state.statusAt,failed:!!state.statusFailed}),
     confirm:(message,options)=>askConfirm(message,options),
+    searchTelegram:async query=>{await navigate("chats");(await chatListReady).searchFor(query);},
+    canSearch:()=>viewAllowed("chats")&&!state.status?.demo&&!!state.status?.collector?.has_session&&accountSignedIn(),
     scopeExclusions:(ids,excluded)=>{if(state.scopeDirty)state.scopeExclude=excluded?
       [...new Set([...state.scopeExclude,...ids])]:state.scopeExclude.filter(id=>!ids.includes(id));},
     setDirty:dirty=>{state.monitoringDirty=dirty.monitoring;state.captureDirty=dirty.capture;state.recheckDirty=dirty.recheck;},
@@ -6303,7 +6306,7 @@ async function refreshChats(refresh=false,wanted=null,messages=true){
   state.chats=result.chats;state.chatsLoading=false;state.chatsLoaded=true;state.chatsError=false;
   if(wanted!==null&&state.chat!==wanted&&state.chats.some(c=>c.chat_id===wanted)){beginChat(wanted);refresh=false;}
   if(state.chat!==null&&!state.chats.some(c=>c.chat_id===state.chat))beginChat(null);
-  if(state.chat===null&&state.chats.length){beginChat((state.chats.find(c=>c.enabled)||state.chats[0]).chat_id);refresh=false;
+  if(state.chat===null&&state.chats.length){beginChat(newestChat(state.chats.some(c=>c.enabled)?state.chats.filter(c=>c.enabled):state.chats).chat_id);refresh=false;
     viewQuery("chats",".chats-shell").dataset.panel=matchMedia('(max-width: 767px)').matches?"list":"chat";}
   renderChatsList();
   if(state.chat===null){renderChatEmpty();return;}
@@ -6317,7 +6320,7 @@ async function openSecretChat(id,start=false){
   if(revision!==state.workspaceRevision||state.view!=='secret-chats')return;
   if(start)secretChatsView?.startNew();else await secretChatsView?.selectChat(id);
 }
-const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m')).then(({createChatList})=>{
+const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram9m')).then(({createChatList})=>{
   chatListView=createChatList({root:panelRoots.get('chats'),tr,node,icon,avatarNode,timeNode,getState:()=>state,
     getSession:()=>state.workspaceRevision+':'+state.profile,may,json,refreshStatus,openChat,toast,viewState,reload:()=>refreshChats(),
     adds:{chooseChats:()=>navigate('sources'),canChoose:()=>viewAllowed('sources'),canWatchPublic,
@@ -6332,8 +6335,11 @@ const chatListReady=afterSignIn(()=>import('./views/chat-list.js?v=telegram8m'))
         const preview=await json('interactions/preview',{link:'@'+username},{profile});
         if(profile!==state.profile||revision!==state.workspaceRevision)return null;
         return panelAction({action:'open',preview_id:preview.preview_id,observe:true},{profile,revision});},
+      readOnly:()=>!!state.status?.actions?.read_only,
+      follow:async(name,id)=>{const profile=state.profile;await json('targets/public',{chat_id:id,name},{profile});await refreshStatus();await refreshChats();return {chat_id:id};},
       canWatch:()=>may('sources')&&!state.status?.demo&&!state.status?.chats_limited&&!!state.status?.collector?.has_session&&accountSignedIn(),
-      watch:async id=>{const profile=state.profile;await json('targets',{chat_id:id,enabled:true},{profile});await refreshStatus();await refreshChats();}},
+      watch:async id=>{const profile=state.profile,revision=state.workspaceRevision,first=firstSource();await json('targets',{chat_id:id,enabled:true},{profile});
+        if(first)await startFirst({profile,revision});await refreshStatus();await refreshChats();}},
     secret:{allowed:secretAllowed,load:()=>json('secret-chats'),open:id=>openSecretChat(id)},
     observation:()=>{const s=state.status;return {off:!!s&&!s.demo&&accountState?.(s).kind==='paused',canStart:!$('collector-toggle').disabled&&!$('collector-toggle').hidden};},
     startObservation:()=>$('collector-toggle').click()});
@@ -6627,9 +6633,12 @@ async function loadChatMessages(mode,target=null){
     if(kept)feed.scrollTop+=kept.getBoundingClientRect().top-feed.getBoundingClientRect().top-anchor.offset;else feed.scrollTop=top;}
   return true;
 }
+const newestChat=chats=>chats.reduce((a,b)=>Date.parse(b.last_message_at||0)>Date.parse(a.last_message_at||0)?b:a);
+let chatEmptySession=null;
 function renderChatEmpty(){
   renderChatInfo();
   const box=$("chat-empty"),s=state.status;
+  chatEmptySession=!!s?.collector.has_session;
   viewQuery("chats",".chats-shell").dataset.panel=state.chat===null&&s&&(s.demo||s.collector.has_session)&&(state.chats.length||viewAllowed("sources")
     ||!s.demo&&accountSignedIn()&&(!viewQuery("chats",".chat-open").hidden||viewAllowed("secret-chats")&&may("interact")))?"list":"chat";
   show("chat-main",false);show("chat-empty",true);box.replaceChildren();
@@ -7624,7 +7633,7 @@ function renderComposer(){
   if(composeContext!==context){$("chat-message").value="";composeReply=null;composeContext=context;composeOpen=false;show("interaction-result",false);}
   const s=state.status,enabled=!!(chatReady&&s&&!s.demo&&s.collector.has_session&&state.chatInfo?.enabled);
   const allowed=!!(state.chatView==='messages'&&chatSafety?.writable()&&s&&!s.demo&&s.collector.has_session&&may('interact'));
-  const account_=s?.collector.account,who=account_?(account_.username?"@"+account_.username:"ID "+account_.id):tr("this account");
+  const account_=s?.collector.account,who=account_?(account_.username?"@"+account_.username:account_.name||"ID "+account_.id):tr("this account");
   show("chat-compose-toggle",allowed&&!composeOpen);
   $("chat-compose-open").textContent=tr("Write as {account}",{account:who});
   $("chat-compose-open").disabled=!allowed;
@@ -7636,7 +7645,7 @@ function renderComposer(){
   for(const button of $("chat-feed").querySelectorAll(".msg-button button"))button.disabled=!enabled||writing;
   $("chat-message").placeholder=tr("Write a message…");
   const account=s?.collector.account;
-  const identity=account?(account.username?"@"+account.username:"ID "+account.id):tr("No account connected");
+  const identity=account?(account.username?"@"+account.username:account.name||"ID "+account.id):tr("No account connected");
   $("chat-compose-account").textContent=tr("Sending as {account}",{account:identity});
   show("chat-reply",composeReply!==null);$("chat-reply-label").textContent=tr("Reply to message #{id}",{id:composeReply});
   $("chat-preview-button").disabled=!s||s.demo||!s.collector.has_session||writing;
@@ -7661,6 +7670,11 @@ function actionResult(result){
   if(seq){const record=node("button","text-link",tr("Journal record #{n}",{n:seq}));record.type="button";
     record.addEventListener("click",()=>busy(record,()=>openRecord(seq)));box.append(record);}
 }
+function firstSource(){const s=state.status;return !!s&&(s.scope?.mode||'selected')==='selected'&&!s.targets.length&&!s.collector.running;}
+async function startFirst({profile,revision}){
+  try{if(await confirmOtherSessions()&&profile===state.profile&&revision===state.workspaceRevision)await json("collector/start",{},{profile});}
+  catch(error){if(!(error instanceof StaleView))toast(error.message,true);}
+}
 async function panelAction(body,{profile=state.profile,revision=state.workspaceRevision}={}){
   if(actionBusy||profile!==state.profile||revision!==state.workspaceRevision)return null;
   if(body.action!=="open"&&(!chatReady||body.chat_id!==state.chat))return null;
@@ -7668,7 +7682,7 @@ async function panelAction(body,{profile=state.profile,revision=state.workspaceR
   if(actionBusy||profile!==state.profile||revision!==state.workspaceRevision)return null;
   if(body.action!=="open"&&(!chatReady||body.chat_id!==state.chat))return null;
   actionBusy=true;renderComposer();
-  const key=profile+":"+JSON.stringify(body);
+  const key=profile+":"+JSON.stringify(body),first=body.action==="open"&&body.observe&&firstSource();
   if(!pendingActions.has(key))pendingActions.set(key,Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join(""));
   try{
     const result=await json("interactions",{...body,request_id:pendingActions.get(key)},{profile});
@@ -7676,7 +7690,9 @@ async function panelAction(body,{profile=state.profile,revision=state.workspaceR
     if(["succeeded","queued"].includes(result.status)&&body.action==="send"&&body.chat_id===state.chat){$("chat-message").value="";composeReply=null;}
 
     if(body.action==="open"||body.chat_id===state.chat)actionResult(result);
-    if(result.status==="queued")followAction(result,body,{profile,revision});
+    if(body.action==="open"&&result.status!=="succeeded")toast([...$("interaction-result").children].filter(n=>n.tagName!=="BUTTON").map(n=>n.textContent).join(" "),["rejected","unknown"].includes(result.status));
+    if(first&&result.status==="succeeded")await startFirst({profile,revision});
+    if(result.status==="queued")followAction(result,body,{profile,revision,first});
     let refreshFailed=false;
     try{
       await refreshStatus();
@@ -7691,7 +7707,7 @@ async function panelAction(body,{profile=state.profile,revision=state.workspaceR
     return result;
   }finally{actionBusy=false;renderComposer();}
 }
-async function followAction(result,body,{profile,revision}){
+async function followAction(result,body,{profile,revision,first=false}){
   const current=()=>profile===state.profile&&revision===state.workspaceRevision;
   while(result.status==="queued"){
     await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(result.run_at*1000-Date.now(),2000),15000)));
@@ -7700,6 +7716,7 @@ async function followAction(result,body,{profile,revision}){
   }
   if(!current())return;
   if(body.action==="open"||body.chat_id===state.chat)actionResult(result);
+  if(first&&result.status==="succeeded")await startFirst({profile,revision});
   try{await refreshStatus();if(current())await refreshChats(body.action!=="send");}catch{}
 }
 $("chat-compose").addEventListener("submit",e=>{e.preventDefault();const dest=composeDestination;
@@ -7726,7 +7743,7 @@ $("chat-open-form").addEventListener("submit",e=>{e.preventDefault();busy($("cha
   if(preview.already_member)box.append(node("p","hint",tr("This account is already a member of the chat.")));
   const watch=node("label","check-label"),observe=node("input");observe.type="checkbox";observe.id="chat-link-observe";observe.checked=true;
   watch.append(observe,document.createTextNode(" "+tr("Observe: add this chat to sources")));
-  box.append(node("p","hint",tr("The preview is saved. Opening a bot sends /start.")),watch,open);
+  box.append(node("p","hint",tr(preview.kind==="bot"?"The preview is saved. Opening a bot sends /start.":"The preview is saved.")),watch,open);
   if(state.status?.actions?.goal_off){open.disabled=true;box.append(node("p","hint",tr("Telegram actions from the panel are off for the Evidence for a case goal.")));}
   else if(state.status?.actions?.read_only){open.disabled=true;const note=node("p","hint",tr("This account is read-only. Turn it off on the account page."));box.append(note);
     if(may("account")){const off=node("button","secondary",tr("Turn off Read-only"));off.type="button";box.append(off);
@@ -8388,7 +8405,7 @@ const swarmReady=Promise.all([afterSignIn(()=>import('./views/swarm.js?v=3')),ho
 swarmReady.catch(error=>toast(error.message,true));
 let accessView=null,systemLogView=null;
 let systemMapView=null;
-const systemMapReady=afterSignIn(()=>import('./views/system-map.js?v=4')).then(({createSystemMap})=>{
+const systemMapReady=afterSignIn(()=>import('./views/system-map.js?v=5')).then(({createSystemMap})=>{
   systemMapView=createSystemMap({root:$('view-system-map'),tr,trn,json,getState:()=>state,
     options:()=>viewOptions('system-map'),
     openSettings:async (profile,card)=>{

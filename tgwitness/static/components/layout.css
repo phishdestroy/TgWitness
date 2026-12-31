@@ -310,7 +310,7 @@ html[data-goal=evidence] .sidebar nav [data-view=evidence] { order: -1; }
   button.text-link, button.quiet, button.secondary.small, .home-chat-open, .chat-info-tab, .live-toggle { min-height: 44px; }
   .workspace .top-actions .quiet, .notify-button, .workspace-status > summary { min-width: 44px; min-height: 44px; }
   .workspace .top-actions { gap: 6px; }
-  .chat-actions #chat-export-start, .chat-tools-menu > summary { width: 44px; min-height: 44px; }
+  .chat-actions #chat-export-start, .chat-tools-menu > summary { min-width: 44px; min-height: 44px; }
   .msg-number-copy, .sender-details > summary, .chat-metric { position: relative; }
   .msg-number-copy::after, .sender-details > summary::after, .chat-metric::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   #view-accounts .account-card button { min-height: 44px; }

@@ -12068,5 +12068,8 @@
   "The registry could not be reached.": "Reyestr bilan bog‘lanib bo‘lmadi.",
   "The registry gave an unexpected answer.": "Reyestr kutilmagan javob berdi.",
   "The registry asks to wait: too many requests.": "Reyestr kutishni so‘rayapti: so‘rovlar juda ko‘p.",
-  "Only the main administrator can change domain details.": "Domen ma’lumotlarini faqat bosh administrator o‘zgartira oladi."
+  "Only the main administrator can change domain details.": "Domen ma’lumotlarini faqat bosh administrator o‘zgartira oladi.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} ta fayl kutmoqda: faqat {days} kundan eski fayllar nusxalanadi.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram proksi manzilini ko‘radi, akkauntni emas. Shaxsiy chatlar va guruhlar uchun akkaunt kerak.",
+  "The preview is saved.": "Oldindan ko‘rish saqlandi."
 }

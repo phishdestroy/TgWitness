@@ -10320,6 +10320,7 @@ async def files_in_own_channel(root):
     class Client:
         def __init__(self):
             self.messages, self.entity, self.created, self.fail, self.damage = {}, channel(), 0, None, False
+            self.asked = []
 
         async def __call__(self, request):
             assert isinstance(request, functions.channels.CreateChannelRequest) and request.broadcast
@@ -10342,7 +10343,8 @@ async def files_in_own_channel(root):
             return self.messages[number]
 
         async def get_messages(self, entity, ids=None):
-            return self.messages.get(ids)
+            self.asked.append(ids)
+            return [self.messages.get(one) for one in ids] if isinstance(ids, list) else self.messages.get(ids)
 
         async def iter_messages(self, entity, filter=None):
             for number in sorted(self.messages, reverse=True):
@@ -10465,6 +10467,22 @@ async def files_in_own_channel(root):
         check("a file larger than Telegram accepts stays on the disk and does not stop the others",
               large["error"] is None and large["files"] == 1 and large["skipped_large"] == 2
               and (root / "media" / digest).is_file(), large)
+        fresh = b"fresh" * 100
+        digest = hashlib.sha256(fresh).hexdigest()
+        (root / "media" / digest).write_bytes(fresh)
+        store.append("media.saved", {"media_sha256": digest, "size": len(fresh)}, CHAT, 4)
+        store.set_setting("storage", {**storage.settings(store), "older_than_days": 7})
+        young = await manager.sync()
+        store.set_setting("storage", {**storage.settings(store), "enabled": True, "older_than_days": 0})
+        moved = await manager.sync()
+        client.asked.clear()
+        restored = await manager.restore_all()
+        check("many files return with one request for their messages", moved["files"] >= 2 and restored["restored"] >= 2
+              and len(client.asked) == 1 and isinstance(client.asked[0], list)
+              and (root / "media" / digest).read_bytes() == fresh, (moved, restored, client.asked))
+        store.set_setting("storage", {**storage.settings(store), "older_than_days": 7})
+        check("files that are too new to be copied are counted, not passed over in silence", young["files"] == 0
+              and young["skipped_new"] >= 1 and (root / "media" / digest).is_file(), young)
 
         store.close()
         root = root / "limited"
@@ -10958,6 +10976,19 @@ async def account_reads_without_joining(root):
                   collector.source_status[str(chat)]["state"] == "visible_in_dialogs" and not collector.lost_sources(),
                   (collector.source_status, collector.lost_sources()))
         check("the channel is asked for by its name once per start", asked == ["open_channel"], asked)
+        from tgwitness import interactions
+        known = [types.Channel(id=1111111120 + n, title=name, photo=types.ChatPhotoEmpty(), date=None, left=True, broadcast=True,
+                               username=name, access_hash=1) for n, name in enumerate(("open_channel_fans", "Open_Channel"))]
+
+        class Search(Client):
+            async def __call__(self, request):
+                return SimpleNamespace(chats=known, users=[], my_results=[],
+                                       results=[types.PeerChannel(channel_id=item.id) for item in known])
+
+        collector.client = Search()
+        found = await interactions.search_telegram(collector, "@open_channel")
+        check("the exact @name comes first in a Telegram search", [item["username"] for item in found["results"]]
+              == ["Open_Channel", "open_channel_fans"], found)
         from telethon.errors import FloodWaitError
 
         async def limited(name):

@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import configparser
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -633,7 +634,7 @@ class Storage:
             receipts = Receipts(self.store.root)
             backend = None
             result = {"at": utcnow(), "reason": reason, "files": 0, "freed_bytes": 0,
-                      "skipped_space": 0, "skipped_large": 0, "required_free_bytes": None, "error": None}
+                      "skipped_space": 0, "skipped_large": 0, "skipped_new": 0, "required_free_bytes": None, "error": None}
             try:
                 saved, backend = settings(self.store), self.backend()
                 destination, visited = self.destination(), set()
@@ -644,10 +645,13 @@ class Storage:
                         continue
                     visited.add(digest)
                     path = safe_file(self.store.root, digest)
-                    if not path.is_file() or (saved["older_than_days"] and path.stat().st_mtime > time.time() - saved["older_than_days"] * 86400):
+                    if not path.is_file():
                         continue
                     old = receipts.get(digest)
                     if saved["purpose"] == "copy" and old and old["destination"] == destination:
+                        continue
+                    if saved["older_than_days"] and path.stat().st_mtime > time.time() - saved["older_than_days"] * 86400:
+                        result["skipped_new"] += 1
                         continue
                     if packed_object_bytes(path.stat().st_size) > getattr(backend, "limit", MAX_MEDIA_BYTES * 2):
                         result["skipped_large"] += 1
@@ -720,13 +724,12 @@ class Storage:
         os.utime(path, (moved, moved))
         return path
 
-    async def restore_locked(self, digest, conflicts=None):
+    async def restore_locked(self, digest, conflicts=None, backend=None):
         async with self.receiving:
-            return await self.receive(digest, conflicts)
+            return await self.receive(digest, conflicts, backend)
 
-    async def receive(self, digest, conflicts=None):
+    async def receive(self, digest, conflicts=None, backend=None):
         receipts = Receipts(self.store.root)
-        backend = None
         try:
             receipt = receipts.get(digest)
             if not receipt:
@@ -741,7 +744,7 @@ class Storage:
                 raise ValueError("A local entry with this name is not a file. Move it aside before restoring the verified copy.")
             reserve = self.reserve_bytes()
             self.require_space(2 * receipt["cipher_bytes"] + receipt["bytes"], reserve)
-            backend = self.backend()
+            backend = backend or self.backend()
             with tempfile.TemporaryDirectory(prefix="storage-", dir=self.store.root) as folder:
                 ciphertext, packed, restored = [Path(folder) / s for s in ("cipher", "packed", "restored")]
                 seen = 0
@@ -801,13 +804,18 @@ class Storage:
                     self.store.append("storage.paused", {"reason": "restore_requested"})
                 receipts = Receipts(self.store.root)
                 try:
-                    pending = [r["sha256"] for r in receipts.rows() if r["evicted"]]
+                    objects = {r["sha256"]: r["object"] for r in receipts.rows() if r["evicted"]}
                 finally:
                     receipts.close()
-                conflicts = []
+                pending, conflicts, backend = list(objects), [], None
+                if pending and saved["backend"] == "telegram":
+                    with contextlib.suppress(ValueError):
+                        backend = self.backend()
                 self.store.set_setting("storage_last", {"at": utcnow(), "operation": "restore", "files": 0, "pending": len(pending), "error": None})
                 for index, digest in enumerate(pending):
-                    await self.restore_locked(digest, conflicts)
+                    if backend and index % telegram.AT_ONCE == 0:
+                        await backend.gather([objects[one] for one in pending[index:index + telegram.AT_ONCE]])
+                    await self.restore_locked(digest, conflicts, backend)
                     self.store.set_setting("storage_last", {"at": utcnow(), "operation": "restore", "files": index + 1,
                                                             "pending": len(pending) - index - 1, "error": None,
                                                             "conflicts": len(conflicts)})

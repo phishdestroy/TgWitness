@@ -12017,5 +12017,8 @@
   "The registry could not be reached.": "Không kết nối được với cơ quan quản lý tên miền.",
   "The registry gave an unexpected answer.": "Cơ quan quản lý tên miền trả lời không như mong đợi.",
   "The registry asks to wait: too many requests.": "Cơ quan quản lý tên miền yêu cầu chờ: quá nhiều yêu cầu.",
-  "Only the main administrator can change domain details.": "Chỉ quản trị viên chính mới có thể thay đổi thông tin tên miền."
+  "Only the main administrator can change domain details.": "Chỉ quản trị viên chính mới có thể thay đổi thông tin tên miền.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} tệp đang chờ: chỉ sao chép tệp cũ hơn {days} ngày.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram thấy địa chỉ của proxy nhưng không thấy tài khoản nào. Cuộc trò chuyện riêng và nhóm cần có tài khoản.",
+  "The preview is saved.": "Bản xem trước đã được lưu."
 }

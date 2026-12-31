@@ -12017,5 +12017,8 @@
   "The registry could not be reached.": "Pendaftaran domain tidak dapat dihubungi.",
   "The registry gave an unexpected answer.": "Pendaftaran domain memberi jawapan yang tidak dijangka.",
   "The registry asks to wait: too many requests.": "Pendaftaran domain meminta tunggu: terlalu banyak permintaan.",
-  "Only the main administrator can change domain details.": "Hanya pentadbir utama boleh menukar butiran domain."
+  "Only the main administrator can change domain details.": "Hanya pentadbir utama boleh menukar butiran domain.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} fail menunggu: hanya fail yang lebih lama daripada {days} hari disalin.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram melihat alamat proksi, tetapi tiada akaun. Sembang peribadi dan kumpulan memerlukan akaun.",
+  "The preview is saved.": "Pratonton disimpan."
 }

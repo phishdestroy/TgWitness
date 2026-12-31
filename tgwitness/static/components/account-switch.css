@@ -12,6 +12,9 @@
 .account-switch-name { overflow: hidden; font-size: 14px; font-weight: 650; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .account-switch-line { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
 .account-switch-handle { overflow: hidden; text-overflow: ellipsis; }
+.account-switch-line > .account-chip { flex-shrink: 1; min-width: 0; }
+.account-switch-line > .account-chip > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.account-switch-line > .account-chip > .account-chip-dot { flex: none; }
 .account-switch-chevron { flex: none; width: 14px; height: 14px; margin-inline-start: auto; color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
 .account-switch[aria-expanded="true"] .account-switch-chevron { transform: rotate(-90deg); }
 .account-face { position: relative; flex: none; display: inline-flex; }

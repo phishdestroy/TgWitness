@@ -12068,5 +12068,8 @@
   "The registry could not be reached.": "Kayıt kuruluşuna ulaşılamadı.",
   "The registry gave an unexpected answer.": "Kayıt kuruluşu beklenmeyen bir yanıt verdi.",
   "The registry asks to wait: too many requests.": "Kayıt kuruluşu beklemenizi istiyor: çok fazla istek.",
-  "Only the main administrator can change domain details.": "Alan adı bilgilerini yalnızca ana yönetici değiştirebilir."
+  "Only the main administrator can change domain details.": "Alan adı bilgilerini yalnızca ana yönetici değiştirebilir.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} dosya bekliyor: yalnızca {days} günden eski dosyalar kopyalanır.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram proxy adresini görür, hesap görmez. Özel sohbetler ve gruplar için hesap gerekir.",
+  "The preview is saved.": "Önizleme kaydedildi."
 }

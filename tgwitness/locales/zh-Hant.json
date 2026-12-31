@@ -12017,5 +12017,8 @@
   "The registry could not be reached.": "無法連線到註冊管理機構。",
   "The registry gave an unexpected answer.": "註冊管理機構傳回了非預期的答覆。",
   "The registry asks to wait: too many requests.": "註冊管理機構要求等待：請求過多。",
-  "Only the main administrator can change domain details.": "只有主要管理員可以變更網域資訊。"
+  "Only the main administrator can change domain details.": "只有主要管理員可以變更網域資訊。",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} 個檔案在等待:只複製超過 {days} 天的檔案。",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram 看得到代理伺服器的位址,但看不到任何帳號。私人聊天和群組需要帳號。",
+  "The preview is saved.": "預覽已儲存。"
 }

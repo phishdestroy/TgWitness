@@ -12068,5 +12068,8 @@
   "The registry could not be reached.": "رجسٹری سے رابطہ نہیں ہو سکا۔",
   "The registry gave an unexpected answer.": "رجسٹری نے غیر متوقع جواب دیا۔",
   "The registry asks to wait: too many requests.": "رجسٹری انتظار کا کہتی ہے: درخواستیں بہت زیادہ ہیں۔",
-  "Only the main administrator can change domain details.": "صرف مرکزی منتظم ڈومین کی تفصیلات بدل سکتا ہے۔"
+  "Only the main administrator can change domain details.": "صرف مرکزی منتظم ڈومین کی تفصیلات بدل سکتا ہے۔",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} فائلیں انتظار میں ہیں: صرف {days} دن سے پرانی فائلیں کاپی ہوتی ہیں۔",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "ٹیلیگرام پراکسی کا پتہ دیکھتا ہے، کوئی اکاؤنٹ نہیں۔ نجی چیٹس اور گروپس کے لیے اکاؤنٹ درکار ہے۔",
+  "The preview is saved.": "پیش منظر محفوظ ہو گیا۔"
 }

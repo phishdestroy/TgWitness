@@ -12017,5 +12017,8 @@
   "The registry could not be reached.": "レジストリに接続できませんでした。",
   "The registry gave an unexpected answer.": "レジストリから予期しない応答がありました。",
   "The registry asks to wait: too many requests.": "レジストリから待機を求められました: リクエストが多すぎます。",
-  "Only the main administrator can change domain details.": "ドメイン情報を変更できるのは主管理者だけです。"
+  "Only the main administrator can change domain details.": "ドメイン情報を変更できるのは主管理者だけです。",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} 件のファイルが待機中です。{days} 日より古いファイルだけがコピーされます。",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram にはプロキシのアドレスが見えますが、アカウントは見えません。非公開のチャットとグループにはアカウントが必要です。",
+  "The preview is saved.": "プレビューを保存しました。"
 }

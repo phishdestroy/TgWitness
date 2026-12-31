@@ -106,6 +106,8 @@
     $("look-consent").hidden = state.can_search; for (const id of ["look-form", "look-off"]) $(id).hidden = !state.can_search;
     if (!state.can_search) results = null; drawFound(); $("direct-off").hidden = !state.direct;
     $("consent").hidden = !asks; $("fine").hidden = asks;
+    $("fine").textContent = tr(state.proxied ? "Telegram sees the proxy's address, but no account. Private chats and groups need an account."
+      : "Telegram sees this computer's address, but no account. Private chats and groups need an account.");
     $("problem").hidden = !state.problem || asks; $("problem").textContent = state.problem ? tr(state.problem) : "";
     $("live").classList.toggle("off", !channels.some(item => !item.paused && item.state === "watching"));
     if (chosen !== null && !channels.some(item => item.chat_id === chosen)) chosen = null;

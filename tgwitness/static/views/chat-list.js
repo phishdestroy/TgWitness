@@ -138,7 +138,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
   let globalFor = '', globalResults = [], globalLoading = false, globalError = '', globalTimer = null, globalRequest = 0;
   const globalSection = node('p', 'chat-list-section', tr('Global search')), globalRows = new Map();
   function ensureGlobal(query) {
-    const text = query.replace(/^@/, '').trim(), key = getSession() + '\n' + text;
+    const text = query.trim().replace(/^(?:(?:https?:\/\/)?(?:t|telegram)\.me\/(?=\w+\/?$)|@)/i, '').replace(/\/$/, ''), key = getSession() + '\n' + text;
     if (!adds.searchTelegram || text.length < 2) {clearTimeout(globalTimer); globalRequest++; globalFor = ''; globalResults = []; globalLoading = false; globalError = ''; return;}
     if (globalFor === key) return;
     clearTimeout(globalTimer);
@@ -150,10 +150,10 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
         .finally(() => {if (request === globalRequest && current === getSession()) {globalLoading = false; render();}});
     }, 400);
   }
-  async function join(result, button) {
+  async function join(result, button, run = adds.join) {
     const current = getSession(); button.disabled = true;
     try {
-      const done = await adds.join(result.username);
+      const done = await run(result.username, result.chat_id);
       if (current !== getSession() || !done?.chat_id) return;
       search.value = ''; changed(true);
       await openChat(done.chat_id);
@@ -167,7 +167,8 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     const title = result.title || (result.username ? '@' + result.username : tr('Chat {id}', {id: result.chat_id}));
     const joinable = !result.member && !!result.username && ['channel', 'supergroup', 'group'].includes(result.kind);
     const person = !result.member && !!result.username && !joinable;
-    const add = node('button', 'primary small chat-watch', tr(joinable ? 'Join / open and observe' : person ? 'Open' : 'Observe'));
+    const readOnly = joinable && !!adds.readOnly?.(), follow = readOnly && result.kind === 'channel';
+    const add = node('button', 'primary small chat-watch', tr(follow ? 'Observe' : person || readOnly ? 'Open' : joinable ? 'Join / open and observe' : 'Observe'));
     add.type = 'button'; row.dataset.dialog = String(result.chat_id);
     if (card) {
       open.type = 'button'; open.title = tr('Open Telegram link');
@@ -183,8 +184,8 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     bottom.append(node('span', 'chat-item-preview', facts.join(' · ')));
     body.append(top, bottom); open.append(avatarNode(result.chat_id, title), body);
     add.setAttribute('aria-label', result.member ? tr('Observe {name}', {name: title}) : add.textContent + ': ' + title);
-    const choose = joinable ? () => join(result, add) : person ? () => openLink('@' + result.username, true) : () => watch(result, add);
-    if (!result.member && (!result.username || !adds.canJoin?.())) add.disabled = true;
+    const choose = follow ? () => join(result, add, adds.follow) : joinable && !readOnly ? () => join(result, add) : person || readOnly ? () => openLink('@' + result.username, true) : () => watch(result, add);
+    if (!result.member && (!result.username || !follow && !adds.canJoin?.())) add.disabled = true;
     else add.addEventListener('click', choose);
     row.append(open, add); return row;
   }
@@ -210,7 +211,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
       if (globalLoading && !global.length) extras.push(node('p', 'hint chat-list-searching', tr('Loading…')));
       else if (globalError && !global.length) extras.push(node('p', 'hint chat-list-searching', globalError));
       extras.push(...global.map(result => {
-        const key = JSON.stringify(result);
+        const key = JSON.stringify([result, !!adds.readOnly?.()]);
         if (globalRows.get(result.chat_id)?.key !== key) globalRows.set(result.chat_id, {key, row: globalRow(result)});
         return globalRows.get(result.chat_id).row;
       }));
@@ -494,6 +495,7 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     dialogRows.clear(); linkRow = null; dialogsError = ''; dialogsLoading = false; dialogsFor = null;
     clearTimeout(globalTimer); globalRequest++; globalRows.clear(); globalFor = ''; globalResults = []; globalLoading = false; globalError = '';
   }
+  function searchFor(query) {resetFilters(); search.value = query; changed(true); search.focus();}
   function snapshot() {return {chatFilter:status.value, chatSort:sort.value, chatKind:kind.value, chatQuery:search.value};}
   function restore(route) {
     if (session !== getSession()) resetSession();
@@ -529,5 +531,5 @@ export function createChatList({root, tr, node, icon, avatarNode, timeNode, getS
     if (next < 0) search.focus(); else choices[Math.min(next, choices.length - 1)]?.focus();
   });
   for (const field of [sort, kind, status]) field.addEventListener('change', () => changed());
-  return {render, resetSession, snapshot, restore, openLink, refreshSecret() {secretAt = 0; loadSecret();}};
+  return {render, resetSession, snapshot, restore, openLink, searchFor, refreshSecret() {secretAt = 0; loadSecret();}};
 }

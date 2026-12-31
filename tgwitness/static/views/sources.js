@@ -323,6 +323,12 @@ export function createSources(context) {
       ? "No sources match these filters." : status.collector.has_session
         ? "No sources selected yet. Load chats to choose what to record." : "Connect an account to choose sources.");
     find("target-clear-filters").hidden = !status.targets.length;
+    const term = find("target-search").value.trim(), global = !matches.length && term.length > 1 && context.canSearch() ? term : "";
+    if ((find("target-empty").dataset.search || "") !== global) {
+      find("target-empty").dataset.search = global;
+      find("target-empty").querySelector(".source-global-search")?.remove();
+      if (global) find("target-empty").append(searchButton(global));
+    }
     find("target-page-count").textContent = matches.length
       ? tr("{from}–{to} of {total}", {from: sourcePage * pageSize + 1,
         to: Math.min((sourcePage + 1) * pageSize, matches.length), total: matches.length}) : "";
@@ -463,6 +469,13 @@ export function createSources(context) {
     find("dialog-refresh-retry").disabled = disabled || sourceBusy;
   }
 
+  function searchButton(term) {
+    const button = element("button", "secondary small source-global-search", tr("Global search") + ": " + term);
+    button.type = "button";
+    button.addEventListener("click", () => context.searchTelegram(term).catch(error => {if (error.name !== "StaleView") toast(error.message, true);}));
+    return button;
+  }
+
   function renderDialogs() {
     const state = getState(), status = state.status;
     if (!status || state.view !== "sources") return;
@@ -476,7 +489,7 @@ export function createSources(context) {
     const matches = matchingDialogs();
     dialogPage = Math.min(dialogPage, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
     const visible = matches.slice(dialogPage * pageSize, (dialogPage + 1) * pageSize);
-    const version = JSON.stringify(visible.map(item => ({...item, selected: enabled.has(item.chat_id)})));
+    const version = JSON.stringify([visible.map(item => ({...item, selected: enabled.has(item.chat_id)})), visible.length ? "" : find("dialog-search").value, context.canSearch()]);
     const list = find("dialog-list");
     if (version !== dialogVersion) {
       const focused = list.contains(root.ownerDocument.activeElement)
@@ -497,7 +510,11 @@ export function createSources(context) {
         add.dataset.dialogFocus = item.chat_id + ":add"; add.dataset.chosen = String(chosen);
         row.append(checkbox, info, add); fragment.append(row);
       }
-      if (!visible.length) fragment.append(element("p", "hint", tr("No available chats match this search.")));
+      if (!visible.length) {
+        fragment.append(element("p", "hint", tr("No available chats match this search.")));
+        const term = find("dialog-search").value.trim();
+        if (term.length > 1 && context.canSearch()) fragment.append(searchButton(term));
+      }
       list.replaceChildren(fragment); dialogVersion = version;
       if (focused) [...list.querySelectorAll("[data-dialog-focus]")].find(node => node.dataset.dialogFocus === focused)
         ?.focus({preventScroll: true});

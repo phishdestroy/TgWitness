@@ -12078,5 +12078,8 @@
   "The registry could not be reached.": "Le registre est injoignable.",
   "The registry gave an unexpected answer.": "Le registre a donné une réponse inattendue.",
   "The registry asks to wait: too many requests.": "Le registre demande d’attendre : trop de requêtes.",
-  "Only the main administrator can change domain details.": "Seul l’administrateur principal peut modifier les informations sur les domaines."
+  "Only the main administrator can change domain details.": "Seul l’administrateur principal peut modifier les informations sur les domaines.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} fichier(s) en attente : seuls les fichiers de plus de {days} jours sont copiés.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram voit l’adresse du proxy, mais aucun compte. Les chats privés et les groupes nécessitent un compte.",
+  "The preview is saved.": "L’aperçu est enregistré."
 }

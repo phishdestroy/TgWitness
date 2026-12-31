@@ -12272,5 +12272,8 @@
   "The registry could not be reached.": "تعذّر الاتصال بسجل النطاقات.",
   "The registry gave an unexpected answer.": "أعطى سجل النطاقات جوابًا غير متوقع.",
   "The registry asks to wait: too many requests.": "يطلب سجل النطاقات الانتظار: طلبات كثيرة جدًا.",
-  "Only the main administrator can change domain details.": "المسؤول الرئيسي وحده يستطيع تغيير تفاصيل النطاقات."
+  "Only the main administrator can change domain details.": "المسؤول الرئيسي وحده يستطيع تغيير تفاصيل النطاقات.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "ملفات تنتظر: {count}. لا تُنسخ إلا الملفات التي مضى عليها أكثر من {days} يومًا.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "يرى تيليجرام عنوان الوكيل، ولا يرى أي حساب. المحادثات الخاصة والمجموعات تحتاج إلى حساب.",
+  "The preview is saved.": "حُفظت المعاينة."
 }

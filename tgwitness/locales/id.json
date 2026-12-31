@@ -12017,5 +12017,8 @@
   "The registry could not be reached.": "Registri tidak dapat dihubungi.",
   "The registry gave an unexpected answer.": "Registri memberi jawaban tak terduga.",
   "The registry asks to wait: too many requests.": "Registri meminta menunggu: terlalu banyak permintaan.",
-  "Only the main administrator can change domain details.": "Hanya administrator utama yang dapat mengubah detail domain."
+  "Only the main administrator can change domain details.": "Hanya administrator utama yang dapat mengubah detail domain.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} file menunggu: hanya file yang lebih lama dari {days} hari yang disalin.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram melihat alamat proxy, tetapi tidak melihat akun. Chat pribadi dan grup memerlukan akun.",
+  "The preview is saved.": "Pratinjau disimpan."
 }

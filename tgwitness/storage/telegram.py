@@ -19,6 +19,8 @@ MAX_BYTES = 2000 * 1024**2
 PART_KB = 512
 SEND_GAP = 3
 LONGEST_WAIT = 120
+AT_ONCE = 100
+GATHERED_FOR = 600
 NO_ACCOUNT = "No Telegram account is connected."
 NO_CHANNEL = "Create the private channel for files first."
 OTHER_ACCOUNT = "The stored files belong to another Telegram account. Connect that account to use them."
@@ -140,6 +142,7 @@ class TelegramBackend:
         if collector is None:
             raise ValueError("Files in a Telegram channel can be restored only in the panel, with their account connected.")
         self.collector, self.store, self.entity, self.sent = collector, collector.store, None, None
+        self.gathered, self.gathered_at = {}, 0
         self.channel = self.store.get_setting(CHANNEL, None)
         if not self.channel:
             raise ValueError(NO_CHANNEL)
@@ -239,10 +242,23 @@ class TelegramBackend:
         self.remember([(short, message.id)])
         self.sent = (short, message.media.document)
 
+    async def gather(self, names):
+        """Asks for the messages with these files in one request instead of one for each file."""
+        numbers = [number for number in (self.number(file_title(name)) for name in names) if number]
+
+        async def work():
+            return await self.collector.client.get_messages(await self.open(), ids=numbers)
+        found = await self.telegram(work) if numbers else []
+        self.gathered = {self.file_name(message): message for message in found if self.file_name(message)}
+        self.gathered_at = time.monotonic()
+
     async def find(self, name):
         """The message with this file. Without the local list of messages, for example after a recovery, the files in
         the chat itself are read once and the list is written again."""
         short, entity = file_title(name), await self.open()
+        message = self.gathered.pop(short, None)
+        if message and time.monotonic() - self.gathered_at < GATHERED_FOR:
+            return message
         if number := self.number(short):
             message = await self.collector.client.get_messages(entity, ids=number)
             if self.file_name(message) == short:

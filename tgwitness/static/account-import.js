@@ -137,7 +137,7 @@
   async function connectNew(route=null){
     const item=await checked();
     if(!state.me?.admin)throw new Error(tr("Ask the installation administrator to add another workspace."));
-    const account=state.status.collector.account,who=account.username?"@"+account.username:"ID "+account.id;
+    const account=state.status.collector.account,who=account.username?"@"+account.username:account.name||"ID "+account.id;
     const name=await askText(tr("{who} stays in this workspace. The imported account gets its own journal, sources and signing key.",{who}),
       {title:tr("Add another account"),label:tr("New workspace name"),value:item.name,maxLength:80,confirmText:tr("Create workspace and connect")});
     if(!name?.trim()||!current(item.owner))return;
@@ -189,7 +189,7 @@
     $("account-delete-reason").hidden=!blocked||$("account-delete-workspace").hidden;$("account-delete-reason").textContent=blocked?tr(blocked):"";
     const heading=$("account-heading");
     if(account&&connected){
-      const who=account.username?"@"+account.username:"ID "+account.id;
+      const who=account.username?"@"+account.username:account.name||"ID "+account.id;
       if(heading.isConnected)heading.textContent=tr(editing?(adding()&&authMethod==="files"?"Add another account":"Sign in again"):"Connected: {who}",{who});
       $("change-account").textContent=tr("Sign in again");
       $("sign-out").textContent=tr("Sign out of Telegram");

@@ -110,6 +110,7 @@ button.chat-setting-chip:hover { border-color: var(--accent); color: var(--accen
   .chat-safety-hint { display:none; }
   .workspace[data-current-view="chats"] .health-toolbar { display:none; }
   .workspace[data-current-view="chats"] .content { padding: 10px 8px; }
+  .workspace[data-current-view="chats"] .session-warnings { margin: 10px 12px; }
   .workspace[data-current-view="chats"] .chats-shell { grid-template-columns: minmax(0, 1fr); }
   .chats-shell[data-panel="chat"] .chats-sidebar, .chats-shell[data-panel="list"] .chat-pane { display: none; }
   .chat-back { display: inline-flex; min-height: 40px; }

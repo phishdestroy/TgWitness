@@ -12170,5 +12170,8 @@
   "The registry could not be reached.": "Не вдалося зв’язатися з реєстром.",
   "The registry gave an unexpected answer.": "Реєстр дав неочікувану відповідь.",
   "The registry asks to wait: too many requests.": "Реєстр просить зачекати: забагато запитів.",
-  "Only the main administrator can change domain details.": "Змінювати відомості про домени може лише головний адміністратор."
+  "Only the main administrator can change domain details.": "Змінювати відомості про домени може лише головний адміністратор.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "Чекають: {count}. Копіюються лише файли, старші за {days} дн.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "Telegram бачить адресу проксі, але не акаунт. Для приватних чатів і груп потрібен акаунт.",
+  "The preview is saved.": "Попередній перегляд збережено."
 }

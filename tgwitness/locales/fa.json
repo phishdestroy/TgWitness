@@ -12068,5 +12068,8 @@
   "The registry could not be reached.": "دسترسی به مرجع ثبت دامنه ممکن نشد.",
   "The registry gave an unexpected answer.": "مرجع ثبت دامنه پاسخ نامنتظره‌ای داد.",
   "The registry asks to wait: too many requests.": "مرجع ثبت دامنه می‌خواهد صبر کنید: درخواست‌ها زیاد است.",
-  "Only the main administrator can change domain details.": "فقط مدیر اصلی می‌تواند جزئیات دامنه‌ها را تغییر دهد."
+  "Only the main administrator can change domain details.": "فقط مدیر اصلی می‌تواند جزئیات دامنه‌ها را تغییر دهد.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "{count} فایل در انتظار است: فقط فایل‌های قدیمی‌تر از {days} روز کپی می‌شوند.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "تلگرام نشانی پروکسی را می‌بیند، اما هیچ حسابی را نمی‌بیند. گفت‌وگوهای خصوصی و گروه‌ها به حساب نیاز دارند.",
+  "The preview is saved.": "پیش‌نمایش ذخیره شد."
 }

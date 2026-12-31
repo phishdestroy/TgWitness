@@ -482,7 +482,7 @@ export function createHome({root, tr, node, getState, accountState, switchProfil
     const card = node('article', 'home-account' + (profile.id === state.profile ? ' current' : ''));
     const head = node('div', 'home-account-head'), who = node('div', 'home-who');
     const initial = node('span', 'home-avatar', (profile.label || '?').trim().slice(0, 1).toUpperCase());
-    who.append(node('strong', '', profile.label), node('small', '', account.username ? '@' + account.username : account.id ? 'ID ' + account.id : tr('No Telegram account yet')));
+    who.append(node('strong', '', profile.label), node('small', '', account.username ? '@' + account.username : account.name ? account.name : account.id ? 'ID ' + account.id : tr('No Telegram account yet')));
     head.append(initial, who, chip(info.kind, tr(info.label)));
     card.append(head, activityLine(profile));
     if (info.needsSignIn && signInText) card.append(node('p', 'home-warning', signInText(collector)));

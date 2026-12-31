@@ -526,7 +526,10 @@ async def chats(request: Request, *, ctx=Depends(current_context)):
             else:
                 chat.update(intake_state="retry", intake_retry_at=max(backoff, retry["retry_at"]),
                             intake_error_type=retry["error_type"], intake_error_seq=retry["error_seq"])
-        entity = collector.dialog_cache.get(chat_id, {}).get("entity")
+        known = collector.dialog_cache.get(chat_id, {})
+        entity = known.get("entity")
+        if chat["title"] is None:
+            chat.update(title=known.get("title") or None, kind=known.get("kind"))
         chat["forum"] = bool(getattr(entity, "forum", False))
         chat["telegram_restrictions"] = [
             {"platform": item.platform, "reason": item.reason, "text": item.text}

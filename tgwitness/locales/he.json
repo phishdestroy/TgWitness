@@ -12119,5 +12119,8 @@
   "The registry could not be reached.": "לא ניתן היה להתחבר למרשם.",
   "The registry gave an unexpected answer.": "המרשם נתן תשובה לא צפויה.",
   "The registry asks to wait: too many requests.": "המרשם מבקש להמתין: יותר מדי בקשות.",
-  "Only the main administrator can change domain details.": "רק המנהל הראשי יכול לשנות את פרטי הדומיינים."
+  "Only the main administrator can change domain details.": "רק המנהל הראשי יכול לשנות את פרטי הדומיינים.",
+  "{count} file(s) wait: only files older than {days} days are copied.": "קבצים ממתינים: {count}. מועתקים רק קבצים ישנים מ-{days} ימים.",
+  "Telegram sees the proxy's address, but no account. Private chats and groups need an account.": "טלגרם רואה את כתובת הפרוקסי, אבל לא רואה חשבון. לצ'אטים פרטיים ולקבוצות נדרש חשבון.",
+  "The preview is saved.": "התצוגה המקדימה נשמרה."
 }
