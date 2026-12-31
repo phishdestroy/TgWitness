@@ -6327,7 +6327,7 @@ async function refreshChats(refresh=false,wanted=null,messages=true,options={}){
     throw error;
   }
   if(!current())return;
-  state.chats=result.chats;state.chatsLoading=false;state.chatsLoaded=true;state.chatsError=false;
+  state.chats=result.chats;state.chatsHead=result.head;state.chatsLoading=false;state.chatsLoaded=true;state.chatsError=false;
   if(wanted!==null&&state.chat!==wanted&&state.chats.some(c=>c.chat_id===wanted)){beginChat(wanted);refresh=false;}
   if(state.chat!==null&&!state.chats.some(c=>c.chat_id===state.chat))beginChat(null);
   if(state.chat===null&&state.chats.length){beginChat(newestChat(state.chats.some(c=>c.enabled)?state.chats.filter(c=>c.enabled):state.chats).chat_id);refresh=false;
@@ -6351,7 +6351,8 @@ function renderNews(){
 }
 async function markChatsSeen(id=null){
   const profile=state.profile,revision=state.workspaceRevision;
-  await json('chats/seen',{chat_ids:id===null?null:[id]},{profile});
+  const through=state.view==='chats'&&state.chatsLoaded?state.chatsHead:state.status?.stats?.head?.seq;
+  await json('chats/seen',{chat_ids:id===null?null:[id],through:through??null},{profile});
   if(profile!==state.profile||revision!==state.workspaceRevision)return;
   for(const chat of state.chats)if(id===null||chat.chat_id===id)Object.assign(chat,{new:0,new_deleted:0});
   if(state.status)state.status.chats_with_news=id===null?0:state.chats.filter(chat=>chat.new||chat.new_deleted).length;

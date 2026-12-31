@@ -1089,6 +1089,16 @@ def seen_chats_are_counted(root):
         write("message.new", first, 9, "after the look")
         check("one chat or all of them are marked as seen, and the next message counts again", one[first] == (0, 0, 8)
               and one[second] == after[second] and listed(admin)[first][0] == 1 and listed(admin)[second][:2] == (0, 0), one)
+        shown = http.get("/api/chats", headers=admin).json()["head"]
+        write("message.new", first, 10, "came while the page was loading")
+        write("message.deleted", first, 9)
+        write("message.deleted", first, 8, auto_delete={"expected": True})
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first], "through": shown})
+        late = listed(admin)[first]
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first]})
+        http.post("/api/chats/seen", headers=admin, json={"chat_ids": [first], "through": shown})
+        check("what came after the page was loaded stays new, and an older page takes nothing back",
+              late == (1, 1, 9) and listed(admin)[first] == (0, 0, 10), (late, listed(admin)[first]))
         original = store.set_setting
 
         def full(key, value):

@@ -1879,6 +1879,7 @@ def news_since_last_visit(root, port=18957):
             wait_js(page, "() => !document.querySelector('#chats-list .pill-new')")
             check("the chat list counts new messages, filters by them, and the chat opens at a line before the first one",
                   marks == ["3"] and sorted(shown) == ["Busy group", "Calm channel"] and after == "msg-131", (marks, shown, after))
+            page.goto(base + "/journal?lang=en")
             for number in range(134, 300):
                 write("message.new", busy, number, "Night %d" % number)
             page.goto(base + "/chats/%d?lang=en" % calm)

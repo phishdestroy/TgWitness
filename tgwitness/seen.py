@@ -41,13 +41,41 @@ def looked(store, owner):
         return now
 
 
-def mark(store, owner, chats=None):
+def newest_record(store):
+    with store.reading() as db:
+        return db.execute("SELECT max(seq) FROM events").fetchone()[0] or 0
+
+
+def later(db, through):
+    """What came to each chat after a record: how many messages, how many deletions and the numbers of the messages."""
+    found = {}
+    for chat, kind, message in db.execute(
+            "SELECT chat_id,kind,message_id FROM events WHERE seq>? AND chat_id IS NOT NULL AND kind IN ("
+            + ",".join("?" * len(ARRIVED + GONE_KINDS)) + ") AND NOT (" + TIMER_REMOVAL + ")",
+            (through, *ARRIVED, *GONE_KINDS)):
+        entry = found.setdefault(chat, [0, 0, []])
+        entry[kind in GONE_KINDS] += 1
+        if kind in ARRIVED and message is not None:
+            entry[2].append(message)
+    return found
+
+
+def mark(store, owner, chats=None, through=None):
+    """Marks chats as seen. With `through`, records that came after it stay new: the panel had not shown them yet."""
     looked(store, owner)
     with store.transaction():
         every, now = store.get_setting(SETTING, {}), totals(store.db)
+        rest = {} if through is None else later(store.db, through)
         for chat, value in now.items():
-            if chats is None or chat in chats:
-                every[owner][str(chat)] = value
+            if chats is not None and chat not in chats:
+                continue
+            if chat in rest:
+                before, (arrived, gone, messages) = every[owner].get(str(chat)) or [0, 0, None, 0], rest[chat]
+                fresh = [number for number in messages if before[2] is None or number > before[2]]
+                value = [min(value[0], max(before[0], value[0] - arrived)), min(value[1], max(before[1], value[1] - gone)),
+                         min(value[2], min(fresh) - 1) if fresh and value[2] is not None else value[2],
+                         max(before[3], min(value[3], through))]
+            every[owner][str(chat)] = value
         store.set_setting(SETTING, every)
 
 

@@ -69,7 +69,7 @@
 - On a phone, the **Actions** menu of an account and the **More options** menu of the parameters stay on the screen in every language, and the box for selecting an account no longer covers its picture.
 - A card on the board that nobody has looked at yet is called **Not reviewed** instead of **Open**, in the panel and in the board report.
 - Page titles, picture descriptions and search on the website no longer show codes such as `&#x27;` in French, Turkish, Uzbek and three more languages, and words with letters of another alphabet are corrected.
-- New routes `GET /api/chats/changes` and `POST /api/chats/seen`; `GET /api/chats` adds `new`, `new_deleted` and `seen_message`, and `GET /api/status` adds `chats_with_news`. What you have seen is kept as a setting for each panel user, not in the signed journal. Existing journals do not change.
+- New routes `GET /api/chats/changes` and `POST /api/chats/seen`; `GET /api/chats` adds `head`, `new`, `new_deleted` and `seen_message`, `POST /api/chats/seen` accepts `through`, the last record the panel had shown, so that a message that arrives while a page loads stays new, and `GET /api/status` adds `chats_with_news`. What you have seen is kept as a setting for each panel user, not in the signed journal. Existing journals do not change.
 
 ## 1.3.0 · 30 December 2026
 

@@ -78,6 +78,7 @@ MessageCursor = Annotated[int | None, Query(ge=-(2**63), le=2**63 - 1)]
 
 class SeenChats(BaseModel):
     chat_ids: list[int] | None = Field(None, max_length=5000)
+    through: int | None = Field(None, ge=0, le=2**63 - 1)
 
 
 class Reveal(BaseModel):
@@ -514,6 +515,7 @@ async def set_parameters(body: ParametersUpdate, *, ctx=Depends(current_context)
 
 async def chats(request: Request, *, ctx=Depends(current_context)):
     store = ctx.app.state.store
+    head = await complete_in_thread(seen.newest_record, store)
     listed = await complete_in_thread(chat_listing, store, ctx.visible_chats(request))
     news = await complete_in_thread(seen.news, store, request.state.principal.owner)
     collector = ctx.app.state.collector
@@ -543,7 +545,7 @@ async def chats(request: Request, *, ctx=Depends(current_context)):
             {"platform": item.platform, "reason": item.reason, "text": item.text}
             for item in getattr(entity, "restriction_reason", None) or []
         ]
-    return {"chats": listed}
+    return {"chats": listed, "head": head}
 
 
 async def chats_seen(request: Request, body: SeenChats, *, ctx=Depends(current_context)):
@@ -551,7 +553,7 @@ async def chats_seen(request: Request, body: SeenChats, *, ctx=Depends(current_c
     if allowed is not None:
         chosen = [chat_id for chat_id in allowed if chosen is None or chat_id in chosen]
     await complete_in_thread(seen.mark, ctx.app.state.store, request.state.principal.owner,
-                             None if chosen is None else set(chosen))
+                             None if chosen is None else set(chosen), body.through)
     return {"seen": True}
 
 
