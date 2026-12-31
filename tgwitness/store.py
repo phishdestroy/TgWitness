@@ -48,6 +48,8 @@ CHAT_SETTINGS = ("recheck_last", "recheck_floor", "recheck_walked", "recheck_cur
 SEARCH_PROBE = 2000
 INDEX_BATCH = 2000
 INDEX_REPORT = 20000
+# Kinds with fewer records than this are found through their index; a scan would read the whole journal for them.
+RARE_KINDS = 10000
 
 
 def message_text(payload):
@@ -728,7 +730,7 @@ class Store:
                 params.append(value.astimezone(timezone.utc).isoformat(timespec="milliseconds"))
         rows = self.bounded_read(
             "SELECT seq,kind,chat_id,observed_at,json_extract(payload,'$.reason') AS reason,"
-            "json_extract(payload,'$.previous_observation.observed_at') AS previous FROM events WHERE "
+            "json_extract(payload,'$.previous_observation.observed_at') AS previous FROM events INDEXED BY event_kind WHERE "
             + " AND ".join(where) + " ORDER BY seq DESC LIMIT ?", [*params, limit + 1], timeout_s)
         records = []
         for row in reversed(rows[:limit]):
@@ -827,16 +829,30 @@ class Store:
         if kind:
             groups = JOURNAL_KIND_GROUPS
             kinds = list(dict.fromkeys(value.strip() for value in kind.split(",") if value.strip()))
-            choices = []
+            choices, named, values = [], [], []
             for value in kinds:
+                matches = groups.get(value, (value,))
+                # "media." stands for every kind between "media." and "media/", the next character.
+                rule = " OR ".join("(kind>=? AND kind<?)" if match.endswith(".") else "kind=?" for match in matches)
+                bounds = [bound for match in matches
+                          for bound in ((match, match[:-1] + "/") if match.endswith(".") else (match,))]
+                named.append(rule)
+                values.extend(bounds)
                 if value in NARROWED:
                     choices.append(NARROWED[value])
-                    continue
-                for match in groups.get(value, (value,)):
-                    choices.append("kind LIKE ?" if match.endswith(".") else "kind=?")
-                    params.append(match + "%" if match.endswith(".") else match)
+                else:
+                    choices.append(rule)
+                    params.extend(bounds)
             if choices:
                 filters.append("(" + " OR ".join(choices) + ")")
+            if choices and message_id is None and not search and "reactions" not in kinds:
+                with self.reading() as db:
+                    total = db.execute("SELECT coalesce(sum(total),0) FROM event_kind_counts WHERE " + " OR ".join(named),
+                                       values).fetchone()[0]
+                if total < RARE_KINDS:
+                    source = "events NOT INDEXED"
+                    filters.append("seq IN (SELECT seq FROM events INDEXED BY event_kind WHERE " + " OR ".join(named) + ")")
+                    params.extend(values)
         if hide_system:
             filters.append("kind NOT IN ('collector.heartbeat','host.state') AND NOT "
                            "(kind='media.skipped' AND COALESCE(json_extract(payload,'$.reason'),'')='media download disabled')")
