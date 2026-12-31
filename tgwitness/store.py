@@ -1227,6 +1227,19 @@ class Store:
             return [self.decode(r) for r in db.execute(
                 "SELECT * FROM events WHERE " + where + " ORDER BY seq DESC LIMIT ?", (*params, limit))]
 
+    def family_records(self, family, limit, *, after=None, before=None):
+        """Records whose kind starts with a family such as "secret_chat.", newest first, read through the index of kinds."""
+        where, params = "kind>=? AND kind<?", [family, family[:-1] + chr(ord(family[-1]) + 1)]
+        for comparison, value in (("seq>?", after), ("seq<?", before)):
+            if value is not None:
+                where += " AND " + comparison
+                params.append(value)
+        with self.reading() as db:
+            records = [self.decode(r) for r in db.execute(
+                "SELECT * FROM events INDEXED BY event_kind WHERE " + where + " ORDER BY seq "
+                + ("DESC" if after is None else "ASC") + " LIMIT ?", (*params, limit))]
+        return records if after is None else records[::-1]
+
     def chat_records(self, chat_id, kinds):
         with self.reading() as db:
             return [self.decode(r) for r in db.execute(

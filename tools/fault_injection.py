@@ -2595,6 +2595,133 @@ def observation_comparison(root):
         app.state.store.close()
 
 
+def selected_export_reads_once(root):
+    """A report about one chat reads the whole journal a fixed number of times and leaves the pictures of other chats alone."""
+    from tgwitness import evidence, export_source, indicators, report
+    from tgwitness.security import Vault
+    from tgwitness.store import Store
+    root.mkdir()
+    vault, other = Vault(root), CHAT - 1
+    store = Store(root)
+    store.signer = vault
+    (root / "media").mkdir(exist_ok=True)
+    pictures = {}
+    from PIL import Image
+    for chat, shade in ((CHAT, 40), (other, 200)):
+        store.set_target(chat, "Chat %d" % shade, "supergroup", True)
+        target = io.BytesIO()
+        Image.new("RGB", (32, 32), (shade, shade, shade)).save(target, "PNG")
+        pictures[chat] = hashlib.sha256(target.getvalue()).hexdigest()
+        (root / "media" / pictures[chat]).write_bytes(target.getvalue())
+        for number in range(1, 1301):
+            store.append("message.new", {"text": "text %d of %d" % (number, shade), "sender_id": 5}, chat, number)
+        store.append("media.saved", {"media_sha256": pictures[chat], "size": len(target.getvalue()), "mime_type": "image/png"}, chat, 3)
+        store.append("message.edited", {"text": "changed text of %d" % shade, "sender_id": 5}, chat, 7)
+        store.append("message.deleted", {}, chat, 9)
+    passes, hashed = [], []
+    events, chosen, image = export_source.FixedJournal.events, export_source.FixedJournal.chosen, indicators.Indicators.image
+
+    def counted(self):
+        passes.append("all")
+        yield from events(self)
+
+    def picked(self, sequences):
+        passes.append(len(sequences))
+        return chosen(self, sequences)
+
+    def seen(self, sha256, *rest):
+        hashed.append(sha256)
+        return image(self, sha256, *rest)
+
+    def built(fmt, selection):
+        passes.clear()
+        hashed.clear()
+        path = evidence.export_file(store, vault, fmt, {**report.resolved(), "selection": selection})
+        try:
+            return path.read_bytes(), list(passes), set(hashed)
+        finally:
+            path.unlink()
+
+    export_source.FixedJournal.events, export_source.FixedJournal.chosen, indicators.Indicators.image = counted, picked, seen
+    try:
+        one = {"enabled": True, "chats": [CHAT]}
+        page, reads, images = built("html", one)
+        text = page.decode("utf-8")
+        check("a report about one chat keeps every record of it with the text before the change and nothing of another chat",
+              "text 1300 of 40" in text and "text 7 of 40" in text and "changed text of 40" in text and " of 200" not in text,
+              len(text))
+        check("the whole journal is read a fixed number of times and only the chosen records after that",
+              reads.count("all") <= 4 and [n for n in reads if n != "all"] and max(n for n in reads if n != "all") == 1303, reads)
+        check("only pictures of the chosen chat are compared", images == {pictures[CHAT]}, images)
+        data, reads, images = built("zip", one)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names, lines = archive.namelist(), archive.read("events.jsonl").count(b"\n")
+        check("the signed archive of one chat still holds the whole journal and every attachment",
+              lines == 2606 and {"media/" + digest for digest in pictures.values()} <= set(names) and reads.count("all") <= 7,
+              (lines, reads))
+        check("a report about everything compares every picture", built("html", {})[2] == set(pictures.values()))
+        check("tables of the journal do not compare pictures", not built("csv", {})[2])
+    finally:
+        export_source.FixedJournal.events, export_source.FixedJournal.chosen, indicators.Indicators.image = events, chosen, image
+    with export_source.fixed(store) as snapshot:
+        try:
+            list(snapshot.chosen([1, 2, 10 ** 9]))
+            refused = False
+        except export_source.JournalChanged:
+            refused = True
+    check("a chosen record that is gone stops the export", refused)
+    store.close()
+
+
+def journal_reads_leave_the_panel_free(root):
+    """Notifications and secret chats, which every open page asks for, never read the journal on the thread that serves all."""
+    import threading
+    from fastapi.testclient import TestClient
+    from tgwitness import store as journal
+    from tgwitness.app import create_app
+    root.mkdir()
+    app, places = create_app(data_dir=root), {}
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        store, token = app.state.store, app.state.access.vault.token
+        headers = {"Authorization": "Bearer " + token}
+        store.set_target(CHAT, "Chat", "supergroup", True)
+        store.append("source.profile", {"title": "Chat"}, CHAT)
+        for number in range(1, 8):
+            store.append("secret_chat.message", {"secret_chat_id": 7, "random_id": number, "direction": "in",
+                                                 "peer_user_id": 5, "text": "secret %d" % number})
+            store.append("message.deleted", {}, CHAT, number)
+        kept = {name: getattr(journal.Store, name) for name in ("events", "events_of", "family_records")}
+
+        def watched(name):
+            def read(self, *args, **kwargs):
+                places.setdefault(name, set()).add(threading.current_thread() is loop[0])
+                return kept[name](self, *args, **kwargs)
+            return read
+
+        loop = [client.portal.call(lambda: threading.current_thread())]
+        for name in kept:
+            setattr(journal.Store, name, watched(name))
+        try:
+            answers = {path: client.get(path, headers=headers) for path in (
+                "/api/notifications", "/api/secret-chats", "/api/chats/%d/profile" % CHAT)}
+        finally:
+            for name, read in kept.items():
+                setattr(journal.Store, name, read)
+        check("the pages that ask for notifications, secret chats and a chat profile get an answer",
+              all(answer.status_code == 200 for answer in answers.values())
+              and len(answers["/api/secret-chats"].json()["records"]) == 7 and answers["/api/notifications"].json()["items"],
+              {path: (answer.status_code, answer.text[:80]) for path, answer in answers.items()})
+        check("they read the journal beside the thread that serves the panel and the collection",
+              places.get("events_of") == {False} and places.get("events") == {False} and places.get("family_records") == {False},
+              places)
+        first = [record["payload"]["random_id"] for record in store.family_records("secret_chat.", 3)]
+        cut = [record["seq"] for record in store.family_records("secret_chat.", 9)][::-1]
+        older = [record["payload"]["random_id"] for record in store.family_records("secret_chat.", 3, before=cut[3])]
+        newer = [record["payload"]["random_id"] for record in store.family_records("secret_chat.", 3, after=cut[3])]
+        check("a page of secret-chat records is newest first in both directions, without records of other kinds",
+              (first, older, newer) == ([7, 6, 5], [3, 2, 1], [7, 6, 5]), (first, older, newer))
+
+
 def export_catalog_check(root):
     """Every evidence package gets a lasting catalog row with its digests and record list; two packages compare
     without unpacking; a check reads the saved copy, records its result and leaves the package unchanged; a changed
@@ -11425,6 +11552,8 @@ def main():
         if mine(18):
             print("-- 30. catalog of evidence packages", flush=True)
             export_catalog_check(Path(folder) / "catalog")
+            selected_export_reads_once(Path(folder) / "selected_export")
+            journal_reads_leave_the_panel_free(Path(folder) / "panel_free")
 
         if mine(19):
             print("-- 31. portable evidence references", flush=True)

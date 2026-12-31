@@ -7226,7 +7226,8 @@ function messageRow(m,grouped,byId,{continued=false,post=false}={}){
   if(counts.length||m.details?.views!==undefined){const bar=node("div","bubble-reactions");
     bar.title=tr("Counts as they were when this message was saved; Telegram updates them later.");
     for(const r of counts)bar.append(node("span","reaction-chip",(r.reaction.startsWith("custom:")?"★":r.reaction)+" "+r.count.toLocaleString(LANG)));
-    if(m.details?.views!==undefined)bar.append(node("span","views-count",tr("{n} views",{n:m.details.views.toLocaleString(LANG)})));
+    if(m.details?.views!==undefined){const n=m.details.views.toLocaleString(LANG),seen=node("span","views-count"),label=tr("views: {n}",{n});
+      seen.title=label;seen.append(icon("eye"),node("span","visually-hidden",label));const number=node("span","",n);number.setAttribute("aria-hidden","true");seen.append(number);bar.append(seen);}
     bubble.append(bar);}
   const meta=node("div","bubble-meta");
   const mark=(tag,cls,symbol,label,title)=>{const d=node(tag,"pill "+cls);d.append(icon(symbol),node("span","",label));d.title=title;meta.append(d);return d;};

@@ -908,7 +908,8 @@ async def chat_authors(chat_id: ChatId, *, ctx=Depends(current_context)):
 
 
 async def chat_profile(chat_id: ChatId, *, ctx=Depends(current_context)):
-    saved = ctx.app.state.store.events(chat_id, None, "source.profile", None, 1, None)
+    saved = await asyncio.to_thread(
+        ctx.app.state.store.events, chat_id, None, "source.profile", None, 1, None)
     return ctx.profile_view(saved[0] if saved else None)
 
 
@@ -1042,7 +1043,8 @@ async def notifications(request: Request, *, ctx=Depends(current_context)):
     lang = i18n.pick(
         request.cookies.get(i18n.COOKIE), request.headers.get("accept-language")
     )
-    items = alerts.panel_items(
+    items = await asyncio.to_thread(
+        alerts.panel_items,
         ctx.app.state.store,
         i18n.words(lang),
         tuning.value(ctx.app.state.store, "panel_notifications"),

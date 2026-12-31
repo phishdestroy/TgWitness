@@ -1905,6 +1905,79 @@ def news_since_last_visit(root, port=18957):
         server.should_exit = True
 
 
+def busy_workspace_fits(root, port=18955):
+    """Seven-digit totals stay inside their tiles on a phone, and the bar of a chat takes one row at 1366 px."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+    from tgwitness.app import create_app
+    root.mkdir()
+    app = create_app(data_dir=root)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(240):
+        if server.started:
+            break
+        time.sleep(0.5)
+    store = app.state.store
+    store.set_setting("first_run", {"completed": True, "skipped": False})
+    store.set_target(-1001111111111, "Example", "channel", True)
+    store.append("message.new", {"text": "First", "sender_id": 7, "raw": {"views": 1}}, -1001111111111, 1)
+    base, token, errors = "http://127.0.0.1:%d" % port, app.state.access.vault.token, []
+
+    def large(route):
+        answer = route.fetch()
+        data = answer.json()
+        if "collector" in data:
+            data["collector"].update(has_session=True, authorization_required=False, phase="observing", running=True, connected=True,
+                                     account={"id": 77, "username": None, "name": "Ann Example"})
+        if "stats" in data:
+            data["stats"]["total"] = 1234567
+            data["stats"]["counts"] = {**data["stats"]["counts"], "message.new": 1174871, "coverage.gap": 1118}
+        route.fulfill(json=data)
+
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch()
+            for width in (390, 360):
+                page = browser.new_page(viewport={"width": width, "height": 844})
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+                page.route("**/api/status*", large)
+                page.goto(base + "/start?lang=ru")
+                page.wait_for_selector(".pulse-kpis", state="visible")
+                page.wait_for_selector(".pulse-num:has-text('1 234 567')")
+                out = page.evaluate("""() => [...document.querySelectorAll('.pulse-kpi')].flatMap(tile => {
+                  const box = tile.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(tile.querySelector('.pulse-num'));
+                  const text = range.getBoundingClientRect(); return text.right > box.right || text.left < box.left ? [[tile.textContent, text.right - box.right]] : []; })""")
+                check("at %d px seven-digit totals stay inside their tiles" % width, not out, out)
+                cut = page.evaluate("""names => { document.getElementById('operations-menu').hidden = false;
+                  return names.flatMap(name => [...document.querySelectorAll(name)])
+                    .filter(n => n.scrollWidth > n.clientWidth).map(n => [n.textContent, n.scrollWidth, n.clientWidth]); }""",
+                                    [".pulse-kpi .pulse-label"] + ([".account-switch-name"] if width == 390 else []))
+                check("at %d px the names of the totals%s are whole while work is running"
+                      % (width, " and of the account" if width == 390 else ""), not cut, cut)
+                page.close()
+            page = browser.new_page(viewport={"width": 1366, "height": 820})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("sessionStorage.setItem('tgwitness-token',%s)" % json.dumps(token))
+            page.route("**/api/status*", large)
+            page.goto(base + "/chats/-1001111111111?lang=ru")
+            page.wait_for_selector(".chat-view-bar .chat-pick-toggle")
+            page.wait_for_selector(".views-count")
+            page.evaluate("refreshStatus()")
+            page.wait_for_selector("#chat-status:not(:has(.chat-state))")
+            rows = page.evaluate("""() => { const middles = [...document.querySelectorAll('.chat-view-bar > *, #chat-message-search')]
+              .filter(n => n.checkVisibility()).map(n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; });
+              return Math.max(...middles) - Math.min(...middles); }""")
+            check("at 1366 px the filters, the switch, the buttons and the search of a chat stand in one row", rows < 12, rows)
+            views = page.evaluate("(n => [n.title, n.textContent])(document.querySelector('.views-count'))")
+            check("one view is not counted in the plural, and the panel has no errors",
+                  views == ["просмотров: 1", "просмотров: 11"] and not errors, (views, errors))
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
 def first_look_and_account_menu(root, port=18956):
     """An empty workspace says what to do first, and the menu of the current account survives a refresh of the list."""
     import uvicorn
@@ -3669,6 +3742,8 @@ def main():
         telegram_search_paths(Path(folder) / "telegram_search_paths")
         print("-- news_since_last_visit", flush=True)
         news_since_last_visit(Path(folder) / "news_since_last_visit")
+        print("-- busy_workspace_fits", flush=True)
+        busy_workspace_fits(Path(folder) / "busy_workspace_fits")
         print("-- first_look_and_account_menu", flush=True)
         first_look_and_account_menu(Path(folder) / "first_look_and_account_menu")
         print("-- chats_retry_target", flush=True)

@@ -240,7 +240,9 @@ html[data-goal=evidence] .sidebar nav [data-view=evidence] { order: -1; }
   .workspace-status > summary { padding: 8px; width: 36px; min-height: 36px; }
   .workspace-status > summary > .icon:first-child { display: block; }
   .workspace-status > summary .status-chip { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .workspace-status > summary .menu-chevron { display: none; }
+  .workspace-status > summary .menu-chevron, .operations-menu > summary .icon { display: none; }
+  .operations-menu > summary { padding: 6px; min-width: 44px; justify-content: center; }
+  .operations-menu .action-menu-panel { position: fixed; top: 66px; inset-inline: 12px; width: auto; max-width: none; }
   .workspace-status .action-menu-panel { position: fixed; top: 66px; inset-inline: 12px; width: auto; max-width: none; }
   .workspace > .sidebar { padding: 20px 14px; }
   .sidebar .sidebar-bottom > details { display: block; }
@@ -278,7 +280,7 @@ html[data-goal=evidence] .sidebar nav [data-view=evidence] { order: -1; }
   .workflow-card { padding: 20px; }
   .workflow-status { padding: 18px; }
   .accounts-overview { flex-wrap: wrap; gap: 4px; }
-  .accounts-overview .accounts-total { padding: 8px 10px; flex: 1 1 calc(33.333% - 4px); flex-wrap: wrap; gap: 2px 8px; white-space: normal; }
+  .accounts-overview .accounts-total { padding: 8px 10px; flex: 1 1 calc(33.333% - 4px); flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; }
   .accounts-total strong { font-size: 20px; }
   .accounts-total span { font-size: 11px; text-align: start; overflow-wrap: normal; word-break: normal; }
 }
@@ -448,7 +450,7 @@ button.tip-toggle { width: 20px !important; height: 20px !important; min-height:
 }
 @media (min-width: 901px) {
   .chat-bar { display: flex; flex-wrap: wrap; align-items: stretch; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
-  .workspace[data-current-view="chats"] .chat-bar > .chat-status { flex: 1 1 400px; min-width: 0; justify-content: center; border-bottom: 0; }
-  .chat-bar > .chat-search-form { flex: 1 1 260px; align-items: center; border-bottom: 0; }
+  .workspace[data-current-view="chats"] .chat-bar > .chat-status { flex: 1 1 auto; min-width: 0; justify-content: center; border-bottom: 0; }
+  .chat-bar > .chat-search-form { flex: 1 1 220px; align-items: center; border-bottom: 0; }
   .chat-bar:has(.chat-status > .chat-state) { display: block; }
 }
