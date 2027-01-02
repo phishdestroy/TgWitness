@@ -7,7 +7,7 @@
 <details>
 <summary>On this page</summary>
 
-- [1.3.2 · 31 December 2026](#132--31-december-2026)
+- [1.3.2 · 2 January 2027](#132--2-january-2027)
 - [1.3.1 · 31 December 2026](#131--31-december-2026)
 - [1.3.0 · 30 December 2026](#130--30-december-2026)
 - [1.2.2 · 27 December 2026](#122--27-december-2026)
@@ -37,7 +37,7 @@
 
 </details>
 
-## 1.3.2 · 31 December 2026
+## 1.3.2 · 2 January 2027
 
 - The activity chart on **Home** opens sooner in a large journal: it counts the days from the indexes instead of reading the records. In a journal of 2 GB with 214,000 records the first opening after a restart took 0.7 s instead of 12 s. The numbers do not change.
 - In a large journal the filter **Membership** under **Journal** and the recording gaps of a chat no longer fail with "timed out" or "busy". Records of a kind that is rare in the journal are found through the index; before, the whole journal was read to find them.
